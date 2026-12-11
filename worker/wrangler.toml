@@ -5,18 +5,19 @@ compatibility_date = "2025-02-01"
 [[d1_databases]]
 binding = "DB"
 database_name = "primequiz-db"
-database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+database_id = "d251a0a3-43e2-453e-811d-7e7ba18130dd"
 migrations_dir = "migrations"
 
-[[r2_buckets]]
-binding = "MEDIA_BUCKET"
-bucket_name = "primequiz-media"
-
+# Media storage: Tigris (S3-compatible) is used instead of R2, so no
+# R2 bucket / credit card is required. Set the bucket name below and the
+# access keys as secrets (see bottom of this file).
 [vars]
 BOT_USERNAME = "PrimeQuiz_Bot"
 APP_SHORT_NAME = "app"
-GEMINI_MODEL = "gemini-flash-latest"
-ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5174"
+GEMINI_MODEL = "gemini-4-hydrogen"
+TIGRIS_BUCKET = "primequiz-media"
+TIGRIS_ENDPOINT = "https://t3.storage.dev"
+ALLOWED_ORIGINS = "https://primequiz-teacher.pages.dev,https://primequiz-student.pages.dev,http://localhost:5173,http://localhost:5174"
 # Optional: leave blank to use built-in Cloudflare Worker email/password teacher auth
 FIREBASE_PROJECT_ID = ""
 # Optional: sender address for automated password reset emails (requires RESEND_API_KEY secret)
@@ -26,4 +27,6 @@ RESET_FROM_EMAIL = "PrimeQuiz <noreply@primequiz.app>"
 # npx wrangler secret put BOT_TOKEN
 # npx wrangler secret put GEMINI_API_KEY
 # npx wrangler secret put SESSION_SECRET
+# npx wrangler secret put TIGRIS_ACCESS_KEY_ID
+# npx wrangler secret put TIGRIS_SECRET_ACCESS_KEY
 # (Optional) npx wrangler secret put RESEND_API_KEY

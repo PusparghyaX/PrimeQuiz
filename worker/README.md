@@ -1,6 +1,6 @@
 # PrimeQuiz Worker API (`worker/`)
 
-Serverless backend built on **Cloudflare Workers + Hono + D1 SQLite + R2 Media + Gemini Vision OCR**. Powers both the Teacher Portal (`teacher/`) and Student Exam App (`student/`) with zero VPS and zero bot webhooks.
+Serverless backend built on **Cloudflare Workers + Hono + D1 SQLite + Tigris Media (S3-compatible) + Gemini Vision OCR**. Powers both the Teacher Portal (`teacher/`) and Student Exam App (`student/`) with zero VPS and zero bot webhooks.
 
 ---
 
@@ -38,19 +38,22 @@ database_id = "<PASTE_YOUR_D1_DATABASE_ID_HERE>"
 migrations_dir = "migrations"
 ```
 
-Then run migrations, create the R2 bucket, set secrets, and deploy:
+Then run migrations, create a Tigris bucket, set secrets, and deploy:
 
 ```bash
 # 3. Apply all SQL migrations to your remote D1 database
 npx wrangler d1 migrations apply primequiz-db --remote
 
-# 4. Create the R2 bucket for cropped exam & option diagrams
-npx wrangler r2 bucket create primequiz-media
+# 4. Create a Tigris bucket for cropped exam & option diagrams
+#    (https://console.storage.dev or: npm install -g tigris && tigris login && tigris mk primequiz-media)
+#    Then set TIGRIS_BUCKET in wrangler.toml and create an access key for the bucket.
 
 # 5. Add required production secrets
 npx wrangler secret put BOT_TOKEN
 npx wrangler secret put GEMINI_API_KEY
 npx wrangler secret put SESSION_SECRET
+npx wrangler secret put TIGRIS_ACCESS_KEY_ID
+npx wrangler secret put TIGRIS_SECRET_ACCESS_KEY
 
 # (Optional) Enable automated password reset emails via Resend
 npx wrangler secret put RESEND_API_KEY
@@ -70,7 +73,7 @@ Note your deployed Worker URL (e.g., `https://primequiz-api.<your-subdomain>.wor
 | Binding | Type | Name | Purpose |
 | --- | --- | --- | --- |
 | `DB` | D1 Database | `primequiz-db` | Stores teachers, batches, enrollments, exams, questions, and attempts |
-| `MEDIA_BUCKET` | R2 Bucket | `primequiz-media` | Stores cropped question and option A–D diagram images |
+| `TIGRIS_BUCKET` | Tigris Bucket (S3) | `primequiz-media` | Stores cropped question and option A–D diagram images (an R2 `MEDIA_BUCKET` binding is also supported if present) |
 
 ### Encrypted Secrets (Set via `npx wrangler secret put <NAME>` or Cloudflare Dashboard → Worker → Settings → Variables and Secrets)
 
@@ -87,7 +90,7 @@ Note your deployed Worker URL (e.g., `https://primequiz-api.<your-subdomain>.wor
 | --- | --- | --- | --- |
 | `BOT_USERNAME` | **Yes** | `PrimeQuiz_Bot` | Your Telegram bot username **without** `@`. |
 | `APP_SHORT_NAME` | **Yes** | `app` | Your Telegram Mini App short name configured in `@BotFather`. |
-| `GEMINI_MODEL` | **Yes** | `gemini-flash-latest` | Gemini model used for OCR page parsing. |
+| `GEMINI_MODEL` | **Yes** | `gemini-4-hydrogen` | Gemini model used for OCR page parsing. |
 | `ALLOWED_ORIGINS` | **Yes** | `https://teacher.example.com,https://student.example.com` | Comma-separated allowed CORS origins for custom domains. *(All `*.pages.dev` origins are allowed automatically.)* |
 | `RESET_FROM_EMAIL` | Optional | `PrimeQuiz <noreply@primequiz.app>` | Verified Resend sender address for password reset emails. |
 | `FIREBASE_PROJECT_ID` | Optional | `""` *(blank)* | Only needed if you enable Firebase Teacher Auth instead of built-in Worker email/password auth. |

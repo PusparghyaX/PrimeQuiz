@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import { requireTeacherAuth } from '../auth/firebase.ts';
 import type { WorkerEnv, WorkerVariables } from '../types.ts';
+import { getMediaStore } from '../services/mediaStore.ts';
 
 const ALLOWED_MIME = new Set(['image/webp', 'image/png', 'image/jpeg', 'image/svg+xml']);
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
@@ -75,7 +76,7 @@ teacherMediaRoutes.post('/upload', async (c) => {
   const ext = extForMime(mimeType);
   const key = `diagrams/${safeTeacherId}/${Date.now()}-${crypto.randomUUID().slice(0, 10)}.${ext}`;
 
-  await c.env.MEDIA_BUCKET.put(key, bytes, {
+  await getMediaStore(c.env).put(key, bytes, {
     httpMetadata: {
       contentType: mimeType,
       cacheControl: 'public, max-age=31536000, immutable',
@@ -103,7 +104,7 @@ publicMediaRoutes.get('/:key{.+}', async (c) => {
     return c.json({ error: 'Invalid media key' }, 400);
   }
 
-  const object = await c.env.MEDIA_BUCKET.get(key);
+  const object = await getMediaStore(c.env).get(key);
   if (!object) {
     return c.json({ error: 'Media object not found' }, 404);
   }

@@ -56,7 +56,11 @@ export interface R2Bucket {
 
 export interface WorkerEnv {
   DB: D1Database;
-  MEDIA_BUCKET: R2Bucket;
+  MEDIA_BUCKET?: R2Bucket;
+  TIGRIS_BUCKET?: string;
+  TIGRIS_ENDPOINT?: string;
+  TIGRIS_ACCESS_KEY_ID?: string;
+  TIGRIS_SECRET_ACCESS_KEY?: string;
   BOT_TOKEN?: string;
   BOT_USERNAME?: string;
   APP_SHORT_NAME?: string;

@@ -4,7 +4,11 @@ GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
 SESSION_SECRET="REPLACE_WITH_RANDOM_64_CHAR_HEX_SECRET"
 BOT_USERNAME="PrimeQuiz_Bot"
 APP_SHORT_NAME="app"
-GEMINI_MODEL="gemini-flash-latest"
+GEMINI_MODEL="gemini-4-hydrogen"
+TIGRIS_BUCKET="primequiz-media"
+TIGRIS_ENDPOINT="https://t3.storage.dev"
+TIGRIS_ACCESS_KEY_ID=
+TIGRIS_SECRET_ACCESS_KEY=
 ALLOWED_ORIGINS="http://localhost:5173,http://localhost:5174"
 
 # Optional: automated password reset emails via Resend

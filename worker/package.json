@@ -12,6 +12,7 @@
     "test": "tsx --test src/services/schedule.test.ts src/services/scoring.test.ts src/services/telegram.test.ts src/worker.test.ts"
   },
   "dependencies": {
+    "aws4fetch": "^1.0.20",
     "hono": "^4.7.0"
   },
   "devDependencies": {
