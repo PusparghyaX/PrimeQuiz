@@ -1,0 +1,258 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { MotionConfig } from 'motion/react';
+import { apiRequest, clearAllAuthSessions, getSessionToken } from './api';
+import { DashboardLayout } from './components/layout/DashboardLayout';
+import { Login } from './components/Login';
+import { NotifyHost } from './components/NotifyHost';
+import { isFirebaseConfigured, subscribeFirebaseAuth } from './firebase';
+import { toastError } from './lib/notify';
+import { initTheme } from './lib/theme';
+import { AuthRecoveryPage } from './pages/AuthRecovery';
+import { ExamsPage } from './pages/Exams';
+import { HomePage } from './pages/Home';
+import { PublicInfoPage } from './pages/PublicInfo';
+import { ResultsPage } from './pages/Results';
+import { SettingsPage } from './pages/Settings';
+import { TelegramReviewPage } from './pages/TelegramReview';
+import type { Batch, Exam, OverviewResponse, TeacherProfile } from './types';
+
+function AuthenticatedWorkspace({
+  teacher,
+  botUsername,
+  appShortName,
+  onTeacherChange,
+  onLogout,
+}: {
+  teacher: TeacherProfile;
+  botUsername: string;
+  appShortName: string;
+  onTeacherChange: (t: TeacherProfile) => void;
+  onLogout: () => void;
+}) {
+  const [batches, setBatches] = useState<Batch[]>([]);
+  const [exams, setExams] = useState<Exam[]>([]);
+  const [overview, setOverview] = useState<OverviewResponse | null>(null);
+  const [activeBatchId, setActiveBatchId] = useState('');
+  const [loading, setLoading] = useState(true);
+
+  const loadWorkspace = useCallback(async () => {
+    setLoading(true);
+    try {
+      const qs = activeBatchId ? `?batchId=${encodeURIComponent(activeBatchId)}` : '';
+      const [batchesRes, examsRes, overviewRes] = await Promise.all([
+        apiRequest<{ batches: Batch[] }>('/api/teacher/batches'),
+        apiRequest<{ exams: Exam[] }>('/api/teacher/exams'),
+        apiRequest<OverviewResponse>(`/api/teacher/overview${qs}`),
+      ]);
+      setBatches(batchesRes.batches || []);
+      setExams(examsRes.exams || []);
+      setOverview(overviewRes);
+    } catch (err) {
+      const status = (err as { status?: number })?.status;
+      if (status === 401) {
+        onLogout();
+        return;
+      }
+      toastError(err instanceof Error ? err.message : 'Failed to load dashboard');
+    } finally {
+      setLoading(false);
+    }
+  }, [activeBatchId, onLogout]);
+
+  useEffect(() => {
+    void loadWorkspace();
+  }, [loadWorkspace]);
+
+  return (
+    <DashboardLayout
+      teacher={teacher}
+      batches={batches}
+      activeBatchId={activeBatchId}
+      onSelectBatch={setActiveBatchId}
+      recentAttempts={overview?.recentAttempts || []}
+      onLogout={onLogout}
+    >
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <HomePage
+              overview={overview}
+              loading={loading}
+              batches={batches}
+              exams={exams}
+              botUsername={botUsername}
+              appShortName={appShortName}
+              activeBatchId={activeBatchId}
+              onSelectBatch={setActiveBatchId}
+              onRefresh={() => void loadWorkspace()}
+            />
+          }
+        />
+        <Route
+          path="/exams"
+          element={
+            <ExamsPage
+              exams={exams}
+              batches={batches}
+              activeBatchId={activeBatchId}
+              botUsername={botUsername}
+              appShortName={appShortName}
+              onRefresh={() => void loadWorkspace()}
+            />
+          }
+        />
+        <Route
+          path="/results"
+          element={
+            <ResultsPage
+              exams={exams}
+              activeBatchId={activeBatchId}
+              onRefresh={() => void loadWorkspace()}
+            />
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <SettingsPage
+              teacher={teacher}
+              botUsername={botUsername}
+              appShortName={appShortName}
+              onProfileUpdated={onTeacherChange}
+              onLogout={onLogout}
+            />
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
+    </DashboardLayout>
+  );
+}
+
+export default function App() {
+  const [booting, setBooting] = useState(true);
+  const [teacher, setTeacher] = useState<TeacherProfile | null>(null);
+  const [botUsername, setBotUsername] = useState('PrimeQuiz_Bot');
+  const [appShortName, setAppShortName] = useState('app');
+
+  useEffect(() => {
+    initTheme();
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+
+    async function hydrateExistingSession() {
+      const token = getSessionToken();
+      if (!token) {
+        if (active) setBooting(false);
+        return;
+      }
+      try {
+        const res = await apiRequest<{
+          teacher: TeacherProfile;
+          botUsername?: string;
+          appShortName?: string;
+        }>('/api/auth/me');
+        if (active) {
+          setTeacher(res.teacher);
+          if (res.botUsername) setBotUsername(res.botUsername);
+          if (res.appShortName) setAppShortName(res.appShortName);
+        }
+      } catch {
+        await clearAllAuthSessions();
+        if (active) setTeacher(null);
+      } finally {
+        if (active) setBooting(false);
+      }
+    }
+
+    if (isFirebaseConfigured) {
+      const unsub = subscribeFirebaseAuth(async (fbUser) => {
+        if (!active) return;
+        if (!fbUser) {
+          await hydrateExistingSession();
+          return;
+        }
+        try {
+          const synced = await apiRequest<{
+            teacher: TeacherProfile;
+            botUsername?: string;
+            appShortName?: string;
+          }>('/api/teacher/sync-profile', {
+            method: 'POST',
+            body: JSON.stringify({
+              name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Teacher',
+            }),
+          });
+          if (active) {
+            setTeacher(synced.teacher);
+            if (synced.botUsername) setBotUsername(synced.botUsername);
+            if (synced.appShortName) setAppShortName(synced.appShortName);
+          }
+        } catch {
+          if (active) setTeacher(null);
+        } finally {
+          if (active) setBooting(false);
+        }
+      });
+      return () => {
+        active = false;
+        unsub();
+      };
+    }
+
+    void hydrateExistingSession();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleLogout = useCallback(async () => {
+    await clearAllAuthSessions();
+    setTeacher(null);
+  }, []);
+
+  return (
+    <MotionConfig reducedMotion="user">
+      <BrowserRouter>
+        <NotifyHost />
+        <Routes>
+          <Route path="/privacy" element={<PublicInfoPage kind="privacy" />} />
+          <Route path="/terms" element={<PublicInfoPage kind="terms" />} />
+          <Route path="/contact" element={<PublicInfoPage kind="contact" />} />
+          <Route path="/auth-recovery" element={<AuthRecoveryPage />} />
+          <Route path="/telegram/review" element={<TelegramReviewPage />} />
+          <Route
+            path="/*"
+            element={
+              booting ? (
+                <div className="min-h-dvh flex items-center justify-center bg-[#F5F6F8] dark:bg-[#0B0D10]">
+                  <div className="w-7 h-7 border-2 border-blue-600 dark:border-blue-500 border-t-transparent rounded-full animate-spin" />
+                </div>
+              ) : teacher ? (
+                <AuthenticatedWorkspace
+                  teacher={teacher}
+                  botUsername={botUsername}
+                  appShortName={appShortName}
+                  onTeacherChange={setTeacher}
+                  onLogout={() => void handleLogout()}
+                />
+              ) : (
+                <Login
+                  onAuthenticated={(t, bot, shortName) => {
+                    setTeacher(t);
+                    if (bot) setBotUsername(bot);
+                    if (shortName) setAppShortName(shortName);
+                  }}
+                />
+              )
+            }
+          />
+        </Routes>
+      </BrowserRouter>
+    </MotionConfig>
+  );
+}

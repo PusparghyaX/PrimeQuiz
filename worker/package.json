@@ -1,0 +1,24 @@
+{
+  "name": "primequiz-worker",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate:local": "wrangler d1 migrations apply primequiz-db --local",
+    "db:migrate:remote": "wrangler d1 migrations apply primequiz-db --remote",
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test src/services/schedule.test.ts src/services/scoring.test.ts src/services/telegram.test.ts src/worker.test.ts"
+  },
+  "dependencies": {
+    "hono": "^4.7.0"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20250401.0",
+    "@types/node": "^22.14.0",
+    "tsx": "^4.21.0",
+    "typescript": "^5.8.0",
+    "wrangler": "^4.0.0"
+  }
+}

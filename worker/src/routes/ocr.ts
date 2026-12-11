@@ -1,0 +1,570 @@
+import { Hono } from 'hono';
+import { requireTeacherAuth } from '../auth/firebase.ts';
+import { padNormalizedBox } from '../services/scoring.ts';
+import type { OptionLetter, WorkerEnv, WorkerVariables } from '../types.ts';
+
+export type DiagramTarget = 'question' | 'option_A' | 'option_B' | 'option_C' | 'option_D';
+
+export interface ParsedDiagramBox {
+  id: string;
+  box_2d: [number, number, number, number];
+  target: DiagramTarget;
+  label?: string;
+}
+
+export interface ParsedOcrQuestion {
+  question_text: string;
+  option_a: string;
+  option_b: string;
+  option_c: string;
+  option_d: string;
+  correct_option: OptionLetter;
+  explanation: string;
+  diagrams: ParsedDiagramBox[];
+}
+
+export const ocrRoutes = new Hono<{
+  Bindings: WorkerEnv;
+  Variables: WorkerVariables;
+}>();
+
+ocrRoutes.use('*', requireTeacherAuth);
+
+const OCR_SYSTEM_PROMPT = `You are a precision STEM exam digitizer for physics, chemistry, biology, and mathematics question papers.
+Extract EVERY multiple-choice question visible on the uploaded page image or PDF.
+
+Return strictly valid JSON with shape:
+{
+  "questions": [
+    {
+      "question_text": "Clean question stem using LaTeX ($...$ or $$...$$) for formulas, fractions, powers, vectors, Greek symbols, and units",
+      "option_a": "Option A text (or brief caption if Option A is a diagram)",
+      "option_b": "Option B text",
+      "option_c": "Option C text",
+      "option_d": "Option D text",
+      "correct_option": "A" | "B" | "C" | "D",
+      "explanation": "Concise step-by-step solution using LaTeX where helpful",
+      "diagrams": [
+        {
+          "box_2d": [ymin, xmin, ymax, xmax],
+          "target": "question" | "option_A" | "option_B" | "option_C" | "option_D"
+        }
+      ]
+    }
+  ]
+}
+
+CRITICAL RULES:
+1. Extract ALL questions on the page in reading order. Strip leading question numbers (like "1.", "Q2)") from question_text and strip option prefixes ("(a)", "A.", "(1)") from option_a..option_d.
+2. For EVERY figure, circuit, graph, ray diagram, free-body diagram, geometric figure, table, or chemical structure:
+   - Add an entry in "diagrams" with normalized 0..1000 coordinates "box_2d": [ymin, xmin, ymax, xmax].
+   - Include ALL labels, axes, arrows, tick marks, and captions belonging to the figure. Do NOT include question paragraph text or unrelated neighboring questions inside the box.
+   - Set "target" accurately: "question" if it belongs to the question stem, or "option_A" / "option_B" / "option_C" / "option_D" if the options themselves are diagrams/graphs.
+   - If a question has NO figure/diagram, return "diagrams": [].
+3. Wrap mathematical expressions, subscripts, superscripts, Greek symbols, and scientific units in LaTeX ($...$ or $$...$$). Remember to double-escape every backslash in JSON strings (e.g. "\\\\frac{1}{2}", "\\\\theta"). Preserve Bengali/Hindi/English text faithfully if present.
+4. Determine "correct_option" ("A", "B", "C", or "D"): if an answer key/tick is shown on the page use it; otherwise solve the question carefully and set "correct_option" and "explanation".
+5. Output ONLY valid JSON.`;
+
+const OCR_RESPONSE_SCHEMA = {
+  type: 'OBJECT',
+  properties: {
+    questions: {
+      type: 'ARRAY',
+      items: {
+        type: 'OBJECT',
+        properties: {
+          question_text: { type: 'STRING' },
+          option_a: { type: 'STRING' },
+          option_b: { type: 'STRING' },
+          option_c: { type: 'STRING' },
+          option_d: { type: 'STRING' },
+          correct_option: { type: 'STRING', enum: ['A', 'B', 'C', 'D'] },
+          explanation: { type: 'STRING' },
+          diagrams: {
+            type: 'ARRAY',
+            items: {
+              type: 'OBJECT',
+              properties: {
+                box_2d: {
+                  type: 'ARRAY',
+                  items: { type: 'NUMBER' },
+                },
+                target: {
+                  type: 'STRING',
+                  enum: ['question', 'option_A', 'option_B', 'option_C', 'option_D'],
+                },
+              },
+              required: ['box_2d', 'target'],
+            },
+          },
+        },
+        required: [
+          'question_text',
+          'option_a',
+          'option_b',
+          'option_c',
+          'option_d',
+          'correct_option',
+          'diagrams',
+        ],
+      },
+    },
+  },
+  required: ['questions'],
+};
+
+const VALID_TARGETS = new Set<DiagramTarget>([
+  'question',
+  'option_A',
+  'option_B',
+  'option_C',
+  'option_D',
+]);
+
+const LETTERS: OptionLetter[] = ['A', 'B', 'C', 'D'];
+
+export function normalizeOcrCorrectOption(raw: unknown): OptionLetter {
+  if (typeof raw === 'number' && Number.isFinite(raw)) {
+    const idx = Math.trunc(raw);
+    if (idx >= 0 && idx <= 3) return LETTERS[idx];
+    if (idx >= 1 && idx <= 4) return LETTERS[idx - 1];
+  }
+  const s = String(raw ?? '').trim().toUpperCase();
+  if (s === 'A' || s === 'B' || s === 'C' || s === 'D') return s;
+  if (/^[0-3]$/.test(s)) return LETTERS[Number(s)];
+  if (/^[1-4]$/.test(s)) return LETTERS[Number(s) - 1];
+  const letterMatch = /\b([A-D])\b/.exec(s);
+  if (letterMatch) return letterMatch[1] as OptionLetter;
+  return 'A';
+}
+
+/**
+ * Restores LaTeX commands accidentally turned into JSON control characters
+ * when an LLM emits single-escaped `\frac`, `\theta`, `\beta`, `\rho`, `\nu`, etc.
+ */
+export function sanitizeLatexControlChars(input: string): string {
+  if (!input) return '';
+  return input
+    .replace(/\f(?=[a-zA-Z])/g, '\\f')
+    .replace(/\t(?=(?:heta|imes|an|ext|o\b|au|riangle|ilde|op))/g, '\\t')
+    .replace(/\x08(?=[a-zA-Z])/g, '\\b')
+    .replace(/\r(?=(?:ho|ight|m\b|angle|ad))/g, '\\r')
+    .trim();
+}
+
+/**
+ * Escapes stray single backslashes inside JSON string literals (e.g. `\alpha`, `\sqrt`, `\{`)
+ * while preserving valid JSON escapes (`\"`, `\\`, `\/`, `\uXXXX`, `\n`, etc.).
+ */
+export function repairLatexJson(raw: string): string {
+  let out = '';
+  let inString = false;
+  let i = 0;
+
+  while (i < raw.length) {
+    const ch = raw[i];
+    if (!inString) {
+      if (ch === '"') inString = true;
+      out += ch;
+      i += 1;
+      continue;
+    }
+
+    if (ch === '"') {
+      inString = false;
+      out += ch;
+      i += 1;
+      continue;
+    }
+
+    if (ch === '\\') {
+      const next = raw[i + 1];
+      if (!next) {
+        out += '\\\\';
+        i += 1;
+        continue;
+      }
+      // If it's a valid JSON escape that is NOT a LaTeX command like \frac, \theta, \beta, \rho
+      const rest = raw.slice(i + 1);
+      const looksLikeLatexCtrl =
+        (next === 'f' && /^f(?:rac|orall|lat)/.test(rest)) ||
+        (next === 't' && /^t(?:heta|imes|an|ext|au|ilde|o[^a-zA-Z]|riangle)/.test(rest)) ||
+        (next === 'b' && /^b(?:eta|ar|inom|old|ig|egin|ackslash)/.test(rest)) ||
+        (next === 'r' && /^r(?:ho|ight|angle|m\b|ad)/.test(rest)) ||
+        (next === 'n' && /^n(?:u\b|abla|eq|eg|ot|i\b|ewline)/.test(rest));
+
+      if (looksLikeLatexCtrl) {
+        out += '\\\\' + next;
+        i += 2;
+        continue;
+      }
+
+      if (next === '"' || next === '\\' || next === '/' || next === 'b' || next === 'f' || next === 'n' || next === 'r' || next === 't') {
+        out += '\\' + next;
+        i += 2;
+        continue;
+      }
+      if (next === 'u' && /^[0-9a-fA-F]{4}/.test(raw.slice(i + 2, i + 6))) {
+        out += raw.slice(i, i + 6);
+        i += 6;
+        continue;
+      }
+
+      // Invalid JSON escape such as \alpha, \sqrt, \cdot, \{, \}, \pi -> double-escape it
+      out += '\\\\' + next;
+      i += 2;
+      continue;
+    }
+
+    // Raw unescaped newlines inside JSON strings
+    if (ch === '\n') {
+      out += '\\n';
+      i += 1;
+      continue;
+    }
+    if (ch === '\r') {
+      out += '\\r';
+      i += 1;
+      continue;
+    }
+
+    out += ch;
+    i += 1;
+  }
+
+  return out;
+}
+
+export function parseJsonRobust(rawText: string): unknown {
+  const cleaned = rawText
+    .replace(/^```json\s*/i, '')
+    .replace(/^```\s*/i, '')
+    .replace(/```\s*$/i, '')
+    .trim();
+
+  const tryParse = (candidate: string): unknown => {
+    try {
+      return JSON.parse(candidate);
+    } catch {
+      return JSON.parse(repairLatexJson(candidate));
+    }
+  };
+
+  try {
+    return tryParse(cleaned);
+  } catch {
+    const firstBrace = cleaned.indexOf('{');
+    const lastBrace = cleaned.lastIndexOf('}');
+    if (firstBrace >= 0 && lastBrace > firstBrace) {
+      return tryParse(cleaned.slice(firstBrace, lastBrace + 1));
+    }
+    const firstBracket = cleaned.indexOf('[');
+    const lastBracket = cleaned.lastIndexOf(']');
+    if (firstBracket >= 0 && lastBracket > firstBracket) {
+      return tryParse(cleaned.slice(firstBracket, lastBracket + 1));
+    }
+    throw new Error('Invalid JSON structure from OCR model');
+  }
+}
+
+function normalizeBoxCoordinates(raw: unknown): [number, number, number, number] | null {
+  if (Array.isArray(raw) && raw.length === 4) {
+    const nums = raw.map((n) => Number(n));
+    if (nums.some((n) => !Number.isFinite(n))) return null;
+    const maxVal = Math.max(...nums.map((n) => Math.abs(n)));
+    const scale = maxVal > 0 && maxVal <= 1.05 ? 1000 : 1;
+    const [ymin, xmin, ymax, xmax] = nums.map((n) => Math.round(n * scale));
+    if (ymax <= ymin || xmax <= xmin) return null;
+    return [ymin, xmin, ymax, xmax];
+  }
+
+  if (raw && typeof raw === 'object') {
+    const o = raw as Record<string, unknown>;
+    const x = Number(o.x);
+    const y = Number(o.y);
+    const width = Number(o.width);
+    const height = Number(o.height);
+    if ([x, y, width, height].every((n) => Number.isFinite(n)) && width > 0 && height > 0) {
+      const scale = Math.max(x + width, y + height) <= 1.05 ? 1000 : 1;
+      return [
+        Math.round(y * scale),
+        Math.round(x * scale),
+        Math.round((y + height) * scale),
+        Math.round((x + width) * scale),
+      ];
+    }
+  }
+  return null;
+}
+
+export function normalizeParsedQuestions(raw: unknown): ParsedOcrQuestion[] {
+  const list = Array.isArray((raw as { questions?: unknown[] })?.questions)
+    ? (raw as { questions: unknown[] }).questions
+    : Array.isArray(raw)
+      ? raw
+      : [];
+
+  return list
+    .map((item, qIdx) => {
+      const obj = (item || {}) as Record<string, unknown>;
+      const legacyOptions = Array.isArray(obj.options)
+        ? obj.options.map((o) => sanitizeLatexControlChars(String(o ?? '')))
+        : [];
+
+      const questionText = sanitizeLatexControlChars(
+        String(obj.question_text ?? obj.question ?? '')
+      );
+      const optionA = sanitizeLatexControlChars(String(obj.option_a ?? legacyOptions[0] ?? ''));
+      const optionB = sanitizeLatexControlChars(String(obj.option_b ?? legacyOptions[1] ?? ''));
+      const optionC = sanitizeLatexControlChars(String(obj.option_c ?? legacyOptions[2] ?? ''));
+      const optionD = sanitizeLatexControlChars(String(obj.option_d ?? legacyOptions[3] ?? ''));
+
+      const correct_option = normalizeOcrCorrectOption(
+        obj.correct_option ?? obj.answer ?? 'A'
+      );
+
+      const diagrams: ParsedDiagramBox[] = [];
+      const rawDiagrams = Array.isArray(obj.diagrams) ? obj.diagrams : [];
+      rawDiagrams.forEach((d, dIdx) => {
+        const dObj = (d || {}) as Record<string, unknown>;
+        const coords = normalizeBoxCoordinates(dObj.box_2d ?? dObj.bbox ?? dObj);
+        if (!coords) return;
+
+        const targetRaw = String(dObj.target || 'question') as DiagramTarget;
+        const target: DiagramTarget = VALID_TARGETS.has(targetRaw) ? targetRaw : 'question';
+
+        const padded = padNormalizedBox(coords, 30);
+        diagrams.push({
+          id: `box-${qIdx + 1}-${dIdx + 1}-${crypto.randomUUID().slice(0, 6)}`,
+          box_2d: padded,
+          target,
+        });
+      });
+
+      if (diagrams.length === 0 && obj.image_bbox) {
+        const coords = normalizeBoxCoordinates(obj.image_bbox);
+        if (coords) {
+          diagrams.push({
+            id: `box-${qIdx + 1}-1-${crypto.randomUUID().slice(0, 6)}`,
+            box_2d: padNormalizedBox(coords, 30),
+            target: 'question',
+          });
+        }
+      }
+
+      return {
+        question_text: questionText,
+        option_a: optionA,
+        option_b: optionB,
+        option_c: optionC,
+        option_d: optionD,
+        correct_option,
+        explanation: sanitizeLatexControlChars(String(obj.explanation || '')),
+        diagrams,
+      };
+    })
+    .filter((q) => q.question_text.length > 0);
+}
+
+export function buildModelCandidates(configured?: string): string[] {
+  // Prioritize fast, reliably available vision models first
+  const defaults = [
+    'gemini-3-flash-preview',
+    'gemini-3.5-flash-lite',
+    'gemini-4-hydrogen',
+    'gemini-flash-latest',
+  ];
+  const preferred = (configured || '').trim();
+  const deprecated = new Set([
+    'gemini-1.5-flash',
+    'gemini-1.5-pro',
+    'gemini-pro',
+    'gemini-2.0-flash',
+    'gemini-2.0-pro',
+    'gemini-2.0-flash-thinking',
+    'gemini-2.5-flash',
+    'gemini-2.5-flash-lite',
+    'gemini-flash-latest',
+  ]);
+  const seen = new Set<string>();
+  const out: string[] = [];
+
+  for (const m of [preferred && !deprecated.has(preferred) ? preferred : '', ...defaults]) {
+    if (!m || seen.has(m)) continue;
+    seen.add(m);
+    out.push(m);
+  }
+  return out;
+}
+
+function buildGenerationConfig(model: string): Record<string, unknown> {
+  const cfg: Record<string, unknown> = {
+    responseMimeType: 'application/json',
+    responseSchema: OCR_RESPONSE_SCHEMA,
+  };
+
+  // Gemini 4 series forbids deprecated sampling parameters (temperature, topP, topK)
+  if (model.startsWith('gemini-4-')) {
+    cfg.thinkingConfig = { thinkingLevel: 'LOW' };
+  } else if (model === 'gemini-3.5-flash-lite') {
+    cfg.thinkingConfig = { thinkingLevel: 'MINIMAL' };
+  } else if (model.startsWith('gemini-3-')) {
+    cfg.thinkingConfig = { thinkingLevel: 'LOW' };
+  } else {
+    cfg.temperature = 0.1;
+  }
+
+  return cfg;
+}
+
+function extractGeminiJsonText(data: {
+  candidates?: Array<{
+    content?: {
+      parts?: Array<{ text?: string; thought?: boolean }>;
+    };
+  }>;
+}): string {
+  const parts = data.candidates?.[0]?.content?.parts || [];
+  for (let i = parts.length - 1; i >= 0; i -= 1) {
+    const p = parts[i];
+    if (!p?.thought && typeof p?.text === 'string' && p.text.trim()) {
+      return p.text.trim();
+    }
+  }
+  for (const p of parts) {
+    if (typeof p?.text === 'string' && p.text.trim()) {
+      return p.text.trim();
+    }
+  }
+  return '';
+}
+
+ocrRoutes.post('/parse-page', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    imageBase64?: string;
+    fileBase64?: string;
+    mimeType?: string;
+  };
+
+  const rawBase64 =
+    typeof body.imageBase64 === 'string' && body.imageBase64.trim()
+      ? body.imageBase64.trim()
+      : typeof body.fileBase64 === 'string'
+        ? body.fileBase64.trim()
+        : '';
+
+  if (!rawBase64) {
+    return c.json({ error: 'imageBase64 is required' }, 400);
+  }
+
+  const cleanedBase64 = rawBase64.replace(/^data:[^;]+;base64,/, '');
+  if (cleanedBase64.length > 14_000_000) {
+    return c.json({ error: 'Page image exceeds 10MB limit' }, 413);
+  }
+
+  const mimeType =
+    typeof body.mimeType === 'string' &&
+    /^(image\/(png|jpeg|jpg|webp)|application\/pdf)$/i.test(body.mimeType)
+      ? body.mimeType.toLowerCase() === 'image/jpg'
+        ? 'image/jpeg'
+        : body.mimeType.toLowerCase()
+      : 'image/jpeg';
+
+  const apiKey = (c.env.GEMINI_API_KEY || '').trim();
+  if (!apiKey || /^(MY_|REPLACE_WITH_|DEMO_|YOUR_)/i.test(apiKey)) {
+    return c.json(
+      {
+        error:
+          'GEMINI_API_KEY is not configured yet. Please add your Gemini API key in Settings > Secrets.',
+      },
+      503
+    );
+  }
+
+  const models = buildModelCandidates(c.env.GEMINI_MODEL);
+  let lastErrorStatus = 502;
+  let lastErrorText = 'Gemini Vision OCR request failed';
+
+  for (const model of models) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
+      model
+    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+
+    const generationConfig = buildGenerationConfig(model);
+
+    try {
+      const res = await fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'User-Agent': 'aistudio-build',
+        },
+        signal: AbortSignal.timeout(45_000),
+        body: JSON.stringify({
+          contents: [
+            {
+              role: 'user',
+              parts: [
+                { text: OCR_SYSTEM_PROMPT },
+                {
+                  inline_data: {
+                    mime_type: mimeType,
+                    data: cleanedBase64,
+                  },
+                },
+              ],
+            },
+          ],
+          generationConfig,
+        }),
+      });
+
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        lastErrorStatus = res.status;
+        lastErrorText = `Model ${model} returned ${res.status}: ${errText.slice(0, 220)}`;
+        if ([400, 404, 429, 500, 502, 503].includes(res.status)) {
+          continue;
+        }
+        return c.json(
+          { error: `Gemini Vision OCR failed (${res.status})`, details: errText.slice(0, 300) },
+          502
+        );
+      }
+
+      const data = (await res.json()) as {
+        candidates?: Array<{
+          content?: {
+            parts?: Array<{ text?: string; thought?: boolean }>;
+          };
+        }>;
+      };
+
+      const rawText = extractGeminiJsonText(data);
+      if (!rawText) {
+        lastErrorText = `Model ${model} returned an empty response`;
+        continue;
+      }
+
+      const parsed = parseJsonRobust(rawText);
+      const questions = normalizeParsedQuestions(parsed);
+
+      return c.json({
+        questions,
+        model,
+        paddingAppliedPercent: 3,
+      });
+    } catch (err) {
+      lastErrorText = err instanceof Error ? err.message : 'OCR processing failed';
+      continue;
+    }
+  }
+
+  return c.json(
+    {
+      error: `Gemini Vision OCR could not process this page (${lastErrorStatus})`,
+      details: lastErrorText,
+    },
+    502
+  );
+});

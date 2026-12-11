@@ -1,0 +1,186 @@
+// Minimal Web-Standard Cloudflare D1 & R2 interfaces so the worker compiles
+// cleanly in both Wrangler and monorepo TypeScript checks.
+
+export interface D1Result<T = Record<string, unknown>> {
+  results: T[];
+  success: boolean;
+  meta: {
+    changes?: number;
+    last_row_id?: number;
+    duration?: number;
+  };
+}
+
+export interface D1PreparedStatement {
+  bind(...values: unknown[]): D1PreparedStatement;
+  first<T = Record<string, unknown>>(colName?: string): Promise<T | null>;
+  run<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+  all<T = Record<string, unknown>>(): Promise<D1Result<T>>;
+}
+
+export interface D1Database {
+  prepare(query: string): D1PreparedStatement;
+  batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]>;
+  exec?(query: string): Promise<unknown>;
+}
+
+export interface R2ObjectBody {
+  key: string;
+  size: number;
+  etag?: string;
+  httpMetadata?: {
+    contentType?: string;
+    cacheControl?: string;
+  };
+  arrayBuffer(): Promise<ArrayBuffer>;
+  body?: ReadableStream<Uint8Array> | null;
+}
+
+export interface R2PutOptions {
+  httpMetadata?: {
+    contentType?: string;
+    cacheControl?: string;
+  };
+  customMetadata?: Record<string, string>;
+}
+
+export interface R2Bucket {
+  put(
+    key: string,
+    value: ArrayBuffer | ArrayBufferView | ReadableStream | string | Blob,
+    options?: R2PutOptions
+  ): Promise<unknown>;
+  get(key: string): Promise<R2ObjectBody | null>;
+  delete(key: string | string[]): Promise<void>;
+}
+
+export interface WorkerEnv {
+  DB: D1Database;
+  MEDIA_BUCKET: R2Bucket;
+  BOT_TOKEN?: string;
+  BOT_USERNAME?: string;
+  APP_SHORT_NAME?: string;
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  FIREBASE_PROJECT_ID?: string;
+  SESSION_SECRET?: string;
+  ALLOWED_ORIGINS?: string;
+  RESEND_API_KEY?: string;
+  RESET_FROM_EMAIL?: string;
+}
+
+export interface AuthenticatedTeacher {
+  uid: string;
+  email: string;
+  name: string;
+  picture?: string;
+}
+
+export type DeliveryMode = 'telegram' | 'website';
+export type ExamStatus = 'published' | 'scheduled' | 'closed' | 'draft';
+export type OptionLetter = 'A' | 'B' | 'C' | 'D';
+export type StudentType = 'telegram' | 'website';
+export type AttemptStatus = 'in_progress' | 'submitted' | 'expired';
+export type AttemptMode = 'ranked' | 'practice';
+
+export interface TeacherRow {
+  id: string;
+  email: string;
+  password_hash?: string;
+  name: string;
+  institute_name: string;
+  created_at: number;
+}
+
+export interface BatchRow {
+  id: string;
+  teacher_id: string;
+  name: string;
+  description: string;
+  join_code?: string | null;
+  created_at: number;
+}
+
+export interface BatchEnrollmentRow {
+  id: string;
+  batch_id: string;
+  teacher_id: string;
+  student_type: StudentType;
+  student_tg_id: string | null;
+  student_name: string;
+  student_roll: string;
+  student_username: string;
+  enrolled_at: number;
+}
+
+export interface ExamRow {
+  id: string;
+  teacher_id: string;
+  batch_id: string | null;
+  public_code: string;
+  title: string;
+  description: string;
+  delivery_mode: DeliveryMode;
+  duration_minutes: number;
+  positive_marks: number;
+  negative_marks: number;
+  starts_at: number | null;
+  ends_at: number | null;
+  allow_multiple_attempts: number;
+  show_solutions_after: number;
+  send_tg_receipt: number;
+  require_roll_in_web: number;
+  allow_practice_after_close?: number;
+  status: ExamStatus;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface QuestionRow {
+  id: string;
+  exam_id: string;
+  order_index: number;
+  question_text: string;
+  question_diagram_url: string | null;
+  option_a: string;
+  option_a_diagram_url: string | null;
+  option_b: string;
+  option_b_diagram_url: string | null;
+  option_c: string;
+  option_c_diagram_url: string | null;
+  option_d: string;
+  option_d_diagram_url: string | null;
+  correct_option: OptionLetter;
+  explanation: string;
+  marks_override: number | null;
+  negative_override: number | null;
+}
+
+export interface AttemptRow {
+  id: string;
+  exam_id: string;
+  teacher_id: string;
+  student_type: StudentType;
+  student_tg_id: string | null;
+  student_name: string;
+  student_roll: string;
+  student_username: string;
+  session_token_hash: string;
+  status: AttemptStatus;
+  attempt_mode?: AttemptMode;
+  auto_submitted?: number;
+  answers_json: string;
+  score: number;
+  max_score: number;
+  correct_count: number;
+  wrong_count: number;
+  skipped_count: number;
+  started_at: number;
+  expires_at: number;
+  submitted_at: number | null;
+  time_taken_seconds: number;
+}
+
+export type WorkerVariables = {
+  teacher: AuthenticatedTeacher;
+};

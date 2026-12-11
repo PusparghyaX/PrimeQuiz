@@ -1,0 +1,29 @@
+name = "primequiz-api"
+main = "src/index.ts"
+compatibility_date = "2025-02-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "primequiz-db"
+database_id = "REPLACE_WITH_YOUR_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[[r2_buckets]]
+binding = "MEDIA_BUCKET"
+bucket_name = "primequiz-media"
+
+[vars]
+BOT_USERNAME = "PrimeQuiz_Bot"
+APP_SHORT_NAME = "app"
+GEMINI_MODEL = "gemini-flash-latest"
+ALLOWED_ORIGINS = "http://localhost:5173,http://localhost:5174"
+# Optional: leave blank to use built-in Cloudflare Worker email/password teacher auth
+FIREBASE_PROJECT_ID = ""
+# Optional: sender address for automated password reset emails (requires RESEND_API_KEY secret)
+RESET_FROM_EMAIL = "PrimeQuiz <noreply@primequiz.app>"
+
+# Set sensitive secrets via Wrangler CLI before deploying:
+# npx wrangler secret put BOT_TOKEN
+# npx wrangler secret put GEMINI_API_KEY
+# npx wrangler secret put SESSION_SECRET
+# (Optional) npx wrangler secret put RESEND_API_KEY

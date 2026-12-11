@@ -1,0 +1,240 @@
+export type OptionKey = 'A' | 'B' | 'C' | 'D';
+export type DeliveryMode = 'website' | 'telegram';
+export type ExamStatus = 'live' | 'upcoming' | 'ended';
+export type EffectiveExamStatus = 'LIVE' | 'SCHEDULED' | 'ENDED';
+export type AttemptMode = 'ranked' | 'practice';
+export type BatchBucket = 'live' | 'scheduled' | 'past';
+export type KickoutReason = 'WINDOW_ENDED' | 'TIME_ENDED' | null;
+
+export type NavigationTab = 'home' | 'exams' | 'results' | 'leaderboard' | 'profile';
+
+export type AppScreen =
+  | 'home'
+  | 'exams'
+  | 'exam-details'
+  | 'live-exam'
+  | 'exam-review'
+  | 'results'
+  | 'answers'
+  | 'leaderboard'
+  | 'profile';
+
+export interface TelegramUser {
+  id: number;
+  first_name: string;
+  last_name?: string;
+  username?: string;
+  photo_url?: string;
+}
+
+export interface BatchInfo {
+  id: string;
+  name: string;
+  description: string;
+  join_code: string;
+  teacher_name: string;
+  institute_name: string;
+  exam_count?: number;
+  student_count?: number;
+  tgInviteLink?: string;
+}
+
+export interface StoredBatchMembership {
+  enrollmentId: string;
+  joinCode: string;
+  batchId: string;
+  batchName: string;
+  enrolledAt: number;
+}
+
+export interface SavedStudentIdentity {
+  name: string;
+  rollNumber: string;
+}
+
+export interface ExamMeta {
+  id: string;
+  public_code: string;
+  title: string;
+  subject: string;
+  description: string;
+  instructions: string[];
+  duration_minutes: number;
+  question_count: number;
+  marks_per_question: number;
+  negative_marks: number;
+  delivery_mode: DeliveryMode;
+  require_roll_in_web: boolean;
+  status: ExamStatus;
+  effective_status?: EffectiveExamStatus;
+  bucket?: BatchBucket;
+  starts_at?: number | null;
+  ends_at?: number | null;
+  can_start?: boolean;
+  attempt_mode_on_start?: AttemptMode | null;
+  allow_practice_after_close?: boolean;
+  allow_practice_reattempt: boolean;
+  allow_multiple_attempts?: boolean;
+  show_solutions_after?: boolean;
+  total_participants: number;
+  scheduled_label: string;
+  created_by: string;
+  institute_name?: string;
+  batch_id?: string | null;
+  batch_name?: string | null;
+  tgLink?: string;
+  server_now?: number;
+}
+
+export interface EnrolledBatchFeed {
+  enrollmentId: string;
+  enrolledAt: number;
+  batch: BatchInfo;
+  exams: ExamMeta[];
+  grouped: {
+    live: ExamMeta[];
+    scheduled: ExamMeta[];
+    past: ExamMeta[];
+  };
+}
+
+export interface ExamQuestion {
+  id: string;
+  index: number;
+  subject_topic: string;
+  question_text: string;
+  question_diagram_url?: string | null;
+  question_diagram_caption?: string | null;
+  options: Record<OptionKey, string>;
+  option_a_diagram_url?: string | null;
+  option_b_diagram_url?: string | null;
+  option_c_diagram_url?: string | null;
+  option_d_diagram_url?: string | null;
+  correct_option?: OptionKey;
+  explanation?: string;
+  marks?: number;
+  negative_marks?: number;
+}
+
+export interface LocalAttemptState {
+  attemptId: string;
+  sessionToken?: string;
+  examCode: string;
+  examTitle: string;
+  isPractice: boolean;
+  attemptMode: AttemptMode;
+  countsForLeaderboard: boolean;
+  candidateName: string;
+  rollNumber: string;
+  startedAt: number;
+  expiresAt?: number;
+  windowEndsAt?: number | null;
+  durationSeconds: number;
+  remainingSeconds: number;
+  currentIndex: number;
+  answers: Record<string, OptionKey>;
+  markedIds: string[];
+  visitedIds: string[];
+  lastSyncedAt: number | null;
+}
+
+export interface ActiveAttemptSession {
+  attemptId: string;
+  sessionToken: string;
+  exam: ExamMeta;
+  questions: ExamQuestion[];
+  isPractice: boolean;
+  attemptMode: AttemptMode;
+  countsForLeaderboard: boolean;
+  candidateName: string;
+  rollNumber: string;
+  startedAt: number;
+  serverNow: number;
+  expiresAt: number;
+  windowEndsAt?: number | null;
+  durationSeconds: number;
+}
+
+export interface QuestionReviewItem {
+  question: ExamQuestion;
+  selectedOption: OptionKey | null;
+  correctOption: OptionKey;
+  isCorrect: boolean;
+  isUnanswered: boolean;
+  marksAwarded: number;
+}
+
+export interface AttemptResultRecord {
+  attemptId: string;
+  examCode: string;
+  examTitle: string;
+  subject: string;
+  candidateName: string;
+  rollNumber: string;
+  isPractice: boolean;
+  attemptMode: AttemptMode;
+  countsForLeaderboard: boolean;
+  autoSubmitted?: boolean;
+  kickoutReason?: KickoutReason;
+  submittedAt: number;
+  timeTakenSeconds: number;
+  durationSeconds: number;
+  score: number;
+  maxScore: number;
+  percentage: number;
+  accuracy: number;
+  correctCount: number;
+  incorrectCount: number;
+  unansweredCount: number;
+  rank: number | null;
+  totalParticipants: number;
+  solutionsHidden?: boolean;
+  reviewItems: QuestionReviewItem[];
+}
+
+export interface AutoSaveResult {
+  saved: boolean;
+  autoSubmitted: boolean;
+  kickedOut: boolean;
+  reason?: KickoutReason;
+  remainingSeconds?: number;
+  expiresAt?: number;
+  result?: AttemptResultRecord;
+}
+
+export interface LeaderboardEntry {
+  rank: number;
+  attemptId: string;
+  studentName: string;
+  rollNumber?: string;
+  score: number;
+  maxScore: number;
+  percentage: number;
+  accuracy: number;
+  timeTakenSeconds: number;
+  submittedAt: number;
+  isCurrentUser?: boolean;
+}
+
+export interface DirectLinkTarget {
+  examCode: string | null;
+  batchCode: string | null;
+  attemptId: string | null;
+  forceTelegramGate: boolean;
+}
+
+export interface FormulaItem {
+  id: string;
+  category: 'Physics' | 'Chemistry' | 'Mathematics' | 'Constants';
+  name: string;
+  expression: string;
+  notes: string;
+}
+
+export type PaletteStatus =
+  | 'current'
+  | 'answered'
+  | 'marked'
+  | 'answered-marked'
+  | 'visited'
+  | 'unvisited';

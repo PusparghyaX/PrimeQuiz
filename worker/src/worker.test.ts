@@ -1,0 +1,548 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { createLocalRuntime } from './test-utils/localRuntime.ts';
+import workerApp from './index.ts';
+import { normalizeOcrCorrectOption, normalizeParsedQuestions } from './routes/ocr.ts';
+import type { WorkerEnv } from './types.ts';
+
+test('OCR answer & bounding box normalization handles letters, indices, and +3% padding', () => {
+  assert.equal(normalizeOcrCorrectOption('B'), 'B');
+  assert.equal(normalizeOcrCorrectOption(0), 'A');
+  assert.equal(normalizeOcrCorrectOption(2), 'C');
+  assert.equal(normalizeOcrCorrectOption('4'), 'D');
+
+  const parsed = normalizeParsedQuestions({
+    questions: [
+      {
+        question_text: 'Find acceleration $a$',
+        option_a: '$2\\,m/s^2$',
+        option_b: '$5\\,m/s^2$',
+        option_c: '$8\\,m/s^2$',
+        option_d: '$10\\,m/s^2$',
+        correct_option: 'B',
+        diagrams: [{ box_2d: [100, 200, 300, 400], target: 'question' }],
+      },
+      {
+        question: 'Legacy shape with image_bbox',
+        options: ['Opt 1', 'Opt 2', 'Opt 3', 'Opt 4'],
+        answer: 2,
+        image_bbox: { x: 0.1, y: 0.2, width: 0.3, height: 0.4 },
+      },
+    ],
+  });
+
+  assert.equal(parsed.length, 2);
+  assert.deepEqual(parsed[0].diagrams[0].box_2d, [70, 170, 330, 430]);
+  assert.equal(parsed[1].correct_option, 'C');
+  assert.deepEqual(parsed[1].diagrams[0].box_2d, [170, 70, 630, 430]);
+});
+
+test('Worker enforces real teacher auth, multi-teacher isolation, dual-mode exam delivery, and R2 media', async () => {
+  const { db, bucket } = await createLocalRuntime();
+  const env: WorkerEnv = {
+    DB: db,
+    MEDIA_BUCKET: bucket,
+    BOT_TOKEN: '123456:TEST_TOKEN',
+    BOT_USERNAME: 'PrimeQuiz_Bot',
+    APP_SHORT_NAME: 'app',
+    SESSION_SECRET: 'test-session-secret-0123456789abcdef',
+  };
+
+  // 1. Register Teacher A and Teacher B using real /api/auth/register
+  const regARes = await workerApp.fetch(
+    new Request('http://localhost/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Prof. Pusparghya Roy',
+        email: 'pusparghya@primequiz.edu',
+        password: 'strong-password-123',
+        institute_name: 'Prime STEM Academy',
+      }),
+    }),
+    env
+  );
+  assert.equal(regARes.status, 201);
+  const regA = (await regARes.json()) as { token: string; teacher: { id: string } };
+  const teacherAToken = regA.token;
+
+  // Login verification works & wrong password fails
+  const badLogin = await workerApp.fetch(
+    new Request('http://localhost/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'pusparghya@primequiz.edu', password: 'wrong' }),
+    }),
+    env
+  );
+  assert.equal(badLogin.status, 401);
+
+  const regBRes = await workerApp.fetch(
+    new Request('http://localhost/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Other Teacher',
+        email: 'other@school.edu',
+        password: 'another-password-123',
+      }),
+    }),
+    env
+  );
+  assert.equal(regBRes.status, 201);
+  const { token: teacherBToken } = (await regBRes.json()) as { token: string };
+
+  // 2. Teacher A creates Telegram exam & Website exam + questions
+  const createTgExam = await workerApp.fetch(
+    new Request('http://localhost/api/teacher/exams', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${teacherAToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        title: 'Mechanics Mock 01',
+        delivery_mode: 'telegram',
+        duration_minutes: 30,
+        positive_marks: 4,
+        negative_marks: 1,
+        status: 'published',
+      }),
+    }),
+    env
+  );
+  assert.equal(createTgExam.status, 201);
+  const { exam: tgExam } = (await createTgExam.json()) as {
+    exam: { id: string; public_code: string; tgLink: string };
+  };
+
+  const createWebExam = await workerApp.fetch(
+    new Request('http://localhost/api/teacher/exams', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${teacherAToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        title: 'DC Circuits Web Quiz',
+        delivery_mode: 'website',
+        duration_minutes: 20,
+        positive_marks: 4,
+        negative_marks: 1,
+        require_roll_in_web: true,
+        status: 'published',
+      }),
+    }),
+    env
+  );
+  assert.equal(createWebExam.status, 201);
+  const { exam: webExam } = (await createWebExam.json()) as {
+    exam: { id: string; public_code: string };
+  };
+
+  const saveQs = await workerApp.fetch(
+    new Request(`http://localhost/api/teacher/exams/${webExam.id}/questions`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${teacherAToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        questions: [
+          {
+            id: 'q1',
+            question_text: 'Find current $I = V/R$ for $12V$ across $6\\Omega$',
+            option_a: '$2\\,A$',
+            option_b: '$4\\,A$',
+            option_c: '$6\\,A$',
+            option_d: '$1\\,A$',
+            correct_option: 'A',
+          },
+          {
+            id: 'q2',
+            question_text: 'Power $P = V^2/R$ for $12V$ across $6\\Omega$',
+            option_a: '$12\\,W$',
+            option_b: '$20\\,W$',
+            option_c: '$24\\,W$',
+            option_d: '$36\\,W$',
+            correct_option: 'C',
+          },
+        ],
+      }),
+    }),
+    env
+  );
+  assert.equal(saveQs.status, 200);
+
+  // 3. Multi-teacher isolation: Teacher B sees 0 of Teacher A's exams and gets 404 on Teacher A's exam
+  const bExamsRes = await workerApp.fetch(
+    new Request('http://localhost/api/teacher/exams', {
+      headers: { Authorization: `Bearer ${teacherBToken}` },
+    }),
+    env
+  );
+  assert.equal(bExamsRes.status, 200);
+  const bExams = (await bExamsRes.json()) as { exams: unknown[] };
+  assert.equal(bExams.exams.length, 0);
+
+  const bForbiddenRes = await workerApp.fetch(
+    new Request(`http://localhost/api/teacher/exams/${tgExam.id}`, {
+      headers: { Authorization: `Bearer ${teacherBToken}` },
+    }),
+    env
+  );
+  assert.equal(bForbiddenRes.status, 404);
+
+  // 4. Telegram-only exam blocks browser start with 403 TELEGRAM_ONLY + tgLink
+  const tgBlockedRes = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${tgExam.public_code}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studentName: 'Web Guest' }),
+    }),
+    env
+  );
+  assert.equal(tgBlockedRes.status, 403);
+  const tgBlockedBody = (await tgBlockedRes.json()) as { code: string; tgLink: string };
+  assert.equal(tgBlockedBody.code, 'TELEGRAM_ONLY');
+  assert.ok(
+    tgBlockedBody.tgLink.includes(`https://t.me/PrimeQuiz_Bot/app?startapp=exam_${tgExam.public_code}`)
+  );
+
+  // 5. Website exam allows guest start & grades submission atomically
+  const webStartRes = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${webExam.public_code}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studentName: 'Aarav Mitra', studentRoll: 'ROLL-404' }),
+    }),
+    env
+  );
+  assert.equal(webStartRes.status, 201);
+  const started = (await webStartRes.json()) as {
+    attemptId: string;
+    sessionToken: string;
+    questions: Array<{ id: string; correct_option?: string }>;
+  };
+  assert.equal(started.questions.length, 2);
+  assert.equal(started.questions[0].correct_option, undefined);
+
+  const submitRes = await workerApp.fetch(
+    new Request(`http://localhost/api/attempts/${started.attemptId}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionToken: started.sessionToken,
+        answers: { q1: 'A', q2: 'B' },
+      }),
+    }),
+    env
+  );
+  assert.equal(submitRes.status, 200);
+  const submitted = (await submitRes.json()) as {
+    scorecard: { score: number; maxScore: number; correctCount: number; wrongCount: number };
+  };
+  assert.equal(submitted.scorecard.score, 3);
+  assert.equal(submitted.scorecard.maxScore, 8);
+  assert.equal(submitted.scorecard.correctCount, 1);
+  assert.equal(submitted.scorecard.wrongCount, 1);
+
+  // 6. R2 media upload & immutable cache retrieval
+  const uploadRes = await workerApp.fetch(
+    new Request('http://localhost/api/teacher/media/upload', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${teacherAToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        dataUrl: 'data:image/webp;base64,UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=',
+      }),
+    }),
+    env
+  );
+  assert.equal(uploadRes.status, 201);
+  const uploaded = (await uploadRes.json()) as { url: string };
+  assert.ok(uploaded.url.startsWith('/api/media/diagrams/'));
+
+  const fetchMediaRes = await workerApp.fetch(
+    new Request(`http://localhost${uploaded.url}`),
+    env
+  );
+  assert.equal(fetchMediaRes.status, 200);
+  assert.equal(fetchMediaRes.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+});
+
+test('Scheduled window hard-cutoff auto-submit, practice-after-close leaderboard exclusion, and batch enrollment feed', async () => {
+  const { db, bucket } = await createLocalRuntime();
+  const env: WorkerEnv = {
+    DB: db,
+    MEDIA_BUCKET: bucket,
+    BOT_TOKEN: '123456:TEST_TOKEN',
+    BOT_USERNAME: 'PrimeQuiz_Bot',
+    APP_SHORT_NAME: 'app',
+    SESSION_SECRET: 'test-session-secret-0123456789abcdef',
+  };
+
+  // Register teacher
+  const regRes = await workerApp.fetch(
+    new Request('http://localhost/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Sir Physics',
+        email: 'sir@physics.edu',
+        password: 'strong-password-123',
+        institute_name: 'Prime Academy',
+      }),
+    }),
+    env
+  );
+  assert.equal(regRes.status, 201);
+  const { token } = (await regRes.json()) as { token: string };
+
+  // Create Batch -> receives auto join_code
+  const batchRes = await workerApp.fetch(
+    new Request('http://localhost/api/teacher/batches', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'JEE 2026 Batch A', description: 'Physics & Math' }),
+    }),
+    env
+  );
+  assert.equal(batchRes.status, 201);
+  const { batch } = (await batchRes.json()) as {
+    batch: { id: string; join_code: string };
+  };
+  assert.ok(batch.join_code && batch.join_code.length === 6);
+
+  const now = Date.now();
+
+  // Helper to create an exam with 1 question
+  const createExam = async (payload: Record<string, unknown>) => {
+    const res = await workerApp.fetch(
+      new Request('http://localhost/api/teacher/exams', {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          batch_id: batch.id,
+          delivery_mode: 'website',
+          duration_minutes: 30,
+          positive_marks: 4,
+          negative_marks: 1,
+          ...payload,
+        }),
+      }),
+      env
+    );
+    assert.equal(res.status, 201);
+    const { exam } = (await res.json()) as {
+      exam: { id: string; public_code: string; allow_practice_after_close: number };
+    };
+    await workerApp.fetch(
+      new Request(`http://localhost/api/teacher/exams/${exam.id}/questions`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          questions: [
+            {
+              id: `q-${exam.id}`,
+              question_text: 'Unit of force?',
+              option_a: 'Newton',
+              option_b: 'Joule',
+              option_c: 'Watt',
+              option_d: 'Pascal',
+              correct_option: 'A',
+            },
+          ],
+        }),
+      }),
+      env
+    );
+    return exam;
+  };
+
+  // 1. Live scheduled exam (started 5 min ago, ends in 10 min -> hard cutoff < 30 min duration!)
+  const openEndsAt = now + 10 * 60 * 1000;
+  const liveWindowExam = await createExam({
+    title: 'Live Window Test',
+    status: 'scheduled',
+    starts_at: now - 5 * 60 * 1000,
+    ends_at: openEndsAt,
+  });
+  assert.equal(liveWindowExam.allow_practice_after_close, 1);
+
+  // 2. Future scheduled exam (locked until start)
+  await createExam({
+    title: 'Upcoming Test',
+    status: 'scheduled',
+    starts_at: now + 60 * 60 * 1000,
+    ends_at: now + 120 * 60 * 1000,
+  });
+
+  // 3. Past ended exam (window closed 1 hour ago, default allow_practice_after_close = 1)
+  const pastExam = await createExam({
+    title: 'Past Practice Test',
+    status: 'scheduled',
+    starts_at: now - 120 * 60 * 1000,
+    ends_at: now - 60 * 60 * 1000,
+  });
+
+  // Student starts Live Window Test -> ranked mode, expiresAt strictly capped at openEndsAt
+  const rankedStartRes = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${liveWindowExam.public_code}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studentName: 'Riya Das', studentRoll: '101' }),
+    }),
+    env
+  );
+  assert.equal(rankedStartRes.status, 201);
+  const rankedStart = (await rankedStartRes.json()) as {
+    attemptId: string;
+    sessionToken: string;
+    attemptMode: string;
+    countsForLeaderboard: boolean;
+    expiresAt: number;
+  };
+  assert.equal(rankedStart.attemptMode, 'ranked');
+  assert.equal(rankedStart.countsForLeaderboard, true);
+  assert.equal(rankedStart.expiresAt, openEndsAt);
+
+  // Simulate time ending on that ranked attempt -> PATCH /save auto-submits & kicks out!
+  await db
+    .prepare('UPDATE attempts SET expires_at = ? WHERE id = ?')
+    .bind(Date.now() - 1000, rankedStart.attemptId)
+    .run();
+
+  const saveAfterCutoffRes = await workerApp.fetch(
+    new Request(`http://localhost/api/attempts/${rankedStart.attemptId}/save`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionToken: rankedStart.sessionToken,
+        answers: { [`q-${liveWindowExam.id}`]: 'A' },
+      }),
+    }),
+    env
+  );
+  assert.equal(saveAfterCutoffRes.status, 200);
+  const kicked = (await saveAfterCutoffRes.json()) as {
+    autoSubmitted: boolean;
+    kickedOut: boolean;
+    scorecard: { score: number; rank: number };
+  };
+  assert.equal(kicked.autoSubmitted, true);
+  assert.equal(kicked.kickedOut, true);
+  assert.equal(kicked.scorecard.score, 4);
+  assert.equal(kicked.scorecard.rank, 1);
+
+  // Student starts Past Practice Test after window closed -> allowed as unranked practice!
+  const practiceStartRes = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${pastExam.public_code}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studentName: 'Late Practicer', studentRoll: '202' }),
+    }),
+    env
+  );
+  assert.equal(practiceStartRes.status, 201);
+  const practiceStart = (await practiceStartRes.json()) as {
+    attemptId: string;
+    sessionToken: string;
+    attemptMode: string;
+    countsForLeaderboard: boolean;
+  };
+  assert.equal(practiceStart.attemptMode, 'practice');
+  assert.equal(practiceStart.countsForLeaderboard, false);
+
+  const practiceSubmitRes = await workerApp.fetch(
+    new Request(`http://localhost/api/attempts/${practiceStart.attemptId}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionToken: practiceStart.sessionToken,
+        answers: { [`q-${pastExam.id}`]: 'A' },
+      }),
+    }),
+    env
+  );
+  assert.equal(practiceSubmitRes.status, 200);
+  const practiceSubmit = (await practiceSubmitRes.json()) as {
+    countsForLeaderboard: boolean;
+    scorecard: { score: number; rank: number | null };
+  };
+  assert.equal(practiceSubmit.countsForLeaderboard, false);
+  assert.equal(practiceSubmit.scorecard.score, 4);
+  assert.equal(practiceSubmit.scorecard.rank, null);
+
+  // Leaderboard for Past Practice Test must NOT include practice attempt!
+  const lbRes = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${pastExam.public_code}/leaderboard`),
+    env
+  );
+  assert.equal(lbRes.status, 200);
+  const lb = (await lbRes.json()) as { leaderboard: unknown[] };
+  assert.equal(lb.leaderboard.length, 0);
+
+  // Student enrolls in batch and receives ALL exams grouped into live / scheduled / past!
+  const enrollRes = await workerApp.fetch(
+    new Request(`http://localhost/api/batch/${batch.join_code}/enroll`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studentName: 'Ananya Sen', studentRoll: 'JEE-09' }),
+    }),
+    env
+  );
+  assert.equal(enrollRes.status, 201);
+  const enrolled = (await enrollRes.json()) as {
+    enrollment: { id: string };
+    grouped: {
+      live: Array<{ title: string; can_start: boolean; attempt_mode_on_start: string }>;
+      scheduled: Array<{ title: string; can_start: boolean; attempt_mode_on_start: string | null }>;
+      past: Array<{ title: string; can_start: boolean; attempt_mode_on_start: string }>;
+    };
+  };
+  assert.equal(enrolled.grouped.live.length, 1);
+  assert.equal(enrolled.grouped.live[0].can_start, true);
+  assert.equal(enrolled.grouped.live[0].attempt_mode_on_start, 'ranked');
+
+  assert.equal(enrolled.grouped.scheduled.length, 1);
+  assert.equal(enrolled.grouped.scheduled[0].can_start, false);
+  assert.equal(enrolled.grouped.scheduled[0].attempt_mode_on_start, null);
+
+  assert.equal(enrolled.grouped.past.length, 1);
+  assert.equal(enrolled.grouped.past[0].can_start, true);
+  assert.equal(enrolled.grouped.past[0].attempt_mode_on_start, 'practice');
+
+  // Student fetches enrolled batches feed via enrollmentIds
+  const myBatchesRes = await workerApp.fetch(
+    new Request(`http://localhost/api/student/batches?enrollmentIds=${enrolled.enrollment.id}`),
+    env
+  );
+  assert.equal(myBatchesRes.status, 200);
+  const myBatches = (await myBatchesRes.json()) as { batches: Array<{ exams: unknown[] }> };
+  assert.equal(myBatches.batches.length, 1);
+  assert.equal(myBatches.batches[0].exams.length, 3);
+
+  // Verify cross-origin OPTIONS preflight from Cloudflare Pages returns 204 and allows PATCH
+  const corsRes = await workerApp.fetch(
+    new Request(`http://localhost/api/attempts/test-id/save`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://primequiz-student.pages.dev',
+        'Access-Control-Request-Method': 'PATCH',
+        'Access-Control-Request-Headers': 'Content-Type, X-Attempt-Token',
+      },
+    }),
+    env
+  );
+  assert.equal(corsRes.status, 204);
+  assert.equal(
+    corsRes.headers.get('access-control-allow-origin'),
+    'https://primequiz-student.pages.dev'
+  );
+  assert.ok(corsRes.headers.get('access-control-allow-methods')?.includes('PATCH'));
+});
+
+

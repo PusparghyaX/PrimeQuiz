@@ -1,0 +1,925 @@
+import type {
+  ActiveAttemptSession,
+  AttemptMode,
+  AttemptResultRecord,
+  AutoSaveResult,
+  BatchInfo,
+  EffectiveExamStatus,
+  EnrolledBatchFeed,
+  ExamMeta,
+  ExamQuestion,
+  ExamStatus,
+  KickoutReason,
+  LeaderboardEntry,
+  OptionKey,
+  QuestionReviewItem,
+  SavedStudentIdentity,
+  StoredBatchMembership,
+  TelegramUser,
+} from './types';
+import {
+  buildTelegramDirectLink,
+  formatWindowTimestamp,
+  normalizeBatchCode,
+  resolveMediaUrl,
+} from './utils/examLogic';
+
+const RESULTS_STORAGE_KEY = 'qb_student_results_v2';
+const BOOKMARKS_STORAGE_KEY = 'qb_student_bookmarks_v2';
+const BATCHES_STORAGE_KEY = 'qb_student_batches_v1';
+const IDENTITY_STORAGE_KEY = 'qb_student_identity_v1';
+
+export const APP_CONFIG = {
+  apiBaseUrl: (import.meta.env.VITE_API_BASE_URL ?? '').trim(),
+  tgBotUsername: (import.meta.env.VITE_TG_BOT_USERNAME || 'PrimeQuiz_Bot')
+    .replace(/^@/, '')
+    .trim(),
+  tgAppName: (import.meta.env.VITE_TG_APP_NAME || 'app')
+    .replace(/^\/+|\/+$/g, '')
+    .trim(),
+};
+
+export class ApiError extends Error {
+  status: number;
+  code?: string;
+  startsAt?: number | null;
+  endsAt?: number | null;
+  tgLink?: string;
+  attemptId?: string;
+
+  constructor(
+    message: string,
+    status: number,
+    extra?: {
+      code?: string;
+      startsAt?: number | null;
+      endsAt?: number | null;
+      tgLink?: string;
+      attemptId?: string;
+    }
+  ) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.code = extra?.code;
+    this.startsAt = extra?.startsAt;
+    this.endsAt = extra?.endsAt;
+    this.tgLink = extra?.tgLink;
+    this.attemptId = extra?.attemptId;
+  }
+}
+
+export interface TelegramWebAppWindow {
+  Telegram?: {
+    WebApp?: {
+      initData?: string;
+      initDataUnsafe?: {
+        user?: TelegramUser;
+        start_param?: string;
+      };
+      ready?: () => void;
+      expand?: () => void;
+    };
+  };
+}
+
+export function getTelegramContext(): {
+  initData: string;
+  user: TelegramUser | null;
+  startParam: string | null;
+  isInsideTelegram: boolean;
+} {
+  const tg = (window as unknown as TelegramWebAppWindow).Telegram?.WebApp;
+  const initData = tg?.initData ?? '';
+  const user = tg?.initDataUnsafe?.user ?? null;
+  const startParam = tg?.initDataUnsafe?.start_param ?? null;
+  return {
+    initData,
+    user,
+    startParam,
+    isInsideTelegram: Boolean(initData || user),
+  };
+}
+
+function buildAuthHeaders(): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  const { initData } = getTelegramContext();
+  if (initData) {
+    headers['X-Telegram-Init-Data'] = initData;
+  }
+  return headers;
+}
+
+function apiUrl(path: string): string {
+  const base = APP_CONFIG.apiBaseUrl.replace(/\/+$/, '');
+  return `${base}${path}`;
+}
+
+async function fetchWorkerJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(apiUrl(path), {
+    ...init,
+    headers: {
+      ...buildAuthHeaders(),
+      ...(init?.headers || {}),
+    },
+  });
+
+  const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (!res.ok) {
+    const message =
+      typeof payload.error === 'string' && payload.error.trim()
+        ? payload.error
+        : `Request failed (HTTP ${res.status})`;
+    throw new ApiError(message, res.status, {
+      code: typeof payload.code === 'string' ? payload.code : undefined,
+      startsAt: typeof payload.starts_at === 'number' ? payload.starts_at : null,
+      endsAt: typeof payload.ends_at === 'number' ? payload.ends_at : null,
+      tgLink: typeof payload.tgLink === 'string' ? payload.tgLink : undefined,
+      attemptId: typeof payload.attemptId === 'string' ? payload.attemptId : undefined,
+    });
+  }
+  return payload as T;
+}
+
+// Local persistence helpers
+function readStoredResults(): AttemptResultRecord[] {
+  try {
+    const raw = localStorage.getItem(RESULTS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+function writeStoredResults(records: AttemptResultRecord[]): void {
+  try {
+    localStorage.setItem(RESULTS_STORAGE_KEY, JSON.stringify(records));
+  } catch {
+    // ignore storage quota errors
+  }
+}
+
+export function getStoredBatchMemberships(): StoredBatchMembership[] {
+  try {
+    const raw = localStorage.getItem(BATCHES_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function saveBatchMembership(item: StoredBatchMembership): StoredBatchMembership[] {
+  const cleanCode = normalizeBatchCode(item.joinCode) || item.joinCode.toUpperCase();
+  const nextItem: StoredBatchMembership = { ...item, joinCode: cleanCode };
+  const existing = getStoredBatchMemberships().filter(
+    (b) => b.joinCode.toUpperCase() !== cleanCode && b.batchId !== item.batchId
+  );
+  const next = [nextItem, ...existing];
+  try {
+    localStorage.setItem(BATCHES_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+export function removeBatchMembership(joinCode: string): StoredBatchMembership[] {
+  const clean = (joinCode || '').trim().toUpperCase();
+  const next = getStoredBatchMemberships().filter((b) => b.joinCode.toUpperCase() !== clean);
+  try {
+    localStorage.setItem(BATCHES_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+export function getSavedStudentIdentity(): SavedStudentIdentity {
+  try {
+    const raw = localStorage.getItem(IDENTITY_STORAGE_KEY);
+    if (!raw) return { name: '', rollNumber: '' };
+    const parsed = JSON.parse(raw) as Partial<SavedStudentIdentity>;
+    return {
+      name: typeof parsed.name === 'string' ? parsed.name : '',
+      rollNumber: typeof parsed.rollNumber === 'string' ? parsed.rollNumber : '',
+    };
+  } catch {
+    return { name: '', rollNumber: '' };
+  }
+}
+
+export function saveStudentIdentity(identity: SavedStudentIdentity): void {
+  try {
+    localStorage.setItem(
+      IDENTITY_STORAGE_KEY,
+      JSON.stringify({
+        name: identity.name.trim(),
+        rollNumber: identity.rollNumber.trim(),
+      })
+    );
+  } catch {
+    // ignore
+  }
+}
+
+export function getBookmarkedQuestionIds(): string[] {
+  try {
+    const raw = localStorage.getItem(BOOKMARKS_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch {
+    return [];
+  }
+}
+
+export function toggleBookmarkedQuestionId(questionId: string): string[] {
+  const current = new Set(getBookmarkedQuestionIds());
+  if (current.has(questionId)) {
+    current.delete(questionId);
+  } else {
+    current.add(questionId);
+  }
+  const next = Array.from(current);
+  try {
+    localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // ignore
+  }
+  return next;
+}
+
+// Worker payload mappers
+interface WorkerExamPayload {
+  id: string;
+  public_code: string;
+  title: string;
+  description?: string;
+  delivery_mode: 'telegram' | 'website';
+  duration_minutes: number;
+  positive_marks: number;
+  negative_marks: number;
+  starts_at?: number | null;
+  ends_at?: number | null;
+  allow_multiple_attempts?: boolean;
+  show_solutions_after?: boolean;
+  require_roll_in_web?: boolean;
+  allow_practice_after_close?: boolean;
+  status?: string;
+  effective_status?: EffectiveExamStatus;
+  bucket?: 'live' | 'scheduled' | 'past';
+  can_start?: boolean;
+  attempt_mode_on_start?: AttemptMode | null;
+  question_count?: number;
+  attempt_count?: number;
+  batch_id?: string | null;
+  batch_name?: string | null;
+  teacher_name?: string;
+  institute_name?: string;
+  tgLink?: string;
+}
+
+interface WorkerQuestionPayload {
+  id: string;
+  order_index?: number;
+  question_text: string;
+  question_diagram_url?: string | null;
+  option_a: string;
+  option_a_diagram_url?: string | null;
+  option_b: string;
+  option_b_diagram_url?: string | null;
+  option_c: string;
+  option_c_diagram_url?: string | null;
+  option_d: string;
+  option_d_diagram_url?: string | null;
+  correct_option?: OptionKey;
+  explanation?: string;
+  marks_override?: number | null;
+  negative_override?: number | null;
+  selected_option?: OptionKey | null;
+  result_status?: 'correct' | 'wrong' | 'skipped';
+  marks_awarded?: number;
+}
+
+interface WorkerScorecardPayload {
+  score: number;
+  maxScore: number;
+  percentage: number;
+  correctCount: number;
+  wrongCount: number;
+  skippedCount: number;
+  rank: number | null;
+  totalSubmitted?: number;
+  timeTakenSeconds: number;
+}
+
+function mapEffectiveToExamStatus(
+  effective?: EffectiveExamStatus,
+  rawStatus?: string
+): ExamStatus {
+  if (effective === 'SCHEDULED') return 'upcoming';
+  if (effective === 'ENDED') return 'ended';
+  if (effective === 'LIVE') return 'live';
+  if (rawStatus === 'scheduled') return 'upcoming';
+  if (rawStatus === 'closed') return 'ended';
+  return 'live';
+}
+
+function buildDefaultInstructions(raw: WorkerExamPayload): string[] {
+  const pos = raw.positive_marks ?? 4;
+  const neg = raw.negative_marks ?? 0;
+  const rules: string[] = [
+    `Each question carries +${pos} mark${pos === 1 ? '' : 's'}${
+      neg > 0 ? ` with -${neg} negative marking for wrong answers.` : ' with no negative marking.'
+    }`,
+    `Total duration is ${raw.duration_minutes} minutes. Progress autosaves continuously to the server.`,
+  ];
+
+  if (raw.ends_at) {
+    rules.push(
+      `Scheduled open window closes at ${formatWindowTimestamp(raw.ends_at)}. Active ranked attempts auto-submit automatically when time ends.`
+    );
+  }
+  if (raw.allow_practice_after_close !== false) {
+    rules.push(
+      'After the scheduled window closes, any student can still take this exam in Practice Mode (unranked, not listed on the leaderboard).'
+    );
+  }
+  return rules;
+}
+
+function mapWorkerExamToMeta(
+  raw: WorkerExamPayload,
+  serverNow?: number,
+  fallbackBatch?: { id?: string; name?: string; teacher_name?: string; institute_name?: string }
+): ExamMeta {
+  const status = mapEffectiveToExamStatus(raw.effective_status, raw.status);
+  const allowPractice = raw.allow_practice_after_close !== false;
+  const scheduledLabel = raw.starts_at
+    ? raw.ends_at
+      ? `${formatWindowTimestamp(raw.starts_at)} – ${formatWindowTimestamp(raw.ends_at)}`
+      : `Starts ${formatWindowTimestamp(raw.starts_at)}`
+    : status === 'ended'
+    ? allowPractice
+      ? 'Practice Open'
+      : 'Closed'
+    : 'Live Now';
+
+  const batchName = raw.batch_name || fallbackBatch?.name || null;
+  const teacherName = raw.teacher_name || fallbackBatch?.teacher_name || 'Instructor';
+  const instituteName = raw.institute_name || fallbackBatch?.institute_name || '';
+
+  return {
+    id: raw.id,
+    public_code: raw.public_code,
+    title: raw.title,
+    subject: batchName || instituteName || 'Assessment',
+    description:
+      raw.description?.trim() ||
+      `Timed MCQ assessment by ${teacherName}${instituteName ? ` · ${instituteName}` : ''}.`,
+    instructions: buildDefaultInstructions(raw),
+    duration_minutes: raw.duration_minutes,
+    question_count: raw.question_count ?? 0,
+    marks_per_question: raw.positive_marks,
+    negative_marks: raw.negative_marks,
+    delivery_mode: raw.delivery_mode,
+    require_roll_in_web: Boolean(raw.require_roll_in_web),
+    status,
+    effective_status: raw.effective_status,
+    bucket: raw.bucket,
+    starts_at: raw.starts_at ?? null,
+    ends_at: raw.ends_at ?? null,
+    can_start: raw.can_start,
+    attempt_mode_on_start: raw.attempt_mode_on_start ?? null,
+    allow_practice_after_close: allowPractice,
+    allow_practice_reattempt: allowPractice,
+    allow_multiple_attempts: Boolean(raw.allow_multiple_attempts),
+    show_solutions_after: raw.show_solutions_after !== false,
+    total_participants: raw.attempt_count ?? 0,
+    scheduled_label: scheduledLabel,
+    created_by: teacherName,
+    institute_name: instituteName,
+    batch_id: raw.batch_id ?? fallbackBatch?.id ?? null,
+    batch_name: batchName,
+    tgLink:
+      raw.tgLink ||
+      buildTelegramDirectLink(raw.public_code, APP_CONFIG.tgBotUsername, APP_CONFIG.tgAppName),
+    server_now: serverNow,
+  };
+}
+
+function mapWorkerQuestion(q: WorkerQuestionPayload, idx: number, fallbackTopic: string): ExamQuestion {
+  return {
+    id: q.id,
+    index: typeof q.order_index === 'number' ? q.order_index : idx,
+    subject_topic: fallbackTopic,
+    question_text: q.question_text,
+    question_diagram_url: resolveMediaUrl(q.question_diagram_url, APP_CONFIG.apiBaseUrl),
+    options: {
+      A: q.option_a,
+      B: q.option_b,
+      C: q.option_c,
+      D: q.option_d,
+    },
+    option_a_diagram_url: resolveMediaUrl(q.option_a_diagram_url, APP_CONFIG.apiBaseUrl),
+    option_b_diagram_url: resolveMediaUrl(q.option_b_diagram_url, APP_CONFIG.apiBaseUrl),
+    option_c_diagram_url: resolveMediaUrl(q.option_c_diagram_url, APP_CONFIG.apiBaseUrl),
+    option_d_diagram_url: resolveMediaUrl(q.option_d_diagram_url, APP_CONFIG.apiBaseUrl),
+    correct_option: q.correct_option,
+    explanation: q.explanation,
+    marks: q.marks_override ?? undefined,
+    negative_marks: q.negative_override ?? undefined,
+  };
+}
+
+function mapWorkerSubmissionToRecord(params: {
+  session: ActiveAttemptSession;
+  attemptId: string;
+  attemptMode: AttemptMode;
+  countsForLeaderboard: boolean;
+  autoSubmitted: boolean;
+  kickoutReason?: KickoutReason;
+  scorecard: WorkerScorecardPayload;
+  solutions: WorkerQuestionPayload[] | null;
+}): AttemptResultRecord {
+  const {
+    session,
+    attemptId,
+    attemptMode,
+    countsForLeaderboard,
+    autoSubmitted,
+    kickoutReason,
+    scorecard,
+    solutions,
+  } = params;
+
+  const attemptedCount = (scorecard.correctCount || 0) + (scorecard.wrongCount || 0);
+  const accuracy =
+    attemptedCount > 0
+      ? Math.round(((scorecard.correctCount || 0) / attemptedCount) * 1000) / 10
+      : 0;
+
+  const reviewItems: QuestionReviewItem[] = Array.isArray(solutions)
+    ? solutions.map((sq, idx) => {
+        const mappedQ = mapWorkerQuestion(sq, idx, session.exam.subject);
+        const selectedOption = sq.selected_option ?? null;
+        const correctOption: OptionKey = sq.correct_option || 'A';
+        const isUnanswered = selectedOption === null || sq.result_status === 'skipped';
+        const isCorrect = !isUnanswered && sq.result_status === 'correct';
+        return {
+          question: mappedQ,
+          selectedOption,
+          correctOption,
+          isCorrect,
+          isUnanswered,
+          marksAwarded: typeof sq.marks_awarded === 'number' ? sq.marks_awarded : 0,
+        };
+      })
+    : [];
+
+  return {
+    attemptId,
+    examCode: session.exam.public_code,
+    examTitle: session.exam.title,
+    subject: session.exam.subject,
+    candidateName: session.candidateName,
+    rollNumber: session.rollNumber,
+    isPractice: attemptMode === 'practice',
+    attemptMode,
+    countsForLeaderboard,
+    autoSubmitted,
+    kickoutReason: kickoutReason ?? null,
+    submittedAt: Date.now(),
+    timeTakenSeconds: scorecard.timeTakenSeconds,
+    durationSeconds: session.durationSeconds,
+    score: scorecard.score,
+    maxScore: scorecard.maxScore,
+    percentage: scorecard.percentage,
+    accuracy,
+    correctCount: scorecard.correctCount,
+    incorrectCount: scorecard.wrongCount,
+    unansweredCount: scorecard.skippedCount,
+    rank: countsForLeaderboard ? scorecard.rank : null,
+    totalParticipants: countsForLeaderboard ? scorecard.totalSubmitted ?? 0 : 0,
+    solutionsHidden: solutions === null,
+    reviewItems,
+  };
+}
+
+function persistResultRecord(record: AttemptResultRecord): void {
+  const existing = readStoredResults().filter((r) => r.attemptId !== record.attemptId);
+  writeStoredResults([record, ...existing]);
+}
+
+// ---- Batch Enrollment & Student Exam Feed APIs ----
+
+export async function getBatchPreview(joinCode: string): Promise<BatchInfo> {
+  const clean = normalizeBatchCode(joinCode);
+  if (!clean) {
+    throw new ApiError('Enter a valid batch code.', 400);
+  }
+  const res = await fetchWorkerJson<{ batch: BatchInfo }>(
+    `/api/batch/${encodeURIComponent(clean)}`
+  );
+  return res.batch;
+}
+
+export async function enrollInBatch(params: {
+  joinCode: string;
+  studentName: string;
+  studentRoll: string;
+}): Promise<EnrolledBatchFeed> {
+  const clean = normalizeBatchCode(params.joinCode);
+  if (!clean) {
+    throw new ApiError('Enter a valid batch code.', 400);
+  }
+  const res = await fetchWorkerJson<{
+    enrollment: { id: string; enrolled_at: number };
+    serverNow: number;
+    batch: BatchInfo;
+    exams: WorkerExamPayload[];
+    grouped: {
+      live: WorkerExamPayload[];
+      scheduled: WorkerExamPayload[];
+      past: WorkerExamPayload[];
+    };
+  }>(`/api/batch/${encodeURIComponent(clean)}/enroll`, {
+    method: 'POST',
+    body: JSON.stringify({
+      studentName: params.studentName.trim(),
+      studentRoll: params.studentRoll.trim(),
+    }),
+  });
+
+  if (params.studentName.trim()) {
+    saveStudentIdentity({
+      name: params.studentName.trim(),
+      rollNumber: params.studentRoll.trim(),
+    });
+  }
+
+  saveBatchMembership({
+    enrollmentId: res.enrollment.id,
+    joinCode: res.batch.join_code || clean,
+    batchId: res.batch.id,
+    batchName: res.batch.name,
+    enrolledAt: res.enrollment.enrolled_at || Date.now(),
+  });
+
+  const fallback = {
+    id: res.batch.id,
+    name: res.batch.name,
+    teacher_name: res.batch.teacher_name,
+    institute_name: res.batch.institute_name,
+  };
+
+  return {
+    enrollmentId: res.enrollment.id,
+    enrolledAt: res.enrollment.enrolled_at || Date.now(),
+    batch: res.batch,
+    exams: (res.exams || []).map((e) => mapWorkerExamToMeta(e, res.serverNow, fallback)),
+    grouped: {
+      live: (res.grouped?.live || []).map((e) => mapWorkerExamToMeta(e, res.serverNow, fallback)),
+      scheduled: (res.grouped?.scheduled || []).map((e) =>
+        mapWorkerExamToMeta(e, res.serverNow, fallback)
+      ),
+      past: (res.grouped?.past || []).map((e) => mapWorkerExamToMeta(e, res.serverNow, fallback)),
+    },
+  };
+}
+
+export async function listStudentBatches(): Promise<EnrolledBatchFeed[]> {
+  const stored = getStoredBatchMemberships();
+  const tgCtx = getTelegramContext();
+  if (stored.length === 0 && !tgCtx.initData) {
+    return [];
+  }
+
+  const params = new URLSearchParams();
+  const enrollmentIds = stored.map((s) => s.enrollmentId).filter(Boolean);
+  const joinCodes = stored.map((s) => s.joinCode).filter(Boolean);
+  if (enrollmentIds.length > 0) params.set('enrollmentIds', enrollmentIds.join(','));
+  if (joinCodes.length > 0) params.set('joinCodes', joinCodes.join(','));
+
+  const qs = params.toString() ? `?${params.toString()}` : '';
+  try {
+    const res = await fetchWorkerJson<{
+      serverNow: number;
+      batches: Array<{
+        enrollment_id: string;
+        enrolled_at: number;
+        batch: BatchInfo;
+        exams: WorkerExamPayload[];
+        grouped: {
+          live: WorkerExamPayload[];
+          scheduled: WorkerExamPayload[];
+          past: WorkerExamPayload[];
+        };
+      }>;
+    }>(`/api/student/batches${qs}`);
+
+    return (res.batches || []).map((item) => {
+      const fallback = {
+        id: item.batch.id,
+        name: item.batch.name,
+        teacher_name: item.batch.teacher_name,
+        institute_name: item.batch.institute_name,
+      };
+      return {
+        enrollmentId: item.enrollment_id,
+        enrolledAt: item.enrolled_at,
+        batch: item.batch,
+        exams: (item.exams || []).map((e) => mapWorkerExamToMeta(e, res.serverNow, fallback)),
+        grouped: {
+          live: (item.grouped?.live || []).map((e) =>
+            mapWorkerExamToMeta(e, res.serverNow, fallback)
+          ),
+          scheduled: (item.grouped?.scheduled || []).map((e) =>
+            mapWorkerExamToMeta(e, res.serverNow, fallback)
+          ),
+          past: (item.grouped?.past || []).map((e) =>
+            mapWorkerExamToMeta(e, res.serverNow, fallback)
+          ),
+        },
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
+// ---- Exam & Attempt APIs ----
+
+export async function listExams(preloadedBatches?: EnrolledBatchFeed[]): Promise<ExamMeta[]> {
+  const batches = preloadedBatches ?? (await listStudentBatches());
+  const byId = new Map<string, ExamMeta>();
+  for (const feed of batches) {
+    for (const exam of feed.exams) {
+      if (!byId.has(exam.id)) {
+        byId.set(exam.id, exam);
+      }
+    }
+  }
+  return Array.from(byId.values());
+}
+
+export async function getExamMeta(publicCode: string): Promise<ExamMeta | null> {
+  const rawClean = (publicCode || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!rawClean) return null;
+
+  try {
+    const res = await fetchWorkerJson<{ serverNow: number; exam: WorkerExamPayload }>(
+      `/api/exam/${encodeURIComponent(rawClean.toUpperCase())}/meta`
+    );
+    return mapWorkerExamToMeta(res.exam, res.serverNow);
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) {
+      return null;
+    }
+    throw err;
+  }
+}
+
+export async function startExamAttempt(params: {
+  publicCode: string;
+  candidateName: string;
+  rollNumber: string;
+  isPractice: boolean;
+  metaHint?: ExamMeta;
+}): Promise<ActiveAttemptSession> {
+  const rawClean = (params.publicCode || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+
+  if (params.candidateName.trim()) {
+    saveStudentIdentity({
+      name: params.candidateName.trim(),
+      rollNumber: params.rollNumber.trim(),
+    });
+  }
+
+  const res = await fetchWorkerJson<{
+    attemptId: string;
+    sessionToken: string;
+    attemptMode: AttemptMode;
+    countsForLeaderboard: boolean;
+    serverNow: number;
+    startedAt: number;
+    expiresAt: number;
+    windowEndsAt?: number | null;
+    exam: WorkerExamPayload;
+    questions: WorkerQuestionPayload[];
+  }>(`/api/exam/${encodeURIComponent(rawClean.toUpperCase())}/start`, {
+    method: 'POST',
+    body: JSON.stringify({
+      studentName: params.candidateName.trim(),
+      studentRoll: params.rollNumber.trim(),
+    }),
+  });
+
+  const mappedMeta = mapWorkerExamToMeta(
+    {
+      ...res.exam,
+      delivery_mode: params.metaHint?.delivery_mode || 'website',
+      batch_name: params.metaHint?.batch_name,
+      teacher_name: params.metaHint?.created_by,
+      institute_name: params.metaHint?.institute_name,
+      question_count: res.questions.length,
+      effective_status: res.attemptMode === 'practice' ? 'ENDED' : 'LIVE',
+    },
+    res.serverNow
+  );
+
+  const mappedQuestions = res.questions.map((q, idx) =>
+    mapWorkerQuestion(q, idx, mappedMeta.subject)
+  );
+
+  const durationSeconds = Math.max(
+    1,
+    Math.ceil((res.expiresAt - res.startedAt) / 1000)
+  );
+
+  return {
+    attemptId: res.attemptId,
+    sessionToken: res.sessionToken,
+    exam: mappedMeta,
+    questions: mappedQuestions,
+    isPractice: res.attemptMode === 'practice',
+    attemptMode: res.attemptMode,
+    countsForLeaderboard: res.countsForLeaderboard,
+    candidateName: params.candidateName.trim() || 'Student',
+    rollNumber: params.rollNumber.trim(),
+    startedAt: res.startedAt,
+    serverNow: res.serverNow,
+    expiresAt: res.expiresAt,
+    windowEndsAt: res.windowEndsAt ?? res.exam.ends_at ?? null,
+    durationSeconds,
+  };
+}
+
+/**
+ * Autosaves answers via Worker PATCH /api/attempts/:attemptId/save.
+ * If the server detects that the attempt timer or scheduled exam window ended,
+ * it auto-submits immediately and signals kickedOut: true along with the final scorecard.
+ */
+export async function syncAttemptProgress(params: {
+  session: ActiveAttemptSession;
+  answers: Record<string, OptionKey>;
+}): Promise<AutoSaveResult> {
+  try {
+    const res = await fetchWorkerJson<{
+      saved?: boolean;
+      autoSubmitted?: boolean;
+      kickedOut?: boolean;
+      alreadySubmitted?: boolean;
+      reason?: KickoutReason;
+      remainingSeconds?: number;
+      expiresAt?: number;
+      attemptId?: string;
+      attemptMode?: AttemptMode;
+      countsForLeaderboard?: boolean;
+      scorecard?: WorkerScorecardPayload;
+      solutions?: WorkerQuestionPayload[] | null;
+    }>(`/api/attempts/${encodeURIComponent(params.session.attemptId)}/save`, {
+      method: 'PATCH',
+      body: JSON.stringify({
+        sessionToken: params.session.sessionToken,
+        answers: params.answers,
+      }),
+    });
+
+    if ((res.kickedOut || res.autoSubmitted || res.alreadySubmitted) && res.scorecard) {
+      const record = mapWorkerSubmissionToRecord({
+        session: params.session,
+        attemptId: res.attemptId || params.session.attemptId,
+        attemptMode: res.attemptMode || params.session.attemptMode,
+        countsForLeaderboard:
+          typeof res.countsForLeaderboard === 'boolean'
+            ? res.countsForLeaderboard
+            : params.session.countsForLeaderboard,
+        autoSubmitted: true,
+        kickoutReason: res.reason ?? 'TIME_ENDED',
+        scorecard: res.scorecard,
+        solutions: res.solutions ?? null,
+      });
+      persistResultRecord(record);
+      return {
+        saved: true,
+        autoSubmitted: true,
+        kickedOut: true,
+        reason: res.reason ?? 'TIME_ENDED',
+        result: record,
+      };
+    }
+
+    return {
+      saved: Boolean(res.saved),
+      autoSubmitted: false,
+      kickedOut: false,
+      remainingSeconds: res.remainingSeconds,
+      expiresAt: res.expiresAt,
+    };
+  } catch {
+    return { saved: false, autoSubmitted: false, kickedOut: false };
+  }
+}
+
+export async function submitExamAttempt(params: {
+  session: ActiveAttemptSession;
+  answers: Record<string, OptionKey>;
+  timeTakenSeconds: number;
+  autoSubmitted?: boolean;
+  kickoutReason?: KickoutReason;
+}): Promise<AttemptResultRecord> {
+  const { session, answers, autoSubmitted = false, kickoutReason = null } = params;
+
+  const res = await fetchWorkerJson<{
+    attemptId: string;
+    attemptMode: AttemptMode;
+    countsForLeaderboard: boolean;
+    autoSubmitted: boolean;
+    scorecard: WorkerScorecardPayload;
+    solutions: WorkerQuestionPayload[] | null;
+  }>(`/api/attempts/${encodeURIComponent(session.attemptId)}/submit`, {
+    method: 'POST',
+    body: JSON.stringify({
+      sessionToken: session.sessionToken,
+      answers,
+      autoSubmitted,
+    }),
+  });
+
+  const record = mapWorkerSubmissionToRecord({
+    session,
+    attemptId: res.attemptId || session.attemptId,
+    attemptMode: res.attemptMode || session.attemptMode,
+    countsForLeaderboard:
+      typeof res.countsForLeaderboard === 'boolean'
+        ? res.countsForLeaderboard
+        : session.countsForLeaderboard,
+    autoSubmitted: Boolean(res.autoSubmitted || autoSubmitted),
+    kickoutReason:
+      kickoutReason ||
+      (res.autoSubmitted || autoSubmitted
+        ? session.windowEndsAt && Date.now() >= session.windowEndsAt
+          ? 'WINDOW_ENDED'
+          : 'TIME_ENDED'
+        : null),
+    scorecard: res.scorecard,
+    solutions: res.solutions ?? null,
+  });
+
+  persistResultRecord(record);
+  return record;
+}
+
+export async function listStudentResults(): Promise<AttemptResultRecord[]> {
+  return readStoredResults().sort((a, b) => b.submittedAt - a.submittedAt);
+}
+
+export async function getExamLeaderboard(publicCode: string): Promise<LeaderboardEntry[]> {
+  const rawClean = (publicCode || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  if (!rawClean) return [];
+
+  const ownAttemptIds = new Set(readStoredResults().map((r) => r.attemptId));
+
+  try {
+    const res = await fetchWorkerJson<{
+      leaderboard: Array<{
+        rank: number;
+        attempt_id?: string;
+        student_name: string;
+        student_roll?: string;
+        score: number;
+        max_score: number;
+        percentage: number;
+        accuracy?: number;
+        time_taken_seconds: number;
+        submitted_at: number | null;
+      }>;
+    }>(`/api/exam/${encodeURIComponent(rawClean.toUpperCase())}/leaderboard`);
+
+    return (res.leaderboard || []).map((row, idx) => {
+      const attemptId = row.attempt_id || `lb_${rawClean}_${idx}`;
+      return {
+        rank: row.rank,
+        attemptId,
+        studentName: row.student_name,
+        rollNumber: row.student_roll || undefined,
+        score: row.score,
+        maxScore: row.max_score,
+        percentage: row.percentage,
+        accuracy: typeof row.accuracy === 'number' ? row.accuracy : row.percentage,
+        timeTakenSeconds: row.time_taken_seconds || 0,
+        submittedAt: row.submitted_at || Date.now(),
+        isCurrentUser: ownAttemptIds.has(attemptId),
+      };
+    });
+  } catch {
+    return [];
+  }
+}

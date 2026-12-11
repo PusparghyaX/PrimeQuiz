@@ -1,0 +1,112 @@
+# PrimeQuiz Worker API (`worker/`)
+
+Serverless backend built on **Cloudflare Workers + Hono + D1 SQLite + R2 Media + Gemini Vision OCR**. Powers both the Teacher Portal (`teacher/`) and Student Exam App (`student/`) with zero VPS and zero bot webhooks.
+
+---
+
+## 1. Cloudflare Deployment Settings
+
+### Option A: Deploy via Cloudflare Workers Git Integration
+Connect this GitHub repository to a new Cloudflare Worker project:
+
+| Setting | Value |
+| --- | --- |
+| **Root directory** | `worker` |
+| **Build command** | *(leave empty — Wrangler bundles `src/index.ts`)* |
+| **Deploy command** | `npx wrangler deploy` |
+
+### Option B: Deploy via Wrangler CLI
+
+Run all commands below from inside the `worker/` directory (`cd worker`):
+
+```bash
+# 1. Install dependencies & authenticate Wrangler
+npm install
+npx wrangler login
+
+# 2. Create the D1 SQLite database
+npx wrangler d1 create primequiz-db
+```
+
+Copy the `database_id` printed by Wrangler and paste it into `worker/wrangler.toml` under `[[d1_databases]]`:
+
+```toml
+[[d1_databases]]
+binding = "DB"
+database_name = "primequiz-db"
+database_id = "<PASTE_YOUR_D1_DATABASE_ID_HERE>"
+migrations_dir = "migrations"
+```
+
+Then run migrations, create the R2 bucket, set secrets, and deploy:
+
+```bash
+# 3. Apply all SQL migrations to your remote D1 database
+npx wrangler d1 migrations apply primequiz-db --remote
+
+# 4. Create the R2 bucket for cropped exam & option diagrams
+npx wrangler r2 bucket create primequiz-media
+
+# 5. Add required production secrets
+npx wrangler secret put BOT_TOKEN
+npx wrangler secret put GEMINI_API_KEY
+npx wrangler secret put SESSION_SECRET
+
+# (Optional) Enable automated password reset emails via Resend
+npx wrangler secret put RESEND_API_KEY
+
+# 6. Deploy the Worker
+npx wrangler deploy
+```
+
+Note your deployed Worker URL (e.g., `https://primequiz-api.<your-subdomain>.workers.dev`) — you will paste it into both `teacher/` and `student/` Cloudflare Pages environment variables.
+
+---
+
+## 2. Environment Variables & Secrets Reference
+
+### Cloudflare Bindings (`worker/wrangler.toml`)
+
+| Binding | Type | Name | Purpose |
+| --- | --- | --- | --- |
+| `DB` | D1 Database | `primequiz-db` | Stores teachers, batches, enrollments, exams, questions, and attempts |
+| `MEDIA_BUCKET` | R2 Bucket | `primequiz-media` | Stores cropped question and option A–D diagram images |
+
+### Encrypted Secrets (Set via `npx wrangler secret put <NAME>` or Cloudflare Dashboard → Worker → Settings → Variables and Secrets)
+
+| Secret | Required | Description |
+| --- | --- | --- |
+| `BOT_TOKEN` | **Yes** | Telegram Bot API token from `@BotFather`. Used to verify Telegram Mini App `initData` HMAC signatures and send optional score receipts. |
+| `GEMINI_API_KEY` | **Yes** | Google Gemini API key from Google AI Studio. Used by the Teacher OCR scanner (`/api/teacher/ocr/scan-page`). |
+| `SESSION_SECRET` | **Yes** | Random 64-character hex string (e.g. `openssl rand -hex 32`). Signs Teacher JWT sessions and password reset tokens. |
+| `RESEND_API_KEY` | Optional | Resend API key if you want automated password-reset emails sent from `/api/auth/request-reset`. |
+
+### Plaintext Variables (`[vars]` in `worker/wrangler.toml` or Cloudflare Dashboard)
+
+| Variable | Required | Default / Example | Description |
+| --- | --- | --- | --- |
+| `BOT_USERNAME` | **Yes** | `PrimeQuiz_Bot` | Your Telegram bot username **without** `@`. |
+| `APP_SHORT_NAME` | **Yes** | `app` | Your Telegram Mini App short name configured in `@BotFather`. |
+| `GEMINI_MODEL` | **Yes** | `gemini-flash-latest` | Gemini model used for OCR page parsing. |
+| `ALLOWED_ORIGINS` | **Yes** | `https://teacher.example.com,https://student.example.com` | Comma-separated allowed CORS origins for custom domains. *(All `*.pages.dev` origins are allowed automatically.)* |
+| `RESET_FROM_EMAIL` | Optional | `PrimeQuiz <noreply@primequiz.app>` | Verified Resend sender address for password reset emails. |
+| `FIREBASE_PROJECT_ID` | Optional | `""` *(blank)* | Only needed if you enable Firebase Teacher Auth instead of built-in Worker email/password auth. |
+
+---
+
+## 3. Local Development & Tests
+
+```bash
+cd worker
+cp .dev.vars.example .dev.vars   # Fill in your local secrets
+npm install
+npm run db:migrate:local
+npm run dev                      # Runs Worker locally at http://localhost:8787
+```
+
+Run typechecks and unit/integration tests:
+
+```bash
+npm run typecheck
+npm test
+```

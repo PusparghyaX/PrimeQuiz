@@ -1,0 +1,197 @@
+import type { Exam } from '../types';
+
+export type EffectiveExamStatus = 'LIVE' | 'SCHEDULED' | 'ENDED';
+
+export interface LocalDateTimeParts {
+  year: number;
+  month: number; // 0 - 11
+  day: number; // 1 - 31
+  hour12: number; // 1 - 12
+  minute: number; // 0 - 59
+  meridiem: 'AM' | 'PM';
+}
+
+export type SchedulePreset =
+  | 'in_15m'
+  | 'in_1h'
+  | 'tonight_8pm'
+  | 'tomorrow_9am'
+  | 'tomorrow_6pm';
+
+export type EndWindowPreset = 'none' | 'duration' | '2h' | '24h' | 'custom';
+
+export function resolveEffectiveStatus(
+  exam: Pick<Exam, 'status' | 'starts_at' | 'ends_at'>,
+  now: number = Date.now()
+): EffectiveExamStatus {
+  if (exam.status === 'closed') return 'ENDED';
+  if (exam.ends_at && now > exam.ends_at) return 'ENDED';
+  if (exam.status === 'scheduled') {
+    if (exam.starts_at && now < exam.starts_at) return 'SCHEDULED';
+    return 'LIVE';
+  }
+  if (exam.status === 'published' && exam.starts_at && now < exam.starts_at) {
+    return 'SCHEDULED';
+  }
+  if (exam.status === 'draft') {
+    return 'SCHEDULED';
+  }
+  return 'LIVE';
+}
+
+export function getDefaultScheduleStart(now: number = Date.now()): number {
+  // Round up to the next 15-minute mark at least 30 minutes from now
+  const stepMs = 15 * 60 * 1000;
+  const target = now + 30 * 60 * 1000;
+  return Math.ceil(target / stepMs) * stepMs;
+}
+
+export function applySchedulePreset(preset: SchedulePreset, now: number = Date.now()): number {
+  const step5Min = 5 * 60 * 1000;
+  if (preset === 'in_15m') {
+    return Math.ceil((now + 15 * 60 * 1000) / step5Min) * step5Min;
+  }
+  if (preset === 'in_1h') {
+    return Math.ceil((now + 60 * 60 * 1000) / step5Min) * step5Min;
+  }
+  const base = new Date(now);
+  if (preset === 'tonight_8pm') {
+    const d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 20, 0, 0, 0);
+    if (d.getTime() <= now + 5 * 60 * 1000) {
+      d.setDate(d.getDate() + 1);
+    }
+    return d.getTime();
+  }
+  if (preset === 'tomorrow_9am') {
+    return new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1, 9, 0, 0, 0).getTime();
+  }
+  return new Date(base.getFullYear(), base.getMonth(), base.getDate() + 1, 18, 0, 0, 0).getTime();
+}
+
+export function splitEpochToLocalParts(ts: number): LocalDateTimeParts {
+  const d = new Date(ts);
+  const h24 = d.getHours();
+  const meridiem: 'AM' | 'PM' = h24 >= 12 ? 'PM' : 'AM';
+  const hour12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return {
+    year: d.getFullYear(),
+    month: d.getMonth(),
+    day: d.getDate(),
+    hour12,
+    minute: d.getMinutes(),
+    meridiem,
+  };
+}
+
+export function combineLocalPartsToEpoch(parts: LocalDateTimeParts): number {
+  let h24 = parts.hour12 % 12;
+  if (parts.meridiem === 'PM') h24 += 12;
+  const maxDay = new Date(parts.year, parts.month + 1, 0).getDate();
+  const safeDay = Math.max(1, Math.min(maxDay, parts.day));
+  return new Date(parts.year, parts.month, safeDay, h24, parts.minute, 0, 0).getTime();
+}
+
+export function computeEndTimeFromPreset(
+  startsAt: number,
+  preset: EndWindowPreset,
+  durationMinutes: number,
+  customEndsAt: number | null
+): number | null {
+  if (preset === 'none') return null;
+  if (preset === 'duration') return startsAt + Math.max(1, durationMinutes) * 60 * 1000;
+  if (preset === '2h') return startsAt + 2 * 60 * 60 * 1000;
+  if (preset === '24h') return startsAt + 24 * 60 * 60 * 1000;
+  return customEndsAt ?? startsAt + Math.max(15, durationMinutes) * 60 * 1000;
+}
+
+export function inferEndWindowPreset(
+  startsAt: number | null,
+  endsAt: number | null,
+  durationMinutes: number
+): EndWindowPreset {
+  if (!startsAt || !endsAt) return 'none';
+  const diff = endsAt - startsAt;
+  if (Math.abs(diff - Math.max(1, durationMinutes) * 60 * 1000) < 60_000) return 'duration';
+  if (Math.abs(diff - 2 * 60 * 60 * 1000) < 60_000) return '2h';
+  if (Math.abs(diff - 24 * 60 * 60 * 1000) < 60_000) return '24h';
+  return 'custom';
+}
+
+export function formatScheduleCompact(ts: number | null | undefined): string {
+  if (!ts) return 'Not set';
+  return new Date(ts).toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+export function formatScheduleDateLabel(ts: number): string {
+  return new Date(ts).toLocaleDateString('en-IN', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  });
+}
+
+export function formatRelativeCountdown(ts: number | null | undefined, now: number = Date.now()): string {
+  if (!ts) return '';
+  const diffMs = ts - now;
+  if (diffMs <= 0) return 'Live now';
+  const totalMins = Math.ceil(diffMs / 60_000);
+  if (totalMins < 60) return `Starts in ${totalMins}m`;
+  const hours = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  if (hours < 24) {
+    return mins > 0 ? `Starts in ${hours}h ${mins}m` : `Starts in ${hours}h`;
+  }
+  const days = Math.floor(hours / 24);
+  const remHours = hours % 24;
+  return remHours > 0 ? `Starts in ${days}d ${remHours}h` : `Starts in ${days}d`;
+}
+
+export interface CalendarCell {
+  year: number;
+  month: number;
+  day: number;
+  inCurrentMonth: boolean;
+}
+
+export function buildCalendarMonthGrid(year: number, month: number): CalendarCell[] {
+  const firstDayOfWeek = new Date(year, month, 1).getDay(); // 0=Sun..6=Sat
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const prevMonthDate = new Date(year, month, 0);
+  const daysInPrevMonth = prevMonthDate.getDate();
+  const prevYear = prevMonthDate.getFullYear();
+  const prevMonth = prevMonthDate.getMonth();
+
+  const nextMonthDate = new Date(year, month + 1, 1);
+  const nextYear = nextMonthDate.getFullYear();
+  const nextMonth = nextMonthDate.getMonth();
+
+  const cells: CalendarCell[] = [];
+  for (let i = firstDayOfWeek - 1; i >= 0; i--) {
+    cells.push({
+      year: prevYear,
+      month: prevMonth,
+      day: daysInPrevMonth - i,
+      inCurrentMonth: false,
+    });
+  }
+  for (let day = 1; day <= daysInMonth; day++) {
+    cells.push({ year, month, day, inCurrentMonth: true });
+  }
+  let nextDay = 1;
+  while (cells.length < 42) {
+    cells.push({
+      year: nextYear,
+      month: nextMonth,
+      day: nextDay++,
+      inCurrentMonth: false,
+    });
+  }
+  return cells;
+}

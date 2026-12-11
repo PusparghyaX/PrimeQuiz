@@ -1,0 +1,15 @@
+# Copy to .dev.vars for local `npx wrangler dev` (never commit .dev.vars)
+BOT_TOKEN="YOUR_TELEGRAM_BOT_TOKEN"
+GEMINI_API_KEY="YOUR_GEMINI_API_KEY"
+SESSION_SECRET="REPLACE_WITH_RANDOM_64_CHAR_HEX_SECRET"
+BOT_USERNAME="PrimeQuiz_Bot"
+APP_SHORT_NAME="app"
+GEMINI_MODEL="gemini-flash-latest"
+ALLOWED_ORIGINS="http://localhost:5173,http://localhost:5174"
+
+# Optional: automated password reset emails via Resend
+RESEND_API_KEY=""
+RESET_FROM_EMAIL="PrimeQuiz <noreply@primequiz.app>"
+
+# Optional: only needed if you also enable Firebase Teacher Auth
+FIREBASE_PROJECT_ID=""

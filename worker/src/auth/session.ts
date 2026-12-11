@@ -1,0 +1,258 @@
+import type { AuthenticatedTeacher, WorkerEnv } from '../types.ts';
+
+const PBKDF2_ITERATIONS = 100_000;
+const SESSION_TTL_SEC = 7 * 24 * 60 * 60;
+
+function bytesToHex(bytes: Uint8Array): string {
+  return Array.from(bytes)
+    .map((b) => b.toString(16).padStart(2, '0'))
+    .join('');
+}
+
+function hexToBytes(hex: string): Uint8Array {
+  const clean = hex.trim();
+  const out = new Uint8Array(clean.length / 2);
+  for (let i = 0; i < out.length; i += 1) {
+    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
+  }
+  return out;
+}
+
+function base64UrlEncodeBytes(bytes: Uint8Array): string {
+  let binary = '';
+  for (let i = 0; i < bytes.length; i += 1) {
+    binary += String.fromCharCode(bytes[i]);
+  }
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
+}
+
+function base64UrlEncodeJson(obj: unknown): string {
+  return base64UrlEncodeBytes(new TextEncoder().encode(JSON.stringify(obj)));
+}
+
+function base64UrlDecodeBytes(input: string): Uint8Array {
+  const padded = input.replace(/-/g, '+').replace(/_/g, '/');
+  const padLen = (4 - (padded.length % 4)) % 4;
+  const binary = atob(padded + '='.repeat(padLen));
+  const out = new Uint8Array(binary.length);
+  for (let i = 0; i < binary.length; i += 1) {
+    out[i] = binary.charCodeAt(i);
+  }
+  return out;
+}
+
+function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
+  if (a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    diff |= a[i] ^ b[i];
+  }
+  return diff === 0;
+}
+
+export function resolveSessionSecret(env: WorkerEnv): string {
+  const secret = (env.SESSION_SECRET || '').trim();
+  if (secret && !secret.startsWith('REPLACE_WITH_')) {
+    return secret;
+  }
+  // Fallback derived from BOT_TOKEN or deterministic local dev secret when env is unconfigured
+  const fallbackSeed = (env.BOT_TOKEN || env.FIREBASE_PROJECT_ID || 'primequiz-local-session-secret').trim();
+  return `pq-hs256:${fallbackSeed}`;
+}
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const derived = await crypto.subtle.deriveBits(
+    {
+      name: 'PBKDF2',
+      salt,
+      iterations: PBKDF2_ITERATIONS,
+      hash: 'SHA-256',
+    },
+    keyMaterial,
+    256
+  );
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${bytesToHex(salt)}$${bytesToHex(new Uint8Array(derived))}`;
+}
+
+export async function verifyPassword(password: string, stored: string): Promise<boolean> {
+  const parts = stored.split('$');
+  if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
+  const iterations = Number(parts[1]);
+  if (!Number.isFinite(iterations) || iterations < 10_000) return false;
+
+  const salt = hexToBytes(parts[2]);
+  const expected = hexToBytes(parts[3]);
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(password),
+    'PBKDF2',
+    false,
+    ['deriveBits']
+  );
+  const derived = new Uint8Array(
+    await crypto.subtle.deriveBits(
+      {
+        name: 'PBKDF2',
+        salt: salt.buffer as ArrayBuffer,
+        iterations,
+        hash: 'SHA-256',
+      },
+      keyMaterial,
+      expected.length * 8
+    )
+  );
+  return timingSafeEqual(derived, expected);
+}
+
+async function importHmacKey(secret: string): Promise<CryptoKey> {
+  return crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(secret),
+    { name: 'HMAC', hash: 'SHA-256' },
+    false,
+    ['sign', 'verify']
+  );
+}
+
+export async function signTeacherSessionJwt(
+  teacher: AuthenticatedTeacher,
+  env: WorkerEnv
+): Promise<string> {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const header = base64UrlEncodeJson({ alg: 'HS256', typ: 'JWT' });
+  const payload = base64UrlEncodeJson({
+    iss: 'primequiz-worker',
+    sub: teacher.uid,
+    email: teacher.email,
+    name: teacher.name,
+    iat: nowSec,
+    exp: nowSec + SESSION_TTL_SEC,
+  });
+
+  const key = await importHmacKey(resolveSessionSecret(env));
+  const sig = new Uint8Array(
+    await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${header}.${payload}`))
+  );
+  return `${header}.${payload}.${base64UrlEncodeBytes(sig)}`;
+}
+
+export async function verifyTeacherSessionJwt(
+  token: string,
+  env: WorkerEnv
+): Promise<AuthenticatedTeacher> {
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    throw new Error('Malformed session token');
+  }
+  const [headerB64, payloadB64, sigB64] = parts;
+  const key = await importHmacKey(resolveSessionSecret(env));
+  const sigBytes = base64UrlDecodeBytes(sigB64);
+  const valid = await crypto.subtle.verify(
+    'HMAC',
+    key,
+    sigBytes.buffer as ArrayBuffer,
+    new TextEncoder().encode(`${headerB64}.${payloadB64}`)
+  );
+  if (!valid) {
+    throw new Error('Invalid session token signature');
+  }
+
+  const payload = JSON.parse(new TextDecoder().decode(base64UrlDecodeBytes(payloadB64))) as {
+    iss?: string;
+    sub?: string;
+    email?: string;
+    name?: string;
+    exp?: number;
+  };
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (payload.iss !== 'primequiz-worker' || !payload.sub || !payload.email) {
+    throw new Error('Invalid session token claims');
+  }
+  if (!payload.exp || payload.exp <= nowSec) {
+    throw new Error('Session expired — please sign in again');
+  }
+
+  return {
+    uid: payload.sub,
+    email: payload.email,
+    name: payload.name || payload.email.split('@')[0] || 'Teacher',
+  };
+}
+
+const RESET_TOKEN_TTL_SEC = 15 * 60;
+
+export async function signPasswordResetToken(
+  params: { uid: string; email: string; passwordHashFingerprint: string },
+  env: WorkerEnv
+): Promise<string> {
+  const nowSec = Math.floor(Date.now() / 1000);
+  const header = base64UrlEncodeJson({ alg: 'HS256', typ: 'PQR' });
+  const payload = base64UrlEncodeJson({
+    iss: 'primequiz-worker-reset',
+    sub: params.uid,
+    email: params.email,
+    fp: params.passwordHashFingerprint,
+    iat: nowSec,
+    exp: nowSec + RESET_TOKEN_TTL_SEC,
+  });
+  const key = await importHmacKey(resolveSessionSecret(env));
+  const sig = new Uint8Array(
+    await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(`${header}.${payload}`))
+  );
+  return `${header}.${payload}.${base64UrlEncodeBytes(sig)}`;
+}
+
+export async function verifyPasswordResetToken(
+  token: string,
+  env: WorkerEnv
+): Promise<{ uid: string; email: string; passwordHashFingerprint: string }> {
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    throw new Error('Invalid or malformed reset token');
+  }
+  const [headerB64, payloadB64, sigB64] = parts;
+  const key = await importHmacKey(resolveSessionSecret(env));
+  const sigBytes = base64UrlDecodeBytes(sigB64);
+  const valid = await crypto.subtle.verify(
+    'HMAC',
+    key,
+    sigBytes.buffer as ArrayBuffer,
+    new TextEncoder().encode(`${headerB64}.${payloadB64}`)
+  );
+  if (!valid) {
+    throw new Error('Invalid or tampered reset token');
+  }
+  const payload = JSON.parse(new TextDecoder().decode(base64UrlDecodeBytes(payloadB64))) as {
+    iss?: string;
+    sub?: string;
+    email?: string;
+    fp?: string;
+    exp?: number;
+  };
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (
+    payload.iss !== 'primequiz-worker-reset' ||
+    !payload.sub ||
+    !payload.email ||
+    !payload.fp
+  ) {
+    throw new Error('Invalid reset token claims');
+  }
+  if (!payload.exp || payload.exp <= nowSec) {
+    throw new Error('Reset link has expired — please request a new one');
+  }
+  return {
+    uid: payload.sub,
+    email: payload.email,
+    passwordHashFingerprint: payload.fp,
+  };
+}
+

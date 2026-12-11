@@ -1,0 +1,463 @@
+import type {
+  AttemptMode,
+  DeliveryMode,
+  DirectLinkTarget,
+  ExamMeta,
+  ExamQuestion,
+  ExamStatus,
+  OptionKey,
+  PaletteStatus,
+  QuestionReviewItem,
+} from '../types';
+
+export interface ParseLinkInput {
+  startParam?: string | null;
+  pathname: string;
+  search: string;
+}
+
+/**
+ * Resolves direct exam or batch routing targets from Telegram start_param,
+ * /exam/:public_code, /batch/:join_code pathnames, or ?exam= / ?batch= query parameters.
+ */
+export function parseDirectLinkTarget({
+  startParam,
+  pathname,
+  search,
+}: ParseLinkInput): DirectLinkTarget {
+  const params = new URLSearchParams(search || '');
+  const forceTelegramGate =
+    params.get('enforce_tg') === '1' || params.get('enforce_tg') === 'true';
+  const attemptId = normalizeCode(params.get('a'));
+
+  // 1. Telegram Direct Link start_param (e.g., exam_PHY101 or batch_BLPU9P)
+  if (startParam && startParam.trim().length > 0) {
+    const trimmed = startParam.trim();
+    if (/^batch_/i.test(trimmed)) {
+      const batchCode = normalizeBatchCode(trimmed.replace(/^batch_/i, ''));
+      if (batchCode) {
+        return { examCode: null, batchCode, attemptId, forceTelegramGate };
+      }
+    }
+    const cleaned = trimmed.replace(/^exam_/i, '');
+    const code = normalizeCode(cleaned);
+    if (code) {
+      return { examCode: code, batchCode: null, attemptId, forceTelegramGate };
+    }
+  }
+
+  // 2. Clean URL path /batch/:join_code
+  const batchPathMatch = (pathname || '').match(/^\/batch\/([^/?#]+)/i);
+  if (batchPathMatch && batchPathMatch[1]) {
+    const batchCode = normalizeBatchCode(decodeURIComponent(batchPathMatch[1]));
+    if (batchCode) {
+      return { examCode: null, batchCode, attemptId, forceTelegramGate };
+    }
+  }
+
+  // 3. Clean URL path /exam/:public_code
+  const examPathMatch = (pathname || '').match(/^\/exam\/([^/?#]+)/i);
+  if (examPathMatch && examPathMatch[1]) {
+    const code = normalizeCode(decodeURIComponent(examPathMatch[1]));
+    if (code) {
+      return { examCode: code, batchCode: null, attemptId, forceTelegramGate };
+    }
+  }
+
+  // 4. Query param ?batch=:join_code or ?exam=:public_code
+  const queryBatch = normalizeBatchCode(params.get('batch'));
+  if (queryBatch) {
+    return { examCode: null, batchCode: queryBatch, attemptId, forceTelegramGate };
+  }
+
+  const queryCode = normalizeCode(params.get('exam'));
+  if (queryCode) {
+    return { examCode: queryCode, batchCode: null, attemptId, forceTelegramGate };
+  }
+
+  return { examCode: null, batchCode: null, attemptId, forceTelegramGate };
+}
+
+export function normalizeCode(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  return trimmed.length > 0 ? trimmed.toLowerCase() : null;
+}
+
+export function normalizeBatchCode(raw: string | null | undefined): string | null {
+  if (!raw) return null;
+  const trimmed = raw.trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  return trimmed.length > 0 ? trimmed.toUpperCase() : null;
+}
+
+export function shouldBlockWithTelegramGate(params: {
+  deliveryMode: DeliveryMode;
+  hasTelegramInitData: boolean;
+  forceTelegramGate?: boolean;
+}): boolean {
+  if (params.hasTelegramInitData) return false;
+  if (params.forceTelegramGate) return true;
+  return params.deliveryMode === 'telegram';
+}
+
+export function buildTelegramDirectLink(
+  publicCode: string,
+  botUsername: string,
+  appShortName: string
+): string {
+  const cleanBot = (botUsername || 'PrimeQuiz_Bot').replace(/^@/, '').trim();
+  const cleanApp = (appShortName || 'app').replace(/^\/+|\/+$/g, '').trim();
+  const cleanCode = (publicCode || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
+  return `https://t.me/${cleanBot}/${cleanApp}?startapp=exam_${cleanCode}`;
+}
+
+export function buildTelegramBatchLink(
+  joinCode: string,
+  botUsername: string,
+  appShortName: string
+): string {
+  const cleanBot = (botUsername || 'PrimeQuiz_Bot').replace(/^@/, '').trim();
+  const cleanApp = (appShortName || 'app').replace(/^\/+|\/+$/g, '').trim();
+  const cleanCode = normalizeBatchCode(joinCode) || joinCode.trim().toUpperCase();
+  return `https://t.me/${cleanBot}/${cleanApp}?startapp=batch_${cleanCode}`;
+}
+
+/**
+ * Resolves relative Worker media paths (e.g. /api/media/diagrams/...) against apiBaseUrl
+ * so R2 diagrams load properly when the Student Portal is hosted on a separate Cloudflare Pages origin.
+ */
+export function resolveMediaUrl(
+  url: string | null | undefined,
+  apiBaseUrl: string
+): string | null {
+  if (!url) return null;
+  const trimmed = url.trim();
+  if (!trimmed) return null;
+  if (
+    trimmed.startsWith('http://') ||
+    trimmed.startsWith('https://') ||
+    trimmed.startsWith('data:') ||
+    trimmed.startsWith('blob:')
+  ) {
+    return trimmed;
+  }
+  const cleanBase = (apiBaseUrl || '').replace(/\/+$/, '');
+  if (!cleanBase) {
+    return trimmed;
+  }
+  return `${cleanBase}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+}
+
+export function computeRemainingSecondsFromDeadline(
+  expiresAt: number,
+  serverClockOffsetMs: number = 0,
+  now: number = Date.now()
+): number {
+  const adjustedNow = now + serverClockOffsetMs;
+  return Math.max(0, Math.ceil((expiresAt - adjustedNow) / 1000));
+}
+
+export function formatWindowTimestamp(ts: number | null | undefined): string {
+  if (!ts) return '';
+  return new Date(ts).toLocaleString('en-IN', {
+    day: 'numeric',
+    month: 'short',
+    hour: 'numeric',
+    minute: '2-digit',
+    hour12: true,
+  });
+}
+
+export function formatStartsInCountdown(
+  startsAt: number | null | undefined,
+  now: number = Date.now()
+): string {
+  if (!startsAt) return '';
+  const diffMs = startsAt - now;
+  if (diffMs <= 0) return 'Live now';
+  const totalSecs = Math.ceil(diffMs / 1000);
+  if (totalSecs < 3600) {
+    return `Starts in ${formatClock(totalSecs)}`;
+  }
+  const totalMins = Math.ceil(diffMs / 60_000);
+  const hours = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  if (hours < 24) {
+    return mins > 0 ? `Starts in ${hours}h ${mins}m` : `Starts in ${hours}h`;
+  }
+  const days = Math.floor(hours / 24);
+  const remHours = hours % 24;
+  return remHours > 0 ? `Starts in ${days}d ${remHours}h` : `Starts in ${days}d`;
+}
+
+export interface ExamAvailabilityState {
+  status: ExamStatus;
+  canStart: boolean;
+  startMode: AttemptMode | null;
+  label: string;
+  detail: string;
+}
+
+/**
+ * Computes real-time student availability for an exam based on scheduled start/end windows
+ * and the default-ON allow_practice_after_close setting.
+ */
+export function getExamAvailabilityState(
+  exam: Pick<
+    ExamMeta,
+    'status' | 'starts_at' | 'ends_at' | 'allow_practice_after_close' | 'effective_status'
+  >,
+  now: number = Date.now()
+): ExamAvailabilityState {
+  const practiceAllowed = exam.allow_practice_after_close !== false;
+
+  // Check if scheduled exam hasn't started yet
+  if (exam.starts_at && now < exam.starts_at && exam.status !== 'ended') {
+    return {
+      status: 'upcoming',
+      canStart: false,
+      startMode: null,
+      label: formatStartsInCountdown(exam.starts_at, now),
+      detail: `Opens ${formatWindowTimestamp(exam.starts_at)}${
+        exam.ends_at ? ` – ${formatWindowTimestamp(exam.ends_at)}` : ''
+      }`,
+    };
+  }
+
+  // Check if exam ended manually or window closed
+  const windowExpired = Boolean(exam.ends_at && now >= exam.ends_at);
+  if (exam.status === 'ended' || exam.effective_status === 'ENDED' || windowExpired) {
+    if (practiceAllowed) {
+      return {
+        status: 'ended',
+        canStart: true,
+        startMode: 'practice',
+        label: 'Practice Open',
+        detail: exam.ends_at
+          ? `Window closed ${formatWindowTimestamp(exam.ends_at)} · Unranked practice open`
+          : 'Unranked practice open (not shown on leaderboard)',
+      };
+    }
+    return {
+      status: 'ended',
+      canStart: false,
+      startMode: null,
+      label: 'Closed',
+      detail: 'This exam has ended and practice mode is disabled.',
+    };
+  }
+
+  // Live / open window -> ranked attempt
+  return {
+    status: 'live',
+    canStart: true,
+    startMode: 'ranked',
+    label: 'Live Now',
+    detail: exam.ends_at
+      ? `Leaderboard open · Auto-submits ${formatWindowTimestamp(exam.ends_at)}`
+      : 'Leaderboard open',
+  };
+}
+
+export function getOptionDiagramUrl(
+  question: ExamQuestion,
+  optionKey: OptionKey
+): string | null {
+  switch (optionKey) {
+    case 'A':
+      return question.option_a_diagram_url || null;
+    case 'B':
+      return question.option_b_diagram_url || null;
+    case 'C':
+      return question.option_c_diagram_url || null;
+    case 'D':
+      return question.option_d_diagram_url || null;
+  }
+}
+
+export interface ScoreComputation {
+  score: number;
+  maxScore: number;
+  correctCount: number;
+  incorrectCount: number;
+  unansweredCount: number;
+  percentage: number;
+  accuracy: number;
+  reviewItems: QuestionReviewItem[];
+}
+
+export function scoreAttempt(
+  questions: ExamQuestion[],
+  answers: Record<string, OptionKey>,
+  examMeta: Pick<ExamMeta, 'marks_per_question' | 'negative_marks'>
+): ScoreComputation {
+  let score = 0;
+  let maxScore = 0;
+  let correctCount = 0;
+  let incorrectCount = 0;
+  let unansweredCount = 0;
+
+  const reviewItems: QuestionReviewItem[] = questions.map((q) => {
+    const posMarks = typeof q.marks === 'number' ? q.marks : examMeta.marks_per_question;
+    const negMarks = typeof q.negative_marks === 'number' ? q.negative_marks : examMeta.negative_marks;
+    const correctOption: OptionKey = q.correct_option || 'A';
+    const selectedOption = answers[q.id] ?? null;
+
+    maxScore += posMarks;
+
+    if (!selectedOption) {
+      unansweredCount += 1;
+      return {
+        question: q,
+        selectedOption: null,
+        correctOption,
+        isCorrect: false,
+        isUnanswered: true,
+        marksAwarded: 0,
+      };
+    }
+
+    if (selectedOption === correctOption) {
+      correctCount += 1;
+      score += posMarks;
+      return {
+        question: q,
+        selectedOption,
+        correctOption,
+        isCorrect: true,
+        isUnanswered: false,
+        marksAwarded: posMarks,
+      };
+    }
+
+    incorrectCount += 1;
+    score -= negMarks;
+    return {
+      question: q,
+      selectedOption,
+      correctOption,
+      isCorrect: false,
+      isUnanswered: false,
+      marksAwarded: -negMarks,
+    };
+  });
+
+  const roundedScore = Math.round(score * 100) / 100;
+  const roundedMax = Math.round(maxScore * 100) / 100;
+  const attemptedCount = correctCount + incorrectCount;
+  const percentage =
+    roundedMax > 0 ? Math.max(0, Math.round((roundedScore / roundedMax) * 1000) / 10) : 0;
+  const accuracy =
+    attemptedCount > 0 ? Math.round((correctCount / attemptedCount) * 1000) / 10 : 0;
+
+  return {
+    score: roundedScore,
+    maxScore: roundedMax,
+    correctCount,
+    incorrectCount,
+    unansweredCount,
+    percentage,
+    accuracy,
+    reviewItems,
+  };
+}
+
+export function getQuestionPaletteStatus(params: {
+  selectedOption: OptionKey | undefined;
+  isMarked: boolean;
+  isVisited: boolean;
+  isCurrent: boolean;
+}): PaletteStatus {
+  if (params.isCurrent) return 'current';
+  const hasAnswer = Boolean(params.selectedOption);
+  if (hasAnswer && params.isMarked) return 'answered-marked';
+  if (params.isMarked) return 'marked';
+  if (hasAnswer) return 'answered';
+  if (params.isVisited) return 'visited';
+  return 'unvisited';
+}
+
+export function computeExamSummaryCounts(
+  questions: Pick<ExamQuestion, 'id'>[],
+  answers: Record<string, OptionKey>,
+  markedIds: string[]
+): {
+  total: number;
+  answered: number;
+  marked: number;
+  answeredAndMarked: number;
+  unanswered: number;
+} {
+  const markedSet = new Set(markedIds);
+  let answered = 0;
+  let marked = 0;
+  let answeredAndMarked = 0;
+
+  for (const q of questions) {
+    const isAns = Boolean(answers[q.id]);
+    const isMrk = markedSet.has(q.id);
+    if (isAns) answered += 1;
+    if (isMrk) marked += 1;
+    if (isAns && isMrk) answeredAndMarked += 1;
+  }
+
+  return {
+    total: questions.length,
+    answered,
+    marked,
+    answeredAndMarked,
+    unanswered: questions.length - answered,
+  };
+}
+
+export function formatClock(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(clamped / 3600);
+  const mins = Math.floor((clamped % 3600) / 60);
+  const secs = clamped % 60;
+  const pad = (n: number) => String(n).padStart(2, '0');
+  if (hrs > 0) {
+    return `${pad(hrs)}:${pad(mins)}:${pad(secs)}`;
+  }
+  return `${pad(mins)}:${pad(secs)}`;
+}
+
+export function formatDurationVerbose(totalSeconds: number): string {
+  const clamped = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  if (mins === 0) return `${secs}s`;
+  if (secs === 0) return `${mins}m`;
+  return `${mins}m ${secs}s`;
+}
+
+export interface CandidateValidationResult {
+  valid: boolean;
+  nameError: string | null;
+  rollError: string | null;
+}
+
+export function validateCandidateIdentity(params: {
+  name: string;
+  rollNumber: string;
+  requireRoll: boolean;
+  isTelegramAuthenticated: boolean;
+}): CandidateValidationResult {
+  if (params.isTelegramAuthenticated) {
+    return { valid: true, nameError: null, rollError: null };
+  }
+  const trimmedName = params.name.trim();
+  const trimmedRoll = params.rollNumber.trim();
+  const nameError =
+    trimmedName.length < 2 ? 'Enter your full name (at least 2 characters).' : null;
+  const rollError =
+    params.requireRoll && trimmedRoll.length === 0
+      ? 'Roll number or student ID is required for this exam.'
+      : null;
+
+  return {
+    valid: !nameError && !rollError,
+    nameError,
+    rollError,
+  };
+}
