@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { requireTeacherAuth } from '../auth/firebase.ts';
 import {
   hashPassword,
+  SessionConfigError,
   signPasswordResetToken,
   signTeacherSessionJwt,
   verifyPassword,
@@ -283,6 +284,9 @@ authRoutes.post('/reset-password', async (c) => {
   try {
     claims = await verifyPasswordResetToken(token, c.env);
   } catch (err) {
+    if (err instanceof SessionConfigError) {
+      throw err;
+    }
     return c.json({ error: err instanceof Error ? err.message : 'Invalid reset token' }, 400);
   }
 

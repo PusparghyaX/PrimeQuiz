@@ -1,61 +1,30 @@
 # PrimeQuiz
 
-Advanced online assessment platform for teachers and students.
-
-A unified Cloudflare monorepo with three independently deployable targets:
+A unified Cloudflare monorepo for the PrimeQuiz online assessment platform. It is organized into three isolated folders so you can deploy all three targets independently from this single GitHub repository:
 
 ```text
 .
-├── worker/    # Cloudflare Worker API (Hono + D1 + R2 + Gemini OCR)
-├── teacher/   # Teacher Portal (Cloudflare Pages)
-└── student/   # Student Exam WebApp & Telegram Mini App (Cloudflare Pages)
+├── README.md        # Brief overview & deployment order
+├── worker/          # Cloudflare Worker API (Hono + D1 SQLite + R2 Media + Gemini OCR)
+├── teacher/         # Teacher Portal SPA (Cloudflare Pages Project #1)
+└── student/         # Student Exam WebApp & Telegram Mini App (Cloudflare Pages Project #2)
 ```
 
-## Features
+---
 
-- Multi-teacher isolation with email/password or Firebase auth
-- Telegram Mini App + website exam delivery
-- Scheduled exams with ranked and practice modes
-- Batch/class enrollments and join codes
-- Live leaderboards and result receipts
-- Diagram-aware OCR question import (Gemini Vision)
-- R2-backed media for question and option diagrams
+## Recommended Deployment Order
 
-## Recommended deployment order
+Deploy in this exact order so each project has the live URL it needs:
 
-1. **Deploy [`worker/`](./worker/README.md)** — D1 database, R2 media bucket, Worker API URL.
-2. **Deploy [`student/`](./student/README.md)** — Student Pages URL (also set as Telegram Mini App URL in `@BotFather`).
-3. **Deploy [`teacher/`](./teacher/README.md)** — Teacher Portal connected to Worker + Student URLs.
-4. **Update CORS** in `worker/wrangler.toml` if using custom domains, then redeploy the worker.
+1. **Deploy [`worker/`](./worker/README.md)** — Creates your Cloudflare D1 database, R2 media bucket, and Worker API URL (`https://primequiz-api.<your-subdomain>.workers.dev`).
+2. **Deploy [`student/`](./student/README.md)** — Connects to your Worker URL and gives you the Student Pages URL (`https://<student-project>.pages.dev`), which you also register as your Telegram Mini App Web App URL in `@BotFather`.
+3. **Deploy [`teacher/`](./teacher/README.md)** — Connects to both your Worker URL and your Student Pages URL so Website Mode share links point directly to your Student app.
+4. **Update CORS origins in `worker/wrangler.toml`** *(if using custom domains)* — Add your final Teacher and Student domains to `ALLOWED_ORIGINS` and redeploy `worker/`. *(All `*.pages.dev` origins are already allowed automatically.)*
 
-## Per-folder guides
+---
 
-- **API Worker:** [`worker/README.md`](./worker/README.md)
-- **Teacher Portal:** [`teacher/README.md`](./teacher/README.md)
-- **Student App:** [`student/README.md`](./student/README.md)
+## Per-Folder Hosting & Environment Guides
 
-## Local development (overview)
-
-```bash
-# Terminal 1 — API
-cd worker
-npm install
-npx wrangler d1 migrations apply primequiz-db --local
-npx wrangler dev
-
-# Terminal 2 — Teacher portal
-cd teacher
-npm install
-npm run dev
-
-# Terminal 3 — Student app
-cd student
-npm install
-npm run dev
-```
-
-Copy `worker/.dev.vars.example` → `worker/.dev.vars` and fill secrets before running the worker locally.
-
-## License
-
-This project is private unless otherwise stated by the repository owner.
+- **Cloudflare Worker API:** [`worker/README.md`](./worker/README.md)
+- **Teacher Portal (Cloudflare Pages #1):** [`teacher/README.md`](./teacher/README.md)
+- **Student Exam App (Cloudflare Pages #2):** [`student/README.md`](./student/README.md)

@@ -296,6 +296,7 @@ export default function App() {
         candidateName: saved.candidateName,
         rollNumber: saved.rollNumber,
         isPractice: saved.isPractice,
+        resumeSessionToken: saved.sessionToken,
       });
 
       // Keep server-issued attemptId/sessionToken/expiresAt in sync while restoring local answers

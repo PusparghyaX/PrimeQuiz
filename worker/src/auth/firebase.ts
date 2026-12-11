@@ -1,6 +1,6 @@
 import type { MiddlewareHandler } from 'hono';
 import type { AuthenticatedTeacher, WorkerEnv, WorkerVariables } from '../types.ts';
-import { verifyTeacherSessionJwt } from './session.ts';
+import { SessionConfigError, verifyTeacherSessionJwt } from './session.ts';
 
 const FIREBASE_JWKS_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -195,6 +195,10 @@ export const requireTeacherAuth: MiddlewareHandler<{
     c.set('teacher', teacher);
     await next();
   } catch (err) {
+    if (err instanceof SessionConfigError) {
+      console.error('[PrimeQuiz Worker] Configuration error:', err.message);
+      return c.json({ error: 'Server authentication is not properly configured.' }, 503);
+    }
     const message = err instanceof Error ? err.message : 'Unauthorized';
     return c.json({ error: message }, 401);
   }

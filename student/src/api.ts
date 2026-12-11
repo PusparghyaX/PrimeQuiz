@@ -28,6 +28,35 @@ const RESULTS_STORAGE_KEY = 'qb_student_results_v2';
 const BOOKMARKS_STORAGE_KEY = 'qb_student_bookmarks_v2';
 const BATCHES_STORAGE_KEY = 'qb_student_batches_v1';
 const IDENTITY_STORAGE_KEY = 'qb_student_identity_v1';
+const CLIENT_ID_STORAGE_KEY = 'qb_student_client_id_v1';
+
+let inMemoryClientId: string | null = null;
+
+export function getOrCreateStudentClientId(): string {
+  if (inMemoryClientId) return inMemoryClientId;
+  try {
+    const stored = localStorage.getItem(CLIENT_ID_STORAGE_KEY);
+    if (stored && /^[a-zA-Z0-9_-]{12,80}$/.test(stored)) {
+      inMemoryClientId = stored;
+      return stored;
+    }
+  } catch {
+    // ignore storage errors
+  }
+
+  const rawUuid =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
+  const generated = `web_${rawUuid}`;
+  inMemoryClientId = generated;
+  try {
+    localStorage.setItem(CLIENT_ID_STORAGE_KEY, generated);
+  } catch {
+    // ignore storage errors
+  }
+  return generated;
+}
 
 export const APP_CONFIG = {
   apiBaseUrl: (import.meta.env.VITE_API_BASE_URL ?? '').trim(),
@@ -104,6 +133,7 @@ export function getTelegramContext(): {
 function buildAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
+    'X-Student-Client-Id': getOrCreateStudentClientId(),
   };
   const { initData } = getTelegramContext();
   if (initData) {
@@ -554,6 +584,7 @@ export async function enrollInBatch(params: {
     body: JSON.stringify({
       studentName: params.studentName.trim(),
       studentRoll: params.studentRoll.trim(),
+      studentClientId: getOrCreateStudentClientId(),
     }),
   });
 
@@ -692,6 +723,7 @@ export async function startExamAttempt(params: {
   rollNumber: string;
   isPractice: boolean;
   metaHint?: ExamMeta;
+  resumeSessionToken?: string;
 }): Promise<ActiveAttemptSession> {
   const rawClean = (params.publicCode || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
 
@@ -718,6 +750,8 @@ export async function startExamAttempt(params: {
     body: JSON.stringify({
       studentName: params.candidateName.trim(),
       studentRoll: params.rollNumber.trim(),
+      studentClientId: getOrCreateStudentClientId(),
+      ...(params.resumeSessionToken ? { resumeSessionToken: params.resumeSessionToken } : {}),
     }),
   });
 
@@ -900,6 +934,7 @@ export async function getExamLeaderboard(publicCode: string): Promise<Leaderboar
         accuracy?: number;
         time_taken_seconds: number;
         submitted_at: number | null;
+        is_current_user?: boolean;
       }>;
     }>(`/api/exam/${encodeURIComponent(rawClean.toUpperCase())}/leaderboard`);
 
@@ -916,7 +951,7 @@ export async function getExamLeaderboard(publicCode: string): Promise<Leaderboar
         accuracy: typeof row.accuracy === 'number' ? row.accuracy : row.percentage,
         timeTakenSeconds: row.time_taken_seconds || 0,
         submittedAt: row.submitted_at || Date.now(),
-        isCurrentUser: ownAttemptIds.has(attemptId),
+        isCurrentUser: Boolean(row.is_current_user) || ownAttemptIds.has(attemptId),
       };
     });
   } catch {

@@ -545,4 +545,304 @@ test('Scheduled window hard-cutoff auto-submit, practice-after-close leaderboard
   assert.ok(corsRes.headers.get('access-control-allow-methods')?.includes('PATCH'));
 });
 
+test('Bug fixes #1-#10: website single-attempt lock, concurrency lock + resume, skipped_count=0, durable leaderboard match, duration cap, SESSION_SECRET fail-closed, sanitized 500', async () => {
+  const { db, bucket } = await createLocalRuntime();
+  const baseEnv: WorkerEnv = {
+    DB: db,
+    MEDIA_BUCKET: bucket,
+    BOT_TOKEN: '123456:TEST_TOKEN',
+    BOT_USERNAME: 'PrimeQuiz_Bot',
+    APP_SHORT_NAME: 'app',
+    SESSION_SECRET: 'test-session-secret-0123456789abcdef',
+  };
+
+  // Bug #7: Missing or placeholder SESSION_SECRET must fail closed (503), never derive from BOT_TOKEN
+  const unconfiguredEnv: WorkerEnv = {
+    DB: db,
+    MEDIA_BUCKET: bucket,
+    BOT_TOKEN: '123456:TEST_TOKEN',
+    SESSION_SECRET: '',
+  };
+  const missingSecretRes = await workerApp.fetch(
+    new Request('http://localhost/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'No Secret Teacher',
+        email: 'nosecret@primequiz.edu',
+        password: 'password-1234',
+      }),
+    }),
+    unconfiguredEnv
+  );
+  assert.equal(missingSecretRes.status, 503);
+  const missingSecretBody = (await missingSecretRes.json()) as { error: string };
+  assert.equal(missingSecretBody.error, 'Server authentication is not properly configured.');
+
+  // Register teacher & create a single-attempt website exam (20 min, 2 questions)
+  const regRes = await workerApp.fetch(
+    new Request('http://localhost/api/auth/register', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: 'Dr. Verma',
+        email: 'verma@primequiz.edu',
+        password: 'strong-password-123',
+      }),
+    }),
+    baseEnv
+  );
+  assert.equal(regRes.status, 201);
+  const { token } = (await regRes.json()) as { token: string };
+
+  const examRes = await workerApp.fetch(
+    new Request('http://localhost/api/teacher/exams', {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        title: 'Strict Single-Attempt Web Exam',
+        delivery_mode: 'website',
+        duration_minutes: 20,
+        positive_marks: 4,
+        negative_marks: 1,
+        allow_multiple_attempts: false,
+        status: 'published',
+      }),
+    }),
+    baseEnv
+  );
+  assert.equal(examRes.status, 201);
+  const { exam } = (await examRes.json()) as { exam: { id: string; public_code: string } };
+
+  await workerApp.fetch(
+    new Request(`http://localhost/api/teacher/exams/${exam.id}/questions`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        questions: [
+          {
+            id: 'q1',
+            question_text: '2 + 2 = ?',
+            option_a: '3',
+            option_b: '4',
+            option_c: '5',
+            option_d: '6',
+            correct_option: 'B',
+          },
+          {
+            id: 'q2',
+            question_text: '3 + 3 = ?',
+            option_a: '5',
+            option_b: '6',
+            option_c: '7',
+            option_d: '8',
+            correct_option: 'B',
+          },
+        ],
+      }),
+    }),
+    baseEnv
+  );
+
+  const clientA = 'web_client_alpha_000001';
+  const clientB = 'web_client_bravo_000002';
+
+  // Student A starts attempt
+  const startA1 = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${exam.public_code}/start`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Student-Client-Id': clientA,
+      },
+      body: JSON.stringify({ studentName: 'Rohan Das', studentRoll: 'ROLL-01' }),
+    }),
+    baseEnv
+  );
+  assert.equal(startA1.status, 201);
+  const attemptA1 = (await startA1.json()) as { attemptId: string; sessionToken: string };
+
+  // Bug #3: Newly created in_progress attempt has skipped_count = 0 (not question count)
+  const storedAttempt = db.tables.attempts.find((a) => a.id === attemptA1.attemptId);
+  assert.equal(storedAttempt?.skipped_count, 0);
+  assert.equal(storedAttempt?.student_client_id, clientA);
+
+  // Bug #2 & #9: Concurrent second start without resume token is blocked with 409 ATTEMPT_IN_PROGRESS
+  const concurrentA = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${exam.public_code}/start`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Student-Client-Id': clientA,
+      },
+      body: JSON.stringify({ studentName: 'Alias Name', studentRoll: 'ROLL-999' }),
+    }),
+    baseEnv
+  );
+  assert.equal(concurrentA.status, 409);
+  const concurrentBody = (await concurrentA.json()) as { code: string; attemptId: string };
+  assert.equal(concurrentBody.code, 'ATTEMPT_IN_PROGRESS');
+  assert.equal(concurrentBody.attemptId, attemptA1.attemptId);
+
+  // Legitimate resume WITH matching sessionToken returns 200 and same attemptId without creating a 2nd row
+  const resumeA = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${exam.public_code}/start`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Student-Client-Id': clientA,
+      },
+      body: JSON.stringify({
+        studentName: 'Rohan Das',
+        studentRoll: 'ROLL-01',
+        resumeSessionToken: attemptA1.sessionToken,
+      }),
+    }),
+    baseEnv
+  );
+  assert.equal(resumeA.status, 200);
+  const resumedBody = (await resumeA.json()) as { attemptId: string; resumed: boolean };
+  assert.equal(resumedBody.resumed, true);
+  assert.equal(resumedBody.attemptId, attemptA1.attemptId);
+  assert.equal(db.tables.attempts.length, 1);
+
+  // Bug #8: Simulate long elapsed time (> duration_minutes * 60) -> capped strictly at 20*60 = 1200s
+  if (storedAttempt) {
+    storedAttempt.started_at = Date.now() - 45 * 60 * 1000;
+  }
+  const submitA = await workerApp.fetch(
+    new Request(`http://localhost/api/attempts/${attemptA1.attemptId}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionToken: attemptA1.sessionToken,
+        answers: { q1: 'B', q2: 'B' },
+      }),
+    }),
+    baseEnv
+  );
+  assert.equal(submitA.status, 200);
+  const submitABody = (await submitA.json()) as { scorecard: { timeTakenSeconds: number } };
+  assert.equal(submitABody.scorecard.timeTakenSeconds, 20 * 60);
+
+  // Bug #1: Same browser changing name/roll is blocked from farming leaderboard (409 ALREADY_ATTEMPTED)
+  const farmSameClient = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${exam.public_code}/start`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Student-Client-Id': clientA,
+      },
+      body: JSON.stringify({ studentName: 'Fake Farming Name', studentRoll: 'FAKE-99' }),
+    }),
+    baseEnv
+  );
+  assert.equal(farmSameClient.status, 409);
+  assert.equal(((await farmSameClient.json()) as { code: string }).code, 'ALREADY_ATTEMPTED');
+
+  // Bug #1: Different browser reusing the same roll number is also blocked (409 ALREADY_ATTEMPTED)
+  const farmSameRoll = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${exam.public_code}/start`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Student-Client-Id': clientB,
+      },
+      body: JSON.stringify({ studentName: 'Different Name', studentRoll: 'roll-01' }),
+    }),
+    baseEnv
+  );
+  assert.equal(farmSameRoll.status, 409);
+  assert.equal(((await farmSameRoll.json()) as { code: string }).code, 'ALREADY_ATTEMPTED');
+
+  // Different genuine student (different clientId, name, roll) can start and submit
+  const startB = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${exam.public_code}/start`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Student-Client-Id': clientB,
+      },
+      body: JSON.stringify({ studentName: 'Priya Nair', studentRoll: 'ROLL-02' }),
+    }),
+    baseEnv
+  );
+  assert.equal(startB.status, 201);
+  const attemptB = (await startB.json()) as { attemptId: string; sessionToken: string };
+  await workerApp.fetch(
+    new Request(`http://localhost/api/attempts/${attemptB.attemptId}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionToken: attemptB.sessionToken,
+        answers: { q1: 'B' },
+      }),
+    }),
+    baseEnv
+  );
+
+  // Bug #5: Leaderboard computes is_current_user accurately from durable X-Student-Client-Id without leaking IDs
+  const lbForA = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${exam.public_code}/leaderboard`, {
+      headers: { 'X-Student-Client-Id': clientA },
+    }),
+    baseEnv
+  );
+  assert.equal(lbForA.status, 200);
+  const lbBody = (await lbForA.json()) as {
+    leaderboard: Array<{
+      attempt_id: string;
+      is_current_user: boolean;
+      student_client_id?: string;
+      student_tg_id?: string;
+    }>;
+  };
+  assert.equal(lbBody.leaderboard.length, 2);
+  const rowA = lbBody.leaderboard.find((r) => r.attempt_id === attemptA1.attemptId);
+  const rowB = lbBody.leaderboard.find((r) => r.attempt_id === attemptB.attemptId);
+  assert.equal(rowA?.is_current_user, true);
+  assert.equal(rowB?.is_current_user, false);
+  assert.equal(rowA?.student_client_id, undefined);
+  assert.equal(rowA?.student_tg_id, undefined);
+
+  // Bug #6: Module-level CORS allows X-Student-Client-Id header
+  const corsClientIdRes = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${exam.public_code}/start`, {
+      method: 'OPTIONS',
+      headers: {
+        Origin: 'https://primequiz-student.pages.dev',
+        'Access-Control-Request-Method': 'POST',
+        'Access-Control-Request-Headers': 'Content-Type, X-Student-Client-Id',
+      },
+    }),
+    baseEnv
+  );
+  assert.equal(corsClientIdRes.status, 204);
+  assert.ok(
+    corsClientIdRes.headers.get('access-control-allow-headers')?.includes('X-Student-Client-Id')
+  );
+
+  // Bug #10: Unhandled errors return generic 500 without leaking internal error message
+  const brokenDbEnv: WorkerEnv = {
+    ...baseEnv,
+    DB: {
+      prepare() {
+        throw new Error('SECRET_INTERNAL_SQLITE_DIAGNOSTIC_STRING');
+      },
+      async batch() {
+        return [];
+      },
+    },
+  };
+  const errRes = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${exam.public_code}/meta`),
+    brokenDbEnv
+  );
+  assert.equal(errRes.status, 500);
+  const errBody = (await errRes.json()) as { error: string };
+  assert.equal(errBody.error, 'Internal server error');
+  assert.ok(!errBody.error.includes('SECRET_INTERNAL_SQLITE_DIAGNOSTIC_STRING'));
+});
+
+
 

@@ -107,6 +107,7 @@ export interface BatchEnrollmentRow {
   teacher_id: string;
   student_type: StudentType;
   student_tg_id: string | null;
+  student_client_id?: string | null;
   student_name: string;
   student_roll: string;
   student_username: string;
@@ -162,6 +163,7 @@ export interface AttemptRow {
   teacher_id: string;
   student_type: StudentType;
   student_tg_id: string | null;
+  student_client_id?: string | null;
   student_name: string;
   student_roll: string;
   student_username: string;

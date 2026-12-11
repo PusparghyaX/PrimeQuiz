@@ -268,6 +268,31 @@ export class LocalD1Database implements D1Database {
         cols.forEach((col, i) => {
           row[col] = boundParams[i] ?? null;
         });
+
+        // Mirror SQLite partial unique indexes on active in-progress attempts
+        if (tableNameRaw === 'attempts' && row.status === 'in_progress') {
+          const conflict = table.find((existing) => {
+            if (existing.status !== 'in_progress' || existing.exam_id !== row.exam_id) {
+              return false;
+            }
+            if (row.student_tg_id != null && existing.student_tg_id === row.student_tg_id) {
+              return true;
+            }
+            if (
+              row.student_client_id != null &&
+              existing.student_client_id === row.student_client_id
+            ) {
+              return true;
+            }
+            return false;
+          });
+          if (conflict) {
+            throw new Error(
+              'UNIQUE constraint failed: attempts.exam_id, attempts.student_identity (in_progress)'
+            );
+          }
+        }
+
         table.push(row);
         db.onChange?.();
         return {

@@ -50,14 +50,27 @@ function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
   return diff === 0;
 }
 
+const MIN_SESSION_SECRET_LENGTH = 32;
+
+export class SessionConfigError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'SessionConfigError';
+  }
+}
+
 export function resolveSessionSecret(env: WorkerEnv): string {
   const secret = (env.SESSION_SECRET || '').trim();
-  if (secret && !secret.startsWith('REPLACE_WITH_')) {
-    return secret;
+  if (
+    !secret ||
+    /^(REPLACE_WITH_|YOUR_|DEMO_)/i.test(secret) ||
+    secret.length < MIN_SESSION_SECRET_LENGTH
+  ) {
+    throw new SessionConfigError(
+      `SESSION_SECRET must be configured with at least ${MIN_SESSION_SECRET_LENGTH} characters (set via \`npx wrangler secret put SESSION_SECRET\`).`
+    );
   }
-  // Fallback derived from BOT_TOKEN or deterministic local dev secret when env is unconfigured
-  const fallbackSeed = (env.BOT_TOKEN || env.FIREBASE_PROJECT_ID || 'primequiz-local-session-secret').trim();
-  return `pq-hs256:${fallbackSeed}`;
+  return secret;
 }
 
 export async function hashPassword(password: string): Promise<string> {
