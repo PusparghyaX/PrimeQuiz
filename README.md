@@ -1,6 +1,7 @@
 # PrimeQuiz
 
-PrimeQuiz is an online assessment app made for teachers and students. It includes question-paper scanning, batch and exam management, Telegram and website exam modes, scratchpad and formula sheet for students, instant results with solutions, and live leaderboards.
+**Description:**
+> PrimeQuiz is an online assessment app made for teachers and students. It includes question-paper scanning, batch and exam management, Telegram and website exam modes, scratchpad and formula sheet for students, instant results with solutions, and live leaderboards.
 
 🎬 Introduction to PrimeQuiz
 
@@ -8,9 +9,7 @@ https://github.com/user-attachments/assets/9d5b9049-6f82-49df-be31-8a9406671b0e
 
 ---
 
-## Project Structure
-
-A unified Cloudflare monorepo, organized into three isolated folders so you can deploy all three targets independently from this single GitHub repository:
+A unified Cloudflare monorepo for the PrimeQuiz online assessment platform. It is organized into three isolated folders so you can deploy all three targets independently from this single GitHub repository:
 
 ```text
 .
