@@ -2,6 +2,14 @@
 
 A unified Cloudflare monorepo for the PrimeQuiz online assessment platform. It is organized into three isolated folders so you can deploy all three targets independently from this single GitHub repository:
 
+🎬 Introduction to PrimeQuiz
+
+
+
+https://github.com/user-attachments/assets/153321dd-d85b-4154-a278-8fa5fa5bfabf
+
+
+
 ```text
 .
 ├── README.md        # Brief overview & deployment order
