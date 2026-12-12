@@ -5,6 +5,8 @@ import {
   Globe,
   LogOut,
   Trash2,
+  AlertTriangle,
+  X,
   Monitor,
   Send,
   User,
@@ -35,6 +37,9 @@ export function SettingsPage({
   const [institute, setInstitute] = useState(teacher.institute_name || '');
   const [saving, setSaving] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteAgreed, setDeleteAgreed] = useState(false);
+  const [deleteTyped, setDeleteTyped] = useState('');
 
   useEffect(() => {
     setName(teacher.name);
@@ -42,14 +47,18 @@ export function SettingsPage({
   }, [teacher]);
 
 
+  const openDeleteModal = () => {
+    setDeleteAgreed(false);
+    setDeleteTyped('');
+    setDeleteModalOpen(true);
+  };
+
   const handleDeleteAccount = async () => {
-    const confirmed = window.confirm(
-      'Delete your account permanently? All your batches, exams, questions, results and diagram images will be deleted. This cannot be undone.'
-    );
-    if (!confirmed) return;
+    if (!deleteAgreed || deleteTyped.trim() !== 'DELETE') return;
     setDeletingAccount(true);
     try {
       await apiRequest('/api/teacher/account', { method: 'DELETE' });
+      setDeleteModalOpen(false);
       toastSuccess('Account deleted');
       onLogout();
     } catch (err) {
@@ -192,7 +201,7 @@ export function SettingsPage({
         </button>
         <button
           type="button"
-          onClick={() => void handleDeleteAccount()}
+          onClick={openDeleteModal}
           disabled={deletingAccount}
           className={
             btnD +
@@ -203,6 +212,98 @@ export function SettingsPage({
           {deletingAccount ? 'Deleting account…' : 'Delete account'}
         </button>
       </div>
+
+      {deleteModalOpen && (
+        <div
+          className="fixed inset-0 z-[220] flex items-center justify-center p-4"
+          role="alertdialog"
+          aria-modal="true"
+          aria-label="Delete account confirmation"
+        >
+          <div
+            className="absolute inset-0 bg-black/50 backdrop-blur-[1px]"
+            onClick={() => !deletingAccount && setDeleteModalOpen(false)}
+          />
+          <div className="relative w-full max-w-sm rounded-xl bg-white dark:bg-[#14171D] border border-zinc-200 dark:border-zinc-800 p-5 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div className="w-9 h-9 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-4.5 h-4.5" />
+              </div>
+              <div className="min-w-0 flex-1">
+                <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                  Delete your account?
+                </h3>
+                <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed mt-1">
+                  This permanently deletes your account and everything in it:
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => !deletingAccount && setDeleteModalOpen(false)}
+                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 p-0.5 cursor-pointer"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <ul className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed list-disc pl-5 space-y-0.5">
+              <li>All batches and enrolled students</li>
+              <li>All exams, questions and diagram images</li>
+              <li>All results and student attempts</li>
+            </ul>
+            <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+              This cannot be undone.
+            </p>
+
+            <label className="flex items-start gap-2.5 cursor-pointer select-none">
+              <input
+                type="checkbox"
+                checked={deleteAgreed}
+                onChange={(e) => setDeleteAgreed(e.target.checked)}
+                className="mt-0.5 w-4 h-4 rounded accent-red-600 cursor-pointer"
+              />
+              <span className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+                I understand that my account and all its data will be permanently
+                deleted, and I agree to continue.
+              </span>
+            </label>
+
+            <div className="space-y-1.5">
+              <label className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+                Type <span className="font-mono font-bold text-red-600 dark:text-red-400">DELETE</span> to confirm
+              </label>
+              <input
+                type="text"
+                value={deleteTyped}
+                onChange={(e) => setDeleteTyped(e.target.value)}
+                placeholder="DELETE"
+                autoComplete="off"
+                className={inp + ' w-full font-mono'}
+              />
+            </div>
+
+            <div className="flex gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setDeleteModalOpen(false)}
+                disabled={deletingAccount}
+                className="flex-1 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#1A1E26] hover:bg-zinc-50 dark:hover:bg-zinc-800 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer disabled:opacity-60"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDeleteAccount()}
+                disabled={!deleteAgreed || deleteTyped.trim() !== 'DELETE' || deletingAccount}
+                className="flex-1 rounded-lg py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {deletingAccount ? 'Deleting…' : 'Delete account'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
