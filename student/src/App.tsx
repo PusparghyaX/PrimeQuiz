@@ -16,6 +16,7 @@ import {
 } from './api';
 import { BootLoadingScreen } from './components/LoadingSkeleton';
 import { Navigation } from './components/Navigation';
+import { TabSkeleton } from './components/TabSkeleton';
 import { ConfirmModal } from './components/ConfirmModal';
 import { TelegramOnlyGate } from './components/TelegramOnlyGate';
 
@@ -101,6 +102,7 @@ export default function App() {
   const [bootStatus, setBootStatus] = useState('Preparing your assessments...');
   const [screen, setScreen] = useState<AppScreen>('home');
   const [activeTab, setActiveTab] = useState<NavigationTab>('home');
+  const [tabSkeleton, setTabSkeleton] = useState(true);
   const [telegramUser, setTelegramUser] = useState<TelegramUser | null>(null);
   const [hasTelegramInitData, setHasTelegramInitData] = useState(false);
   const [forceTelegramGate, setForceTelegramGate] = useState(false);
@@ -289,8 +291,15 @@ export default function App() {
       ? '/student'
       : '/';
 
+  useEffect(() => {
+    if (!tabSkeleton) return;
+    const t = window.setTimeout(() => setTabSkeleton(false), 420);
+    return () => window.clearTimeout(t);
+  }, [tabSkeleton]);
+
   const handleSelectTab = useCallback(
     (tab: NavigationTab) => {
+      setTabSkeleton(true);
       setActiveTab(tab);
       setForceTelegramGate(false);
       setExamNotFoundCode(null);
@@ -892,6 +901,9 @@ export default function App() {
           </div>
         )}
         <main className="flex-1 pb-20 md:pb-8">
+          {tabSkeleton ? (
+            <TabSkeleton />
+          ) : (
           <motion.div
             key={screen}
             initial={{ opacity: 0, y: 6 }}
@@ -980,8 +992,9 @@ export default function App() {
             />
           )}
           </Suspense>
-        </motion.div>
-      </main>
+          </motion.div>
+          )}
+        </main>
 
         <Suspense fallback={null}>
         <BatchEnrollModal
