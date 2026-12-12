@@ -273,7 +273,7 @@ export function LiveExamScreen({
       </div>
 
       {/* Explicit Legend */}
-      <div className="pt-2.5 border-t border-stone-100 grid grid-cols-2 gap-1.5 text-[11px] text-stone-600">
+      <div className="pt-2.5 border-t border-stone-100 grid grid-cols-2 gap-1.5 text-xs text-stone-600">
         <div className="flex items-center gap-1.5">
           <span className="w-3 h-3 rounded bg-emerald-50 border border-emerald-300 shrink-0" />
           <span className="tabular-nums">Answered ({summary.answered})</span>
@@ -302,13 +302,13 @@ export function LiveExamScreen({
       : 'All';
 
   return (
-    <div className="min-h-dvh bg-[#FAF9F6] flex flex-col">
+    <div className="min-h-dvh flex flex-col">
       {/* Compact Focused Exam Top Bar */}
       <header className="sticky top-0 z-30 bg-white border-b border-stone-200">
         <div className="max-w-5xl mx-auto px-3 sm:px-5 h-11 flex items-center justify-between gap-2">
           <div className="min-w-0">
             <div className="text-xs font-bold text-stone-900 truncate">{session.exam.title}</div>
-            <div className="text-[10.5px] text-stone-500 truncate flex items-center gap-1">
+            <div className="text-[11.5px] text-stone-500 truncate flex items-center gap-1">
               <span className="truncate">
                 {session.candidateName}
                 {session.rollNumber ? ` · ${session.rollNumber}` : ''}
@@ -332,7 +332,7 @@ export function LiveExamScreen({
               <span
                 role="status"
                 title={syncError || undefined}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10.5px] font-semibold ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[11.5px] font-semibold ${
                   syncError || /error|fail/i.test(syncStatus)
                     ? 'bg-red-50 border-red-200 text-red-700'
                     : /offline/i.test(syncStatus)
@@ -391,7 +391,7 @@ export function LiveExamScreen({
                   onTogglePause();
                 }}
                 aria-label={isPaused ? 'Resume timer' : 'Pause timer'}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700"
               >
                 {isPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
                 <span className="hidden sm:inline">{isPaused ? 'Resume' : 'Pause'}</span>
@@ -406,7 +406,7 @@ export function LiveExamScreen({
               }}
               aria-label="Open Formula Sheet"
               title="Formula Sheet"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700"
             >
               <BookMarked className="w-3.5 h-3.5 text-teal-700" />
               <span className="hidden md:inline">Formulas</span>
@@ -420,7 +420,7 @@ export function LiveExamScreen({
               }}
               aria-label="Open Scratchpad"
               title="Rough Scratchpad"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700"
             >
               <Pencil className="w-3.5 h-3.5 text-stone-600" />
               <span className="hidden md:inline">Scratchpad</span>
@@ -433,7 +433,7 @@ export function LiveExamScreen({
                 setPaletteOpen(true);
               }}
               aria-label="Open Question Palette"
-              className="lg:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
+              className="lg:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700"
             >
               <LayoutGrid className="w-3.5 h-3.5" />
               <span className="font-mono tabular-nums">
@@ -509,12 +509,12 @@ export function LiveExamScreen({
                 <span className="text-stone-300" aria-hidden="true">
                   ·
                 </span>
-                <span className="text-[11px] font-semibold text-stone-600">
+                <span className="text-xs font-semibold text-stone-600">
                   {currentQuestion.subject_topic}
                 </span>
               </div>
 
-              <div className="flex items-center gap-2 text-[11px] font-mono font-semibold tabular-nums">
+              <div className="flex items-center gap-2 text-xs font-mono font-semibold tabular-nums">
                 <span className="text-emerald-700">+{session.exam.marks_per_question}</span>
                 <span className="text-stone-300">/</span>
                 <span className="text-red-600">
@@ -524,7 +524,7 @@ export function LiveExamScreen({
             </div>
 
             {/* Question Text */}
-            <div className="text-sm sm:text-[15px] font-medium text-stone-900 leading-relaxed whitespace-pre-line">
+            <div className="display-head text-[17px] sm:text-lg leading-relaxed whitespace-pre-line">
               {currentQuestion.question_text}
             </div>
 
@@ -571,7 +571,7 @@ export function LiveExamScreen({
                         onSelectAnswer(currentQuestion.id, key);
                       }
                     }}
-                    className={`rounded-lg border p-2.5 sm:p-3 cursor-pointer transition-colors select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                    className={`rounded-xl border p-3 sm:p-3.5 cursor-pointer transition-colors select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                       isSelected
                         ? 'border-teal-700 bg-teal-50/70 ring-1 ring-teal-700'
                         : 'border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50/70'
@@ -579,16 +579,16 @@ export function LiveExamScreen({
                   >
                     <div className="flex items-start gap-2.5">
                       <span
-                        className={`w-6 h-6 rounded-md font-mono text-[11px] font-bold flex items-center justify-center shrink-0 transition-colors ${
+                        className={`w-7 h-7 rounded-full border-2 font-mono text-xs font-bold flex items-center justify-center shrink-0 transition-colors ${
                           isSelected
-                            ? 'bg-teal-700 text-white'
-                            : 'bg-stone-100 text-stone-700 border border-stone-200'
+                            ? 'bg-teal-700 border-teal-700 text-white'
+                            : 'bg-transparent text-stone-600 border-stone-300'
                         }`}
                       >
                         {isSelected ? <Check className="w-3.5 h-3.5" /> : key}
                       </span>
                       <div className="flex-1 min-w-0">
-                        <div className="text-[13px] sm:text-sm font-medium text-stone-900 leading-snug whitespace-pre-line">
+                        <div className="text-sm sm:text-[15px] font-medium text-stone-900 leading-relaxed whitespace-pre-line pt-0.5">
                           {optionText}
                         </div>
                         {optionDiagram && (
@@ -615,7 +615,7 @@ export function LiveExamScreen({
                     soundFx.mark();
                     onToggleMark(currentQuestion.id);
                   }}
-                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
+                  className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors ${
                     isMarked
                       ? 'bg-amber-50 border-amber-300 text-amber-800'
                       : 'bg-white border-stone-200 text-stone-700 hover:bg-stone-50'
@@ -632,7 +632,7 @@ export function LiveExamScreen({
                     soundFx.click();
                     onClearAnswer(currentQuestion.id);
                   }}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-[11px] font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-50 disabled:opacity-40 transition-colors"
+                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-xs font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-50 disabled:opacity-40 transition-colors"
                 >
                   <Eraser className="w-3 h-3" />
                   <span>Clear</span>
@@ -686,7 +686,7 @@ export function LiveExamScreen({
           <aside className="hidden lg:block exam-surface rounded-xl p-3.5 sticky top-14 space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-bold text-stone-900">Question Palette</h2>
-              <span className="text-[11px] font-mono font-semibold text-stone-500 tabular-nums">
+              <span className="text-xs font-mono font-semibold text-stone-500 tabular-nums">
                 {summary.answered}/{summary.total} done
               </span>
             </div>
@@ -766,7 +766,7 @@ export function LiveExamScreen({
             className="w-full sm:max-w-sm bg-white rounded-t-xl sm:rounded-xl p-4 space-y-3 shadow-2xl"
           >
             <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-stone-900">Question Palette</h2>
+              <h2 className="display-head text-lg">Question Palette</h2>
               <button
                 type="button"
                 onClick={() => setPaletteOpen(false)}
@@ -804,7 +804,7 @@ export function LiveExamScreen({
               <Pause className="w-4 h-4" />
             </div>
             <div className="space-y-1">
-              <h2 className="text-sm font-bold text-stone-900">Practice Timer Paused</h2>
+              <h2 className="display-head text-lg">Practice Timer Paused</h2>
               <p className="text-xs text-stone-600">
                 Your answers are saved. Resume whenever you are ready.
               </p>

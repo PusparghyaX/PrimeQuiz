@@ -1,29 +1,166 @@
+/* Hallmark · redesign: full (app screens) · direction: Answer Sheet — warm paper, ink, pen-green, ochre · genre: editorial-utilitarian
+   Critique: the old UI was competent but anonymous — tiny tracked-caps labels, floating pills, icon chips, 11px text. This system gives it a material: the exam paper itself.
+   Waived: 58 (screen word budget — app screens, owner's words) · 44b (no hero stage in an app shell) */
 @import "tailwindcss";
 
 @theme {
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "Fraunces", Georgia, "Times New Roman", serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --color-white: #fffdf8;
+
+  /* Warm paper neutrals (remaps the stone scale every screen already uses) */
+  --color-stone-50: #faf7f0;
+  --color-stone-100: #f1ebdd;
+  --color-stone-200: #e3dac6;
+  --color-stone-300: #cfc3a8;
+  --color-stone-400: #a79b80;
+  --color-stone-500: #7d7460;
+  --color-stone-600: #5c5546;
+  --color-stone-700: #443e32;
+  --color-stone-800: #2e2a22;
+  --color-stone-900: #1e2420;
+  --color-stone-950: #141814;
+
+  /* Pen-green accent (remaps teal) */
+  --color-teal-50: #eaf2ec;
+  --color-teal-100: #d5e6da;
+  --color-teal-200: #aecdb6;
+  --color-teal-300: #7fa98c;
+  --color-teal-400: #528263;
+  --color-teal-500: #35654a;
+  --color-teal-600: #24513a;
+  --color-teal-700: #1b4330;
+  --color-teal-800: #153627;
+  --color-teal-900: #102a1f;
+
+  /* Ochre for warnings / in-progress (remaps amber) */
+  --color-amber-50: #fbf3df;
+  --color-amber-100: #f5e5bc;
+  --color-amber-200: #ead08a;
+  --color-amber-300: #ddb45c;
+  --color-amber-400: #c9962e;
+  --color-amber-500: #a97a1f;
+  --color-amber-600: #8a6218;
+  --color-amber-700: #6e4e14;
+  --color-amber-800: #573e12;
+  --color-amber-900: #43300f;
+
+  /* Success green, harmonised with the accent (remaps emerald) */
+  --color-emerald-50: #e9f3ea;
+  --color-emerald-100: #d2e7d4;
+  --color-emerald-200: #a9cfae;
+  --color-emerald-300: #78ad80;
+  --color-emerald-400: #4c8a58;
+  --color-emerald-500: #33703f;
+  --color-emerald-600: #265a32;
+  --color-emerald-700: #1e4828;
+  --color-emerald-800: #183a21;
+  --color-emerald-900: #122d19;
+
+  /* Brick red for danger (remaps red) */
+  --color-red-50: #faece8;
+  --color-red-100: #f3d5cc;
+  --color-red-200: #e5aea0;
+  --color-red-300: #d4816e;
+  --color-red-400: #be5a44;
+  --color-red-500: #a4442f;
+  --color-red-600: #8a3725;
+  --color-red-700: #6f2d1f;
+  --color-red-800: #572418;
+  --color-red-900: #431d14;
+
+  /* Slate for the rare informational accent (remaps indigo/blue/sky) */
+  --color-indigo-50: #edf0f2;
+  --color-indigo-100: #dbe2e7;
+  --color-indigo-200: #b7c5cf;
+  --color-indigo-300: #8ba2b1;
+  --color-indigo-400: #637e90;
+  --color-indigo-500: #4a6374;
+  --color-indigo-600: #3a4f5d;
+  --color-indigo-700: #2f404c;
+  --color-indigo-800: #26333d;
+  --color-indigo-900: #1d272f;
+  --color-blue-50: #edf0f2;
+  --color-blue-100: #dbe2e7;
+  --color-blue-500: #4a6374;
+  --color-blue-600: #3a4f5d;
+  --color-blue-700: #2f404c;
+  --color-sky-50: #edf0f2;
+  --color-sky-100: #dbe2e7;
+  --color-sky-600: #3a4f5d;
+  --color-sky-700: #2f404c;
+}
+
+:root {
+  --paper: #f7f3ea;
+  --surface: #fffdf8;
+  --ink: #1e2420;
+  --ink-muted: #5c665e;
+  --line: #ddd5c3;
+  --accent: #1b4330;
+  --accent-soft: #eaf2ec;
+  --warn: #8a6218;
+  --danger: #8a3725;
+  --focus-ring: #24513a;
+  --radius-card: 14px;
+  --radius-control: 10px;
+  --shadow-card: 0 1px 0 rgba(30, 36, 32, 0.04), 0 10px 24px -18px rgba(30, 36, 32, 0.35);
+  --shadow-lifted: 0 2px 0 rgba(30, 36, 32, 0.05), 0 22px 40px -22px rgba(30, 36, 32, 0.4);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #faf9f6;
-    color: #1c1917;
+    font-size: 16.5px;
+    background-color: var(--paper);
+    color: var(--ink);
     -webkit-tap-highlight-color: transparent;
+    overflow-x: clip;
   }
 
   body {
     margin: 0;
     min-height: 100dvh;
-    background-color: #faf9f6;
-    color: #1c1917;
+    background-color: var(--paper);
+    color: var(--ink);
     overflow-x: clip;
+    line-height: 1.45;
+  }
+
+  h1, h2, h3 {
+    overflow-wrap: break-word;
+    min-width: 0;
+    text-wrap: balance;
+  }
+
+  button:not(:disabled):active {
+    transform: translateY(1px);
   }
 
   button:not(:disabled),
   a[href] {
     cursor: pointer;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--focus-ring);
+    outline-offset: 2px;
+  }
+
+  ::selection {
+    background: var(--color-teal-100);
+    color: var(--color-teal-900);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
 
@@ -31,20 +168,32 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* The one card material: a sheet of exam paper on the desk. */
 .exam-surface {
-  background-color: #ffffff;
-  border: 1px solid #e7e5e4;
-  box-shadow:
-    0 1px 2px 0 rgba(28, 25, 23, 0.04),
-    0 6px 18px -12px rgba(28, 25, 23, 0.07);
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-card);
 }
 
 .exam-surface-elevated {
-  background-color: #ffffff;
-  border: 1px solid #d6d3d1;
-  box-shadow:
-    0 14px 34px -12px rgba(28, 25, 23, 0.11),
-    0 2px 6px -2px rgba(28, 25, 23, 0.05);
+  background-color: var(--surface);
+  border: 1px solid var(--color-stone-300);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-lifted);
+}
+
+/* Display headings: serif, one weight, ink. */
+.display-head {
+  font-family: var(--font-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+}
+
+/* Ruled-paper strip used under screen titles. */
+.rule-line {
+  border-bottom: 2px solid var(--ink);
 }
 
 .safe-bottom-pad {
@@ -61,10 +210,10 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #d6d3d1;
+  background: var(--color-stone-300);
   border-radius: 9999px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #a8a29e;
+  background: var(--color-stone-400);
 }

@@ -211,8 +211,8 @@ export function DiagramRenderer({
             aria-label={`Zoom ${alt}`}
             className={`absolute inline-flex items-center gap-1 rounded-md bg-white/95 border border-stone-200 text-stone-700 hover:text-teal-800 hover:border-teal-300 shadow-xs font-semibold transition-colors ${
               variant === 'question'
-                ? 'top-2 right-2 px-2 py-1 text-[11px]'
-                : 'top-1.5 right-1.5 px-1.5 py-0.5 text-[10px]'
+                ? 'top-2 right-2 px-2 py-1 text-xs'
+                : 'top-1.5 right-1.5 px-1.5 py-0.5 text-[11px]'
             }`}
           >
             <Maximize2 className="w-3 h-3" />

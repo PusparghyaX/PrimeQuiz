@@ -9,9 +9,7 @@ import {
   Layers,
   Play,
   Plus,
-  Target,
   UserX,
-  Zap,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import type {
@@ -140,11 +138,11 @@ export function HomeScreen({
         initial={{ opacity: 0, y: 8 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.22, ease: 'easeOut' }}
-        className="exam-surface rounded-2xl p-4 sm:p-5"
+        className="pt-2 pb-5 border-b-2 border-stone-900"
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1 max-w-lg">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500">
+            <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-500">
               {telegramUser ? (
                 <span className="text-emerald-700">
                   Signed in via Telegram as {telegramUser.first_name}
@@ -156,17 +154,17 @@ export function HomeScreen({
                 </span>
               )}
             </div>
-            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 leading-tight">
+            <h1 className="display-head text-2xl sm:text-3xl leading-tight">
               Student Exam Portal
             </h1>
-            <p className="text-xs text-stone-600 leading-relaxed">
+            <p className="text-sm text-stone-600 leading-relaxed">
               Enroll in your teacher’s batch to track live, upcoming scheduled, and past practice
               exams—or open an exam directly by code.
             </p>
           </div>
 
           <form onSubmit={handleOpenByCode} className="w-full lg:w-72 shrink-0 space-y-1">
-            <label htmlFor="quick-exam-code" className="block text-[11px] font-semibold text-stone-700">
+            <label htmlFor="quick-exam-code" className="block text-xs font-semibold text-stone-700">
               Join by Direct Exam Code
             </label>
             <div className="flex items-center gap-1.5">
@@ -191,43 +189,34 @@ export function HomeScreen({
                 Open
               </button>
             </div>
-            {codeError && <p className="text-[11px] font-medium text-red-600">{codeError}</p>}
+            {codeError && <p className="text-xs font-medium text-red-600">{codeError}</p>}
           </form>
         </div>
 
         {/* Compact Summary Strip */}
-        <div className="grid grid-cols-3 gap-2 mt-4 pt-3.5 border-t border-stone-100">
+        <div className="grid grid-cols-3 gap-2 mt-5 pt-4 border-t border-stone-200">
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-teal-50 text-teal-700 border border-teal-100 hidden sm:flex items-center justify-center shrink-0">
-              <Zap className="w-3.5 h-3.5" />
-            </div>
             <div>
-              <div className="text-[11px] font-medium text-stone-500">Live Now</div>
-              <div className="text-base font-extrabold font-mono text-stone-900 tabular-nums leading-tight">
+              <div className="text-xs font-medium text-stone-500">Live Now</div>
+              <div className="display-head text-2xl tabular-nums leading-tight">
                 {liveExams.length}
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-100 hidden sm:flex items-center justify-center shrink-0">
-              <CheckCircle2 className="w-3.5 h-3.5" />
-            </div>
             <div>
-              <div className="text-[11px] font-medium text-stone-500">Completed</div>
-              <div className="text-base font-extrabold font-mono text-stone-900 tabular-nums leading-tight">
+              <div className="text-xs font-medium text-stone-500">Completed</div>
+              <div className="display-head text-2xl tabular-nums leading-tight">
                 {results.length}
               </div>
             </div>
           </div>
 
           <div className="flex items-center gap-2">
-            <div className="w-7 h-7 rounded-lg bg-amber-50 text-amber-700 border border-amber-100 hidden sm:flex items-center justify-center shrink-0">
-              <Target className="w-3.5 h-3.5" />
-            </div>
             <div>
-              <div className="text-[11px] font-medium text-stone-500">Avg. Accuracy</div>
-              <div className="text-base font-extrabold font-mono text-stone-900 tabular-nums leading-tight">
+              <div className="text-xs font-medium text-stone-500">Avg. Accuracy</div>
+              <div className="display-head text-2xl tabular-nums leading-tight">
                 {avgAccuracy !== null ? `${avgAccuracy}%` : '—'}
               </div>
             </div>
@@ -247,14 +236,14 @@ export function HomeScreen({
             className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
             <div className="space-y-0.5">
-              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-800">
+              <div className="flex items-center gap-1.5 text-xs font-bold  text-amber-800">
                 <Clock className="w-3.5 h-3.5" />
                 <span>
                   Continue In-Progress Attempt{saved.isPractice ? ' · Practice' : ' · Ranked'}
                 </span>
               </div>
               <div className="text-sm font-bold text-stone-900">{saved.examTitle}</div>
-              <div className="text-[11px] text-stone-600 tabular-nums">
+              <div className="text-xs text-stone-600 tabular-nums">
                 {Object.keys(saved.answers).length} answered ·{' '}
                 {expired ? (
                   <span className="font-semibold text-red-700">
@@ -286,15 +275,15 @@ export function HomeScreen({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5">
             <Layers className="w-3.5 h-3.5 text-teal-700" />
-            <h2 className="text-sm font-bold text-stone-900">My Enrolled Batches</h2>
+            <h2 className="display-head text-lg">My Enrolled Batches</h2>
             {batches.length > 0 && (
-              <span className="text-[11px] font-mono text-stone-400">({batches.length})</span>
+              <span className="text-xs font-mono text-stone-400">({batches.length})</span>
             )}
           </div>
           <button
             type="button"
             onClick={onOpenJoinBatch}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-semibold transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors cursor-pointer"
           >
             <Plus className="w-3 h-3" />
             <span>Join Batch</span>
@@ -307,7 +296,7 @@ export function HomeScreen({
               <div className="text-xs font-bold text-stone-900">
                 Have a Batch Code from your teacher?
               </div>
-              <p className="text-[11px] text-stone-600 max-w-lg leading-relaxed">
+              <p className="text-xs text-stone-600 max-w-lg leading-relaxed">
                 Enroll once with your batch join code to see all live tests, upcoming scheduled
                 exams, and past practice papers for your class.
               </p>
@@ -315,7 +304,7 @@ export function HomeScreen({
             <button
               type="button"
               onClick={onOpenJoinBatch}
-              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-700 text-teal-800 bg-teal-50/70 hover:bg-teal-50 text-[11px] font-semibold whitespace-nowrap cursor-pointer"
+              className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-700 text-teal-800 bg-teal-50/70 hover:bg-teal-50 text-xs font-semibold whitespace-nowrap cursor-pointer"
             >
               <Layers className="w-3 h-3" />
               <span>Enroll with Batch Code</span>
@@ -328,23 +317,23 @@ export function HomeScreen({
                 key={feed.batch.id}
                 type="button"
                 onClick={() => onSelectBatchInExams(feed.batch.id)}
-                className="group exam-surface rounded-xl p-3.5 text-left hover:border-teal-300 hover:shadow-sm transition-all flex flex-col justify-between gap-2 cursor-pointer"
+                className="group exam-surface rounded-xl p-3.5 text-left hover:border-teal-300 hover:shadow-sm transition-[border-color,box-shadow,transform,opacity] flex flex-col justify-between gap-2 cursor-pointer"
               >
                 <div className="space-y-0.5">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-[13px] font-bold text-stone-900 truncate">
                       {feed.batch.name}
                     </span>
-                    <span className="font-mono text-[10px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded shrink-0">
+                    <span className="font-mono text-[11px] font-bold text-teal-800 bg-teal-50 border border-teal-200 px-1.5 py-0.5 rounded shrink-0">
                       #{feed.batch.join_code}
                     </span>
                   </div>
-                  <div className="text-[11px] text-stone-500">
+                  <div className="text-xs text-stone-500">
                     {feed.batch.teacher_name}
                     {feed.batch.institute_name ? ` · ${feed.batch.institute_name}` : ''}
                   </div>
                 </div>
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-100 text-[11px] font-semibold tabular-nums">
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-100 text-xs font-semibold tabular-nums">
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
                     {(() => {
                       const counts = batchCounts(feed);
@@ -372,11 +361,11 @@ export function HomeScreen({
       {liveExams.length > 0 && (
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-stone-900">Active Assessments · Leaderboard Open</h2>
+            <h2 className="display-head text-lg">Active Assessments · Leaderboard Open</h2>
             <button
               type="button"
               onClick={onViewAllExams}
-              className="group inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 hover:text-teal-800 cursor-pointer"
+              className="group inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800 cursor-pointer"
             >
               <span>View all</span>
               <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
@@ -395,10 +384,10 @@ export function HomeScreen({
                   initial={{ opacity: 0, y: 8 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.2, delay: idx * 0.03 }}
-                  className="exam-surface rounded-xl p-3.5 sm:p-4 flex flex-col justify-between gap-3 hover:border-teal-300 hover:shadow-sm transition-all"
+                  className="exam-surface rounded-xl p-3.5 sm:p-4 flex flex-col justify-between gap-3 hover:border-teal-300 hover:shadow-sm transition-[border-color,box-shadow,transform,opacity]"
                 >
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                    <div className="flex items-center justify-between gap-2 text-xs font-semibold">
                       <span className="text-emerald-700 truncate">{avail.detail}</span>
                       <span className="font-mono text-stone-500 shrink-0">{exam.public_code}</span>
                     </div>
@@ -408,7 +397,7 @@ export function HomeScreen({
                         {exam.description}
                       </p>
                     )}
-                    <div className="text-[11px] font-medium text-stone-500 tabular-nums pt-0.5">
+                    <div className="text-xs font-medium text-stone-500 tabular-nums pt-0.5">
                       {exam.duration_minutes}m · {exam.question_count} Qs · +
                       {exam.marks_per_question}/
                       {exam.negative_marks > 0 ? `-${exam.negative_marks}` : '0'} ·{' '}
@@ -420,7 +409,7 @@ export function HomeScreen({
                     <button
                       type="button"
                       onClick={() => onViewLeaderboard(exam.public_code)}
-                      className="group inline-flex items-center gap-1 text-[11px] font-semibold text-stone-600 hover:text-stone-900 cursor-pointer"
+                      className="group inline-flex items-center gap-1 text-xs font-semibold text-stone-600 hover:text-stone-900 cursor-pointer"
                     >
                       <Award className="w-3.5 h-3.5 text-stone-400 group-hover:text-amber-600 transition-colors" />
                       <span>Leaderboard</span>
@@ -428,7 +417,7 @@ export function HomeScreen({
                     <button
                       type="button"
                       onClick={() => onOpenExam(exam.public_code)}
-                      className="group inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-semibold transition-colors cursor-pointer"
+                      className="group inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors cursor-pointer"
                     >
                       <span>{hasSaved ? 'Resume' : 'Open Exam'}</span>
                       <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
@@ -447,12 +436,12 @@ export function HomeScreen({
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-1.5">
               <CalendarClock className="w-3.5 h-3.5 text-amber-600" />
-              <h2 className="text-sm font-bold text-stone-900">Upcoming Scheduled Exams</h2>
+              <h2 className="display-head text-lg">Upcoming Scheduled Exams</h2>
             </div>
             <button
               type="button"
               onClick={onViewAllExams}
-              className="group inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 hover:text-teal-800 cursor-pointer"
+              className="group inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800 cursor-pointer"
             >
               <span>See schedule</span>
               <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
@@ -470,12 +459,12 @@ export function HomeScreen({
                 >
                   <div className="min-w-0 space-y-0.5">
                     <div className="text-[13px] font-bold text-stone-900 truncate">{exam.title}</div>
-                    <div className="text-[11px] text-stone-500 tabular-nums">
+                    <div className="text-xs text-stone-500 tabular-nums">
                       {avail.detail} · {exam.duration_minutes}m · {exam.question_count} Qs
                     </div>
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
-                    <span className="text-[10.5px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md font-mono tabular-nums">
+                    <span className="text-[11.5px] font-semibold text-amber-700 bg-amber-50 border border-amber-200 px-2 py-0.5 rounded-md font-mono tabular-nums">
                       {avail.label}
                     </span>
                     <ArrowRight className="w-3.5 h-3.5 text-stone-400 transition-transform group-hover:translate-x-0.5" />
@@ -491,11 +480,11 @@ export function HomeScreen({
       {practiceExams.length > 0 && liveExams.length === 0 && (
         <section className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <h2 className="text-sm font-bold text-stone-900">Past Exams · Practice Open</h2>
+            <h2 className="display-head text-lg">Past Exams · Practice Open</h2>
             <button
               type="button"
               onClick={onViewAllExams}
-              className="group inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 hover:text-teal-800 cursor-pointer"
+              className="group inline-flex items-center gap-1 text-xs font-semibold text-teal-700 hover:text-teal-800 cursor-pointer"
             >
               <span>View all</span>
               <ArrowRight className="w-3 h-3 transition-transform group-hover:translate-x-0.5" />
@@ -511,11 +500,11 @@ export function HomeScreen({
               >
                 <div className="min-w-0">
                   <div className="text-[13px] font-bold text-stone-900 truncate">{exam.title}</div>
-                  <div className="text-[11px] text-stone-500 mt-0.5 tabular-nums">
+                  <div className="text-xs text-stone-500 mt-0.5 tabular-nums">
                     {exam.subject} · {exam.duration_minutes}m · {exam.question_count} Qs · Unranked Practice
                   </div>
                 </div>
-                <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 shrink-0">
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 shrink-0">
                   <span>Practice</span>
                   <ArrowRight className="w-3.5 h-3.5 transition-transform group-hover:translate-x-0.5" />
                 </span>
@@ -527,11 +516,11 @@ export function HomeScreen({
 
       {/* Recent Results */}
       <section className="space-y-2.5">
-        <h2 className="text-sm font-bold text-stone-900">Recent Submissions</h2>
+        <h2 className="display-head text-lg">Recent Submissions</h2>
         {recentResults.length === 0 ? (
           <div className="exam-surface rounded-xl p-4 text-center space-y-1">
             <p className="text-xs font-semibold text-stone-900">No completed exams yet</p>
-            <p className="text-[11px] text-stone-500 max-w-md mx-auto">
+            <p className="text-xs text-stone-500 max-w-md mx-auto">
               Enroll in a batch or open a direct exam link to start a ranked test or unranked
               practice paper and view your scorecard here.
             </p>
@@ -547,7 +536,7 @@ export function HomeScreen({
               >
                 <div className="min-w-0">
                   <div className="text-[13px] font-bold text-stone-900 truncate">{res.examTitle}</div>
-                  <div className="text-[11px] text-stone-500 mt-0.5 truncate">
+                  <div className="text-xs text-stone-500 mt-0.5 truncate">
                     {res.candidateName}
                     {res.isPractice ? ' · Practice' : res.rank ? ` · Rank #${res.rank}` : ''}
                     {res.autoSubmitted ? ' · Auto' : ''} · {res.correctCount}/
@@ -559,7 +548,7 @@ export function HomeScreen({
                     <div className="text-xs font-bold font-mono text-stone-900 tabular-nums">
                       {res.score} / {res.maxScore}
                     </div>
-                    <div className="text-[11px] font-semibold text-emerald-700 flex items-center justify-end gap-0.5 tabular-nums">
+                    <div className="text-xs font-semibold text-emerald-700 flex items-center justify-end gap-0.5 tabular-nums">
                       <CheckCircle2 className="w-3 h-3" />
                       <span>{res.percentage}%</span>
                     </div>
