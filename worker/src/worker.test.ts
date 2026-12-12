@@ -66,6 +66,18 @@ test('Worker enforces real teacher auth, multi-teacher isolation, dual-mode exam
   const regA = (await regARes.json()) as { token: string; teacher: { id: string } };
   const teacherAToken = regA.token;
 
+  // /api/auth/me verifies session and issues a refreshed sliding token
+  const meRes = await workerApp.fetch(
+    new Request('http://localhost/api/auth/me', {
+      headers: { Authorization: `Bearer ${teacherAToken}` },
+    }),
+    env
+  );
+  assert.equal(meRes.status, 200);
+  const meBody = (await meRes.json()) as { token?: string; teacher: { id: string } };
+  assert.equal(meBody.teacher.id, regA.teacher.id);
+  assert.ok(meBody.token && meBody.token.split('.').length === 3);
+
   // Login verification works & wrong password fails
   const badLogin = await workerApp.fetch(
     new Request('http://localhost/api/auth/login', {

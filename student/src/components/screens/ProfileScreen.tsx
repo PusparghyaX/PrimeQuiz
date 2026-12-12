@@ -133,61 +133,56 @@ export function ProfileScreen({
   const currentDoc = activeLegalDoc ? LEGAL_DOCUMENTS[activeLegalDoc] : null;
 
   return (
-    <div className="max-w-3xl mx-auto px-4 sm:px-6 py-5 sm:py-7 space-y-6">
+    <div className="max-w-3xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-4">
       <div>
-        <h1 className="text-2xl font-extrabold tracking-tight text-stone-900">Student Profile</h1>
-        <p className="text-sm text-stone-600 mt-1">
-          Telegram account link status, local preferences, and developer information.
+        <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900">
+          Student Profile
+        </h1>
+        <p className="text-xs text-stone-600 mt-0.5">
+          Telegram account status, local preferences, and developer info.
         </p>
       </div>
 
       {/* Telegram Profile Status Card */}
       <motion.section
-        initial={{ opacity: 0, y: 8 }}
+        initial={{ opacity: 0, y: 6 }}
         animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.22 }}
-        className="exam-surface rounded-2xl p-6 sm:p-7"
+        transition={{ duration: 0.18 }}
+        className="exam-surface rounded-xl p-4 sm:p-5"
       >
         {telegramUser ? (
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-            <div className="flex items-center gap-4">
-              <div className="w-14 h-14 rounded-2xl bg-teal-700 text-white font-bold text-xl flex items-center justify-center shrink-0 shadow-xs">
-                {telegramUser.first_name.charAt(0).toUpperCase()}
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-teal-700 text-white font-bold text-sm flex items-center justify-center shrink-0">
+              {telegramUser.first_name.charAt(0).toUpperCase()}
+            </div>
+            <div>
+              <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Connected via Telegram</span>
               </div>
-              <div>
-                <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 mb-0.5">
-                  <ShieldCheck className="w-4 h-4" />
-                  <span>Connected via Telegram</span>
-                </div>
-                <h2 className="text-lg font-bold text-stone-900">
-                  {[telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')}
-                </h2>
-                <p className="text-xs font-mono text-stone-500">
-                  {telegramUser.username
-                    ? `@${telegramUser.username}`
-                    : `Telegram ID: ${telegramUser.id}`}
-                </p>
-              </div>
+              <h2 className="text-sm font-bold text-stone-900">
+                {[telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')}
+              </h2>
+              <p className="text-[11px] font-mono text-stone-500">
+                {telegramUser.username
+                  ? `@${telegramUser.username}`
+                  : `Telegram ID: ${telegramUser.id}`}
+              </p>
             </div>
           </div>
         ) : (
-          <div className="flex flex-col sm:flex-row sm:items-start gap-4">
-            <motion.div
-              whileHover={{ rotate: -6, scale: 1.05 }}
-              className="w-12 h-12 rounded-xl bg-stone-100 border border-stone-200 text-stone-500 flex items-center justify-center shrink-0"
-            >
-              <UserX className="w-6 h-6" />
-            </motion.div>
-            <div className="space-y-1.5">
-              <div className="text-xs font-bold uppercase tracking-wider text-stone-500">
+          <div className="flex items-start gap-3">
+            <div className="w-9 h-9 rounded-lg bg-stone-100 border border-stone-200 text-stone-500 flex items-center justify-center shrink-0">
+              <UserX className="w-4 h-4" />
+            </div>
+            <div className="space-y-1">
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-stone-500">
                 Telegram Identity
               </div>
-              <h2 className="text-lg font-bold text-stone-900">No profile</h2>
-              <p className="text-sm text-stone-600 leading-relaxed max-w-xl">
-                No Telegram profile is connected in browser mode. When you launch an exam from your
-                teacher’s Telegram Bot Direct Link, your Telegram name, username, and ID will appear
-                here automatically. In the browser, simply enter your name and roll number on each
-                exam’s start screen.
+              <h2 className="text-sm font-bold text-stone-900">Guest Browser Mode</h2>
+              <p className="text-xs text-stone-600 leading-relaxed max-w-lg">
+                No Telegram profile is connected in browser mode. When launched from your
+                teacher’s Telegram Bot link, your Telegram profile links automatically.
               </p>
             </div>
           </div>
@@ -195,132 +190,118 @@ export function ProfileScreen({
       </motion.section>
 
       {/* Local Study Summary */}
-      <section className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-        <motion.div
-          whileHover={{ y: -2 }}
-          className="exam-surface rounded-2xl p-5 transition-shadow hover:shadow-md"
-        >
-          <div className="flex items-center gap-2 text-xs font-semibold text-stone-500 mb-1.5">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-            <span>Completed Exams</span>
+      <section className="grid grid-cols-3 gap-2.5">
+        <div className="exam-surface rounded-xl p-3.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 mb-1">
+            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+            <span className="truncate">Completed</span>
           </div>
-          <div className="text-2xl font-extrabold font-mono text-stone-900 tabular-nums">
+          <div className="text-lg font-extrabold font-mono text-stone-900 tabular-nums">
             {results.length}
           </div>
-        </motion.div>
+        </div>
 
-        <motion.div
-          whileHover={{ y: -2 }}
-          className="exam-surface rounded-2xl p-5 transition-shadow hover:shadow-md"
-        >
-          <div className="flex items-center gap-2 text-xs font-semibold text-stone-500 mb-1.5">
-            <Award className="w-4 h-4 text-teal-700" />
-            <span>Best Score</span>
+        <div className="exam-surface rounded-xl p-3.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 mb-1">
+            <Award className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+            <span className="truncate">Best Score</span>
           </div>
-          <div className="text-2xl font-extrabold font-mono text-stone-900 tabular-nums">
+          <div className="text-lg font-extrabold font-mono text-stone-900 tabular-nums">
             {bestPercentage !== null ? `${bestPercentage}%` : '—'}
           </div>
-        </motion.div>
+        </div>
 
-        <motion.div
-          whileHover={{ y: -2 }}
-          className="exam-surface rounded-2xl p-5 transition-shadow hover:shadow-md"
-        >
-          <div className="flex items-center gap-2 text-xs font-semibold text-stone-500 mb-1.5">
-            <Bookmark className="w-4 h-4 text-amber-600" />
-            <span>Saved Questions</span>
+        <div className="exam-surface rounded-xl p-3.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 mb-1">
+            <Bookmark className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span className="truncate">Saved Qs</span>
           </div>
-          <div className="text-2xl font-extrabold font-mono text-stone-900 tabular-nums">
+          <div className="text-lg font-extrabold font-mono text-stone-900 tabular-nums">
             {bookmarkedCount}
           </div>
-        </motion.div>
+        </div>
       </section>
 
       {/* Preferences */}
-      <section className="exam-surface rounded-2xl divide-y divide-stone-100 overflow-hidden">
-        <div className="px-6 py-4 flex items-center justify-between gap-4">
+      <section className="exam-surface rounded-xl divide-y divide-stone-100 overflow-hidden">
+        <div className="px-4 py-3 flex items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-bold text-stone-900">Interface Sound Effects</div>
-            <div className="text-xs text-stone-500">
-              Subtle audio cues when selecting options, marking questions, or submitting.
+            <div className="text-xs font-bold text-stone-900">Interface Sound Effects</div>
+            <div className="text-[11px] text-stone-500">
+              Subtle audio cues for selecting options, marking, or submitting.
             </div>
           </div>
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.95 }}
             onClick={onToggleSound}
-            className="inline-flex items-center gap-2 px-3.5 py-2 rounded-xl border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 whitespace-nowrap"
           >
             {soundMuted ? (
               <>
-                <VolumeX className="w-4 h-4 text-stone-500" />
+                <VolumeX className="w-3.5 h-3.5 text-stone-500" />
                 <span>Muted</span>
               </>
             ) : (
               <>
-                <Volume2 className="w-4 h-4 text-teal-700" />
+                <Volume2 className="w-3.5 h-3.5 text-teal-700" />
                 <span>Enabled</span>
               </>
             )}
-          </motion.button>
+          </button>
         </div>
 
-        <div className="px-6 py-4 flex items-center justify-between gap-4">
+        <div className="px-4 py-3 flex items-center justify-between gap-3">
           <div>
-            <div className="text-sm font-bold text-stone-900">Clear Local Exam History</div>
-            <div className="text-xs text-stone-500">
-              Removes saved attempts, local results, and bookmarked questions from this browser.
+            <div className="text-xs font-bold text-stone-900">Clear Local Exam History</div>
+            <div className="text-[11px] text-stone-500">
+              Removes saved attempts, local results, and bookmarks from this browser.
             </div>
           </div>
-          <motion.button
+          <button
             type="button"
-            whileTap={{ scale: 0.95 }}
             onClick={onClearLocalData}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl border border-red-200 bg-white hover:bg-red-50 text-xs font-semibold text-red-700 whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-[11px] font-semibold text-red-700 whitespace-nowrap"
           >
-            <Trash2 className="w-3.5 h-3.5" />
-            <span>Reset Local Data</span>
-          </motion.button>
+            <Trash2 className="w-3 h-3" />
+            <span>Reset Data</span>
+          </button>
         </div>
       </section>
 
       {/* Developer Credit & Contacts */}
-      <section className="space-y-3">
-        <h2 className="text-xs font-bold uppercase tracking-wider text-stone-500 px-1">
+      <section className="space-y-2">
+        <h2 className="text-[11px] font-bold uppercase tracking-wider text-stone-500 px-0.5">
           Developer &amp; Contacts
         </h2>
-        <div className="exam-surface rounded-2xl p-6 space-y-5">
-          <div className="flex items-start gap-3.5">
-            <motion.div
-              whileHover={{ rotate: 8, scale: 1.06 }}
-              className="w-11 h-11 rounded-xl bg-teal-700 text-white flex items-center justify-center shrink-0 shadow-xs"
-            >
-              <Code2 className="w-5 h-5" />
-            </motion.div>
-            <div className="space-y-1">
-              <div className="text-xs font-semibold text-teal-700">Developer Credit</div>
-              <h3 className="text-base font-bold text-stone-900">
+        <div className="exam-surface rounded-xl p-4 space-y-3.5">
+          <div className="flex items-start gap-3">
+            <div className="w-8 h-8 rounded-lg bg-teal-700 text-white flex items-center justify-center shrink-0">
+              <Code2 className="w-4 h-4" />
+            </div>
+            <div className="space-y-0.5">
+              <div className="text-[11px] font-semibold text-teal-700">Developer Credit</div>
+              <h3 className="text-sm font-bold text-stone-900">
                 Built &amp; Maintained by Pusparghya Manna
               </h3>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                PrimeQuiz Unified Student Exam App — designed for fast, distraction-free live
-                assessments across standard web browsers and Telegram Mini Apps.
+              <p className="text-[11px] text-stone-600 leading-relaxed">
+                PrimeQuiz Unified Student Exam App — built for fast, distraction-free assessments
+                across web browsers and Telegram Mini Apps.
               </p>
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
-            <div className="rounded-xl border border-stone-200 bg-stone-50/70 p-3.5 flex items-center justify-between gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+            <div className="rounded-lg border border-stone-200 bg-stone-50/70 p-2.5 flex items-center justify-between gap-2">
               <a
                 href={`mailto:${DEVELOPER_EMAIL}`}
-                className="flex items-center gap-2.5 min-w-0 group"
+                className="flex items-center gap-2 min-w-0 group"
               >
-                <div className="w-8 h-8 rounded-lg bg-white border border-stone-200 text-teal-700 flex items-center justify-center shrink-0">
-                  <Mail className="w-4 h-4" />
+                <div className="w-7 h-7 rounded-md bg-white border border-stone-200 text-teal-700 flex items-center justify-center shrink-0">
+                  <Mail className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-stone-500">Developer Email</div>
-                  <div className="text-xs font-semibold text-stone-900 group-hover:text-teal-700 truncate">
+                  <div className="text-[10px] font-semibold text-stone-500">Email</div>
+                  <div className="text-[11px] font-semibold text-stone-900 group-hover:text-teal-700 truncate">
                     {DEVELOPER_EMAIL}
                   </div>
                 </div>
@@ -329,12 +310,12 @@ export function ProfileScreen({
                 type="button"
                 onClick={handleCopyEmail}
                 aria-label="Copy developer email"
-                className="w-8 h-8 rounded-lg border border-stone-200 bg-white hover:bg-stone-100 text-stone-600 flex items-center justify-center shrink-0 transition-colors"
+                className="w-7 h-7 rounded-md border border-stone-200 bg-white hover:bg-stone-100 text-stone-600 flex items-center justify-center shrink-0 transition-colors"
               >
                 {copiedEmail ? (
-                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                  <Check className="w-3 h-3 text-emerald-600" />
                 ) : (
-                  <Copy className="w-3.5 h-3.5" />
+                  <Copy className="w-3 h-3" />
                 )}
               </button>
             </div>
@@ -343,41 +324,39 @@ export function ProfileScreen({
               href={`https://t.me/${telegramBotHandle}`}
               target="_blank"
               rel="noopener noreferrer"
-              className="group rounded-xl border border-stone-200 bg-stone-50/70 hover:bg-stone-100/70 p-3.5 flex items-center justify-between gap-2 transition-colors"
+              className="group rounded-lg border border-stone-200 bg-stone-50/70 hover:bg-stone-100/70 p-2.5 flex items-center justify-between gap-2 transition-colors"
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <div className="w-8 h-8 rounded-lg bg-white border border-stone-200 text-teal-700 flex items-center justify-center shrink-0">
-                  <Send className="w-4 h-4" />
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-md bg-white border border-stone-200 text-teal-700 flex items-center justify-center shrink-0">
+                  <Send className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-stone-500">
-                    Telegram Bot &amp; Support
-                  </div>
-                  <div className="text-xs font-mono font-semibold text-stone-900 group-hover:text-teal-700 truncate">
+                  <div className="text-[10px] font-semibold text-stone-500">Telegram Bot</div>
+                  <div className="text-[11px] font-mono font-semibold text-stone-900 group-hover:text-teal-700 truncate">
                     @{telegramBotHandle}
                   </div>
                 </div>
               </div>
-              <ChevronRight className="w-4 h-4 text-stone-400 shrink-0 transition-transform group-hover:translate-x-0.5" />
+              <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0 transition-transform group-hover:translate-x-0.5" />
             </a>
           </div>
 
-          <div className="pt-3 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
+          <div className="pt-2.5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
             <span>© {new Date().getFullYear()} PrimeQuiz · Pusparghya Manna</span>
-            <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2.5">
               <button
                 type="button"
                 onClick={() => setActiveLegalDoc('privacy')}
                 className="hover:text-stone-900 underline-offset-2 hover:underline"
               >
-                Privacy Policy
+                Privacy
               </button>
               <button
                 type="button"
                 onClick={() => setActiveLegalDoc('cookies')}
                 className="hover:text-stone-900 underline-offset-2 hover:underline"
               >
-                Cookie Policy
+                Cookies
               </button>
               <button
                 type="button"
@@ -402,45 +381,45 @@ export function ProfileScreen({
             aria-modal="true"
             aria-label={currentDoc.title}
             onClick={() => setActiveLegalDoc(null)}
-            className="fixed inset-0 z-50 bg-stone-950/50 backdrop-blur-xs flex items-center justify-center p-4"
+            className="fixed inset-0 z-50 bg-stone-950/50 backdrop-blur-xs flex items-center justify-center p-3"
           >
             <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 10 }}
+              initial={{ opacity: 0, scale: 0.96, y: 8 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 8 }}
-              transition={{ duration: 0.18, ease: 'easeOut' }}
+              exit={{ opacity: 0, scale: 0.96, y: 6 }}
+              transition={{ duration: 0.16, ease: 'easeOut' }}
               onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-lg max-h-[82vh] bg-white rounded-2xl border border-stone-200 shadow-2xl flex flex-col overflow-hidden"
+              className="w-full max-w-md max-h-[82vh] bg-white rounded-xl border border-stone-200 shadow-2xl flex flex-col overflow-hidden"
             >
-              <div className="px-5 py-4 border-b border-stone-200 flex items-center justify-between gap-3">
+              <div className="px-4 py-3 border-b border-stone-200 flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="text-base font-bold text-stone-900">{currentDoc.title}</h2>
-                  <p className="text-xs text-stone-500">{currentDoc.updated}</p>
+                  <h2 className="text-sm font-bold text-stone-900">{currentDoc.title}</h2>
+                  <p className="text-[11px] text-stone-500">{currentDoc.updated}</p>
                 </div>
                 <button
                   type="button"
                   onClick={() => setActiveLegalDoc(null)}
                   aria-label="Close legal document"
-                  className="w-8 h-8 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100 flex items-center justify-center"
+                  className="w-7 h-7 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100 flex items-center justify-center"
                 >
-                  <X className="w-4 h-4" />
+                  <X className="w-3.5 h-3.5" />
                 </button>
               </div>
 
-              <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              <div className="flex-1 overflow-y-auto p-4 space-y-3">
                 {currentDoc.sections.map((sec) => (
-                  <div key={sec.heading} className="space-y-1">
-                    <h3 className="text-sm font-bold text-stone-900">{sec.heading}</h3>
-                    <p className="text-sm text-stone-600 leading-relaxed">{sec.body}</p>
+                  <div key={sec.heading} className="space-y-0.5">
+                    <h3 className="text-xs font-bold text-stone-900">{sec.heading}</h3>
+                    <p className="text-xs text-stone-600 leading-relaxed">{sec.body}</p>
                   </div>
                 ))}
               </div>
 
-              <div className="px-5 py-3 border-t border-stone-100 bg-stone-50 flex justify-end">
+              <div className="px-4 py-2.5 border-t border-stone-100 bg-stone-50 flex justify-end">
                 <button
                   type="button"
                   onClick={() => setActiveLegalDoc(null)}
-                  className="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
+                  className="px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
                 >
                   Close
                 </button>

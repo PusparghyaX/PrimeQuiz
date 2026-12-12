@@ -1,7 +1,7 @@
 import type { AuthenticatedTeacher, WorkerEnv } from '../types.ts';
 
 const PBKDF2_ITERATIONS = 100_000;
-const SESSION_TTL_SEC = 7 * 24 * 60 * 60;
+const SESSION_TTL_SEC = 30 * 24 * 60 * 60;
 
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes)

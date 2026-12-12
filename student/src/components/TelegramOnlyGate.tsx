@@ -19,37 +19,37 @@ export function TelegramOnlyGate({ exam, onBackHome }: TelegramOnlyGateProps) {
   return (
     <div className="min-h-dvh bg-[#FAF9F6] flex flex-col">
       <header className="bg-white border-b border-stone-200">
-        <div className="max-w-3xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between">
+        <div className="max-w-3xl mx-auto px-3 sm:px-5 h-11 flex items-center justify-between">
           <BrandLogo />
           <button
             type="button"
             onClick={onBackHome}
-            className="inline-flex items-center gap-1.5 text-sm font-semibold text-stone-600 hover:text-stone-900"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-stone-600 hover:text-stone-900"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-3.5 h-3.5" />
             <span>Student Portal</span>
           </button>
         </div>
       </header>
 
-      <main className="flex-1 flex items-center justify-center p-4 sm:p-6">
-        <div className="w-full max-w-lg exam-surface-elevated rounded-2xl p-6 sm:p-8 text-center">
-          <div className="w-12 h-12 rounded-xl bg-teal-50 text-teal-700 border border-teal-100 flex items-center justify-center mx-auto mb-5">
-            <Lock className="w-6 h-6" />
+      <main className="flex-1 flex items-center justify-center p-3 sm:p-5">
+        <div className="w-full max-w-md exam-surface-elevated rounded-xl p-5 sm:p-6 text-center">
+          <div className="w-9 h-9 rounded-lg bg-teal-50 text-teal-700 border border-teal-100 flex items-center justify-center mx-auto mb-3.5">
+            <Lock className="w-4 h-4" />
           </div>
 
-          <p className="text-xs font-semibold uppercase tracking-wider text-teal-800 mb-2">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-800 mb-1">
             Telegram Mini App Required
           </p>
-          <h1 className="text-xl sm:text-2xl font-bold text-stone-900 tracking-tight mb-2">
+          <h1 className="text-base sm:text-lg font-bold text-stone-900 tracking-tight mb-1.5">
             {exam.title}
           </h1>
-          <p className="text-sm text-stone-600 leading-relaxed mb-6">
+          <p className="text-xs text-stone-600 leading-relaxed mb-4">
             This assessment is configured for verified Telegram identity delivery. Open the direct
             link inside Telegram to start with automatic profile verification.
           </p>
 
-          <div className="rounded-xl bg-stone-50 border border-stone-200 p-4 text-left mb-6 space-y-2 text-xs text-stone-600">
+          <div className="rounded-lg bg-stone-50 border border-stone-200 p-3 text-left mb-4 space-y-1.5 text-[11px] text-stone-600">
             <div className="flex items-center justify-between">
               <span className="text-stone-500">Exam Code</span>
               <span className="font-mono font-semibold text-stone-900">{exam.public_code}</span>
@@ -60,8 +60,8 @@ export function TelegramOnlyGate({ exam, onBackHome }: TelegramOnlyGateProps) {
                 {exam.duration_minutes} mins · {exam.question_count} Questions
               </span>
             </div>
-            <div className="flex items-center gap-2 pt-2 border-t border-stone-200 text-stone-700">
-              <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
+            <div className="flex items-center gap-1.5 pt-1.5 border-t border-stone-200 text-stone-700">
+              <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
               <span>Your Telegram name and ID attach automatically inside the Mini App.</span>
             </div>
           </div>
@@ -70,13 +70,13 @@ export function TelegramOnlyGate({ exam, onBackHome }: TelegramOnlyGateProps) {
             href={telegramUrl}
             target="_blank"
             rel="noopener noreferrer"
-            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-sm transition-colors"
+            className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs transition-colors"
           >
             <span>Open in Telegram</span>
-            <ExternalLink className="w-4 h-4" />
+            <ExternalLink className="w-3.5 h-3.5" />
           </a>
 
-          <div className="mt-4 rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 text-[11px] font-mono text-stone-600 overflow-x-auto whitespace-nowrap">
+          <div className="mt-3 rounded-lg bg-stone-50 border border-stone-200 px-2.5 py-1.5 text-[10.5px] font-mono text-stone-600 overflow-x-auto whitespace-nowrap">
             {telegramUrl}
           </div>
         </div>

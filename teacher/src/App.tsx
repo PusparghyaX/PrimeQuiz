@@ -1,7 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
-import { apiRequest, clearAllAuthSessions, getSessionToken } from './api';
+import {
+  apiRequest,
+  clearAllAuthSessions,
+  getCachedTeacherSession,
+  getSessionToken,
+  setCachedTeacherSession,
+  setSessionToken,
+} from './api';
 import { DashboardLayout } from './components/layout/DashboardLayout';
 import { Login } from './components/Login';
 import { NotifyHost } from './components/NotifyHost';
@@ -132,10 +139,13 @@ function AuthenticatedWorkspace({
 }
 
 export default function App() {
-  const [booting, setBooting] = useState(true);
-  const [teacher, setTeacher] = useState<TeacherProfile | null>(null);
-  const [botUsername, setBotUsername] = useState('PrimeQuiz_Bot');
-  const [appShortName, setAppShortName] = useState('app');
+  const initialToken = getSessionToken();
+  const initialCache = initialToken ? getCachedTeacherSession() : null;
+
+  const [booting, setBooting] = useState(!initialCache);
+  const [teacher, setTeacher] = useState<TeacherProfile | null>(initialCache?.teacher ?? null);
+  const [botUsername, setBotUsername] = useState(initialCache?.botUsername ?? 'PrimeQuiz_Bot');
+  const [appShortName, setAppShortName] = useState(initialCache?.appShortName ?? 'app');
 
   useEffect(() => {
     initTheme();
@@ -147,23 +157,43 @@ export default function App() {
     async function hydrateExistingSession() {
       const token = getSessionToken();
       if (!token) {
-        if (active) setBooting(false);
+        if (active) {
+          setTeacher(null);
+          setBooting(false);
+        }
         return;
       }
       try {
         const res = await apiRequest<{
+          token?: string;
           teacher: TeacherProfile;
           botUsername?: string;
           appShortName?: string;
         }>('/api/auth/me');
+        if (res.token) {
+          setSessionToken(res.token);
+        }
+        const nextBot = res.botUsername || 'PrimeQuiz_Bot';
+        const nextShort = res.appShortName || 'app';
+        setCachedTeacherSession({
+          teacher: res.teacher,
+          botUsername: nextBot,
+          appShortName: nextShort,
+        });
         if (active) {
           setTeacher(res.teacher);
-          if (res.botUsername) setBotUsername(res.botUsername);
-          if (res.appShortName) setAppShortName(res.appShortName);
+          setBotUsername(nextBot);
+          setAppShortName(nextShort);
         }
-      } catch {
-        await clearAllAuthSessions();
-        if (active) setTeacher(null);
+      } catch (err) {
+        const status = (err as { status?: number })?.status;
+        if (status === 401 || status === 404) {
+          await clearAllAuthSessions();
+          if (active) setTeacher(null);
+        } else if (active && !getCachedTeacherSession()) {
+          // Transient error with no cached profile — keep token intact and show sign-in fallback
+          setTeacher(null);
+        }
       } finally {
         if (active) setBooting(false);
       }
@@ -187,13 +217,24 @@ export default function App() {
               name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Teacher',
             }),
           });
+          const nextBot = synced.botUsername || 'PrimeQuiz_Bot';
+          const nextShort = synced.appShortName || 'app';
+          setCachedTeacherSession({
+            teacher: synced.teacher,
+            botUsername: nextBot,
+            appShortName: nextShort,
+          });
           if (active) {
             setTeacher(synced.teacher);
-            if (synced.botUsername) setBotUsername(synced.botUsername);
-            if (synced.appShortName) setAppShortName(synced.appShortName);
+            setBotUsername(nextBot);
+            setAppShortName(nextShort);
           }
-        } catch {
-          if (active) setTeacher(null);
+        } catch (err) {
+          const status = (err as { status?: number })?.status;
+          if (status === 401) {
+            await clearAllAuthSessions();
+            if (active) setTeacher(null);
+          }
         } finally {
           if (active) setBooting(false);
         }
@@ -209,6 +250,18 @@ export default function App() {
       active = false;
     };
   }, []);
+
+  const handleTeacherChange = useCallback(
+    (nextTeacher: TeacherProfile) => {
+      setTeacher(nextTeacher);
+      setCachedTeacherSession({
+        teacher: nextTeacher,
+        botUsername,
+        appShortName,
+      });
+    },
+    [botUsername, appShortName]
+  );
 
   const handleLogout = useCallback(async () => {
     await clearAllAuthSessions();
@@ -237,15 +290,22 @@ export default function App() {
                   teacher={teacher}
                   botUsername={botUsername}
                   appShortName={appShortName}
-                  onTeacherChange={setTeacher}
+                  onTeacherChange={handleTeacherChange}
                   onLogout={() => void handleLogout()}
                 />
               ) : (
                 <Login
                   onAuthenticated={(t, bot, shortName) => {
+                    const nextBot = bot || botUsername;
+                    const nextShort = shortName || appShortName;
                     setTeacher(t);
-                    if (bot) setBotUsername(bot);
-                    if (shortName) setAppShortName(shortName);
+                    setBotUsername(nextBot);
+                    setAppShortName(nextShort);
+                    setCachedTeacherSession({
+                      teacher: t,
+                      botUsername: nextBot,
+                      appShortName: nextShort,
+                    });
                   }}
                 />
               )

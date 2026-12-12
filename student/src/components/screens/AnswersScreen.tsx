@@ -49,33 +49,33 @@ export function AnswersScreen({
   };
 
   return (
-    <div className="min-h-dvh bg-[#FAF9F6] pb-16">
+    <div className="min-h-dvh bg-[#FAF9F6] pb-10">
       <header className="sticky top-0 z-20 bg-white border-b border-stone-200">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 h-15 flex items-center justify-between gap-3">
+        <div className="max-w-3xl mx-auto px-3 sm:px-5 h-11 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={onBack}
-            className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-sm font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-100"
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-lg text-xs font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-100"
           >
-            <ArrowLeft className="w-4 h-4" />
+            <ArrowLeft className="w-3.5 h-3.5" />
             <span>Back to Results</span>
           </button>
 
           <div className="text-right min-w-0">
-            <div className="text-xs font-bold text-stone-900 truncate">{result.examTitle}</div>
-            <div className="text-[11px] font-mono text-stone-500 tabular-nums">
+            <div className="text-[11px] font-bold text-stone-900 truncate">{result.examTitle}</div>
+            <div className="text-[10.5px] font-mono text-stone-500 tabular-nums">
               Score {result.score}/{result.maxScore} · {result.percentage}%
             </div>
           </div>
         </div>
       </header>
 
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 pt-6 space-y-5">
+      <main className="max-w-3xl mx-auto px-3 sm:px-5 pt-4 space-y-3.5">
         {/* Quick Jump Palette + Filter Tabs */}
-        <section className="exam-surface rounded-2xl p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <h1 className="text-lg font-bold text-stone-900">Detailed Solutions</h1>
-            <div className="flex flex-wrap items-center gap-1.5">
+        <section className="exam-surface rounded-xl p-3.5 sm:p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h1 className="text-sm font-bold text-stone-900">Detailed Solutions</h1>
+            <div className="flex flex-wrap items-center gap-1">
               {(
                 [
                   { id: 'all', label: `All (${result.reviewItems.length})` },
@@ -89,7 +89,7 @@ export function AnswersScreen({
                   key={tab.id}
                   type="button"
                   onClick={() => setFilter(tab.id)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
                     filter === tab.id
                       ? 'bg-teal-700 text-white'
                       : 'bg-stone-50 border border-stone-200 text-stone-600 hover:text-stone-900'
@@ -101,7 +101,7 @@ export function AnswersScreen({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-stone-100">
+          <div className="flex flex-wrap items-center gap-1.5 pt-2 border-t border-stone-100">
             {result.reviewItems.map((item, idx) => {
               const cls = item.isCorrect
                 ? 'bg-emerald-50 border-emerald-300 text-emerald-800'
@@ -113,7 +113,7 @@ export function AnswersScreen({
                   key={item.question.id}
                   type="button"
                   onClick={() => scrollToQuestion(item.question.id)}
-                  className={`w-9 h-9 rounded-lg border font-mono text-xs font-bold tabular-nums transition-colors ${cls}`}
+                  className={`w-7 h-7 rounded-md border font-mono text-[11px] font-bold tabular-nums transition-colors ${cls}`}
                 >
                   {idx + 1}
                 </button>
@@ -124,11 +124,11 @@ export function AnswersScreen({
 
         {/* Solution Cards */}
         {filteredItems.length === 0 ? (
-          <div className="exam-surface rounded-2xl p-8 text-center text-sm text-stone-500">
+          <div className="exam-surface rounded-xl p-6 text-center text-xs text-stone-500">
             No questions match this filter.
           </div>
         ) : (
-          <div className="space-y-4">
+          <div className="space-y-3">
             {filteredItems.map((item) => {
               const { question, selectedOption, correctOption, isCorrect, isUnanswered } = item;
               const isBookmarked = bookmarkedIds.includes(question.id);
@@ -143,36 +143,36 @@ export function AnswersScreen({
                 <article
                   key={question.id}
                   id={`solution-${question.id}`}
-                  className="exam-surface rounded-2xl p-5 sm:p-6 space-y-4 scroll-mt-20"
+                  className="exam-surface rounded-xl p-4 space-y-3 scroll-mt-16"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-stone-100">
-                    <div className="flex items-center gap-2.5">
-                      <span className="font-mono text-sm font-bold text-stone-900 tabular-nums">
+                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-stone-100">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs font-bold text-stone-900 tabular-nums">
                         Q{question.index + 1}
                       </span>
                       <span className="text-stone-300" aria-hidden="true">
                         ·
                       </span>
-                      <span className="text-xs font-semibold text-stone-600">
+                      <span className="text-[11px] font-semibold text-stone-600">
                         {question.subject_topic}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-3">
+                    <div className="flex items-center gap-2">
                       {isCorrect ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 font-mono tabular-nums">
-                          <CheckCircle2 className="w-4 h-4" />
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 font-mono tabular-nums">
+                          <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Correct (+{item.marksAwarded})</span>
                         </span>
                       ) : isUnanswered ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-stone-600 font-mono tabular-nums">
-                          <MinusCircle className="w-4 h-4" />
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-stone-600 font-mono tabular-nums">
+                          <MinusCircle className="w-3.5 h-3.5" />
                           <span>Skipped (0)</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-red-700 font-mono tabular-nums">
-                          <XCircle className="w-4 h-4" />
-                          <span>Incorrect ({item.marksAwarded})</span>
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-700 font-mono tabular-nums">
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Wrong ({item.marksAwarded})</span>
                         </span>
                       )}
 
@@ -180,18 +180,18 @@ export function AnswersScreen({
                         type="button"
                         onClick={() => onToggleBookmark(question.id)}
                         aria-label={isBookmarked ? 'Remove bookmark' : 'Bookmark question'}
-                        className={`w-8 h-8 rounded-lg border flex items-center justify-center transition-colors ${
+                        className={`w-7 h-7 rounded-md border flex items-center justify-center transition-colors ${
                           isBookmarked
                             ? 'bg-amber-50 border-amber-300 text-amber-700'
                             : 'bg-white border-stone-200 text-stone-500 hover:text-stone-900'
                         }`}
                       >
-                        <Bookmark className={`w-4 h-4 ${isBookmarked ? 'fill-amber-500' : ''}`} />
+                        <Bookmark className={`w-3.5 h-3.5 ${isBookmarked ? 'fill-amber-500' : ''}`} />
                       </button>
                     </div>
                   </div>
 
-                  <p className="text-[15px] sm:text-base font-medium text-stone-900 leading-relaxed">
+                  <p className="text-sm font-medium text-stone-900 leading-relaxed">
                     {question.question_text}
                   </p>
 
@@ -207,8 +207,8 @@ export function AnswersScreen({
                   <div
                     className={
                       hasOptionDiagrams
-                        ? 'grid grid-cols-1 sm:grid-cols-2 gap-2.5'
-                        : 'space-y-2'
+                        ? 'grid grid-cols-1 sm:grid-cols-2 gap-2'
+                        : 'space-y-1.5'
                     }
                   >
                     {OPTION_KEYS.map((key) => {
@@ -223,10 +223,10 @@ export function AnswersScreen({
                         : 'border-stone-200 bg-white';
 
                       return (
-                        <div key={key} className={`rounded-xl border p-3.5 ${cardStyle}`}>
-                          <div className="flex items-start gap-2.5">
+                        <div key={key} className={`rounded-lg border p-2.5 ${cardStyle}`}>
+                          <div className="flex items-start gap-2">
                             <span
-                              className={`w-6 h-6 rounded-md font-mono text-xs font-bold flex items-center justify-center shrink-0 ${
+                              className={`w-5 h-5 rounded font-mono text-[11px] font-bold flex items-center justify-center shrink-0 ${
                                 isCorrectOpt
                                   ? 'bg-emerald-600 text-white'
                                   : isUserWrong
@@ -237,18 +237,18 @@ export function AnswersScreen({
                               {key}
                             </span>
 
-                            <div className="flex-1 min-w-0 space-y-1">
-                              <div className="text-sm font-medium text-stone-900 leading-snug">
+                            <div className="flex-1 min-w-0 space-y-0.5">
+                              <div className="text-xs sm:text-[13px] font-medium text-stone-900 leading-snug">
                                 {question.options[key]}
                               </div>
                               {isCorrectOpt && (
-                                <div className="text-[11px] font-bold text-emerald-800">
+                                <div className="text-[10.5px] font-bold text-emerald-800">
                                   Correct Answer
                                   {selectedOption === key ? ' · Your Choice' : ''}
                                 </div>
                               )}
                               {isUserWrong && (
-                                <div className="text-[11px] font-bold text-red-800">
+                                <div className="text-[10.5px] font-bold text-red-800">
                                   Your Choice · Incorrect
                                 </div>
                               )}
@@ -267,12 +267,12 @@ export function AnswersScreen({
                   </div>
 
                   {question.explanation && (
-                    <div className="rounded-xl bg-stone-50 border border-stone-200 p-4 space-y-1">
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-stone-800">
-                        <Lightbulb className="w-4 h-4 text-teal-700 shrink-0" />
+                    <div className="rounded-lg bg-stone-50 border border-stone-200 p-3 space-y-1">
+                      <div className="flex items-center gap-1 text-[11px] font-bold text-stone-800">
+                        <Lightbulb className="w-3.5 h-3.5 text-teal-700 shrink-0" />
                         <span>Explanation</span>
                       </div>
-                      <p className="text-sm text-stone-700 leading-relaxed">
+                      <p className="text-xs text-stone-700 leading-relaxed">
                         {question.explanation}
                       </p>
                     </div>

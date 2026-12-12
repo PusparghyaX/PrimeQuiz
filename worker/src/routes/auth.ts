@@ -142,7 +142,13 @@ authRoutes.get('/me', requireTeacherAuth, async (c) => {
     return c.json({ error: 'Account not found' }, 404);
   }
 
+  const token = await signTeacherSessionJwt(
+    { uid: teacher.id, email: teacher.email, name: teacher.name },
+    c.env
+  );
+
   return c.json({
+    token,
     teacher,
     botUsername: c.env.BOT_USERNAME || 'PrimeQuiz_Bot',
     appShortName: c.env.APP_SHORT_NAME || 'app',

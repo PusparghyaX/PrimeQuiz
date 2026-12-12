@@ -1,10 +1,12 @@
 import { initializeApp, type FirebaseApp } from 'firebase/app';
 import {
   GoogleAuthProvider,
+  browserLocalPersistence,
   createUserWithEmailAndPassword,
   getAuth,
   onAuthStateChanged,
   sendPasswordResetEmail,
+  setPersistence,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -33,6 +35,9 @@ let auth: Auth | null = null;
 if (isFirebaseConfigured) {
   app = initializeApp(firebaseConfig);
   auth = getAuth(app);
+  void setPersistence(auth, browserLocalPersistence).catch(() => {
+    // Fallback to Firebase default persistence in restricted contexts
+  });
 }
 
 export function getFirebaseAuth(): Auth | null {

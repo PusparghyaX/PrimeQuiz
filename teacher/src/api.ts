@@ -3,6 +3,13 @@ import type { TeacherProfile } from './types';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 const SESSION_KEY = 'primequiz_session_jwt';
+const PROFILE_CACHE_KEY = 'primequiz_teacher_session_v1';
+
+export interface CachedTeacherSession {
+  teacher: TeacherProfile;
+  botUsername: string;
+  appShortName: string;
+}
 
 let memorySessionToken: string | null = null;
 
@@ -22,8 +29,10 @@ export function setSessionToken(token: string | null) {
   memorySessionToken = token;
   try {
     if (token) {
-      sessionStorage.setItem(SESSION_KEY, token);
+      localStorage.setItem(SESSION_KEY, token);
+      sessionStorage.removeItem(SESSION_KEY);
     } else {
+      localStorage.removeItem(SESSION_KEY);
       sessionStorage.removeItem(SESSION_KEY);
     }
   } catch {
@@ -34,10 +43,18 @@ export function setSessionToken(token: string | null) {
 export function getSessionToken(): string | null {
   if (memorySessionToken) return memorySessionToken;
   try {
-    const stored = sessionStorage.getItem(SESSION_KEY);
+    const stored = localStorage.getItem(SESSION_KEY);
     if (stored) {
       memorySessionToken = stored;
       return stored;
+    }
+    // Seamlessly migrate any legacy sessionStorage token from older builds
+    const legacy = sessionStorage.getItem(SESSION_KEY);
+    if (legacy) {
+      memorySessionToken = legacy;
+      localStorage.setItem(SESSION_KEY, legacy);
+      sessionStorage.removeItem(SESSION_KEY);
+      return legacy;
     }
   } catch {
     // Ignore
@@ -45,8 +62,39 @@ export function getSessionToken(): string | null {
   return null;
 }
 
+export function setCachedTeacherSession(session: CachedTeacherSession | null) {
+  try {
+    if (session) {
+      localStorage.setItem(PROFILE_CACHE_KEY, JSON.stringify(session));
+    } else {
+      localStorage.removeItem(PROFILE_CACHE_KEY);
+    }
+  } catch {
+    // Ignore restricted storage contexts
+  }
+}
+
+export function getCachedTeacherSession(): CachedTeacherSession | null {
+  try {
+    const raw = localStorage.getItem(PROFILE_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<CachedTeacherSession>;
+    if (parsed?.teacher?.id && parsed.teacher.email) {
+      return {
+        teacher: parsed.teacher,
+        botUsername: parsed.botUsername || 'PrimeQuiz_Bot',
+        appShortName: parsed.appShortName || 'app',
+      };
+    }
+  } catch {
+    // Ignore corrupted cache
+  }
+  return null;
+}
+
 export async function clearAllAuthSessions(): Promise<void> {
   setSessionToken(null);
+  setCachedTeacherSession(null);
   await signOutFirebase();
 }
 
@@ -130,6 +178,11 @@ export async function apiRegister(payload: {
     body: JSON.stringify(payload),
   });
   setSessionToken(res.token);
+  setCachedTeacherSession({
+    teacher: res.teacher,
+    botUsername: res.botUsername,
+    appShortName: res.appShortName,
+  });
   return res;
 }
 
@@ -152,6 +205,11 @@ export async function apiLogin(payload: {
     body: JSON.stringify(payload),
   });
   setSessionToken(res.token);
+  setCachedTeacherSession({
+    teacher: res.teacher,
+    botUsername: res.botUsername,
+    appShortName: res.appShortName,
+  });
   return res;
 }
 

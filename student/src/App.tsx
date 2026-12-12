@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import { motion, MotionConfig } from 'motion/react';
 import {
   ApiError,
   getBookmarkedQuestionIds,
@@ -14,7 +14,7 @@ import {
   type TelegramWebAppWindow,
 } from './api';
 import { BatchEnrollModal } from './components/BatchEnrollModal';
-import { LoadingSkeleton } from './components/LoadingSkeleton';
+import { BootLoadingScreen } from './components/LoadingSkeleton';
 import { Navigation } from './components/Navigation';
 import { TelegramOnlyGate } from './components/TelegramOnlyGate';
 import { AnswersScreen } from './components/screens/AnswersScreen';
@@ -62,6 +62,7 @@ function pushUrlSilently(path: string) {
 
 export default function App() {
   const [booting, setBooting] = useState(true);
+  const [bootStatus, setBootStatus] = useState('Preparing your assessments...');
   const [screen, setScreen] = useState<AppScreen>('home');
   const [activeTab, setActiveTab] = useState<NavigationTab>('home');
   const [telegramUser, setTelegramUser] = useState<TelegramUser | null>(null);
@@ -144,6 +145,13 @@ export default function App() {
       search: window.location.search,
     });
     setForceTelegramGate(target.forceTelegramGate);
+    if (target.examCode) {
+      setBootStatus(`Loading exam ${target.examCode}...`);
+    } else if (target.batchCode) {
+      setBootStatus('Opening batch enrollment...');
+    } else if (tgCtx.user) {
+      setBootStatus(`Welcome back, ${tgCtx.user.first_name}...`);
+    }
 
     let mounted = true;
     (async () => {
@@ -439,11 +447,9 @@ export default function App() {
 
   if (booting) {
     return (
-      <div className="min-h-dvh bg-[#FAF9F6] flex items-center justify-center">
-        <div className="w-full">
-          <LoadingSkeleton label="Preparing PrimeQuiz Student Portal..." />
-        </div>
-      </div>
+      <MotionConfig reducedMotion="user">
+        <BootLoadingScreen status={bootStatus} />
+      </MotionConfig>
     );
   }
 
@@ -511,9 +517,9 @@ export default function App() {
     if (examNotFoundCode || !selectedExam) {
       return (
         <div className="min-h-dvh bg-[#FAF9F6] flex items-center justify-center p-4">
-          <div className="max-w-md w-full exam-surface rounded-2xl p-7 text-center space-y-4">
-            <h1 className="text-xl font-bold text-stone-900">Exam Not Found</h1>
-            <p className="text-sm text-stone-600">
+          <div className="max-w-sm w-full exam-surface rounded-xl p-5 text-center space-y-3">
+            <h1 className="text-base font-bold text-stone-900">Exam Not Found</h1>
+            <p className="text-xs text-stone-600 leading-relaxed">
               We couldn’t find an assessment with code{' '}
               <span className="font-mono font-semibold text-stone-900">{examNotFoundCode}</span>.
               Check the direct link from your teacher or browse available exams.
@@ -521,7 +527,7 @@ export default function App() {
             <button
               type="button"
               onClick={() => handleSelectTab('exams')}
-              className="px-5 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white text-sm font-semibold cursor-pointer"
+              className="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer"
             >
               Browse Available Exams
             </button>
@@ -564,24 +570,25 @@ export default function App() {
     }
   }
 
-  // Standard Portal Shell with Top Bar & Mobile Bottom Dock
+  // Standard Portal Shell with Compact Top Bar & Mobile Bottom Dock
   return (
-    <div className="min-h-dvh bg-[#FAF9F6] flex flex-col">
-      <Navigation
-        activeTab={activeTab}
-        onSelectTab={handleSelectTab}
-        telegramUser={telegramUser}
-        soundMuted={soundMuted}
-        onToggleSound={handleToggleSound}
-      />
+    <MotionConfig reducedMotion="user">
+      <div className="min-h-dvh bg-[#FAF9F6] flex flex-col">
+        <Navigation
+          activeTab={activeTab}
+          onSelectTab={handleSelectTab}
+          telegramUser={telegramUser}
+          soundMuted={soundMuted}
+          onToggleSound={handleToggleSound}
+        />
 
-      <main className="flex-1 pb-26 md:pb-12">
-        <motion.div
-          key={screen}
-          initial={{ opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, ease: 'easeOut' }}
-        >
+        <main className="flex-1 pb-20 md:pb-8">
+          <motion.div
+            key={screen}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.18, ease: 'easeOut' }}
+          >
           {screen === 'home' && (
             <HomeScreen
               exams={exams}
@@ -667,17 +674,18 @@ export default function App() {
         </motion.div>
       </main>
 
-      <BatchEnrollModal
-        open={batchModalOpen}
-        initialCode={pendingBatchCode}
-        telegramUser={telegramUser}
-        hasTelegramInitData={hasTelegramInitData}
-        onEnrolled={handleBatchEnrolled}
-        onClose={() => {
-          setBatchModalOpen(false);
-          setPendingBatchCode(null);
-        }}
-      />
-    </div>
+        <BatchEnrollModal
+          open={batchModalOpen}
+          initialCode={pendingBatchCode}
+          telegramUser={telegramUser}
+          hasTelegramInitData={hasTelegramInitData}
+          onEnrolled={handleBatchEnrolled}
+          onClose={() => {
+            setBatchModalOpen(false);
+            setPendingBatchCode(null);
+          }}
+        />
+      </div>
+    </MotionConfig>
   );
 }
