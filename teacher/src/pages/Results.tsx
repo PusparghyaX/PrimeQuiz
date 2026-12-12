@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -64,8 +64,8 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
   );
 
   const selectedExam = useMemo(
-    () => exams.find((e) => e.id === selectedExamId) || null,
-    [exams, selectedExamId]
+    () => visibleExams.find((e) => e.id === selectedExamId) || null,
+    [visibleExams, selectedExamId]
   );
 
   useEffect(() => {
@@ -73,36 +73,84 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
     if (paramId) setSelectedExamId(paramId);
   }, [searchParams]);
 
-  const loadExamResults = async (examId: string) => {
+  // If the teacher switches the active batch filter and the previously selected exam
+  // belongs to another batch, clear the selection so the UI reflects the active batch.
+  useEffect(() => {
+    if (!selectedExamId) return;
+    if (exams.length > 0 && !visibleExams.some((e) => e.id === selectedExamId)) {
+      setSelectedExamId('');
+      setResults([]);
+      setAnalytics(null);
+      if (searchParams.get('examId')) {
+        setSearchParams({}, { replace: true });
+      }
+    }
+  }, [activeBatchId, exams.length, visibleExams, selectedExamId, searchParams, setSearchParams]);
+
+  const loadSeqRef = useRef(0);
+  const activeAbortRef = useRef<AbortController | null>(null);
+
+  const loadExamResults = useCallback(async (examId: string) => {
+    activeAbortRef.current?.abort();
+    const seq = ++loadSeqRef.current;
+
     if (!examId) {
       setResults([]);
       setAnalytics(null);
+      setLoading(false);
       return;
     }
+
+    const controller = new AbortController();
+    activeAbortRef.current = controller;
     setLoading(true);
+    setResults([]);
+    setAnalytics(null);
+
     try {
       const [resData, anaData] = await Promise.all([
         apiRequest<{ results: AttemptSummary[] }>(
-          `/api/teacher/results?examId=${encodeURIComponent(examId)}`
+          `/api/teacher/results?examId=${encodeURIComponent(examId)}`,
+          { signal: controller.signal }
         ),
         apiRequest<ExamAnalyticsResponse>(
-          `/api/teacher/exams/${encodeURIComponent(examId)}/analytics`
+          `/api/teacher/exams/${encodeURIComponent(examId)}/analytics`,
+          { signal: controller.signal }
         ),
       ]);
+      if (seq !== loadSeqRef.current || controller.signal.aborted) return;
       setResults(resData.results || []);
       setAnalytics(anaData);
     } catch (err) {
+      if (
+        seq !== loadSeqRef.current ||
+        controller.signal.aborted ||
+        (err instanceof DOMException && err.name === 'AbortError')
+      ) {
+        return;
+      }
       toastError(err instanceof Error ? err.message : 'Failed to load results');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) {
+        setLoading(false);
+      }
     }
-  };
+  }, []);
 
   useEffect(() => {
-    if (selectedExamId) {
-      void loadExamResults(selectedExamId);
+    if (selectedExam) {
+      void loadExamResults(selectedExam.id);
+    } else {
+      activeAbortRef.current?.abort();
+      loadSeqRef.current += 1;
+      setResults([]);
+      setAnalytics(null);
+      setLoading(false);
     }
-  }, [selectedExamId]);
+    return () => {
+      activeAbortRef.current?.abort();
+    };
+  }, [selectedExam, loadExamResults]);
 
   const rankedCount = useMemo(
     () => results.filter((r) => r.attempt_mode !== 'practice').length,

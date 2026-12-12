@@ -146,6 +146,9 @@ export async function signTeacherSessionJwt(
     sub: teacher.uid,
     email: teacher.email,
     name: teacher.name,
+    tv: typeof teacher.tokenVersion === 'number' && Number.isFinite(teacher.tokenVersion)
+      ? teacher.tokenVersion
+      : 1,
     iat: nowSec,
     exp: nowSec + SESSION_TTL_SEC,
   });
@@ -183,6 +186,7 @@ export async function verifyTeacherSessionJwt(
     sub?: string;
     email?: string;
     name?: string;
+    tv?: number;
     exp?: number;
   };
   const nowSec = Math.floor(Date.now() / 1000);
@@ -197,6 +201,8 @@ export async function verifyTeacherSessionJwt(
     uid: payload.sub,
     email: payload.email,
     name: payload.name || payload.email.split('@')[0] || 'Teacher',
+    tokenVersion: typeof payload.tv === 'number' && Number.isFinite(payload.tv) ? payload.tv : 1,
+    authMethod: 'worker_jwt',
   };
 }
 

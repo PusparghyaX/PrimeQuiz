@@ -490,11 +490,18 @@ export function ExamDetailsScreen({
               </div>
             )}
 
+            {canResumeSaved && savedAttempt && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-900">
+                You already have an active attempt saved above. Click <strong>Resume</strong> to
+                continue, or click <strong>Discard</strong> first to start a new attempt.
+              </div>
+            )}
+
             <button
               type="submit"
-              disabled={isStarting || !availability.canStart}
+              disabled={isStarting || !availability.canStart || canResumeSaved}
               className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-white text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed ${
-                !availability.canStart
+                !availability.canStart || canResumeSaved
                   ? 'bg-stone-300 text-stone-600'
                   : availability.startMode === 'practice'
                   ? 'bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400'
@@ -510,6 +517,11 @@ export function ExamDetailsScreen({
                 <>
                   <Lock className="w-3.5 h-3.5" />
                   <span>Exam Closed</span>
+                </>
+              ) : canResumeSaved ? (
+                <>
+                  <RotateCcw className="w-3.5 h-3.5" />
+                  <span>Resume Unfinished Attempt Above</span>
                 </>
               ) : (
                 <>

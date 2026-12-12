@@ -80,7 +80,7 @@ Note your deployed Worker URL (e.g., `https://primequiz-api.<your-subdomain>.wor
 | Secret | Required | Description |
 | --- | --- | --- |
 | `BOT_TOKEN` | **Yes** | Telegram Bot API token from `@BotFather`. Used to verify Telegram Mini App `initData` HMAC signatures and send optional score receipts. |
-| `GEMINI_API_KEY` | **Yes** | Google Gemini API key from Google AI Studio. Used by the Teacher OCR scanner (`/api/teacher/ocr/scan-page`). |
+| `GEMINI_API_KEY` | **Yes** | Google Gemini API key from Google AI Studio. Used by the Teacher OCR scanner (`/api/teacher/ocr/parse-page`). |
 | `SESSION_SECRET` | **Yes** | Random 64-character hex string (e.g. `openssl rand -hex 32`). Signs Teacher JWT sessions and password reset tokens. |
 | `RESEND_API_KEY` | Optional | Resend API key if you want automated password-reset emails sent from `/api/auth/request-reset`. |
 
@@ -92,6 +92,7 @@ Note your deployed Worker URL (e.g., `https://primequiz-api.<your-subdomain>.wor
 | `APP_SHORT_NAME` | **Yes** | `app` | Your Telegram Mini App short name configured in `@BotFather`. |
 | `GEMINI_MODEL` | **Yes** | `gemini-4-hydrogen` | Gemini model used for OCR page parsing. |
 | `ALLOWED_ORIGINS` | **Yes** | `https://teacher.example.com,https://student.example.com` | Comma-separated allowed CORS origins for custom domains. *(All `*.pages.dev` origins are allowed automatically.)* |
+| `TEACHER_PORTAL_URL` | **Recommended** | `https://teacher.example.com` | Canonical Teacher Portal HTTPS origin used to build password-reset links (prevents untrusted redirect origins). |
 | `RESET_FROM_EMAIL` | Optional | `PrimeQuiz <noreply@primequiz.app>` | Verified Resend sender address for password reset emails. |
 | `FIREBASE_PROJECT_ID` | Optional | `""` *(blank)* | Only needed if you enable Firebase Teacher Auth instead of built-in Worker email/password auth. |
 

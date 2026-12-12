@@ -101,6 +101,98 @@ function matchesWebsiteStudent(
   );
 }
 
+// Narrow server-side grace window (5s) for in-flight submissions triggered right at countdown zero.
+// Any client answers sent after effectiveDeadline + LATE_SUBMISSION_GRACE_MS are ignored in favor
+// of the last server-persisted answers_json.
+const LATE_SUBMISSION_GRACE_MS = 5_000;
+const MAX_PRACTICE_PAUSE_MS = 4 * 60 * 60 * 1000;
+
+function parseStoredAnswers(answersJson: string | null | undefined): Record<string, string> {
+  try {
+    const parsed = JSON.parse(answersJson || '{}') as Record<string, string>;
+    return parsed && typeof parsed === 'object' ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function resolveEffectiveDeadline(
+  attempt: Pick<AttemptRow, 'expires_at'>,
+  exam: Pick<ExamRow, 'ends_at'>,
+  attemptMode: AttemptMode
+): number {
+  if (attemptMode === 'ranked' && exam.ends_at) {
+    return Math.min(attempt.expires_at, exam.ends_at);
+  }
+  return attempt.expires_at;
+}
+
+function maskStudentRoll(roll: string): string {
+  const trimmed = roll.trim();
+  if (!trimmed) return '';
+  if (trimmed.length <= 3) {
+    return '*'.repeat(trimmed.length);
+  }
+  return `***${trimmed.slice(-3)}`;
+}
+
+async function buildAlreadySubmittedResult(params: {
+  db: WorkerEnv['DB'];
+  attempt: AttemptRow;
+  exam: ExamRow;
+  questions: QuestionRow[];
+}) {
+  const { db, attempt, exam, questions } = params;
+  const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
+  const countsForLeaderboard = attemptMode === 'ranked';
+  const existingAnswers = parseStoredAnswers(attempt.answers_json);
+  const existingCalc = calculateExamScore(exam, questions, existingAnswers);
+
+  let myRank: number | null = null;
+  let totalRankedSubmitted = 0;
+  if (countsForLeaderboard) {
+    const allSubmittedRes = await db
+      .prepare(
+        'SELECT id, score, time_taken_seconds, submitted_at, attempt_mode FROM attempts WHERE exam_id = ? AND status = ?'
+      )
+      .bind(exam.id, 'submitted')
+      .all<Pick<AttemptRow, 'id' | 'score' | 'time_taken_seconds' | 'submitted_at' | 'attempt_mode'>>();
+    const ranked = rankSubmittedAttempts(allSubmittedRes.results);
+    totalRankedSubmitted = ranked.length;
+    myRank = ranked.find((r) => r.id === attempt.id)?.rank ?? null;
+  }
+
+  return {
+    attemptId: attempt.id,
+    attemptMode,
+    countsForLeaderboard,
+    autoSubmitted: Boolean(attempt.auto_submitted),
+    alreadySubmitted: true,
+    scorecard: {
+      score: attempt.score,
+      maxScore: attempt.max_score,
+      percentage: existingCalc.percentage,
+      correctCount: attempt.correct_count,
+      wrongCount: attempt.wrong_count,
+      skippedCount: attempt.skipped_count,
+      rank: myRank,
+      totalSubmitted: totalRankedSubmitted,
+      timeTakenSeconds: attempt.time_taken_seconds,
+    },
+    solutions: exam.show_solutions_after
+      ? questions.map((q) => {
+          const item = existingCalc.breakdown.find((b) => b.questionId === q.id);
+          return {
+            ...q,
+            selected_option: item?.selectedOption ?? null,
+            result_status: item?.status ?? 'skipped',
+            marks_awarded: item?.marksAwarded ?? 0,
+          };
+        })
+      : null,
+  };
+}
+
 async function finalizeAttemptSubmission(params: {
   db: WorkerEnv['DB'];
   botToken?: string;
@@ -122,13 +214,14 @@ async function finalizeAttemptSubmission(params: {
   const actualElapsed = Math.max(1, Math.round((submittedAt - attempt.started_at) / 1000));
   const cappedElapsed = Math.min(actualElapsed, maxDurationSeconds);
 
-  await db
+  // Atomic conditional transition: only one concurrent request can transition in_progress -> submitted.
+  const updateRes = await db
     .prepare(
       `UPDATE attempts SET
         status = ?, auto_submitted = ?, answers_json = ?, score = ?, max_score = ?,
         correct_count = ?, wrong_count = ?, skipped_count = ?,
         submitted_at = ?, time_taken_seconds = ?
-       WHERE id = ?`
+       WHERE id = ? AND status = ?`
     )
     .bind(
       'submitted',
@@ -141,9 +234,20 @@ async function finalizeAttemptSubmission(params: {
       calc.skippedCount,
       submittedAt,
       cappedElapsed,
-      attempt.id
+      attempt.id,
+      'in_progress'
     )
     .run();
+
+  if ((updateRes.meta?.changes ?? 0) === 0) {
+    const latest = await db
+      .prepare('SELECT * FROM attempts WHERE id = ?')
+      .bind(attempt.id)
+      .first<AttemptRow>();
+    if (latest) {
+      return buildAlreadySubmittedResult({ db, attempt: latest, exam, questions });
+    }
+  }
 
   let myRank: number | null = null;
   let totalRankedSubmitted = 0;
@@ -669,36 +773,33 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
   const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
 
   if (attempt.status === 'submitted') {
-    const existingAnswers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
-    const existingCalc = calculateExamScore(exam, questionsRes.results, existingAnswers);
+    const already = await buildAlreadySubmittedResult({
+      db: c.env.DB,
+      attempt,
+      exam,
+      questions: questionsRes.results,
+    });
     return c.json({
       saved: true,
-      autoSubmitted: true,
       kickedOut: true,
-      alreadySubmitted: true,
       reason: 'ALREADY_SUBMITTED',
-      attemptMode,
-      countsForLeaderboard: attemptMode === 'ranked',
-      scorecard: {
-        score: attempt.score,
-        maxScore: attempt.max_score,
-        percentage: existingCalc.percentage,
-        correctCount: attempt.correct_count,
-        wrongCount: attempt.wrong_count,
-        skippedCount: attempt.skipped_count,
-        timeTakenSeconds: attempt.time_taken_seconds,
-      },
-      solutions: exam.show_solutions_after ? questionsRes.results : null,
+      ...already,
     });
   }
 
   const cleanAnswers = normalizeAnswersMap(body.answers);
   const now = Date.now();
+  const effectiveDeadline = resolveEffectiveDeadline(attempt, exam, attemptMode);
   const hardWindowClosed =
     attemptMode === 'ranked' && Boolean(exam.ends_at && now >= exam.ends_at);
-  const timeExpired = now >= attempt.expires_at || hardWindowClosed;
+  const timeExpired = now >= effectiveDeadline || hardWindowClosed;
 
   if (timeExpired) {
+    // Reject late client answers sent beyond the narrow boundary grace window;
+    // grade the last server-persisted answers_json instead.
+    const pastGrace = now > effectiveDeadline + LATE_SUBMISSION_GRACE_MS;
+    const answersToGrade = pastGrace ? parseStoredAnswers(attempt.answers_json) : cleanAnswers;
+
     const result = await finalizeAttemptSubmission({
       db: c.env.DB,
       botToken: c.env.BOT_TOKEN,
@@ -706,21 +807,44 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
       attempt,
       exam,
       questions: questionsRes.results,
-      rawAnswers: cleanAnswers,
+      rawAnswers: answersToGrade,
       autoSubmitted: true,
     });
 
     return c.json({
       saved: true,
       kickedOut: true,
+      lateAnswersIgnored: pastGrace,
       reason: hardWindowClosed ? 'WINDOW_ENDED' : 'TIME_ENDED',
       ...result,
     });
   }
 
-  await c.env.DB.prepare('UPDATE attempts SET answers_json = ? WHERE id = ?')
-    .bind(JSON.stringify(cleanAnswers), attempt.id)
+  const saveRes = await c.env.DB.prepare(
+    'UPDATE attempts SET answers_json = ? WHERE id = ? AND status = ?'
+  )
+    .bind(JSON.stringify(cleanAnswers), attempt.id, 'in_progress')
     .run();
+
+  if ((saveRes.meta?.changes ?? 0) === 0) {
+    const latest = await c.env.DB.prepare('SELECT * FROM attempts WHERE id = ?')
+      .bind(attempt.id)
+      .first<AttemptRow>();
+    if (latest) {
+      const already = await buildAlreadySubmittedResult({
+        db: c.env.DB,
+        attempt: latest,
+        exam,
+        questions: questionsRes.results,
+      });
+      return c.json({
+        saved: true,
+        kickedOut: true,
+        reason: 'ALREADY_SUBMITTED',
+        ...already,
+      });
+    }
+  }
 
   return c.json({
     saved: true,
@@ -730,6 +854,74 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
     serverNow: now,
     expiresAt: attempt.expires_at,
     remainingSeconds: Math.max(0, Math.ceil((attempt.expires_at - now) / 1000)),
+  });
+});
+
+// 2c. Extend Server Deadline After Practice Pause (Practice Mode Only — Never Ranked)
+studentRoutes.post('/attempts/:attemptId/practice-extend', async (c) => {
+  const attemptId = c.req.param('attemptId');
+  const body = (await c.req.json().catch(() => ({}))) as {
+    sessionToken?: string;
+    pauseDurationMs?: number;
+  };
+
+  const token = (body.sessionToken || c.req.header('x-attempt-token') || '').trim();
+  if (!token) {
+    return c.json({ error: 'Missing attempt sessionToken' }, 401);
+  }
+
+  const attempt = await c.env.DB.prepare('SELECT * FROM attempts WHERE id = ?')
+    .bind(attemptId)
+    .first<AttemptRow>();
+
+  if (!attempt) {
+    return c.json({ error: 'Attempt not found' }, 404);
+  }
+
+  const tokenHash = await sha256Hex(token);
+  if (tokenHash !== attempt.session_token_hash) {
+    return c.json({ error: 'Invalid sessionToken for attempt' }, 403);
+  }
+
+  if (attempt.attempt_mode !== 'practice') {
+    return c.json({ error: 'Timer pause is only allowed in unranked practice attempts' }, 403);
+  }
+
+  if (attempt.status !== 'in_progress') {
+    return c.json({ error: 'Attempt has already been submitted' }, 409);
+  }
+
+  const exam = await c.env.DB.prepare('SELECT * FROM exams WHERE id = ?')
+    .bind(attempt.exam_id)
+    .first<ExamRow>();
+
+  if (!exam) {
+    return c.json({ error: 'Exam not found' }, 404);
+  }
+
+  const rawDelta = typeof body.pauseDurationMs === 'number' && Number.isFinite(body.pauseDurationMs)
+    ? body.pauseDurationMs
+    : 0;
+  const clampedDelta = Math.max(0, Math.min(Math.round(rawDelta), MAX_PRACTICE_PAUSE_MS));
+  const now = Date.now();
+  const maxAllowedExpiresAt = now + Math.max(1, exam.duration_minutes) * 60 * 1000;
+  const nextExpiresAt = Math.min(attempt.expires_at + clampedDelta, maxAllowedExpiresAt);
+
+  const updateRes = await c.env.DB.prepare(
+    'UPDATE attempts SET expires_at = ? WHERE id = ? AND status = ?'
+  )
+    .bind(nextExpiresAt, attempt.id, 'in_progress')
+    .run();
+
+  if ((updateRes.meta?.changes ?? 0) === 0) {
+    return c.json({ error: 'Attempt has already been submitted' }, 409);
+  }
+
+  return c.json({
+    ok: true,
+    serverNow: now,
+    expiresAt: nextExpiresAt,
+    remainingSeconds: Math.max(0, Math.ceil((nextExpiresAt - now) / 1000)),
   });
 });
 
@@ -777,34 +969,26 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
   const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
 
   if (attempt.status === 'submitted') {
-    const existingAnswers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
-    const existingCalc = calculateExamScore(exam, questionsRes.results, existingAnswers);
-    return c.json({
-      attemptId: attempt.id,
-      attemptMode,
-      countsForLeaderboard: attemptMode === 'ranked',
-      autoSubmitted: Boolean(attempt.auto_submitted),
-      alreadySubmitted: true,
-      scorecard: {
-        score: attempt.score,
-        maxScore: attempt.max_score,
-        percentage: existingCalc.percentage,
-        correctCount: attempt.correct_count,
-        wrongCount: attempt.wrong_count,
-        skippedCount: attempt.skipped_count,
-        rank: null,
-        timeTakenSeconds: attempt.time_taken_seconds,
-      },
-      solutions: exam.show_solutions_after ? questionsRes.results : null,
+    const already = await buildAlreadySubmittedResult({
+      db: c.env.DB,
+      attempt,
+      exam,
+      questions: questionsRes.results,
     });
+    return c.json(already);
   }
 
   const now = Date.now();
-  const isAuto = Boolean(body.autoSubmitted) || now >= attempt.expires_at;
-  const fallbackAnswers =
-    body.answers !== undefined
-      ? body.answers
-      : (JSON.parse(attempt.answers_json || '{}') as Record<string, string>);
+  const effectiveDeadline = resolveEffectiveDeadline(attempt, exam, attemptMode);
+  const pastGrace = now > effectiveDeadline + LATE_SUBMISSION_GRACE_MS;
+  const isAuto = Boolean(body.autoSubmitted) || now >= effectiveDeadline;
+
+  // Enforce server-side deadline: late answers sent after expiry + grace window are ignored
+  // and only the last server-persisted answers_json are graded.
+  const answersToGrade =
+    pastGrace || body.answers === undefined
+      ? parseStoredAnswers(attempt.answers_json)
+      : body.answers;
 
   const result = await finalizeAttemptSubmission({
     db: c.env.DB,
@@ -813,11 +997,14 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
     attempt,
     exam,
     questions: questionsRes.results,
-    rawAnswers: fallbackAnswers,
+    rawAnswers: answersToGrade,
     autoSubmitted: isAuto,
   });
 
-  return c.json(result);
+  return c.json({
+    ...result,
+    ...(pastGrace ? { lateAnswersIgnored: true } : {}),
+  });
 });
 
 // 4. Official Exam Leaderboard (Ranked Open-Window Attempts ONLY — Practice Excluded!)
@@ -859,7 +1046,7 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
         rank: r.rank,
         attempt_id: r.id,
         student_name: r.student_name,
-        student_roll: r.student_roll,
+        student_roll: isCurrentUser ? (r.student_roll || '') : maskStudentRoll(r.student_roll || ''),
         student_type: r.student_type,
         score: r.score,
         max_score: r.max_score,

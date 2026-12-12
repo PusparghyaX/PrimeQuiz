@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import {
@@ -15,14 +15,33 @@ import { NotifyHost } from './components/NotifyHost';
 import { isFirebaseConfigured, subscribeFirebaseAuth } from './firebase';
 import { toastError } from './lib/notify';
 import { initTheme } from './lib/theme';
-import { AuthRecoveryPage } from './pages/AuthRecovery';
-import { ExamsPage } from './pages/Exams';
 import { HomePage } from './pages/Home';
-import { PublicInfoPage } from './pages/PublicInfo';
-import { ResultsPage } from './pages/Results';
-import { SettingsPage } from './pages/Settings';
-import { TelegramReviewPage } from './pages/TelegramReview';
 import type { Batch, Exam, OverviewResponse, TeacherProfile } from './types';
+
+const AuthRecoveryPage = lazy(() =>
+  import('./pages/AuthRecovery').then((m) => ({ default: m.AuthRecoveryPage }))
+);
+const ExamsPage = lazy(() => import('./pages/Exams').then((m) => ({ default: m.ExamsPage })));
+const PublicInfoPage = lazy(() =>
+  import('./pages/PublicInfo').then((m) => ({ default: m.PublicInfoPage }))
+);
+const ResultsPage = lazy(() =>
+  import('./pages/Results').then((m) => ({ default: m.ResultsPage }))
+);
+const SettingsPage = lazy(() =>
+  import('./pages/Settings').then((m) => ({ default: m.SettingsPage }))
+);
+const TelegramReviewPage = lazy(() =>
+  import('./pages/TelegramReview').then((m) => ({ default: m.TelegramReviewPage }))
+);
+
+function RouteFallback() {
+  return (
+    <div className="min-h-[40dvh] flex items-center justify-center">
+      <div className="w-6 h-6 border-2 border-blue-600 dark:border-blue-500 border-t-transparent rounded-full animate-spin" />
+    </div>
+  );
+}
 
 function AuthenticatedWorkspace({
   teacher,
@@ -80,60 +99,62 @@ function AuthenticatedWorkspace({
       recentAttempts={overview?.recentAttempts || []}
       onLogout={onLogout}
     >
-      <Routes>
-        <Route
-          path="/"
-          element={
-            <HomePage
-              overview={overview}
-              loading={loading}
-              batches={batches}
-              exams={exams}
-              botUsername={botUsername}
-              appShortName={appShortName}
-              activeBatchId={activeBatchId}
-              onSelectBatch={setActiveBatchId}
-              onRefresh={() => void loadWorkspace()}
-            />
-          }
-        />
-        <Route
-          path="/exams"
-          element={
-            <ExamsPage
-              exams={exams}
-              batches={batches}
-              activeBatchId={activeBatchId}
-              botUsername={botUsername}
-              appShortName={appShortName}
-              onRefresh={() => void loadWorkspace()}
-            />
-          }
-        />
-        <Route
-          path="/results"
-          element={
-            <ResultsPage
-              exams={exams}
-              activeBatchId={activeBatchId}
-              onRefresh={() => void loadWorkspace()}
-            />
-          }
-        />
-        <Route
-          path="/settings"
-          element={
-            <SettingsPage
-              teacher={teacher}
-              botUsername={botUsername}
-              appShortName={appShortName}
-              onProfileUpdated={onTeacherChange}
-              onLogout={onLogout}
-            />
-          }
-        />
-        <Route path="*" element={<Navigate to="/" replace />} />
-      </Routes>
+      <Suspense fallback={<RouteFallback />}>
+        <Routes>
+          <Route
+            path="/"
+            element={
+              <HomePage
+                overview={overview}
+                loading={loading}
+                batches={batches}
+                exams={exams}
+                botUsername={botUsername}
+                appShortName={appShortName}
+                activeBatchId={activeBatchId}
+                onSelectBatch={setActiveBatchId}
+                onRefresh={() => void loadWorkspace()}
+              />
+            }
+          />
+          <Route
+            path="/exams"
+            element={
+              <ExamsPage
+                exams={exams}
+                batches={batches}
+                activeBatchId={activeBatchId}
+                botUsername={botUsername}
+                appShortName={appShortName}
+                onRefresh={() => void loadWorkspace()}
+              />
+            }
+          />
+          <Route
+            path="/results"
+            element={
+              <ResultsPage
+                exams={exams}
+                activeBatchId={activeBatchId}
+                onRefresh={() => void loadWorkspace()}
+              />
+            }
+          />
+          <Route
+            path="/settings"
+            element={
+              <SettingsPage
+                teacher={teacher}
+                botUsername={botUsername}
+                appShortName={appShortName}
+                onProfileUpdated={onTeacherChange}
+                onLogout={onLogout}
+              />
+            }
+          />
+          <Route path="*" element={<Navigate to="/" replace />} />
+        </Routes>
+      </Suspense>
     </DashboardLayout>
   );
 }
@@ -272,6 +293,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
         <NotifyHost />
+        <Suspense fallback={<RouteFallback />}>
         <Routes>
           <Route path="/privacy" element={<PublicInfoPage kind="privacy" />} />
           <Route path="/terms" element={<PublicInfoPage kind="terms" />} />
@@ -312,6 +334,7 @@ export default function App() {
             }
           />
         </Routes>
+        </Suspense>
       </BrowserRouter>
     </MotionConfig>
   );

@@ -122,8 +122,23 @@ export async function apiRequest<T = unknown>(
   }
 
   const controller = new AbortController();
+  const externalSignal = options.signal;
+  let timedOut = false;
+
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
   const timeout = options.timeoutMs ?? 60_000;
-  const timer = setTimeout(() => controller.abort(), timeout);
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeout);
 
   try {
     const res = await fetch(`${API_BASE}${path}`, {
@@ -149,11 +164,17 @@ export async function apiRequest<T = unknown>(
     return payload as T;
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      throw new Error('Request timed out. Please try again.');
+      if (timedOut) {
+        throw new Error('Request timed out. Please try again.');
+      }
+      throw err;
     }
     throw err;
   } finally {
     clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
   }
 }
 

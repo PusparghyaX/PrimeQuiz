@@ -177,6 +177,7 @@ export async function verifyFirebaseIdToken(
     email: payload.email || `${uid}@teacher.primequiz.app`,
     name: payload.name || (payload.email ? payload.email.split('@')[0] : 'Instructor'),
     picture: payload.picture,
+    authMethod: 'firebase',
   };
 }
 
@@ -192,6 +193,27 @@ export const requireTeacherAuth: MiddlewareHandler<{
 
   try {
     const teacher = await verifyFirebaseIdToken(match[1].trim(), c.env);
+
+    // For Worker-issued HS256 JWTs, ensure the account still exists and
+    // the session has not been revoked by a password change/reset.
+    if (teacher.authMethod === 'worker_jwt') {
+      const row = await c.env.DB.prepare(
+        'SELECT id, token_version FROM teachers WHERE id = ?'
+      )
+        .bind(teacher.uid)
+        .first<{ id: string; token_version?: number }>();
+
+      if (!row) {
+        return c.json({ error: 'Account no longer exists — please sign in again' }, 401);
+      }
+
+      const dbVersion = typeof row.token_version === 'number' ? row.token_version : 1;
+      const claimVersion = typeof teacher.tokenVersion === 'number' ? teacher.tokenVersion : 1;
+      if (dbVersion !== claimVersion) {
+        return c.json({ error: 'Session has been revoked — please sign in again' }, 401);
+      }
+    }
+
     c.set('teacher', teacher);
     await next();
   } catch (err) {

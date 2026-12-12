@@ -150,6 +150,7 @@ export interface ActiveAttemptSession {
   rollNumber: string;
   startedAt: number;
   serverNow: number;
+  clockOffsetMs: number;
   expiresAt: number;
   windowEndsAt?: number | null;
   durationSeconds: number;
@@ -199,6 +200,7 @@ export interface AutoSaveResult {
   reason?: KickoutReason;
   remainingSeconds?: number;
   expiresAt?: number;
+  serverNow?: number;
   result?: AttemptResultRecord;
 }
 

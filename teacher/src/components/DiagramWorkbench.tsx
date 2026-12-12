@@ -83,13 +83,35 @@ interface DragState {
   originBox: [number, number, number, number];
 }
 
+function normalizeUniqueDiagramTargets(questions: ParsedOcrQuestion[]): ParsedOcrQuestion[] {
+  return questions.map((q) => {
+    const used = new Set<DiagramTarget>();
+    const deduped: ParsedDiagramBox[] = [];
+    for (const box of q.diagrams) {
+      if (!used.has(box.target)) {
+        used.add(box.target);
+        deduped.push(box);
+      } else {
+        const freeTarget = ALL_TARGETS.find((t) => !used.has(t));
+        if (freeTarget) {
+          used.add(freeTarget);
+          deduped.push({ ...box, target: freeTarget });
+        }
+      }
+    }
+    return { ...q, diagrams: deduped };
+  });
+}
+
 export function DiagramWorkbench({
   pageDataUrl,
   initialQuestions,
   onCommitQuestions,
   onClose,
 }: DiagramWorkbenchProps) {
-  const [questions, setQuestions] = useState<ParsedOcrQuestion[]>(initialQuestions);
+  const [questions, setQuestions] = useState<ParsedOcrQuestion[]>(() =>
+    normalizeUniqueDiagramTargets(initialQuestions)
+  );
   const [activeQIdx, setActiveQIdx] = useState(0);
   const [selectedBoxId, setSelectedBoxId] = useState<string | null>(
     initialQuestions[0]?.diagrams[0]?.id ?? null
@@ -149,6 +171,16 @@ export function DiagramWorkbench({
 
   const handleOverlayPointerDown = (e: React.PointerEvent) => {
     if (!drawMode || !activeQ) return;
+    const usedTargets = new Set(activeQ.diagrams.map((b) => b.target));
+    const freeTarget = ALL_TARGETS.find((t) => !usedTargets.has(t));
+    if (!freeTarget) {
+      setDrawMode(false);
+      toastError(
+        'All 5 diagram slots (Stem & Options A–D) already have a crop. Delete or adjust an existing box.'
+      );
+      return;
+    }
+
     const pt = getNormalizedCoords(e);
     if (!pt) return;
     const [ny, nx] = pt;
@@ -156,7 +188,7 @@ export function DiagramWorkbench({
     const newBox: ParsedDiagramBox = {
       id: newId,
       box_2d: [ny, nx, Math.min(1000, ny + 40), Math.min(1000, nx + 40)],
-      target: 'question',
+      target: freeTarget,
     };
     updateActiveQuestion((q) => ({ ...q, diagrams: [...q.diagrams, newBox] }));
     setSelectedBoxId(newId);
@@ -235,10 +267,20 @@ export function DiagramWorkbench({
   };
 
   const reassignBox = (boxId: string, target: DiagramTarget) => {
-    updateActiveQuestion((q) => ({
-      ...q,
-      diagrams: q.diagrams.map((b) => (b.id === boxId ? { ...b, target } : b)),
-    }));
+    updateActiveQuestion((q) => {
+      const current = q.diagrams.find((b) => b.id === boxId);
+      if (!current || current.target === target) return q;
+      const occupant = q.diagrams.find((b) => b.id !== boxId && b.target === target);
+      return {
+        ...q,
+        diagrams: q.diagrams.map((b) => {
+          if (b.id === boxId) return { ...b, target };
+          // Swap target slots instead of allowing two crops on the same slot
+          if (occupant && b.id === occupant.id) return { ...b, target: current.target };
+          return b;
+        }),
+      };
+    });
   };
 
   const deleteBox = (boxId: string) => {
@@ -263,7 +305,12 @@ export function DiagramWorkbench({
       for (const q of questions) {
         const urls: Partial<Record<DiagramTarget, string>> = {};
         if (img && q.diagrams.length > 0) {
+          // Guard against duplicate target slots so we never upload and orphan an overwritten image
+          const uniqueByTarget = new Map<DiagramTarget, ParsedDiagramBox>();
           for (const box of q.diagrams) {
+            uniqueByTarget.set(box.target, box);
+          }
+          for (const box of uniqueByTarget.values()) {
             const { dataUrl } = await renderCroppedDiagramWebp(img, box.box_2d, {
               whiteboardFilter: cleanWhiteboard,
               quality: 0.88,

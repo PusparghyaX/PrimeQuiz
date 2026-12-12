@@ -54,11 +54,26 @@ function mediaKeyFromUrl(url: string | null | undefined): string | null {
   return key.startsWith('diagrams/') && !key.includes('..') ? key : null;
 }
 
-async function deleteMediaKeys(env: WorkerEnv, keys: Iterable<string>): Promise<void> {
+async function deleteMediaKeys(
+  env: WorkerEnv,
+  keys: Iterable<string>
+): Promise<{ deleted: number; failed: string[] }> {
   const unique = [...new Set(keys)];
-  if (unique.length === 0) return;
+  if (unique.length === 0) return { deleted: 0, failed: [] };
   const store = getMediaStore(env);
-  await Promise.allSettled(unique.map((key) => store.delete(key)));
+  const results = await Promise.allSettled(unique.map((key) => store.delete(key)));
+  const failed: string[] = [];
+  let deleted = 0;
+  results.forEach((res, idx) => {
+    if (res.status === 'fulfilled') {
+      deleted += 1;
+    } else {
+      const key = unique[idx];
+      failed.push(key);
+      console.error('[PrimeQuiz Worker] Failed to delete media key:', key, res.reason);
+    }
+  });
+  return { deleted, failed };
 }
 
 async function collectExamMediaKeys(
@@ -85,30 +100,39 @@ async function collectExamMediaKeys(
 
 
 
-async function ensureTeacherExists(
-  db: WorkerEnv['DB'],
-  uid: string,
-  email: string,
-  name: string
-): Promise<TeacherRow> {
-  const existing = await db
+async function findTeacherById(db: WorkerEnv['DB'], uid: string): Promise<TeacherRow | null> {
+  return db
     .prepare('SELECT id, email, name, institute_name, created_at FROM teachers WHERE id = ?')
     .bind(uid)
     .first<TeacherRow>();
+}
+
+async function ensureFirebaseTeacherExists(
+  db: WorkerEnv['DB'],
+  auth: { uid: string; email: string; name: string; authMethod?: 'worker_jwt' | 'firebase' },
+  fallbackName?: string
+): Promise<TeacherRow | null> {
+  const existing = await findTeacherById(db, auth.uid);
   if (existing) return existing;
 
+  // Never silently recreate deleted Worker-JWT accounts.
+  if (auth.authMethod !== 'firebase') {
+    return null;
+  }
+
   const now = Date.now();
+  const displayName = (fallbackName || auth.name || 'Instructor').trim().slice(0, 120);
   await db
     .prepare(
-      'INSERT INTO teachers (id, email, name, institute_name, created_at) VALUES (?, ?, ?, ?, ?)'
+      'INSERT INTO teachers (id, email, name, institute_name, token_version, created_at) VALUES (?, ?, ?, ?, ?, ?)'
     )
-    .bind(uid, email, name || 'Instructor', '', now)
+    .bind(auth.uid, auth.email, displayName, '', 1, now)
     .run();
 
   return {
-    id: uid,
-    email,
-    name: name || 'Instructor',
+    id: auth.uid,
+    email: auth.email,
+    name: displayName,
     institute_name: '',
     created_at: now,
   };
@@ -124,7 +148,10 @@ teacherRoutes.post('/sync-profile', async (c) => {
     // Empty body allowed
   }
 
-  const teacher = await ensureTeacherExists(c.env.DB, auth.uid, auth.email, body.name || auth.name);
+  const teacher = await ensureFirebaseTeacherExists(c.env.DB, auth, body.name);
+  if (!teacher) {
+    return c.json({ error: 'Account not found' }, 404);
+  }
 
   if (
     (typeof body.name === 'string' && body.name.trim()) ||
@@ -157,7 +184,10 @@ teacherRoutes.post('/sync-profile', async (c) => {
 
 teacherRoutes.get('/profile', async (c) => {
   const auth = c.get('teacher');
-  const teacher = await ensureTeacherExists(c.env.DB, auth.uid, auth.email, auth.name);
+  const teacher = await findTeacherById(c.env.DB, auth.uid);
+  if (!teacher) {
+    return c.json({ error: 'Account not found' }, 404);
+  }
   return c.json({
     teacher,
     botUsername: c.env.BOT_USERNAME || 'PrimeQuiz_Bot',
@@ -167,7 +197,10 @@ teacherRoutes.get('/profile', async (c) => {
 
 teacherRoutes.put('/profile', async (c) => {
   const auth = c.get('teacher');
-  await ensureTeacherExists(c.env.DB, auth.uid, auth.email, auth.name);
+  const existing = await findTeacherById(c.env.DB, auth.uid);
+  if (!existing) {
+    return c.json({ error: 'Account not found' }, 404);
+  }
   const body = (await c.req.json()) as { name?: string; institute_name?: string };
 
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
@@ -182,11 +215,7 @@ teacherRoutes.put('/profile', async (c) => {
     .bind(name, instituteName, auth.uid)
     .run();
 
-  const updated = await c.env.DB.prepare(
-    'SELECT id, email, name, institute_name, created_at FROM teachers WHERE id = ?'
-  )
-    .bind(auth.uid)
-    .first<TeacherRow>();
+  const updated = await findTeacherById(c.env.DB, auth.uid);
 
   return c.json({ teacher: updated });
 });
@@ -194,7 +223,6 @@ teacherRoutes.put('/profile', async (c) => {
 // 2. Overview Dashboard Stats
 teacherRoutes.get('/overview', async (c) => {
   const auth = c.get('teacher');
-  await ensureTeacherExists(c.env.DB, auth.uid, auth.email, auth.name);
   const batchId = (c.req.query('batchId') || '').trim();
 
   const batchesRes = await c.env.DB.prepare(
@@ -350,7 +378,6 @@ teacherRoutes.get('/overview', async (c) => {
 // 3. Batches CRUD & Student Enrollments
 teacherRoutes.get('/batches', async (c) => {
   const auth = c.get('teacher');
-  await ensureTeacherExists(c.env.DB, auth.uid, auth.email, auth.name);
 
   const batches = await c.env.DB.prepare(
     'SELECT id, teacher_id, name, description, join_code, created_at FROM batches WHERE teacher_id = ? ORDER BY created_at DESC'
@@ -405,7 +432,6 @@ teacherRoutes.get('/batches', async (c) => {
 
 teacherRoutes.post('/batches', async (c) => {
   const auth = c.get('teacher');
-  await ensureTeacherExists(c.env.DB, auth.uid, auth.email, auth.name);
   const body = (await c.req.json()) as { name?: string; description?: string };
 
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
@@ -626,7 +652,6 @@ teacherRoutes.delete('/batches/:id/students/:enrollmentId', async (c) => {
 // 4. Exams CRUD
 teacherRoutes.get('/exams', async (c) => {
   const auth = c.get('teacher');
-  await ensureTeacherExists(c.env.DB, auth.uid, auth.email, auth.name);
 
   const batchId = (c.req.query('batchId') || '').trim();
   const status = (c.req.query('status') || '').trim();
@@ -716,7 +741,6 @@ function toFlag(val: boolean | number | undefined, fallback: number): number {
 
 teacherRoutes.post('/exams', async (c) => {
   const auth = c.get('teacher');
-  await ensureTeacherExists(c.env.DB, auth.uid, auth.email, auth.name);
   const body = (await c.req.json()) as ExamPayload;
 
   const title = typeof body.title === 'string' ? body.title.trim().slice(0, 180) : '';
@@ -1050,6 +1074,9 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
   }
 
   const normalized: QuestionRow[] = [];
+  const seenIds = new Set<string>();
+  const explicitIds: string[] = [];
+
   for (let idx = 0; idx < body.questions.length; idx += 1) {
     const q = body.questions[idx];
     const qText = typeof q.question_text === 'string' ? q.question_text.trim() : '';
@@ -1066,8 +1093,24 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
       return c.json({ error: `Question ${idx + 1} has invalid correct_option` }, 400);
     }
 
+    const candidateId =
+      typeof q.id === 'string' && q.id.trim() && q.id.trim().length <= 64
+        ? q.id.trim()
+        : crypto.randomUUID();
+
+    if (seenIds.has(candidateId)) {
+      return c.json(
+        { error: `Duplicate question ID "${candidateId}" found in payload` },
+        400
+      );
+    }
+    seenIds.add(candidateId);
+    if (typeof q.id === 'string' && q.id.trim() && q.id.trim().length <= 64) {
+      explicitIds.push(candidateId);
+    }
+
     normalized.push({
-      id: q.id && q.id.length <= 64 ? q.id : crypto.randomUUID(),
+      id: candidateId,
       exam_id: examId,
       order_index: idx + 1,
       question_text: qText,
@@ -1093,19 +1136,37 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
     });
   }
 
-  const oldMediaKeys = await collectExamMediaKeys(c.env.DB, [examId]);
-  await c.env.DB.prepare('DELETE FROM questions WHERE exam_id = ?').bind(examId).run();
-
-  for (const q of normalized) {
-    await c.env.DB.prepare(
-      `INSERT INTO questions (
-        id, exam_id, order_index, question_text, question_diagram_url,
-        option_a, option_a_diagram_url, option_b, option_b_diagram_url,
-        option_c, option_c_diagram_url, option_d, option_d_diagram_url,
-        correct_option, explanation, marks_override, negative_override
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+  // Guard against question IDs owned by another exam before running the atomic batch
+  if (explicitIds.length > 0) {
+    const placeholders = explicitIds.map(() => '?').join(', ');
+    const conflictingRows = await c.env.DB.prepare(
+      `SELECT id, exam_id FROM questions WHERE id IN (${placeholders})`
     )
-      .bind(
+      .bind(...explicitIds)
+      .all<{ id: string; exam_id: string }>();
+    const foreign = (conflictingRows.results ?? []).find((row) => row.exam_id !== examId);
+    if (foreign) {
+      return c.json(
+        { error: `Question ID "${foreign.id}" belongs to another exam and cannot be reused.` },
+        409
+      );
+    }
+  }
+
+  const oldMediaKeys = await collectExamMediaKeys(c.env.DB, [examId]);
+
+  // Execute delete + all inserts + exam timestamp update atomically in a single D1 batch transaction
+  const batchStatements = [
+    c.env.DB.prepare('DELETE FROM questions WHERE exam_id = ?').bind(examId),
+    ...normalized.map((q) =>
+      c.env.DB.prepare(
+        `INSERT INTO questions (
+          id, exam_id, order_index, question_text, question_diagram_url,
+          option_a, option_a_diagram_url, option_b, option_b_diagram_url,
+          option_c, option_c_diagram_url, option_d, option_d_diagram_url,
+          correct_option, explanation, marks_override, negative_override
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
         q.id,
         q.exam_id,
         q.order_index,
@@ -1124,12 +1185,15 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
         q.marks_override,
         q.negative_override
       )
-      .run();
-  }
+    ),
+    c.env.DB.prepare('UPDATE exams SET updated_at = ? WHERE id = ? AND teacher_id = ?').bind(
+      Date.now(),
+      examId,
+      auth.uid
+    ),
+  ];
 
-  await c.env.DB.prepare('UPDATE exams SET updated_at = ? WHERE id = ? AND teacher_id = ?')
-    .bind(Date.now(), examId, auth.uid)
-    .run();
+  await c.env.DB.batch(batchStatements);
 
   const keptKeys = new Set<string>();
   for (const q of normalized) {
@@ -1145,6 +1209,24 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
 
   return c.json({ questions: normalized, count: normalized.length });
 });
+
+function computePerExamRankLookup(attempts: AttemptRow[]): Map<string, number> {
+  const byExam = new Map<string, AttemptRow[]>();
+  for (const a of attempts) {
+    if (a.status === 'submitted') {
+      const list = byExam.get(a.exam_id) || [];
+      list.push(a);
+      byExam.set(a.exam_id, list);
+    }
+  }
+  const rankLookup = new Map<string, number>();
+  for (const list of byExam.values()) {
+    for (const ranked of rankSubmittedAttempts(list)) {
+      rankLookup.set(ranked.id, ranked.rank);
+    }
+  }
+  return rankLookup;
+}
 
 // 6. Results, Attempt Details, Delete & CSV Export
 teacherRoutes.get('/results', async (c) => {
@@ -1174,6 +1256,10 @@ teacherRoutes.get('/results', async (c) => {
     .bind(auth.uid)
     .all<AttemptRow>();
 
+  // Compute true per-exam ranks across ALL submitted attempts BEFORE applying UI filters
+  // so searching/filtering by student or channel never distorts a student's real rank.
+  const rankLookup = computePerExamRankLookup(attemptsRes.results);
+
   const filtered = attemptsRes.results.filter((a) => {
     const exam = examMap.get(a.exam_id);
     if (!exam) return false;
@@ -1186,22 +1272,6 @@ teacherRoutes.get('/results', async (c) => {
     }
     return true;
   });
-
-  // Compute rank within each exam
-  const byExam = new Map<string, AttemptRow[]>();
-  for (const a of filtered) {
-    if (a.status === 'submitted') {
-      const list = byExam.get(a.exam_id) || [];
-      list.push(a);
-      byExam.set(a.exam_id, list);
-    }
-  }
-  const rankLookup = new Map<string, number>();
-  for (const list of byExam.values()) {
-    for (const ranked of rankSubmittedAttempts(list)) {
-      rankLookup.set(ranked.id, ranked.rank);
-    }
-  }
 
   const rows = filtered.map((a) => {
     const exam = examMap.get(a.exam_id)!;
@@ -1351,8 +1421,9 @@ teacherRoutes.get('/results/export', async (c) => {
     'Submitted At',
   ];
 
-  const ranked = rankSubmittedAttempts(filtered.filter((a) => a.status === 'submitted'));
-  const rankMap = new Map(ranked.map((r) => [r.id, r.rank]));
+  // Rank strictly per-exam across ALL submitted attempts so multi-exam or filtered CSV exports
+  // preserve each student's true exam rank instead of ranking across different exams.
+  const rankMap = computePerExamRankLookup(attemptsRes.results);
 
   const lines = [header.map(escapeCsvCell).join(',')];
   for (const a of filtered) {

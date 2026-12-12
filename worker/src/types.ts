@@ -69,6 +69,7 @@ export interface WorkerEnv {
   FIREBASE_PROJECT_ID?: string;
   SESSION_SECRET?: string;
   ALLOWED_ORIGINS?: string;
+  TEACHER_PORTAL_URL?: string;
   RESEND_API_KEY?: string;
   RESET_FROM_EMAIL?: string;
 }
@@ -78,6 +79,8 @@ export interface AuthenticatedTeacher {
   email: string;
   name: string;
   picture?: string;
+  tokenVersion?: number;
+  authMethod?: 'worker_jwt' | 'firebase';
 }
 
 export type DeliveryMode = 'telegram' | 'website';
@@ -93,6 +96,7 @@ export interface TeacherRow {
   password_hash?: string;
   name: string;
   institute_name: string;
+  token_version?: number;
   created_at: number;
 }
 

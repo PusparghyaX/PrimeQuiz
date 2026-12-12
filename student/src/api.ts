@@ -777,6 +777,8 @@ export async function startExamAttempt(params: {
     Math.ceil((res.expiresAt - res.startedAt) / 1000)
   );
 
+  const clockOffsetMs = res.serverNow - Date.now();
+
   return {
     attemptId: res.attemptId,
     sessionToken: res.sessionToken,
@@ -789,6 +791,7 @@ export async function startExamAttempt(params: {
     rollNumber: params.rollNumber.trim(),
     startedAt: res.startedAt,
     serverNow: res.serverNow,
+    clockOffsetMs,
     expiresAt: res.expiresAt,
     windowEndsAt: res.windowEndsAt ?? res.exam.ends_at ?? null,
     durationSeconds,
@@ -813,6 +816,7 @@ export async function syncAttemptProgress(params: {
       reason?: KickoutReason;
       remainingSeconds?: number;
       expiresAt?: number;
+      serverNow?: number;
       attemptId?: string;
       attemptMode?: AttemptMode;
       countsForLeaderboard?: boolean;
@@ -856,9 +860,41 @@ export async function syncAttemptProgress(params: {
       kickedOut: false,
       remainingSeconds: res.remainingSeconds,
       expiresAt: res.expiresAt,
+      serverNow: res.serverNow,
     };
   } catch {
     return { saved: false, autoSubmitted: false, kickedOut: false };
+  }
+}
+
+export async function extendPracticeDeadline(params: {
+  session: ActiveAttemptSession;
+  pauseDurationMs: number;
+}): Promise<{ ok: boolean; serverNow?: number; expiresAt?: number; remainingSeconds?: number }> {
+  if (!params.session.isPractice) {
+    return { ok: false };
+  }
+  try {
+    const res = await fetchWorkerJson<{
+      ok?: boolean;
+      serverNow?: number;
+      expiresAt?: number;
+      remainingSeconds?: number;
+    }>(`/api/attempts/${encodeURIComponent(params.session.attemptId)}/practice-extend`, {
+      method: 'POST',
+      body: JSON.stringify({
+        sessionToken: params.session.sessionToken,
+        pauseDurationMs: Math.max(0, Math.round(params.pauseDurationMs)),
+      }),
+    });
+    return {
+      ok: Boolean(res.ok),
+      serverNow: res.serverNow,
+      expiresAt: res.expiresAt,
+      remainingSeconds: res.remainingSeconds,
+    };
+  } catch {
+    return { ok: false };
   }
 }
 

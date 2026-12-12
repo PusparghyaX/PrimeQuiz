@@ -106,7 +106,14 @@ export function useAttemptSync(
       return;
     }
 
-    clockOffsetRef.current = session.serverNow - Date.now();
+    clockOffsetRef.current = session.clockOffsetMs;
+
+    // If the same attempt is already hydrated (e.g. practice deadline extended on resume),
+    // do not reset answers, currentIndex, or pause state.
+    if (hydratedAttemptId === session.attemptId) {
+      return;
+    }
+
     kickoutTriggeredRef.current = false;
 
     const matchingRestore =
@@ -144,7 +151,7 @@ export function useAttemptSync(
     setRemainingSeconds(initialRemaining);
     setIsPaused(false);
     setHydratedAttemptId(session.attemptId);
-  }, [session, restored]);
+  }, [session, restored, hydratedAttemptId]);
 
   const isSessionReady = Boolean(session && hydratedAttemptId === session.attemptId);
 
@@ -170,7 +177,7 @@ export function useAttemptSync(
   const effectiveRemainingSeconds = isSessionReady
     ? remainingSeconds
     : session
-    ? computeRemainingSecondsFromDeadline(session.expiresAt, session.serverNow - Date.now())
+    ? computeRemainingSecondsFromDeadline(session.expiresAt, session.clockOffsetMs)
     : 0;
 
   const stateRef = useRef({
@@ -230,6 +237,7 @@ export function useAttemptSync(
 
   const syncNow = useCallback(async () => {
     if (!session || kickoutTriggeredRef.current) return;
+    if (session.isPractice && isPaused) return;
     const res = await syncAttemptProgress({
       session,
       answers: stateRef.current.answers,
@@ -239,13 +247,18 @@ export function useAttemptSync(
       clearSavedAttempt(session.exam.public_code);
       onServerKickoutRef.current?.(res.result, res.reason ?? 'TIME_ENDED');
     } else if (typeof res.remainingSeconds === 'number' && !session.isPractice) {
+      if (typeof res.serverNow === 'number') {
+        clockOffsetRef.current = res.serverNow - Date.now();
+      }
       setRemainingSeconds((prev) => Math.min(prev, res.remainingSeconds!));
     }
-  }, [session]);
+  }, [session, isPaused]);
 
   // Background autosave + hard-cutoff enforcement every 15 seconds and on tab refocus
   useEffect(() => {
     if (!session) return;
+    if (session.isPractice && isPaused) return;
+
     const timer = window.setInterval(() => {
       void syncNow();
     }, 15000);
@@ -269,7 +282,7 @@ export function useAttemptSync(
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [session, syncNow]);
+  }, [session, isPaused, syncNow]);
 
   const selectAnswer = useCallback((questionId: string, option: OptionKey) => {
     setAnswers((prev) => ({ ...prev, [questionId]: option }));

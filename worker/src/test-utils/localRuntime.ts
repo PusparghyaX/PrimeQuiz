@@ -151,9 +151,17 @@ function parseWhere(
     .filter(Boolean);
 
   let idx = paramStartIdx;
-  const checks: Array<{ col: string; expected: unknown }> = [];
+  const checks: Array<{ col: string; expected?: unknown; inValues?: unknown[] }> = [];
 
   for (const cond of conditions) {
+    const inMatch = /^([a-zA-Z0-9_]+)\s+IN\s*\(([^)]+)\)$/i.exec(cond);
+    if (inMatch) {
+      const placeholderCount = (inMatch[2].match(/\?/g) || []).length;
+      const inValues = params.slice(idx, idx + placeholderCount);
+      idx += placeholderCount;
+      checks.push({ col: inMatch[1], inValues });
+      continue;
+    }
     const eqMatch = /^([a-zA-Z0-9_]+)\s*=\s*\?$/.exec(cond);
     if (eqMatch) {
       checks.push({ col: eqMatch[1], expected: params[idx] });
@@ -168,8 +176,9 @@ function parseWhere(
 
   return {
     predicate: (row) =>
-      checks.every(({ col, expected }) => {
+      checks.every(({ col, expected, inValues }) => {
         const actual = row[col];
+        if (inValues) return inValues.includes(actual);
         if (expected === null) return actual === null || actual === undefined;
         return actual === expected;
       }),
@@ -268,6 +277,14 @@ export class LocalD1Database implements D1Database {
         cols.forEach((col, i) => {
           row[col] = boundParams[i] ?? null;
         });
+
+        // Mirror SQLite PRIMARY KEY uniqueness on `id`
+        if (row.id !== undefined && row.id !== null) {
+          const pkConflict = table.some((existing) => existing.id === row.id);
+          if (pkConflict) {
+            throw new Error(`UNIQUE constraint failed: ${tableNameRaw}.id`);
+          }
+        }
 
         // Mirror SQLite partial unique indexes on active in-progress attempts
         if (tableNameRaw === 'attempts' && row.status === 'in_progress') {
@@ -385,11 +402,23 @@ export class LocalD1Database implements D1Database {
   }
 
   async batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
-    const out: D1Result<T>[] = [];
-    for (const st of statements) {
-      out.push((await st.run()) as D1Result<T>);
+    // Mirror Cloudflare D1 atomic transaction semantics: rollback all tables if any statement fails.
+    const snapshot = structuredClone(this.tables);
+    const prevOnChange = this.onChange;
+    this.onChange = undefined;
+    try {
+      const out: D1Result<T>[] = [];
+      for (const st of statements) {
+        out.push((await st.run()) as D1Result<T>);
+      }
+      this.onChange = prevOnChange;
+      this.onChange?.();
+      return out;
+    } catch (err) {
+      this.tables = snapshot;
+      this.onChange = prevOnChange;
+      throw err;
     }
-    return out;
   }
 }
 
