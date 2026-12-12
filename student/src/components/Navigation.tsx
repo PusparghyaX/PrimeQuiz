@@ -216,7 +216,7 @@ export function Navigation({
             >
               {telegramUser?.photo_url ? (
                 <img
-                  src={telegramUser.photo_url}
+                  src={`${telegramUser.photo_url}${telegramUser.photo_url.includes('?') ? '&' : '?'}pq=${Math.floor(Date.now() / 60000)}`}
                   alt=""
                   referrerPolicy="no-referrer"
                   className="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-stone-200"

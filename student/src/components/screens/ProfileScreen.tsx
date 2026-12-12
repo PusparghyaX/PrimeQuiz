@@ -249,29 +249,24 @@ export function ProfileScreen({
               </span>
               <h3 className="whitespace-nowrap text-[13px] min-[400px]:text-[15px] font-bold tracking-tight text-white">
                 Built &amp; Maintained by{' '}
-                <span className="underline decoration-amber-300 decoration-2 underline-offset-4">
-                  Pusparghya Manna
-                </span>
+Pusparghya Manna
               </h3>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-2.5">
             <div className="rounded-lg border border-stone-200 bg-stone-50/70 p-2.5 flex items-center justify-between gap-2">
-              <a
-                href={`mailto:${DEVELOPER_EMAIL}`}
-                className="flex items-center gap-2 min-w-0 group"
-              >
+              <div className="flex items-center gap-2 min-w-0">
                 <div className="w-7 h-7 rounded-md bg-white border border-stone-200 text-teal-700 flex items-center justify-center shrink-0">
                   <Mail className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0">
                   <div className="text-[10px] font-semibold text-stone-500">Email</div>
-                  <div className="text-[11px] font-semibold text-stone-900 group-hover:text-teal-700 truncate">
+                  <div className="text-[11px] font-semibold text-stone-900 truncate select-all">
                     {DEVELOPER_EMAIL}
                   </div>
                 </div>
-              </a>
+              </div>
               <button
                 type="button"
                 onClick={handleCopyEmail}

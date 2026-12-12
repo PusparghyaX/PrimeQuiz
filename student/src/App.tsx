@@ -191,6 +191,18 @@ export default function App() {
     setTelegramUser(tgCtx.user);
     setHasTelegramInitData(Boolean(tgCtx.initData));
 
+    // Re-read the Telegram user whenever the app regains focus, so a changed
+    // or newly added public profile picture shows without restarting.
+    const refreshTelegramUser = () => {
+      const fresh = getTelegramContext().user;
+      if (fresh) setTelegramUser(fresh);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') refreshTelegramUser();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', refreshTelegramUser);
+
     const target = parseDirectLinkTarget({
       startParam: tgCtx.startParam,
       pathname: window.location.pathname,
