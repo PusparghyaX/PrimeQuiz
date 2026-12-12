@@ -59,8 +59,8 @@ const ResultsScreen = lazy(() =>
 
 function ScreenFallback() {
   return (
-    <div className="min-h-[50dvh] flex items-center justify-center" role="status" aria-label="Loading">
-      <div className="w-8 h-8 rounded-full border-2 border-teal-700 border-t-transparent animate-spin" />
+    <div role="status" aria-label="Loading">
+      <TabSkeleton />
     </div>
   );
 }
@@ -102,7 +102,6 @@ export default function App() {
   const [bootStatus, setBootStatus] = useState('Preparing your assessments...');
   const [screen, setScreen] = useState<AppScreen>('home');
   const [activeTab, setActiveTab] = useState<NavigationTab>('home');
-  const [tabSkeleton, setTabSkeleton] = useState(true);
   const [telegramUser, setTelegramUser] = useState<TelegramUser | null>(null);
   const [hasTelegramInitData, setHasTelegramInitData] = useState(false);
   const [forceTelegramGate, setForceTelegramGate] = useState(false);
@@ -291,15 +290,8 @@ export default function App() {
       ? '/student'
       : '/';
 
-  useEffect(() => {
-    if (!tabSkeleton) return;
-    const t = window.setTimeout(() => setTabSkeleton(false), 420);
-    return () => window.clearTimeout(t);
-  }, [tabSkeleton]);
-
   const handleSelectTab = useCallback(
     (tab: NavigationTab) => {
-      setTabSkeleton(true);
       setActiveTab(tab);
       setForceTelegramGate(false);
       setExamNotFoundCode(null);
@@ -901,9 +893,6 @@ export default function App() {
           </div>
         )}
         <main className="flex-1 pb-20 md:pb-8">
-          {tabSkeleton ? (
-            <TabSkeleton />
-          ) : (
           <motion.div
             key={screen}
             initial={{ opacity: 0, y: 6 }}
@@ -993,7 +982,6 @@ export default function App() {
           )}
           </Suspense>
           </motion.div>
-          )}
         </main>
 
         <Suspense fallback={null}>
