@@ -54,7 +54,7 @@ export function AnswersScreen({
   };
 
   return (
-    <div className="min-h-dvh pb-10">
+    <div className="min-h-dvh bg-[#FAF9F6] pb-10">
       <header className="sticky top-0 z-20 bg-white border-b border-stone-200">
         <div className="max-w-3xl mx-auto px-3 sm:px-5 h-11 flex items-center justify-between gap-2">
           <button
@@ -67,8 +67,8 @@ export function AnswersScreen({
           </button>
 
           <div className="text-right min-w-0">
-            <div className="text-xs font-bold text-stone-900 truncate">{result.examTitle}</div>
-            <div className="text-[11.5px] font-mono text-stone-500 tabular-nums">
+            <div className="text-[11px] font-bold text-stone-900 truncate">{result.examTitle}</div>
+            <div className="text-[10.5px] font-mono text-stone-500 tabular-nums">
               Score {result.score}/{result.maxScore} · {result.percentage}%
             </div>
           </div>
@@ -95,7 +95,7 @@ export function AnswersScreen({
                   type="button"
                   aria-pressed={filter === tab.id}
                   onClick={() => setFilter(tab.id)}
-                  className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
+                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
                     filter === tab.id
                       ? 'bg-teal-700 text-white'
                       : 'bg-stone-50 border border-stone-200 text-stone-600 hover:text-stone-900'
@@ -120,7 +120,7 @@ export function AnswersScreen({
                   type="button"
                   aria-label={`Jump to solution ${idx + 1}`}
                   onClick={() => scrollToQuestion(item.question.id)}
-                  className={`w-7 h-7 rounded-md border font-mono text-xs font-bold tabular-nums transition-colors ${cls}`}
+                  className={`w-7 h-7 rounded-md border font-mono text-[11px] font-bold tabular-nums transition-colors ${cls}`}
                 >
                   {idx + 1}
                 </button>
@@ -160,24 +160,24 @@ export function AnswersScreen({
                       <span className="text-stone-300" aria-hidden="true">
                         ·
                       </span>
-                      <span className="text-xs font-semibold text-stone-600">
+                      <span className="text-[11px] font-semibold text-stone-600">
                         {question.subject_topic}
                       </span>
                     </div>
 
                     <div className="flex items-center gap-2">
                       {isCorrect ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-emerald-700 font-mono tabular-nums">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 font-mono tabular-nums">
                           <CheckCircle2 className="w-3.5 h-3.5" />
                           <span>Correct (+{item.marksAwarded})</span>
                         </span>
                       ) : isUnanswered ? (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-stone-600 font-mono tabular-nums">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-stone-600 font-mono tabular-nums">
                           <MinusCircle className="w-3.5 h-3.5" />
                           <span>Skipped (0)</span>
                         </span>
                       ) : (
-                        <span className="inline-flex items-center gap-1 text-xs font-bold text-red-700 font-mono tabular-nums">
+                        <span className="inline-flex items-center gap-1 text-[11px] font-bold text-red-700 font-mono tabular-nums">
                           <XCircle className="w-3.5 h-3.5" />
                           <span>Wrong ({item.marksAwarded})</span>
                         </span>
@@ -233,7 +233,7 @@ export function AnswersScreen({
                         <div key={key} className={`rounded-lg border p-2.5 ${cardStyle}`}>
                           <div className="flex items-start gap-2">
                             <span
-                              className={`w-5 h-5 rounded font-mono text-xs font-bold flex items-center justify-center shrink-0 ${
+                              className={`w-5 h-5 rounded font-mono text-[11px] font-bold flex items-center justify-center shrink-0 ${
                                 isCorrectOpt
                                   ? 'bg-emerald-600 text-white'
                                   : isUserWrong
@@ -249,13 +249,13 @@ export function AnswersScreen({
                                 {question.options[key]}
                               </div>
                               {isCorrectOpt && (
-                                <div className="text-[11.5px] font-bold text-emerald-800">
+                                <div className="text-[10.5px] font-bold text-emerald-800">
                                   Correct Answer
                                   {selectedOption === key ? ' · Your Choice' : ''}
                                 </div>
                               )}
                               {isUserWrong && (
-                                <div className="text-[11.5px] font-bold text-red-800">
+                                <div className="text-[10.5px] font-bold text-red-800">
                                   Your Choice · Incorrect
                                 </div>
                               )}
@@ -275,7 +275,7 @@ export function AnswersScreen({
 
                   {question.explanation && (
                     <div className="rounded-lg bg-stone-50 border border-stone-200 p-3 space-y-1">
-                      <div className="flex items-center gap-1 text-xs font-bold text-stone-800">
+                      <div className="flex items-center gap-1 text-[11px] font-bold text-stone-800">
                         <Lightbulb className="w-3.5 h-3.5 text-teal-700 shrink-0" />
                         <span>Explanation</span>
                       </div>

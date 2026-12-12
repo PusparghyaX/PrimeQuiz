@@ -119,7 +119,7 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
     <div className="max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-4">
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-3">
         <div>
-          <h1 className="display-head text-2xl sm:text-3xl">
+          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-stone-900">
             Official Leaderboard
           </h1>
           <p className="text-xs text-stone-600 mt-0.5">
@@ -175,7 +175,7 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
                       >
                         <div className="min-w-0">
                           <div className="truncate">{ex.title}</div>
-                          <div className="text-[11.5px] font-mono text-stone-500">
+                          <div className="text-[10.5px] font-mono text-stone-500">
                             {ex.subject} · #{ex.public_code}
                           </div>
                         </div>
@@ -215,7 +215,7 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
         <div className="exam-surface rounded-xl p-7 text-center space-y-1.5">
           <Trophy className="w-6 h-6 text-stone-300 mx-auto" />
           <div className="text-xs font-bold text-stone-800">Select or Enter an Exam Code</div>
-          <p className="text-xs text-stone-500 max-w-md mx-auto">
+          <p className="text-[11px] text-stone-500 max-w-md mx-auto">
             Enroll in a batch or enter an exam code above to view its official leaderboard rankings.
           </p>
         </div>
@@ -228,7 +228,7 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
           <div className="text-xs font-bold text-stone-800">
             Couldn’t load rankings for #{selectedCode}
           </div>
-          <p className="text-xs text-stone-500 max-w-md mx-auto">{error}</p>
+          <p className="text-[11px] text-stone-500 max-w-md mx-auto">{error}</p>
           <button
             type="button"
             onClick={() => setRetryNonce((n) => n + 1)}
@@ -265,7 +265,7 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
           <div className="text-xs font-bold text-stone-800">
             No ranked leaderboard entries for #{selectedCode} yet
           </div>
-          <p className="text-xs text-stone-500">
+          <p className="text-[11px] text-stone-500">
             Only completed attempts taken during the live open window appear here.
           </p>
         </div>
@@ -287,7 +287,7 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="inline-flex items-center gap-1 text-xs font-bold  text-stone-700">
+                    <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-stone-700">
                       {isFirst ? (
                         <Trophy className="w-3.5 h-3.5 text-amber-600" />
                       ) : entry.rank === 2 ? (
@@ -298,7 +298,7 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
                       <span>Rank #{entry.rank}</span>
                     </div>
                     {entry.isCurrentUser && (
-                      <span className="text-xs font-bold text-teal-800">You</span>
+                      <span className="text-[11px] font-bold text-teal-800">You</span>
                     )}
                   </div>
 
@@ -306,26 +306,26 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
                     <div className="text-sm font-bold text-stone-900 truncate">
                       {entry.studentName}
                     </div>
-                    <div className="text-xs font-mono text-stone-500">
+                    <div className="text-[11px] font-mono text-stone-500">
                       {entry.rollNumber || 'Candidate'}
                     </div>
                   </div>
 
                   <div className="flex items-end justify-between pt-2 border-t border-stone-200/70">
                     <div>
-                      <div className="text-[11px] font-medium text-stone-500">Score</div>
+                      <div className="text-[10px] font-medium text-stone-500">Score</div>
                       <div className="text-base font-extrabold font-mono text-stone-900 tabular-nums">
                         {entry.score}
-                        <span className="text-xs font-semibold text-stone-500">
+                        <span className="text-[11px] font-semibold text-stone-500">
                           /{entry.maxScore}
                         </span>
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-xs font-semibold text-emerald-700 tabular-nums">
+                      <div className="text-[11px] font-semibold text-emerald-700 tabular-nums">
                         {entry.percentage}%
                       </div>
-                      <div className="inline-flex items-center gap-1 text-xs text-stone-500 font-mono tabular-nums">
+                      <div className="inline-flex items-center gap-1 text-[11px] text-stone-500 font-mono tabular-nums">
                         <Clock className="w-3 h-3" />
                         <span>{formatDurationVerbose(entry.timeTakenSeconds)}</span>
                       </div>
@@ -341,7 +341,7 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-stone-200 bg-stone-50 text-xs font-semibold text-stone-600">
+                  <tr className="border-b border-stone-200 bg-stone-50 text-[11px] font-semibold text-stone-600">
                     <th className="py-2 px-3 w-12">Rank</th>
                     <th className="py-2 px-3">Student</th>
                     <th className="py-2 px-3 text-right">Score</th>
@@ -362,18 +362,18 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
                         <div className="flex items-center gap-1.5">
                           <span className="text-stone-900 font-semibold">{row.studentName}</span>
                           {row.isCurrentUser && (
-                            <span className="text-[11px] font-bold text-teal-800">(You)</span>
+                            <span className="text-[10px] font-bold text-teal-800">(You)</span>
                           )}
                         </div>
                         {row.rollNumber && (
-                          <div className="text-[11.5px] font-mono text-stone-500">
+                          <div className="text-[10.5px] font-mono text-stone-500">
                             {row.rollNumber}
                           </div>
                         )}
                       </td>
                       <td className="py-2.5 px-3 text-right font-mono font-bold text-stone-900 tabular-nums">
                         {row.score}/{row.maxScore}
-                        <span className="text-xs font-medium text-stone-500 ml-1">
+                        <span className="text-[11px] font-medium text-stone-500 ml-1">
                           ({row.percentage}%)
                         </span>
                       </td>

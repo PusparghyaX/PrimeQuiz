@@ -36,7 +36,7 @@ export function ConfirmModal({
             <AlertTriangle className="w-4.5 h-4.5" />
           </div>
           <div className="min-w-0 space-y-1">
-            <h2 className="display-head text-lg">{title}</h2>
+            <h2 className="text-sm font-bold text-stone-900">{title}</h2>
             <p className="text-xs text-stone-600 leading-relaxed">{message}</p>
           </div>
         </div>

@@ -263,7 +263,7 @@ export function ScratchpadModal({ open, onClose, questionId }: ScratchpadModalPr
               <Pencil className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="display-head text-xl">Rough Scratchpad</h2>
+              <h2 className="text-base font-bold text-stone-900">Rough Scratchpad</h2>
               <p className="text-xs text-stone-500">Work through calculations and diagrams locally</p>
             </div>
           </div>

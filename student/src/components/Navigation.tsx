@@ -42,7 +42,7 @@ export function BrandLogo() {
       transition={{ type: 'spring', stiffness: 420, damping: 24 }}
       className="flex items-center gap-2 shrink-0"
     >
-      <div className="w-8 h-8 rounded-[9px] bg-teal-700 text-white flex items-center justify-center shadow-xs">
+      <div className="w-7 h-7 rounded-lg bg-teal-700 text-white flex items-center justify-center shadow-xs">
         <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" aria-hidden="true">
           <path
             d="M7 5.5h5.2a4.3 4.3 0 0 1 0 8.6H7V5.5Z"
@@ -67,10 +67,10 @@ export function BrandLogo() {
         </svg>
       </div>
       <div className="leading-none">
-        <div className="display-head text-[17px] whitespace-nowrap">
+        <div className="text-[14px] font-extrabold tracking-tight text-stone-900 whitespace-nowrap">
           Prime<span className="text-teal-700">Quiz</span>
         </div>
-        <div className="text-[11.5px] font-semibold text-stone-400 whitespace-nowrap mt-0.5">
+        <div className="text-[9.5px] font-semibold text-stone-400 whitespace-nowrap mt-0.5">
           Student
         </div>
       </div>
@@ -125,8 +125,8 @@ export function Navigation({
   return (
     <>
       {/* Compact Floating Top Header */}
-      <header className="sticky top-0 z-30 pointer-events-none">
-        <div className="pointer-events-auto max-w-4xl mx-auto bg-[#f7f3ea]/95 backdrop-blur-md border-b-2 border-stone-900 px-3 sm:px-5 h-14 flex items-center justify-between gap-2">
+      <header className="sticky top-0 z-30 px-2.5 sm:px-5 pt-2 pb-1 pointer-events-none">
+        <div className="pointer-events-auto max-w-4xl mx-auto rounded-full bg-white/95 backdrop-blur-md border border-stone-200/90 shadow-[0_6px_18px_-10px_rgba(28,25,23,0.12)] px-2.5 sm:px-3 h-12 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => onSelectTab('home')}
@@ -141,7 +141,7 @@ export function Navigation({
           <nav
             ref={desktopNavRef}
             aria-label="Primary"
-            className="hidden md:flex relative items-center gap-1"
+            className="hidden md:flex relative items-center gap-0.5 bg-stone-100/90 p-0.5 rounded-full border border-stone-200/80"
           >
             {desktopPill.ready && (
               <motion.div
@@ -150,7 +150,7 @@ export function Navigation({
                 animate={{ x: desktopPill.x, width: desktopPill.width }}
                 transition={PILL_SPRING}
                 style={{ left: 0 }}
-                className="absolute -bottom-[13px] h-[3px] bg-teal-700 pointer-events-none will-change-transform"
+                className="absolute top-0.5 bottom-0.5 rounded-full bg-white shadow-xs ring-1 ring-stone-200/90 pointer-events-none will-change-transform"
               />
             )}
 
@@ -167,7 +167,7 @@ export function Navigation({
                   onClick={() => onSelectTab(item.id)}
                   aria-label={item.label}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`group relative z-10 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 min-h-10 min-w-10 rounded-md text-sm font-semibold whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                  className={`group relative z-10 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 min-h-10 min-w-10 rounded-full text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                     isActive
                       ? 'text-teal-800'
                       : 'text-stone-600 hover:text-stone-900'
@@ -208,7 +208,7 @@ export function Navigation({
               whileTap={{ scale: 0.96 }}
               aria-label={`Profile: ${profileLabel}`}
               aria-current={activeTab === 'profile' ? 'page' : undefined}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 min-h-10 min-w-10 rounded-full border transition-colors text-xs font-semibold whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 min-h-10 min-w-10 rounded-full border transition-colors text-[11px] font-semibold whitespace-nowrap ${
                 activeTab === 'profile'
                   ? 'border-teal-200 bg-teal-50 text-teal-800'
                   : 'border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700'
@@ -222,10 +222,10 @@ export function Navigation({
       </header>
 
       {/* Compact Mobile Bottom Dock */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 pointer-events-none safe-bottom-pad">
+      <div className="md:hidden fixed bottom-2 inset-x-2.5 z-30 flex justify-center pointer-events-none safe-bottom-pad">
         <nav
           aria-label="Mobile Navigation"
-          className="pointer-events-auto w-full bg-[#fffdf8]/97 backdrop-blur-md border-t-2 border-stone-900 px-1 pt-1"
+          className="pointer-events-auto w-full max-w-sm rounded-full bg-white/95 backdrop-blur-md border border-stone-200/90 shadow-[0_10px_24px_-8px_rgba(28,25,23,0.16)] p-1"
         >
           <div className="relative grid grid-cols-5">
             <motion.div
@@ -233,7 +233,7 @@ export function Navigation({
               initial={false}
               animate={{ x: `${activeIndex * 100}%` }}
               transition={PILL_SPRING}
-              className="absolute top-0 left-0 w-1/5 h-[3px] bg-teal-700 pointer-events-none will-change-transform"
+              className="absolute inset-y-0 left-0 w-1/5 rounded-full bg-teal-700 shadow-xs pointer-events-none will-change-transform"
             />
 
             {NAV_ITEMS.map((item) => {
@@ -246,12 +246,12 @@ export function Navigation({
                   onClick={() => onSelectTab(item.id)}
                   aria-label={item.label}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-2 min-h-11 min-w-10 rounded-md transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-                    isActive ? 'text-teal-800' : 'text-stone-500 hover:text-stone-900'
+                  className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-10 min-w-10 rounded-full transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                    isActive ? 'text-white' : 'text-stone-500 hover:text-stone-900'
                   }`}
                 >
                   <Icon className={`w-3.5 h-3.5 ${isActive ? 'stroke-[2.25]' : 'stroke-[1.8]'}`} />
-                  <span className="text-[11.5px] font-semibold leading-none">{item.label}</span>
+                  <span className="text-[9.5px] font-semibold leading-none">{item.label}</span>
                 </button>
               );
             })}

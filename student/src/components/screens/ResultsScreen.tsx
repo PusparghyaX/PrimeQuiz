@@ -113,7 +113,7 @@ export function ResultsScreen({
       <section className="exam-surface rounded-xl p-4 sm:p-5 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-3.5 border-b border-stone-100">
           <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-1.5 text-xs font-semibold">
+            <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
               <span className="text-teal-800">{activeResult.subject}</span>
               <span className="text-stone-300">·</span>
               <span
@@ -133,10 +133,10 @@ export function ResultsScreen({
               <span className="text-stone-300">·</span>
               <span className="text-stone-500 font-medium">{submittedDate}</span>
             </div>
-            <h1 className="display-head text-2xl sm:text-3xl">
+            <h1 className="text-lg sm:text-xl font-bold tracking-tight text-stone-900">
               {activeResult.examTitle}
             </h1>
-            <p className="text-xs text-stone-500">
+            <p className="text-[11px] text-stone-500">
               Candidate:{' '}
               <span className="font-semibold text-stone-700">{activeResult.candidateName}</span>
               {activeResult.rollNumber ? ` · ${activeResult.rollNumber}` : ''}
@@ -144,7 +144,7 @@ export function ResultsScreen({
           </div>
 
           <div className="rounded-lg bg-teal-50 border border-teal-200 px-3.5 py-2 text-left sm:text-right shrink-0">
-            <div className="text-[11.5px] font-semibold text-teal-800">Final Score</div>
+            <div className="text-[10.5px] font-semibold text-teal-800">Final Score</div>
             <div className="text-xl sm:text-2xl font-extrabold font-mono text-stone-900 tabular-nums leading-tight">
               {activeResult.score}
               <span className="text-xs font-semibold text-stone-500">
@@ -158,14 +158,14 @@ export function ResultsScreen({
         {/* Metrics Grid */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
           <div className="rounded-lg bg-stone-50 border border-stone-200 px-3 py-2.5">
-            <div className="text-[11.5px] font-medium text-stone-500">Percentage</div>
+            <div className="text-[10.5px] font-medium text-stone-500">Percentage</div>
             <div className="text-base font-bold font-mono text-stone-900 tabular-nums mt-0.5">
               {activeResult.percentage}%
             </div>
           </div>
 
           <div className="rounded-lg bg-stone-50 border border-stone-200 px-3 py-2.5">
-            <div className="flex items-center gap-1 text-[11.5px] font-medium text-stone-500">
+            <div className="flex items-center gap-1 text-[10.5px] font-medium text-stone-500">
               <Target className="w-3 h-3" />
               <span>Accuracy</span>
             </div>
@@ -175,7 +175,7 @@ export function ResultsScreen({
           </div>
 
           <div className="rounded-lg bg-stone-50 border border-stone-200 px-3 py-2.5">
-            <div className="flex items-center gap-1 text-[11.5px] font-medium text-stone-500">
+            <div className="flex items-center gap-1 text-[10.5px] font-medium text-stone-500">
               <Clock className="w-3 h-3" />
               <span>Time</span>
             </div>
@@ -185,7 +185,7 @@ export function ResultsScreen({
           </div>
 
           <div className="rounded-lg bg-stone-50 border border-stone-200 px-3 py-2.5">
-            <div className="flex items-center gap-1 text-[11.5px] font-medium text-stone-500">
+            <div className="flex items-center gap-1 text-[10.5px] font-medium text-stone-500">
               <Award className="w-3 h-3" />
               <span>Rank at submission</span>
             </div>
@@ -194,7 +194,7 @@ export function ResultsScreen({
             ) : (
               <div className="text-base font-bold font-mono text-stone-900 tabular-nums mt-0.5">
                 {activeResult.rank ? `#${activeResult.rank}` : '—'}
-                <span className="text-xs font-medium text-stone-500">
+                <span className="text-[11px] font-medium text-stone-500">
                   {' '}
                   / {activeResult.totalParticipants}
                 </span>
@@ -206,7 +206,7 @@ export function ResultsScreen({
         {/* Question Outcome Breakdown */}
         <div className="grid grid-cols-3 gap-2">
           <div className="rounded-lg bg-emerald-50 border border-emerald-200 px-3 py-2 flex items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-emerald-800">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-800">
               <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
               <span>Correct</span>
             </div>
@@ -216,7 +216,7 @@ export function ResultsScreen({
           </div>
 
           <div className="rounded-lg bg-red-50 border border-red-200 px-3 py-2 flex items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-red-800">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-red-800">
               <XCircle className="w-3.5 h-3.5 shrink-0" />
               <span>Wrong</span>
             </div>
@@ -226,7 +226,7 @@ export function ResultsScreen({
           </div>
 
           <div className="rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 flex items-center justify-between gap-1.5">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-700">
+            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-700">
               <MinusCircle className="w-3.5 h-3.5 shrink-0" />
               <span>Skipped</span>
             </div>
@@ -275,7 +275,7 @@ export function ResultsScreen({
       {/* Past Attempts List */}
       {results.length > 1 && (
         <section className="space-y-2">
-          <h2 className="display-head text-lg">All Completed Attempts</h2>
+          <h2 className="text-sm font-bold text-stone-900">All Completed Attempts</h2>
           <div className="exam-surface rounded-xl divide-y divide-stone-100 overflow-hidden">
             {results.map((item) => {
               const isSelected = item.attemptId === activeResult.attemptId;
@@ -303,7 +303,7 @@ export function ResultsScreen({
                     <div className="text-[13px] font-bold text-stone-900 truncate">
                       {item.examTitle}
                     </div>
-                    <div className="text-xs text-stone-500 mt-0.5 truncate">
+                    <div className="text-[11px] text-stone-500 mt-0.5 truncate">
                       {itemDate} · <span className="font-mono">#{item.examCode}</span> ·{' '}
                       {item.candidateName} · {itemUnranked ? 'Practice' : 'Ranked'}
                       {item.autoSubmitted ? ' · Auto' : ''} ·{' '}
@@ -314,7 +314,7 @@ export function ResultsScreen({
                     <div className="text-xs font-bold font-mono text-stone-900 tabular-nums">
                       {item.score} / {item.maxScore}
                     </div>
-                    <div className="text-xs font-semibold text-stone-600 tabular-nums">
+                    <div className="text-[11px] font-semibold text-stone-600 tabular-nums">
                       {item.percentage}% ·{' '}
                       {itemAttempted > 0 ? `${item.accuracy}% acc` : '— acc'}
                     </div>

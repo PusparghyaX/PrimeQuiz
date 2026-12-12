@@ -168,7 +168,7 @@ export function ProfileScreen({
   return (
     <div className="max-w-3xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-4">
       <div>
-        <h1 className="display-head text-2xl sm:text-3xl">
+        <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900">
           Student Profile
         </h1>
         <p className="text-xs text-stone-600 mt-0.5">
@@ -189,14 +189,14 @@ export function ProfileScreen({
               {avatarInitial(telegramUser.first_name)}
             </div>
             <div>
-              <div className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700">
+              <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
                 <ShieldCheck className="w-3.5 h-3.5" />
                 <span>Connected via Telegram</span>
               </div>
-              <h2 className="display-head text-lg">
+              <h2 className="text-sm font-bold text-stone-900">
                 {[telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')}
               </h2>
-              <p className="text-xs font-mono text-stone-500">
+              <p className="text-[11px] font-mono text-stone-500">
                 {telegramUser.username
                   ? `@${telegramUser.username}`
                   : `Telegram ID: ${telegramUser.id}`}
@@ -209,10 +209,10 @@ export function ProfileScreen({
               <UserX className="w-4 h-4" />
             </div>
             <div className="space-y-1">
-              <div className="text-[11.5px] font-bold  text-stone-500">
+              <div className="text-[10.5px] font-bold uppercase tracking-wider text-stone-500">
                 Telegram Identity
               </div>
-              <h2 className="display-head text-lg">Guest Browser Mode</h2>
+              <h2 className="text-sm font-bold text-stone-900">Guest Browser Mode</h2>
               <p className="text-xs text-stone-600 leading-relaxed max-w-lg">
                 No Telegram profile is connected in browser mode. When launched from your
                 teacher’s Telegram Bot link, your Telegram profile links automatically.
@@ -225,7 +225,7 @@ export function ProfileScreen({
       {/* Local Study Summary */}
       <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <div className="exam-surface rounded-xl p-3.5">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-500 mb-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 mb-1">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
             <span className="truncate">Completed</span>
           </div>
@@ -235,7 +235,7 @@ export function ProfileScreen({
         </div>
 
         <div className="exam-surface rounded-xl p-3.5">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-500 mb-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 mb-1">
             <Award className="w-3.5 h-3.5 text-teal-700 shrink-0" />
             <span className="truncate">Best Score (Ranked)</span>
           </div>
@@ -245,7 +245,7 @@ export function ProfileScreen({
         </div>
 
         <div className="exam-surface rounded-xl p-3.5">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-500 mb-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 mb-1">
             <CheckCircle2 className="w-3.5 h-3.5 text-teal-700 shrink-0" />
             <span className="truncate">Avg. Accuracy</span>
           </div>
@@ -255,7 +255,7 @@ export function ProfileScreen({
         </div>
 
         <div className="exam-surface rounded-xl p-3.5">
-          <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-500 mb-1">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 mb-1">
             <Bookmark className="w-3.5 h-3.5 text-amber-600 shrink-0" />
             <span className="truncate">Saved Qs</span>
           </div>
@@ -270,14 +270,14 @@ export function ProfileScreen({
         <div className="px-4 py-3 flex items-center justify-between gap-3">
           <div>
             <div className="text-xs font-bold text-stone-900">Interface Sound Effects</div>
-            <div className="text-xs text-stone-500">
+            <div className="text-[11px] text-stone-500">
               Subtle audio cues for selecting options, marking, or submitting.
             </div>
           </div>
           <button
             type="button"
             onClick={onToggleSound}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 whitespace-nowrap"
           >
             {soundMuted ? (
               <>
@@ -296,7 +296,7 @@ export function ProfileScreen({
         <div className="px-4 py-3 flex items-center justify-between gap-3">
           <div>
             <div className="text-xs font-bold text-stone-900">Clear Local Exam History</div>
-            <div className="text-xs text-stone-500">
+            <div className="text-[11px] text-stone-500">
               Removes saved attempts, local results, and bookmarks from this browser.
             </div>
           </div>
@@ -304,7 +304,7 @@ export function ProfileScreen({
             type="button"
             onClick={() => setResetConfirmOpen(true)}
             aria-label="Reset local data"
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-xs font-semibold text-red-700 whitespace-nowrap"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-[11px] font-semibold text-red-700 whitespace-nowrap"
           >
             <Trash2 className="w-3 h-3" />
             <span>Reset Data</span>
@@ -314,7 +314,7 @@ export function ProfileScreen({
 
       {/* Developer Credit & Contacts */}
       <section className="space-y-2">
-        <h2 className="text-xs font-bold  text-stone-500 px-0.5">
+        <h2 className="text-[11px] font-bold uppercase tracking-wider text-stone-500 px-0.5">
           Developer &amp; Contacts
         </h2>
         <div className="exam-surface rounded-xl p-4 space-y-3.5">
@@ -323,11 +323,11 @@ export function ProfileScreen({
               <Code2 className="w-4 h-4" />
             </div>
             <div className="space-y-0.5">
-              <div className="text-xs font-semibold text-teal-700">Developer Credit</div>
+              <div className="text-[11px] font-semibold text-teal-700">Developer Credit</div>
               <h3 className="text-sm font-bold text-stone-900">
                 Built &amp; Maintained by Pusparghya Manna
               </h3>
-              <p className="text-xs text-stone-600 leading-relaxed">
+              <p className="text-[11px] text-stone-600 leading-relaxed">
                 PrimeQuiz Unified Student Exam App — built for fast, distraction-free assessments
                 across web browsers and Telegram Mini Apps.
               </p>
@@ -344,8 +344,8 @@ export function ProfileScreen({
                   <Mail className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-stone-500">Email</div>
-                  <div className="text-xs font-semibold text-stone-900 group-hover:text-teal-700 truncate">
+                  <div className="text-[10px] font-semibold text-stone-500">Email</div>
+                  <div className="text-[11px] font-semibold text-stone-900 group-hover:text-teal-700 truncate">
                     {DEVELOPER_EMAIL}
                   </div>
                 </div>
@@ -375,8 +375,8 @@ export function ProfileScreen({
                   <Send className="w-3.5 h-3.5" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[11px] font-semibold text-stone-500">Telegram Bot</div>
-                  <div className="text-xs font-mono font-semibold text-stone-900 group-hover:text-teal-700 truncate">
+                  <div className="text-[10px] font-semibold text-stone-500">Telegram Bot</div>
+                  <div className="text-[11px] font-mono font-semibold text-stone-900 group-hover:text-teal-700 truncate">
                     @{telegramBotHandle}
                   </div>
                 </div>
@@ -385,7 +385,7 @@ export function ProfileScreen({
             </a>
           </div>
 
-          <p role="status" aria-live="polite" className="text-xs font-medium min-h-4">
+          <p role="status" aria-live="polite" className="text-[11px] font-medium min-h-4">
             {copiedEmail && <span className="text-emerald-700">Email copied to clipboard.</span>}
             {copyFailed && (
               <span className="text-red-700">
@@ -394,7 +394,7 @@ export function ProfileScreen({
             )}
           </p>
 
-          <div className="pt-2.5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-xs text-stone-500">
+          <div className="pt-2.5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
             <span>© {new Date().getFullYear()} PrimeQuiz · Pusparghya Manna</span>
             <div className="flex items-center gap-2.5">
               <button
@@ -460,8 +460,8 @@ export function ProfileScreen({
             >
               <div className="px-4 py-3 border-b border-stone-200 flex items-center justify-between gap-2">
                 <div>
-                  <h2 className="display-head text-lg">{currentDoc.title}</h2>
-                  <p className="text-xs text-stone-500">{currentDoc.updated}</p>
+                  <h2 className="text-sm font-bold text-stone-900">{currentDoc.title}</h2>
+                  <p className="text-[11px] text-stone-500">{currentDoc.updated}</p>
                 </div>
                 <button
                   type="button"

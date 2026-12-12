@@ -17,7 +17,7 @@ export function TelegramOnlyGate({ exam, onBackHome }: TelegramOnlyGateProps) {
   );
 
   return (
-    <div className="min-h-dvh flex flex-col">
+    <div className="min-h-dvh bg-[#FAF9F6] flex flex-col">
       <header className="bg-white border-b border-stone-200">
         <div className="max-w-3xl mx-auto px-3 sm:px-5 h-11 flex items-center justify-between">
           <BrandLogo />
@@ -38,7 +38,7 @@ export function TelegramOnlyGate({ exam, onBackHome }: TelegramOnlyGateProps) {
             <Lock className="w-4 h-4" />
           </div>
 
-          <p className="text-xs font-semibold  text-teal-800 mb-1">
+          <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-800 mb-1">
             Telegram Mini App Required
           </p>
           <h1 className="text-base sm:text-lg font-bold text-stone-900 tracking-tight mb-1.5">
@@ -49,7 +49,7 @@ export function TelegramOnlyGate({ exam, onBackHome }: TelegramOnlyGateProps) {
             link inside Telegram to start with automatic profile verification.
           </p>
 
-          <div className="rounded-lg bg-stone-50 border border-stone-200 p-3 text-left mb-4 space-y-1.5 text-xs text-stone-600">
+          <div className="rounded-lg bg-stone-50 border border-stone-200 p-3 text-left mb-4 space-y-1.5 text-[11px] text-stone-600">
             <div className="flex items-center justify-between">
               <span className="text-stone-500">Exam Code</span>
               <span className="font-mono font-semibold text-stone-900">{exam.public_code}</span>
@@ -76,7 +76,7 @@ export function TelegramOnlyGate({ exam, onBackHome }: TelegramOnlyGateProps) {
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
 
-          <div className="mt-3 rounded-lg bg-stone-50 border border-stone-200 px-2.5 py-1.5 text-[11.5px] font-mono text-stone-600 overflow-x-auto whitespace-nowrap">
+          <div className="mt-3 rounded-lg bg-stone-50 border border-stone-200 px-2.5 py-1.5 text-[10.5px] font-mono text-stone-600 overflow-x-auto whitespace-nowrap">
             {telegramUrl}
           </div>
         </div>

@@ -784,7 +784,7 @@ export default function App() {
   if (screen === 'exam-details') {
     if (examNotFoundCode || !selectedExam) {
       return (
-        <div className="min-h-dvh flex items-center justify-center p-4">
+        <div className="min-h-dvh bg-[#FAF9F6] flex items-center justify-center p-4">
           <div className="max-w-sm w-full exam-surface rounded-xl p-5 text-center space-y-3">
             <h1 className="text-base font-bold text-stone-900">
               {openExamError ? 'Couldn’t Load Exam' : 'Exam Not Found'}
@@ -867,7 +867,7 @@ export default function App() {
   // Standard Portal Shell with Compact Top Bar & Mobile Bottom Dock
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-dvh flex flex-col">
+      <div className="min-h-dvh bg-[#FAF9F6] flex flex-col">
         <Navigation
           activeTab={activeTab}
           onSelectTab={handleSelectTab}

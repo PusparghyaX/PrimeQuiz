@@ -114,7 +114,7 @@ export function ExamsScreen({
     <div className="max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-3.5">
       <div className="flex items-end justify-between gap-3">
         <div>
-          <h1 className="display-head text-2xl sm:text-3xl">All Exams</h1>
+          <h1 className="text-lg sm:text-xl font-bold tracking-tight text-stone-900">All Exams</h1>
           <p className="text-xs text-stone-600 mt-0.5">
             Live leaderboard exams, upcoming scheduled tests, and past practice papers.
           </p>
@@ -137,7 +137,7 @@ export function ExamsScreen({
             type="button"
             aria-pressed={selectedBatchId === ''}
             onClick={() => onSelectBatchId('')}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
               selectedBatchId === ''
                 ? 'bg-stone-900 text-white border-stone-900'
                 : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
@@ -154,7 +154,7 @@ export function ExamsScreen({
                 type="button"
                 aria-pressed={active}
                 onClick={() => onSelectBatchId(feed.batch.id)}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-xs font-semibold whitespace-nowrap transition-colors cursor-pointer ${
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                   active
                     ? 'bg-teal-700 text-white border-teal-700'
                     : 'bg-white text-stone-700 border-stone-200 hover:bg-stone-50'
@@ -184,7 +184,7 @@ export function ExamsScreen({
               type="button"
               aria-pressed={filter === tab.id}
               onClick={() => setFilter(tab.id)}
-              className={`px-2.5 py-1 rounded-md text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 filter === tab.id
                   ? 'bg-teal-700 text-white'
                   : 'text-stone-600 hover:text-stone-900'
@@ -262,7 +262,7 @@ export function ExamsScreen({
                 className="exam-surface rounded-xl p-3.5 sm:p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
               >
                 <div className="space-y-1 min-w-0">
-                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs font-semibold">
+                  <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] font-semibold">
                     <span className="text-teal-800">{exam.batch_name || exam.subject}</span>
                     <span className="text-stone-300" aria-hidden="true">
                       ·
@@ -281,11 +281,11 @@ export function ExamsScreen({
                     {exam.title}
                   </h2>
 
-                  <p className="text-xs font-medium text-stone-600 leading-relaxed">
+                  <p className="text-[11px] font-medium text-stone-600 leading-relaxed">
                     {avail.detail}
                   </p>
 
-                  <div className="text-xs font-medium text-stone-500 tabular-nums">
+                  <div className="text-[11px] font-medium text-stone-500 tabular-nums">
                     {exam.duration_minutes} mins · {exam.question_count} Qs · +
                     {exam.marks_per_question}/
                     {exam.negative_marks > 0 ? `-${exam.negative_marks}` : '0'} ·{' '}
@@ -298,7 +298,7 @@ export function ExamsScreen({
                     type="button"
                     onClick={() => handleCopyLink(exam.public_code)}
                     aria-label={`Copy link for ${exam.title}`}
-                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 transition-colors whitespace-nowrap cursor-pointer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     {copiedCode === exam.public_code ? (
                       <>

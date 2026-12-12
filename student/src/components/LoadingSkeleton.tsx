@@ -7,7 +7,7 @@ export function BootLoadingScreen({
 }) {
   return (
     <div
-      className="min-h-dvh flex flex-col items-center justify-center px-6 select-none"
+      className="min-h-dvh bg-[#FAF9F6] flex flex-col items-center justify-center px-6 select-none"
       role="status"
       aria-live="polite"
       aria-busy="true"
@@ -77,7 +77,7 @@ export function BootLoadingScreen({
         <div className="text-lg font-extrabold tracking-tight text-stone-900">
           Prime<span className="text-teal-700">Quiz</span>
         </div>
-        <p className="text-xs font-semibold  text-stone-400 mt-0.5">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.14em] text-stone-400 mt-0.5">
           Student Portal
         </p>
 
@@ -115,7 +115,7 @@ export function LoadingSkeleton({ label = 'Loading...' }: { label?: string }) {
         <div className="h-9 w-full bg-stone-100 rounded-lg" />
         <div className="h-9 w-full bg-stone-100 rounded-lg" />
       </div>
-      <p className="text-center text-xs font-medium text-stone-500">{label}</p>
+      <p className="text-center text-[11px] font-medium text-stone-500">{label}</p>
     </div>
   );
 }
