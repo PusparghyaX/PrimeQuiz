@@ -912,7 +912,28 @@ export async function submitExamAttempt(params: {
 }
 
 export async function listStudentResults(): Promise<AttemptResultRecord[]> {
-  return readStoredResults().sort((a, b) => b.submittedAt - a.submittedAt);
+  const stored = readStoredResults();
+  if (stored.length === 0) return stored;
+  try {
+    // Prune results whose exam/attempt was deleted by the teacher so they
+    // vanish from Results and averages. On any network/server failure keep
+    // everything — never delete local results just because we're offline.
+    const res = await fetchWorkerJson<{ existingAttemptIds: string[] }>(
+      '/api/student/results/validate',
+      {
+        method: 'POST',
+        body: JSON.stringify({ attemptIds: stored.map((r) => r.attemptId) }),
+      }
+    );
+    const existing = new Set(res.existingAttemptIds || []);
+    const kept = stored.filter((r) => existing.has(r.attemptId));
+    if (kept.length !== stored.length) {
+      writeStoredResults(kept);
+    }
+    return kept.sort((a, b) => b.submittedAt - a.submittedAt);
+  } catch {
+    return stored.sort((a, b) => b.submittedAt - a.submittedAt);
+  }
 }
 
 export async function getExamLeaderboard(publicCode: string): Promise<LeaderboardEntry[]> {

@@ -1337,3 +1337,25 @@ studentRoutes.get('/student/batches', async (c) => {
 
   return c.json({ serverNow: now, batches: out });
 });
+
+// Validate locally-stored student results against the server so results of
+// exams/attempts deleted by the teacher disappear from the student portal
+// (including averages) instead of living forever in local storage.
+studentRoutes.post('/student/results/validate', async (c) => {
+  const body = (await c.req.json().catch(() => ({}))) as { attemptIds?: unknown };
+  const attemptIds = Array.isArray(body.attemptIds)
+    ? body.attemptIds
+        .filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 80)
+        .slice(0, 200)
+    : [];
+  if (attemptIds.length === 0) {
+    return c.json({ existingAttemptIds: [] });
+  }
+  const placeholders = attemptIds.map(() => '?').join(', ');
+  const rows = await c.env.DB.prepare(
+    `SELECT a.id AS id FROM attempts a JOIN exams e ON e.id = a.exam_id WHERE a.id IN (${placeholders})`
+  )
+    .bind(...attemptIds)
+    .all<{ id: string }>();
+  return c.json({ existingAttemptIds: (rows.results ?? []).map((r) => r.id) });
+});
