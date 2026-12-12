@@ -40,10 +40,6 @@ export function ResultsScreen({
             <Award className="w-4 h-4" />
           </div>
           <h1 className="text-base font-bold text-stone-900">No Exam Results Yet</h1>
-          <p className="text-xs text-stone-600 max-w-sm mx-auto leading-relaxed">
-            Complete an assessment to view your detailed scorecard, accuracy breakdown, and
-            question-by-question solutions.
-          </p>
           <button
             type="button"
             onClick={onBrowseExams}

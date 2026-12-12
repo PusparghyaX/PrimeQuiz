@@ -144,18 +144,14 @@ export function HomeScreen({
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1 max-w-lg">
-            <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500">
-              {telegramUser ? (
-                <span className="text-emerald-700">
-                  Signed in via Telegram as {telegramUser.first_name}
-                </span>
-              ) : (
+            {!telegramUser && (
+              <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500">
                 <span className="inline-flex items-center gap-1 text-stone-500">
                   <UserX className="w-3 h-3 text-stone-400" />
                   <span>Web Student Mode</span>
                 </span>
-              )}
-            </div>
+              </div>
+            )}
             <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 leading-tight">
               Student Exam Portal
             </h1>

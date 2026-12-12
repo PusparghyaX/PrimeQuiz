@@ -30,70 +30,6 @@ interface ProfileScreenProps {
   onClearLocalData: () => void;
 }
 
-type LegalDocKey = 'privacy' | 'cookies' | 'terms';
-
-interface LegalDocument {
-  title: string;
-  updated: string;
-  sections: { heading: string; body: string }[];
-}
-
-const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocument> = {
-  privacy: {
-    title: 'Privacy Policy',
-    updated: 'Last updated: December 2026',
-    sections: [
-      {
-        heading: '1. Information We Collect',
-        body: 'In standard browser mode, PrimeQuiz only stores the Full Name and Roll Number you explicitly enter on an exam start screen, together with your exam answers, timestamps, and scorecards. When launched inside Telegram, your Telegram user ID, first/last name, and username are verified via Telegram initData solely to identify your submission.',
-      },
-      {
-        heading: '2. How Your Data Is Used',
-        body: 'Your responses are used exclusively to compute scores, generate detailed answer reviews, display exam leaderboards, and share assessment results with your instructor. PrimeQuiz does not sell student data or run third-party advertising trackers.',
-      },
-      {
-        heading: '3. Data Retention & Control',
-        body: 'Local browser attempts, results, and bookmarked questions remain under your control and can be erased at any time using "Reset Local Data" on this Profile page.',
-      },
-    ],
-  },
-  cookies: {
-    title: 'Cookie & Local Storage Policy',
-    updated: 'Last updated: December 2026',
-    sections: [
-      {
-        heading: '1. Essential Storage Only',
-        body: 'PrimeQuiz does not use advertising, behavioral, or cross-site tracking cookies. Instead, it uses strictly necessary browser localStorage keys so your exam works smoothly without losing progress.',
-      },
-      {
-        heading: '2. What Is Stored Locally',
-        body: 'Active exam answers and remaining countdown time (for instant zero-lag switching and reload recovery), completed exam scorecards, saved question bookmarks, your last used candidate name/roll input, and your sound mute preference.',
-      },
-      {
-        heading: '3. Managing Local Storage',
-        body: 'You can clear all PrimeQuiz local storage entries in one click using "Reset Local Data" above, or through your browser site data settings.',
-      },
-    ],
-  },
-  terms: {
-    title: 'Terms of Use & Academic Policy',
-    updated: 'Last updated: December 2026',
-    sections: [
-      {
-        heading: '1. Assessment Integrity',
-        body: 'Live assessments are intended to reflect your independent work. Always verify your name and roll number accurately before starting an exam.',
-      },
-      {
-        heading: '2. Direct Links & Availability',
-        body: 'Exam availability, marking rules, negative marking, and Telegram-only delivery requirements are configured by your instructor. Practice attempts do not alter official live deadlines.',
-      },
-      {
-        heading: '3. Support & Bug Reports',
-        body: 'If you experience a broken diagram, submission issue, or display error, please reach out to the developer via the contact options listed below.',
-      },
-    ],
-  },
-};
 
 const DEVELOPER_EMAIL = 'pusparghyamanna26@gmail.com';
 
@@ -118,7 +54,6 @@ export function ProfileScreen({
   onToggleSound,
   onClearLocalData,
 }: ProfileScreenProps) {
-  const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocKey | null>(null);
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
@@ -140,14 +75,6 @@ export function ProfileScreen({
   const avgAccuracy =
     totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : null;
 
-  useEffect(() => {
-    if (!activeLegalDoc) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setActiveLegalDoc(null);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeLegalDoc]);
 
   const handleCopyEmail = async () => {
     try {
@@ -162,8 +89,6 @@ export function ProfileScreen({
     }
   };
 
-  const telegramBotHandle = APP_CONFIG.tgBotUsername.replace(/^@/, '');
-  const currentDoc = activeLegalDoc ? LEGAL_DOCUMENTS[activeLegalDoc] : null;
 
   return (
     <div className="max-w-3xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-4">
@@ -171,9 +96,6 @@ export function ProfileScreen({
         <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900">
           Student Profile
         </h1>
-        <p className="text-xs text-stone-600 mt-0.5">
-          Telegram account status, local preferences, and developer info.
-        </p>
       </div>
 
       {/* Telegram Profile Status Card */}
@@ -334,7 +256,7 @@ export function ProfileScreen({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 gap-2.5">
             <div className="rounded-lg border border-stone-200 bg-stone-50/70 p-2.5 flex items-center justify-between gap-2">
               <a
                 href={`mailto:${DEVELOPER_EMAIL}`}
@@ -364,25 +286,6 @@ export function ProfileScreen({
               </button>
             </div>
 
-            <a
-              href={`https://t.me/${telegramBotHandle}`}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group rounded-lg border border-stone-200 bg-stone-50/70 hover:bg-stone-100/70 p-2.5 flex items-center justify-between gap-2 transition-colors"
-            >
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-md bg-white border border-stone-200 text-teal-700 flex items-center justify-center shrink-0">
-                  <Send className="w-3.5 h-3.5" />
-                </div>
-                <div className="min-w-0">
-                  <div className="text-[10px] font-semibold text-stone-500">Telegram Bot</div>
-                  <div className="text-[11px] font-mono font-semibold text-stone-900 group-hover:text-teal-700 truncate">
-                    @{telegramBotHandle}
-                  </div>
-                </div>
-              </div>
-              <ChevronRight className="w-3.5 h-3.5 text-stone-400 shrink-0 transition-transform group-hover:translate-x-0.5" />
-            </a>
           </div>
 
           <p role="status" aria-live="polite" className="text-[11px] font-medium min-h-4">
@@ -396,29 +299,6 @@ export function ProfileScreen({
 
           <div className="pt-2.5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
             <span>© {new Date().getFullYear()} PrimeQuiz · Pusparghya Manna</span>
-            <div className="flex items-center gap-2.5">
-              <button
-                type="button"
-                onClick={() => setActiveLegalDoc('privacy')}
-                className="hover:text-stone-900 underline-offset-2 hover:underline"
-              >
-                Privacy
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveLegalDoc('cookies')}
-                className="hover:text-stone-900 underline-offset-2 hover:underline"
-              >
-                Cookies
-              </button>
-              <button
-                type="button"
-                onClick={() => setActiveLegalDoc('terms')}
-                className="hover:text-stone-900 underline-offset-2 hover:underline"
-              >
-                Terms
-              </button>
-            </div>
           </div>
         </div>
       </section>
@@ -437,64 +317,6 @@ export function ProfileScreen({
         onClose={() => setResetConfirmOpen(false)}
       />
 
-      {/* Policy Modal */}
-      <AnimatePresence>
-        {currentDoc && (
-          <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            role="dialog"
-            aria-modal="true"
-            aria-label={currentDoc.title}
-            onClick={() => setActiveLegalDoc(null)}
-            className="fixed inset-0 z-50 bg-stone-950/50 backdrop-blur-xs flex items-center justify-center p-3"
-          >
-            <motion.div
-              initial={{ opacity: 0, scale: 0.96, y: 8 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.96, y: 6 }}
-              transition={{ duration: 0.16, ease: 'easeOut' }}
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-md max-h-[82vh] bg-white rounded-xl border border-stone-200 shadow-2xl flex flex-col overflow-hidden"
-            >
-              <div className="px-4 py-3 border-b border-stone-200 flex items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-bold text-stone-900">{currentDoc.title}</h2>
-                  <p className="text-[11px] text-stone-500">{currentDoc.updated}</p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveLegalDoc(null)}
-                  aria-label="Close legal document"
-                  className="w-7 h-7 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-100 flex items-center justify-center"
-                >
-                  <X className="w-3.5 h-3.5" />
-                </button>
-              </div>
-
-              <div className="flex-1 overflow-y-auto p-4 space-y-3">
-                {currentDoc.sections.map((sec) => (
-                  <div key={sec.heading} className="space-y-0.5">
-                    <h3 className="text-xs font-bold text-stone-900">{sec.heading}</h3>
-                    <p className="text-xs text-stone-600 leading-relaxed">{sec.body}</p>
-                  </div>
-                ))}
-              </div>
-
-              <div className="px-4 py-2.5 border-t border-stone-100 bg-stone-50 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setActiveLegalDoc(null)}
-                  className="px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
-                >
-                  Close
-                </button>
-              </div>
-            </motion.div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </div>
   );
 }

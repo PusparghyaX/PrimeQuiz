@@ -214,7 +214,19 @@ export function Navigation({
                   : 'border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700'
               }`}
             >
-              <User className="w-3 h-3 shrink-0 opacity-80" />
+              {telegramUser?.photo_url ? (
+                <img
+                  src={telegramUser.photo_url}
+                  alt=""
+                  referrerPolicy="no-referrer"
+                  className="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-stone-200"
+                  onError={(e) => {
+                    e.currentTarget.style.display = 'none';
+                  }}
+                />
+              ) : (
+                <User className="w-3 h-3 shrink-0 opacity-80" />
+              )}
               <span className="max-w-[92px] truncate">{profileLabel}</span>
             </motion.button>
           </div>

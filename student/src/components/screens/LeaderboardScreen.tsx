@@ -122,9 +122,6 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
           <h1 className="text-lg sm:text-xl font-bold tracking-tight text-stone-900">
             Official Leaderboard
           </h1>
-          <p className="text-xs text-stone-600 mt-0.5">
-            Ranked live open-window attempts only — practice attempts are excluded.
-          </p>
         </div>
 
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2 w-full md:w-auto">
