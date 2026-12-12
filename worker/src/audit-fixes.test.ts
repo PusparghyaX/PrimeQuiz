@@ -365,3 +365,116 @@ test('cross-teacher media keys are not deleted; validate handles >200 ids', asyn
   const validateBody = (await validateRes.json()) as { existingAttemptIds: string[] };
   assert.deepEqual(validateBody.existingAttemptIds, []);
 });
+
+test('dummy password hash respects Workers PBKDF2 cap; unknown-email login does not 500', async () => {
+  const { DUMMY_PASSWORD_HASH, verifyPassword } = await import('./auth/session.ts');
+  const iterations = Number(DUMMY_PASSWORD_HASH.split('$')[1]);
+  assert.ok(iterations <= 100_000, `dummy iterations ${iterations} exceed Workers cap`);
+  assert.equal(await verifyPassword('whatever-password', DUMMY_PASSWORD_HASH), false);
+  // Legacy/foreign hashes above the cap are rejected, not thrown on.
+  const overCap = DUMMY_PASSWORD_HASH.replace('$100000$', '$210000$');
+  assert.equal(await verifyPassword('whatever-password', overCap), false);
+
+  const { env } = await makeEnv();
+  const res = await workerApp.fetch(
+    req('/api/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'nobody@audit.edu', password: 'whatever-password' }),
+    }),
+    env
+  );
+  assert.equal(res.status, 401);
+});
+
+test('cleared answers delete server answers; stale seq saves/submits are ignored', async () => {
+  const { env, db } = await makeEnv();
+  const { token } = await registerTeacher(env, 'seq@audit.edu');
+  const exam = await createExamWithQuestion(env, token);
+  const startRes = await workerApp.fetch(
+    req(`/api/exam/${exam.public_code}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ studentName: 'Seq Student', studentRoll: 'R9' }),
+    }),
+    env
+  );
+  const started = (await startRes.json()) as { attemptId: string; sessionToken: string };
+  const save = (body: Record<string, unknown>) =>
+    workerApp.fetch(
+      req(`/api/attempts/${started.attemptId}/save`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sessionToken: started.sessionToken, ...body }),
+      }),
+      env
+    );
+  const stored = () =>
+    JSON.parse(String(db.tables.attempts[0].answers_json)) as Record<string, string>;
+
+  assert.equal((await save({ answers: { aq1: 'A' }, seq: 1 })).status, 200);
+  assert.deepEqual(stored(), { aq1: 'A' });
+
+  // Clearing in the UI: key omitted from answers + listed as cleared.
+  assert.equal(
+    (await save({ answers: {}, clearedQuestionIds: ['aq1'], seq: 2 })).status,
+    200
+  );
+  assert.deepEqual(stored(), {});
+
+  // Newer answer lands, then a stale save (seq 2) must not resurrect/erase.
+  assert.equal((await save({ answers: { aq1: 'B' }, seq: 3 })).status, 200);
+  const staleRes = await save({ answers: {}, clearedQuestionIds: ['aq1'], seq: 2 });
+  assert.equal(staleRes.status, 200);
+  assert.equal(((await staleRes.json()) as { stale?: boolean }).stale, true);
+  assert.deepEqual(stored(), { aq1: 'B' });
+
+  // Stale submit grades the latest saved answers (B = wrong), not its body.
+  const submitRes = await workerApp.fetch(
+    req(`/api/attempts/${started.attemptId}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionToken: started.sessionToken,
+        answers: { aq1: 'A' },
+        seq: 2,
+      }),
+    }),
+    env
+  );
+  assert.equal(submitRes.status, 200);
+  const submitted = (await submitRes.json()) as { scorecard: { correctCount: number } };
+  assert.equal(submitted.scorecard.correctCount, 0);
+  assert.deepEqual(stored(), { aq1: 'B' });
+});
+
+test('account deletion writes tombstone; password re-register with same email works', async () => {
+  const { env, db } = await makeEnv();
+  const { token, teacher } = await registerTeacher(env, 'tomb@audit.edu');
+  assert.equal(db.tables.teachers[0].token_version, 0);
+
+  const delRes = await workerApp.fetch(
+    req('/api/teacher/account', {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    env
+  );
+  assert.equal(delRes.status, 200);
+  assert.equal(db.tables.deleted_teachers.length, 1);
+  assert.equal(db.tables.deleted_teachers[0].id, teacher.id);
+
+  // Same email can re-register (fresh uid, usable token).
+  const again = await registerTeacher(env, 'tomb@audit.edu');
+  assert.notEqual(again.teacher.id, teacher.id);
+  const meRes = await workerApp.fetch(
+    req('/api/auth/me', { headers: { Authorization: `Bearer ${again.token}` } }),
+    env
+  );
+  assert.equal(meRes.status, 200);
+  // Password-account tombstone cleared; no tombstone blocks the new account.
+  assert.equal(
+    db.tables.deleted_teachers.some((t) => t.id === teacher.id),
+    false
+  );
+});

@@ -136,6 +136,7 @@ export interface LocalAttemptState {
   markedIds: string[];
   visitedIds: string[];
   lastSyncedAt: number | null;
+  answersSeq?: number;
 }
 
 export interface ActiveAttemptSession {

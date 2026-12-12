@@ -834,6 +834,8 @@ export async function startExamAttempt(params: {
   const res = await fetchWorkerJson<{
     attemptId: string;
     sessionToken: string;
+    answersSeq?: number;
+    savedAnswers?: Record<string, OptionKey>;
     attemptMode: AttemptMode;
     countsForLeaderboard: boolean;
     serverNow: number;
@@ -869,6 +871,8 @@ export async function startExamAttempt(params: {
     mapWorkerQuestion(q, idx, mappedMeta.subject)
   );
 
+  primeAttemptSyncState(res.attemptId, res.savedAnswers ?? {}, res.answersSeq ?? 0);
+
   const durationSeconds = Math.max(
     1,
     Math.ceil((res.expiresAt - res.startedAt) / 1000)
@@ -892,6 +896,63 @@ export async function startExamAttempt(params: {
   };
 }
 
+
+/**
+ * Per-attempt sync sequencing. Every autosave/beacon/submit payload gets a
+ * strictly increasing `seq`; the Worker ignores stale (out-of-order)
+ * payloads. We also remember which answer keys the server was last told
+ * about, so answers cleared in the UI are sent as clearedQuestionIds
+ * instead of silently vanishing from the payload (the server merges, so
+ * omission alone would keep the old answer).
+ */
+interface AttemptSyncState {
+  seq: number;
+  lastSentKeys: Set<string>;
+}
+const attemptSyncStates = new Map<string, AttemptSyncState>();
+
+export function primeAttemptSyncState(
+  attemptId: string,
+  answers: Record<string, OptionKey>,
+  serverSeq?: number
+): void {
+  const existing = attemptSyncStates.get(attemptId);
+  attemptSyncStates.set(attemptId, {
+    seq: Math.max(existing?.seq ?? 0, serverSeq ?? 0),
+    // Union, never shrink: re-priming mid-attempt must not forget keys the
+    // server was already told about (their later clearing must be reported).
+    lastSentKeys: new Set([...(existing?.lastSentKeys ?? []), ...Object.keys(answers)]),
+  });
+}
+
+export function getAttemptSyncSeq(attemptId: string): number {
+  return attemptSyncStates.get(attemptId)?.seq ?? 0;
+}
+
+function buildAnswersPayload(
+  attemptId: string,
+  answers: Record<string, OptionKey>
+): { seq: number; clearedQuestionIds: string[]; commit: () => void } {
+  let state = attemptSyncStates.get(attemptId);
+  if (!state) {
+    state = { seq: 0, lastSentKeys: new Set() };
+    attemptSyncStates.set(attemptId, state);
+  }
+  state.seq += 1;
+  const seq = state.seq;
+  const currentKeys = new Set(Object.keys(answers));
+  const clearedQuestionIds = [...state.lastSentKeys].filter((k) => !currentKeys.has(k));
+  return {
+    seq,
+    clearedQuestionIds,
+    // Call only once the payload was dispatched/accepted, so a failed
+    // request re-reports the same cleared keys next time.
+    commit: () => {
+      state.lastSentKeys = currentKeys;
+    },
+  };
+}
+
 /**
  * Autosaves answers via Worker PATCH /api/attempts/:attemptId/save.
  * If the server detects that the attempt timer or scheduled exam window ended,
@@ -901,6 +962,7 @@ export async function syncAttemptProgress(params: {
   session: ActiveAttemptSession;
   answers: Record<string, OptionKey>;
 }): Promise<AutoSaveResult> {
+  const payload = buildAnswersPayload(params.session.attemptId, params.answers);
   try {
     const res = await fetchWorkerJson<{
       saved?: boolean;
@@ -920,8 +982,11 @@ export async function syncAttemptProgress(params: {
       body: JSON.stringify({
         sessionToken: params.session.sessionToken,
         answers: params.answers,
+        clearedQuestionIds: payload.clearedQuestionIds,
+        seq: payload.seq,
       }),
     });
+    payload.commit();
 
     if ((res.kickedOut || res.autoSubmitted || res.alreadySubmitted) && res.scorecard) {
       const record = mapWorkerSubmissionToRecord({
@@ -978,15 +1043,18 @@ export function syncAttemptProgressBeacon(
   answers: Record<string, OptionKey>
 ): boolean {
   try {
+    const payload = buildAnswersPayload(session.attemptId, answers);
     void fetch(apiUrl(`/api/attempts/${encodeURIComponent(session.attemptId)}/save`), {
       method: 'PATCH',
       headers: buildAuthHeaders(),
       body: JSON.stringify({
         sessionToken: session.sessionToken,
         answers,
+        clearedQuestionIds: payload.clearedQuestionIds,
+        seq: payload.seq,
       }),
       keepalive: true,
-    }).catch(() => {
+    }).then(() => payload.commit()).catch(() => {
       // fire-and-forget: nothing can be done with a failure during unload
     });
     return true;
@@ -1003,6 +1071,7 @@ export async function submitExamAttempt(params: {
   kickoutReason?: KickoutReason;
 }): Promise<AttemptResultRecord> {
   const { session, answers, autoSubmitted = false, kickoutReason = null } = params;
+  const payload = buildAnswersPayload(session.attemptId, answers);
 
   const res = await fetchWorkerJson<{
     attemptId: string;
@@ -1016,9 +1085,12 @@ export async function submitExamAttempt(params: {
     body: JSON.stringify({
       sessionToken: session.sessionToken,
       answers,
+      clearedQuestionIds: payload.clearedQuestionIds,
+      seq: payload.seq,
       autoSubmitted,
     }),
   });
+  payload.commit();
 
   const record = mapWorkerSubmissionToRecord({
     session,

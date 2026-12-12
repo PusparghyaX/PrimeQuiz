@@ -100,7 +100,9 @@ export async function verifyPassword(password: string, stored: string): Promise<
   const parts = stored.split('$');
   if (parts.length !== 4 || parts[0] !== 'pbkdf2') return false;
   const iterations = Number(parts[1]);
-  if (!Number.isFinite(iterations) || iterations < 10_000) return false;
+  // Workers caps PBKDF2 at 100k iterations; reject higher counts gracefully
+  // instead of letting deriveBits throw (which would 500 the request).
+  if (!Number.isFinite(iterations) || iterations < 10_000 || iterations > 100_000) return false;
 
   const salt = hexToBytes(parts[2]);
   const expected = hexToBytes(parts[3]);
@@ -282,5 +284,5 @@ export async function verifyPasswordResetToken(
 // Precomputed-format dummy hash so login attempts for unknown emails spend
 // the same PBKDF2 time as real ones (prevents timing-based enumeration).
 export const DUMMY_PASSWORD_HASH =
-  'pbkdf2$210000$00112233445566778899aabbccddeeff$' +
+  'pbkdf2$100000$00112233445566778899aabbccddeeff$' +
   '0000000000000000000000000000000000000000000000000000000000000000';

@@ -198,6 +198,19 @@ export const requireTeacherAuth: MiddlewareHandler<{
 
   try {
     const teacher = await verifyFirebaseIdToken(match[1].trim(), c.env);
+    if (teacher.authSource === 'firebase') {
+      // Deleted accounts stay deleted even though the Firebase ID token
+      // itself is still valid.
+      const tombstone = await c.env.DB.prepare(
+        'SELECT id FROM deleted_teachers WHERE id = ?'
+      )
+        .bind(teacher.uid)
+        .first<{ id: string }>()
+        .catch(() => null);
+      if (tombstone) {
+        return c.json({ error: 'This account was deleted.' }, 401);
+      }
+    }
     if (teacher.authSource === 'session') {
       // Worker-issued sessions are only valid while the teacher row exists
       // and the token_version still matches (password change/reset and

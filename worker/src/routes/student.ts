@@ -102,6 +102,54 @@ function matchesWebsiteStudent(
   );
 }
 
+
+/** Valid client sequence number, or null for old clients that send none. */
+function parseClientSeq(raw: unknown): number | null {
+  return typeof raw === 'number' && Number.isFinite(raw) && raw >= 0
+    ? Math.floor(raw)
+    : null;
+}
+
+/**
+ * Merge a client answers payload into the saved answers. Explicit nulls and
+ * clearedQuestionIds delete answers (clearing in the UI must clear on the
+ * server too, not just omit the key).
+ */
+function mergeClientAnswers(
+  saved: Record<string, string>,
+  bodyAnswers: Record<string, string | null> | undefined,
+  clearedQuestionIds: unknown,
+  questionIds: Set<string>
+): Record<string, string> {
+  const merged: Record<string, string> = { ...saved };
+  if (bodyAnswers && typeof bodyAnswers === 'object') {
+    for (const [qId, val] of Object.entries(bodyAnswers)) {
+      if (!questionIds.has(qId)) continue;
+      if (val === null) {
+        delete merged[qId];
+      } else if (typeof val === 'string' && ['A', 'B', 'C', 'D'].includes(val.toUpperCase())) {
+        merged[qId] = val.toUpperCase();
+      }
+    }
+  }
+  if (Array.isArray(clearedQuestionIds)) {
+    for (const qId of clearedQuestionIds.slice(0, 500)) {
+      if (typeof qId === 'string' && questionIds.has(qId)) {
+        delete merged[qId];
+      }
+    }
+  }
+  return merged;
+}
+
+function parseSavedAnswers(attempt: AttemptRow): Record<string, string> {
+  try {
+    return JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
+
 async function finalizeAttemptSubmission(params: {
   db: WorkerEnv['DB'];
   botToken?: string;
@@ -111,8 +159,10 @@ async function finalizeAttemptSubmission(params: {
   questions: QuestionRow[];
   rawAnswers: Record<string, string | null | undefined>;
   autoSubmitted: boolean;
+  answersSeq?: number;
 }) {
   const { db, botToken, waitUntil, attempt, exam, questions, rawAnswers, autoSubmitted } = params;
+  const finalSeq = Math.max(attempt.answers_seq ?? 0, params.answersSeq ?? 0);
   const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
   const countsForLeaderboard = attemptMode === 'ranked';
 
@@ -129,7 +179,7 @@ async function finalizeAttemptSubmission(params: {
   const updateRes = await db
     .prepare(
       `UPDATE attempts SET
-        status = ?, auto_submitted = ?, answers_json = ?, score = ?, max_score = ?,
+        status = ?, auto_submitted = ?, answers_json = ?, answers_seq = ?, score = ?, max_score = ?,
         correct_count = ?, wrong_count = ?, skipped_count = ?,
         submitted_at = ?, time_taken_seconds = ?
        WHERE id = ? AND status = 'in_progress'`
@@ -138,6 +188,7 @@ async function finalizeAttemptSubmission(params: {
       'submitted',
       autoSubmitted ? 1 : 0,
       JSON.stringify(cleanAnswers),
+      finalSeq,
       calc.score,
       calc.maxScore,
       calc.correctCount,
@@ -492,7 +543,9 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     const priorMode: AttemptMode = prior.attempt_mode === 'practice' ? 'practice' : 'ranked';
     const priorWindowClosed =
       priorMode === 'ranked' && Boolean(exam.ends_at && now >= exam.ends_at);
-    const priorExpired = now >= prior.expires_at || priorWindowClosed;
+    // Practice attempts have no hard deadline: never auto-finalize them
+    // just because expires_at passed (pause/resume must keep working).
+    const priorExpired = priorMode === 'ranked' && (now >= prior.expires_at || priorWindowClosed);
 
     if (priorExpired) {
       let savedAnswers: Record<string, string> = {};
@@ -529,6 +582,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
           sessionToken: resumeToken,
           resumed: true,
           savedAnswers,
+          answersSeq: prior.answers_seq ?? 0,
           attemptMode: priorMode,
           countsForLeaderboard: priorMode === 'ranked',
           serverNow: now,
@@ -656,6 +710,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     {
       attemptId,
       sessionToken,
+      answersSeq: 0,
       attemptMode,
       countsForLeaderboard,
       serverNow: now,
@@ -687,6 +742,8 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
   const parsed = await readJsonBody<{
     sessionToken?: string;
     answers?: Record<string, string | null>;
+    clearedQuestionIds?: string[];
+    seq?: number;
   }>(c);
   if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
   const body = parsed.body;
@@ -750,30 +807,22 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
   }
 
   const questionIds = new Set(questionsRes.results.map((q) => q.id));
-  let savedAnswers: Record<string, string> = {};
-  try {
-    savedAnswers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
-  } catch {
-    savedAnswers = {};
-  }
-  // Merge into the autosaved answers instead of replacing wholesale;
-  // an explicit null clears that question's answer.
-  const mergedAnswers: Record<string, string> = { ...savedAnswers };
-  if (body.answers && typeof body.answers === 'object') {
-    for (const [qId, val] of Object.entries(body.answers)) {
-      if (!questionIds.has(qId)) continue;
-      if (val === null) {
-        delete mergedAnswers[qId];
-      } else if (typeof val === 'string' && ['A', 'B', 'C', 'D'].includes(val.toUpperCase())) {
-        mergedAnswers[qId] = val.toUpperCase();
-      }
-    }
-  }
+  const savedAnswers = parseSavedAnswers(attempt);
+  const storedSeq = attempt.answers_seq ?? 0;
+  const clientSeq = parseClientSeq(body.seq);
+  // Stale/out-of-order payload: a newer sync already landed. Ignore this
+  // one's answers so it cannot resurrect cleared answers or lose newer ones.
+  const isStale = clientSeq !== null && clientSeq <= storedSeq;
+  const mergedAnswers = isStale
+    ? savedAnswers
+    : mergeClientAnswers(savedAnswers, body.answers, body.clearedQuestionIds, questionIds);
   const cleanAnswers = normalizeAnswersMap(mergedAnswers, questionIds);
   const now = Date.now();
   const hardWindowClosed =
     attemptMode === 'ranked' && Boolean(exam.ends_at && now >= exam.ends_at);
-  const timeExpired = now >= attempt.expires_at || hardWindowClosed;
+  // Practice has no hard cutoff: autosave keeps working past expires_at so
+  // a paused practice attempt can resume later.
+  const timeExpired = attemptMode === 'ranked' && (now >= attempt.expires_at || hardWindowClosed);
 
   if (timeExpired) {
     // Past the deadline only the last autosaved answers count; answers in
@@ -797,20 +846,32 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
     });
   }
 
-  await c.env.DB.prepare(
-    "UPDATE attempts SET answers_json = ? WHERE id = ? AND status = 'in_progress'"
-  )
-    .bind(JSON.stringify(cleanAnswers), attempt.id)
-    .run();
+  const newSeq = clientSeq ?? storedSeq + 1;
+  let appliedSeq = storedSeq;
+  if (!isStale) {
+    // Guard on the seq we read: if a concurrent newer save landed first,
+    // this update matches nothing instead of overwriting it.
+    const upd = await c.env.DB.prepare(
+      "UPDATE attempts SET answers_json = ?, answers_seq = ? WHERE id = ? AND status = 'in_progress' AND answers_seq = ?"
+    )
+      .bind(JSON.stringify(cleanAnswers), newSeq, attempt.id, storedSeq)
+      .run();
+    appliedSeq = (upd.meta?.changes ?? 0) > 0 ? newSeq : storedSeq;
+  }
 
   return c.json({
     saved: true,
+    stale: isStale || appliedSeq === storedSeq,
+    answersSeq: appliedSeq,
     autoSubmitted: false,
     kickedOut: false,
     attemptMode,
     serverNow: now,
     expiresAt: attempt.expires_at,
-    remainingSeconds: Math.max(0, Math.ceil((attempt.expires_at - now) / 1000)),
+    remainingSeconds:
+      attemptMode === 'practice'
+        ? Math.max(0, Math.ceil((attempt.expires_at - now) / 1000))
+        : Math.max(0, Math.ceil((attempt.expires_at - now) / 1000)),
   });
 });
 
@@ -820,6 +881,8 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
   const parsed = await readJsonBody<{
     sessionToken?: string;
     answers?: Record<string, string | null>;
+    clearedQuestionIds?: string[];
+    seq?: number;
     autoSubmitted?: boolean;
   }>(c);
   if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
@@ -885,21 +948,21 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
   const now = Date.now();
   const hardWindowClosed =
     attemptMode === 'ranked' && Boolean(exam.ends_at && now >= exam.ends_at);
-  const pastDeadline = now >= attempt.expires_at || hardWindowClosed;
+  const pastDeadline =
+    attemptMode === 'ranked' && (now >= attempt.expires_at || hardWindowClosed);
   const isAuto = Boolean(body.autoSubmitted) || pastDeadline;
-  let savedAnswers: Record<string, string> = {};
-  try {
-    savedAnswers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
-  } catch {
-    savedAnswers = {};
-  }
-  // After the deadline, only the last autosaved answers are graded —
-  // answers supplied in a late submit are ignored.
-  const fallbackAnswers = pastDeadline
-    ? savedAnswers
-    : body.answers !== undefined
-      ? body.answers
-      : savedAnswers;
+  const savedAnswers = parseSavedAnswers(attempt);
+  const storedSeq = attempt.answers_seq ?? 0;
+  const clientSeq = parseClientSeq(body.seq);
+  const isStale = clientSeq !== null && clientSeq <= storedSeq;
+  // After the deadline, or when this submit payload is stale (a newer save
+  // already landed), only the latest saved answers are graded. Otherwise
+  // merge the submit payload (incl. cleared answers) over the saved ones.
+  const questionIds = new Set(questionsRes.results.map((q) => q.id));
+  const fallbackAnswers =
+    pastDeadline || isStale
+      ? savedAnswers
+      : mergeClientAnswers(savedAnswers, body.answers, body.clearedQuestionIds, questionIds);
 
   const result = await finalizeAttemptSubmission({
     db: c.env.DB,
@@ -910,12 +973,20 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
     questions: questionsRes.results,
     rawAnswers: fallbackAnswers,
     autoSubmitted: isAuto,
+    answersSeq: clientSeq ?? storedSeq + 1,
   });
 
   return c.json(result);
 });
 
 // 4. Official Exam Leaderboard (Ranked Open-Window Attempts ONLY — Practice Excluded!)
+function maskName(name: string | null | undefined): string {
+  const parts = (name || '').trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return 'Student';
+  if (parts.length === 1) return parts[0];
+  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
+}
+
 function maskRoll(roll: string | null | undefined): string {
   const clean = (roll || '').trim();
   if (!clean) return '';
@@ -969,7 +1040,7 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
       return {
         rank: r.rank,
         attempt_id: r.id,
-        student_name: r.student_name,
+        student_name: isCurrentUser ? r.student_name : maskName(r.student_name),
         student_roll: maskRoll(r.student_roll),
         student_type: r.student_type,
         score: r.score,

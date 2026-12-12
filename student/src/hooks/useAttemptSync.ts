@@ -1,5 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { syncAttemptProgress, syncAttemptProgressBeacon } from '../api';
+import {
+  getAttemptSyncSeq,
+  primeAttemptSyncState,
+  syncAttemptProgress,
+  syncAttemptProgressBeacon,
+} from '../api';
 import type {
   ActiveAttemptSession,
   AttemptResultRecord,
@@ -206,6 +211,13 @@ export function useAttemptSync(
         ? matchingRestore.remainingSeconds
         : deadlineSecs;
 
+    // Seed cleared-answer tracking with what the server already has, and
+    // continue the sequence past anything this device sent before reload.
+    primeAttemptSyncState(
+      session.attemptId,
+      initialAnswers,
+      matchingRestore?.answersSeq ?? 0
+    );
     baselineAnswersRef.current = JSON.stringify(initialAnswers);
     lastSyncedAtRef.current = matchingRestore?.lastSyncedAt ?? null;
     setLastSyncedAt(lastSyncedAtRef.current);
@@ -295,6 +307,7 @@ export function useAttemptSync(
       visitedIds: state.visitedIds,
       // Last successful server sync, not the local write time.
       lastSyncedAt: lastSyncedAtRef.current,
+      answersSeq: getAttemptSyncSeq(s.attemptId),
     };
     try {
       localStorage.setItem(getAttemptStorageKey(s.exam.public_code), JSON.stringify(snapshot));

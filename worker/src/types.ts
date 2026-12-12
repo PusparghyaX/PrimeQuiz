@@ -183,6 +183,7 @@ export interface AttemptRow {
   attempt_mode?: AttemptMode;
   auto_submitted?: number;
   answers_json: string;
+  answers_seq?: number;
   score: number;
   max_score: number;
   correct_count: number;

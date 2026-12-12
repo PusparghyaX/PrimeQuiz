@@ -154,6 +154,17 @@ async function ensureTeacherExists(
     throw new TeacherConflictError('Account not found — please sign in again');
   }
 
+  // Deleted-account tombstone: a still-valid Firebase token for this uid
+  // must not resurrect the account.
+  const tombstone = await db
+    .prepare('SELECT id FROM deleted_teachers WHERE id = ?')
+    .bind(auth.uid)
+    .first<{ id: string }>()
+    .catch(() => null);
+  if (tombstone) {
+    throw new TeacherConflictError('This account was deleted. Please contact support to restore access.');
+  }
+
   const byEmail = await db
     .prepare('SELECT id FROM teachers WHERE email = ?')
     .bind(auth.email)
@@ -169,9 +180,9 @@ async function ensureTeacherExists(
   try {
     await db
       .prepare(
-        'INSERT INTO teachers (id, email, name, institute_name, created_at) VALUES (?, ?, ?, ?, ?)'
+        'INSERT INTO teachers (id, email, name, institute_name, created_at, token_version) VALUES (?, ?, ?, ?, ?, ?)'
       )
-      .bind(auth.uid, auth.email, name, '', now)
+      .bind(auth.uid, auth.email, name, '', now, 0)
       .run();
   } catch (err) {
     if (isUniqueConstraintError(err)) {
@@ -1703,6 +1714,13 @@ teacherRoutes.delete('/account', async (c) => {
     .run();
   await c.env.DB.prepare('DELETE FROM batches WHERE teacher_id = ?').bind(auth.uid).run();
   await c.env.DB.prepare('DELETE FROM teachers WHERE id = ?').bind(auth.uid).run();
+  // Tombstone so a still-valid Firebase token cannot resurrect the account.
+  await c.env.DB.prepare(
+    'INSERT OR IGNORE INTO deleted_teachers (id, email, deleted_at) VALUES (?, ?, ?)'
+  )
+    .bind(auth.uid, auth.email || null, Date.now())
+    .run()
+    .catch(() => undefined);
   await deleteMediaKeys(c.env, auth.uid, mediaKeys);
 
   return c.json({ deleted: true });

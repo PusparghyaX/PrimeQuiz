@@ -16,7 +16,8 @@ type TableName =
   | 'exams'
   | 'questions'
   | 'attempts'
-  | 'rate_limits';
+  | 'rate_limits'
+  | 'deleted_teachers';
 type RowRecord = Record<string, unknown>;
 
 interface StoredR2Entry {
@@ -264,6 +265,7 @@ export class LocalD1Database implements D1Database {
     questions: [],
     attempts: [],
     rate_limits: [],
+    deleted_teachers: [],
   };
 
   private onChange?: () => void;
@@ -382,6 +384,7 @@ export class LocalD1Database implements D1Database {
       if (insertMatch) {
         const [, tableNameRaw, colsRaw, , conflictColsRaw, incrementCol, returningCol] =
           insertMatch;
+        const orIgnoreRaw = /^INSERT\s+OR\s+IGNORE\b/i.test(sql);
         const table = db.tables[tableNameRaw as TableName];
         if (!table) throw new Error(`Unknown table: ${tableNameRaw}`);
         const cols = colsRaw.split(',').map((c) => c.trim());
@@ -395,6 +398,9 @@ export class LocalD1Database implements D1Database {
         }
         if (tableNameRaw === 'teachers' && row.password_hash === undefined) {
           row.password_hash = '';
+        }
+        if (tableNameRaw === 'attempts' && row.answers_seq === undefined) {
+          row.answers_seq = 0;
         }
 
         const uniqueViolation = (colsToCheck: string[]): boolean =>
@@ -441,8 +447,12 @@ export class LocalD1Database implements D1Database {
           uniqueSets.push(['id'], ['batch_id', 'student_tg_id'], ['batch_id', 'student_client_id']);
         }
         if (tableNameRaw === 'rate_limits') uniqueSets.push(['key', 'window_start']);
+        if (tableNameRaw === 'deleted_teachers') uniqueSets.push(['id']);
         for (const colsToCheck of uniqueSets) {
           if (uniqueViolation(colsToCheck)) {
+            if (orIgnoreRaw) {
+              return { results: [], success: true, meta: { changes: 0 } };
+            }
             throw new Error(
               `UNIQUE constraint failed: ${colsToCheck.map((c) => `${tableNameRaw}.${c}`).join(', ')}`
             );
@@ -618,6 +628,9 @@ export async function createLocalRuntime(persistPath?: string): Promise<{
             exams: Array.isArray(parsed.tables.exams) ? parsed.tables.exams : [],
             questions: Array.isArray(parsed.tables.questions) ? parsed.tables.questions : [],
             attempts: Array.isArray(parsed.tables.attempts) ? parsed.tables.attempts : [],
+            deleted_teachers: Array.isArray(parsed.tables.deleted_teachers)
+              ? parsed.tables.deleted_teachers
+              : [],
             rate_limits: Array.isArray(parsed.tables.rate_limits)
               ? parsed.tables.rate_limits
               : [],

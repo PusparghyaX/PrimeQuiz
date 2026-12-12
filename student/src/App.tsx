@@ -16,6 +16,7 @@ import {
 } from './api';
 import { BootLoadingScreen } from './components/LoadingSkeleton';
 import { Navigation } from './components/Navigation';
+import { ConfirmModal } from './components/ConfirmModal';
 import { TelegramOnlyGate } from './components/TelegramOnlyGate';
 
 const BatchEnrollModal = lazy(() =>
@@ -123,6 +124,7 @@ export default function App() {
   const [isSubmittingExam, setIsSubmittingExam] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [feedError, setFeedError] = useState<string | null>(null);
+  const [leaveAttemptConfirmOpen, setLeaveAttemptConfirmOpen] = useState(false);
   const [openExamError, setOpenExamError] = useState<string | null>(null);
 
   const [activeSession, setActiveSession] = useState<ActiveAttemptSession | null>(null);
@@ -564,6 +566,31 @@ export default function App() {
   ]);
 
 
+
+  // Browser Back during a live attempt: trap it with a sentinel history
+  // entry and ask before leaving, instead of silently exiting the exam.
+  const inLiveAttempt = screen === 'live-exam' || screen === 'exam-review';
+  useEffect(() => {
+    if (!inLiveAttempt) return;
+    try {
+      window.history.pushState({ pqAttemptGuard: true }, '', window.location.href);
+    } catch {
+      return;
+    }
+    const onPopState = () => {
+      // Re-arm the guard, then confirm. Staying keeps the attempt intact;
+      // leaving syncs first and returns home (attempt stays resumable).
+      try {
+        window.history.pushState({ pqAttemptGuard: true }, '', window.location.href);
+      } catch {
+        // ignore history errors in sandboxed iframes
+      }
+      setLeaveAttemptConfirmOpen(true);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [inLiveAttempt]);
+
   // Telegram Mini App: BackButton navigation + protect live attempts from
   // accidental swipe-close.
   useEffect(() => {
@@ -973,6 +1000,22 @@ export default function App() {
           }}
         />
         </Suspense>
+        <ConfirmModal
+          open={leaveAttemptConfirmOpen}
+          title="Leave this exam?"
+          message="Your answers are saved and you can resume this attempt later, but the timer keeps running for ranked exams."
+          confirmText="Leave exam"
+          cancelText="Stay"
+          danger
+          onClose={() => setLeaveAttemptConfirmOpen(false)}
+          onConfirm={() => {
+            setLeaveAttemptConfirmOpen(false);
+            void attemptSync.syncNow().finally(() => {
+              setActiveSession(null);
+              handleSelectTab('home');
+            });
+          }}
+        />
       </div>
     </MotionConfig>
   );

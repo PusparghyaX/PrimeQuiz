@@ -101,10 +101,29 @@ authRoutes.post('/register', async (c) => {
   const passwordHash = await hashPassword(password);
 
   await c.env.DB.prepare(
-    'INSERT INTO teachers (id, email, password_hash, name, institute_name, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+    'INSERT INTO teachers (id, email, password_hash, name, institute_name, created_at, token_version) VALUES (?, ?, ?, ?, ?, ?, ?)'
   )
-    .bind(id, email, passwordHash, name, instituteName, now)
+    .bind(id, email, passwordHash, name, instituteName, now, 0)
     .run();
+
+  // Re-registering with a previously deleted email is allowed. Clear only
+  // password-account tombstones (tch_* uids); Firebase uid tombstones must
+  // persist or a still-valid Firebase token could resurrect that account
+  // after this new account is itself deleted.
+  const staleTombstones = await c.env.DB.prepare(
+    'SELECT id FROM deleted_teachers WHERE email = ?'
+  )
+    .bind(email)
+    .all<{ id: string }>()
+    .catch(() => ({ results: [] as Array<{ id: string }> }));
+  for (const t of staleTombstones.results ?? []) {
+    if (t.id.startsWith('tch_')) {
+      await c.env.DB.prepare('DELETE FROM deleted_teachers WHERE id = ?')
+        .bind(t.id)
+        .run()
+        .catch(() => undefined);
+    }
+  }
 
   const token = await signTeacherSessionJwt({ uid: id, email, name }, c.env, 0);
 
