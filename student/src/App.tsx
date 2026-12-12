@@ -80,7 +80,6 @@ import type {
   NavigationTab,
   TelegramUser,
 } from './types';
-import { soundFx } from './utils/audio';
 import {
   computeRemainingSecondsFromDeadline,
   parseDirectLinkTarget,
@@ -115,7 +114,6 @@ export default function App() {
   const [results, setResults] = useState<AttemptResultRecord[]>([]);
   const [savedAttempts, setSavedAttempts] = useState<LocalAttemptState[]>([]);
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => getBookmarkedQuestionIds());
-  const [soundMuted, setSoundMuted] = useState<boolean>(() => soundFx.isMuted());
 
   const [selectedExam, setSelectedExam] = useState<ExamMeta | null>(null);
   const [examNotFoundCode, setExamNotFoundCode] = useState<string | null>(null);
@@ -163,7 +161,6 @@ export default function App() {
   // Immediate server-side kickout handler when autosave detects expired timer or closed scheduled window
   const handleServerKickout = useCallback(
     async (result: AttemptResultRecord, _reason: KickoutReason) => {
-      soundFx.submit();
       setActiveSession(null);
       setRestoredState(null);
       setSelectedResultId(result.attemptId);
@@ -294,7 +291,6 @@ export default function App() {
 
   const handleSelectTab = useCallback(
     (tab: NavigationTab) => {
-      soundFx.click();
       setActiveTab(tab);
       setForceTelegramGate(false);
       setExamNotFoundCode(null);
@@ -307,7 +303,6 @@ export default function App() {
   );
 
   const handleOpenExam = useCallback(async (publicCode: string) => {
-    soundFx.click();
     setForceTelegramGate(false);
     setStartError(null);
     setOpenExamError(null);
@@ -366,7 +361,6 @@ export default function App() {
         setSubmitError(null);
         setActiveSession(session);
         setScreen('live-exam');
-        soundFx.select();
       } catch (err) {
         if (err instanceof ApiError && err.code === 'TELEGRAM_ONLY') {
           setForceTelegramGate(true);
@@ -414,7 +408,6 @@ export default function App() {
       setSubmitError(null);
       setActiveSession(freshSession);
       setScreen('live-exam');
-      soundFx.select();
     } catch (err) {
       if (err instanceof ApiError && err.code === 'TELEGRAM_ONLY') {
         setForceTelegramGate(true);
@@ -500,7 +493,6 @@ export default function App() {
         submitRetryRef.current.attempts = 0;
         setSubmitError(null);
         clearSavedAttempt(activeSession.exam.public_code);
-        soundFx.submit();
         setActiveSession(null);
         setRestoredState(null);
         setSelectedResultId(result.attemptId);
@@ -662,10 +654,6 @@ export default function App() {
     };
   }, [screen, handleSelectTab]);
 
-  const handleToggleSound = useCallback(() => {
-    const nextMuted = soundFx.toggleMute();
-    setSoundMuted(nextMuted);
-  }, []);
 
   const handleToggleBookmark = useCallback((questionId: string) => {
     const next = toggleBookmarkedQuestionId(questionId);
@@ -884,8 +872,6 @@ export default function App() {
           activeTab={activeTab}
           onSelectTab={handleSelectTab}
           telegramUser={telegramUser}
-          soundMuted={soundMuted}
-          onToggleSound={handleToggleSound}
         />
 
         {feedError && (
@@ -990,8 +976,6 @@ export default function App() {
               telegramUser={telegramUser}
               results={results}
               bookmarkedCount={bookmarkedIds.length}
-              soundMuted={soundMuted}
-              onToggleSound={handleToggleSound}
               onClearLocalData={handleClearLocalData}
             />
           )}

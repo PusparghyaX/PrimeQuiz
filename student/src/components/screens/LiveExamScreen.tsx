@@ -16,7 +16,6 @@ import {
   X,
 } from 'lucide-react';
 import type { ActiveAttemptSession, OptionKey } from '../../types';
-import { soundFx } from '../../utils/audio';
 import {
   computeExamSummaryCounts,
   formatClock,
@@ -166,7 +165,6 @@ export function LiveExamScreen({
   // Low-time chime at 60 seconds
   useEffect(() => {
     if (remainingSeconds === 60 && !isPaused) {
-      soundFx.warning();
     }
   }, [remainingSeconds, isPaused]);
 
@@ -189,21 +187,17 @@ export function LiveExamScreen({
 
       if (e.key === 'ArrowRight') {
         if (currentIndex < session.questions.length - 1) {
-          soundFx.click();
           onGoToIndex(currentIndex + 1);
         }
       } else if (e.key === 'ArrowLeft') {
         if (currentIndex > 0) {
-          soundFx.click();
           onGoToIndex(currentIndex - 1);
         }
       } else if (['1', '2', '3', '4'].includes(e.key)) {
         const key = OPTION_KEYS[Number(e.key) - 1];
-        soundFx.select();
         onSelectAnswer(currentQuestion.id, key);
       } else if (['a', 'b', 'c', 'd', 'A', 'B', 'C', 'D'].includes(e.key)) {
         const key = e.key.toUpperCase() as OptionKey;
-        soundFx.select();
         onSelectAnswer(currentQuestion.id, key);
       }
     };
@@ -253,7 +247,6 @@ export function LiveExamScreen({
               key={q.id}
               type="button"
               onClick={() => {
-                soundFx.click();
                 onGoToIndex(idx);
                 if (closeAfterSelect) setPaletteOpen(false);
               }}
@@ -387,7 +380,6 @@ export function LiveExamScreen({
               <button
                 type="button"
                 onClick={() => {
-                  soundFx.click();
                   onTogglePause();
                 }}
                 aria-label={isPaused ? 'Resume timer' : 'Pause timer'}
@@ -401,7 +393,6 @@ export function LiveExamScreen({
             <button
               type="button"
               onClick={() => {
-                soundFx.click();
                 setFormulaOpen(true);
               }}
               aria-label="Open Formula Sheet"
@@ -415,7 +406,6 @@ export function LiveExamScreen({
             <button
               type="button"
               onClick={() => {
-                soundFx.click();
                 setScratchpadOpen(true);
               }}
               aria-label="Open Scratchpad"
@@ -429,7 +419,6 @@ export function LiveExamScreen({
             <button
               type="button"
               onClick={() => {
-                soundFx.click();
                 setPaletteOpen(true);
               }}
               aria-label="Open Question Palette"
@@ -444,7 +433,6 @@ export function LiveExamScreen({
             <button
               type="button"
               onClick={() => {
-                soundFx.click();
                 onOpenReview();
               }}
               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors whitespace-nowrap"
@@ -561,13 +549,11 @@ export function LiveExamScreen({
                     aria-checked={isSelected}
                     tabIndex={0}
                     onClick={() => {
-                      soundFx.select();
                       onSelectAnswer(currentQuestion.id, key);
                     }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter' || e.key === ' ') {
                         e.preventDefault();
-                        soundFx.select();
                         onSelectAnswer(currentQuestion.id, key);
                       }
                     }}
@@ -612,7 +598,6 @@ export function LiveExamScreen({
                 <button
                   type="button"
                   onClick={() => {
-                    soundFx.mark();
                     onToggleMark(currentQuestion.id);
                   }}
                   className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold transition-colors ${
@@ -629,7 +614,6 @@ export function LiveExamScreen({
                   type="button"
                   disabled={!selectedOption}
                   onClick={() => {
-                    soundFx.click();
                     onClearAnswer(currentQuestion.id);
                   }}
                   className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white text-[11px] font-semibold text-stone-600 hover:text-stone-900 hover:bg-stone-50 disabled:opacity-40 transition-colors"
@@ -644,7 +628,6 @@ export function LiveExamScreen({
                   type="button"
                   disabled={currentIndex === 0}
                   onClick={() => {
-                    soundFx.click();
                     onGoToIndex(currentIndex - 1);
                   }}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 disabled:opacity-40 transition-colors"
@@ -657,7 +640,6 @@ export function LiveExamScreen({
                   <button
                     type="button"
                     onClick={() => {
-                      soundFx.click();
                       onGoToIndex(currentIndex + 1);
                     }}
                     className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors"
@@ -669,7 +651,6 @@ export function LiveExamScreen({
                   <button
                     type="button"
                     onClick={() => {
-                      soundFx.click();
                       onOpenReview();
                     }}
                     className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
@@ -696,7 +677,6 @@ export function LiveExamScreen({
             <button
               type="button"
               onClick={() => {
-                soundFx.click();
                 onOpenReview();
               }}
               className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-teal-800 hover:bg-teal-900 text-white text-xs font-semibold transition-colors"
@@ -715,7 +695,6 @@ export function LiveExamScreen({
             type="button"
             disabled={currentIndex === 0}
             onClick={() => {
-              soundFx.click();
               onGoToIndex(currentIndex - 1);
             }}
             className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg border border-stone-200 bg-white text-xs font-semibold text-stone-700 disabled:opacity-40"
@@ -728,7 +707,6 @@ export function LiveExamScreen({
             <button
               type="button"
               onClick={() => {
-                soundFx.click();
                 onGoToIndex(currentIndex + 1);
               }}
               className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
@@ -740,7 +718,6 @@ export function LiveExamScreen({
             <button
               type="button"
               onClick={() => {
-                soundFx.click();
                 onOpenReview();
               }}
               className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"

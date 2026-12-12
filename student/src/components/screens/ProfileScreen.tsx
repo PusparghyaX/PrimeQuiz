@@ -1,23 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import {
   Award,
   Bookmark,
   Check,
   CheckCircle2,
-  ChevronRight,
   Code2,
   Copy,
   Mail,
-  Send,
   ShieldCheck,
   Trash2,
   UserX,
-  Volume2,
-  VolumeX,
-  X,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
-import { APP_CONFIG } from '../../api';
+import { motion } from 'motion/react';
 import { ConfirmModal } from '../ConfirmModal';
 import type { AttemptResultRecord, TelegramUser } from '../../types';
 
@@ -25,8 +19,6 @@ interface ProfileScreenProps {
   telegramUser: TelegramUser | null;
   results: AttemptResultRecord[];
   bookmarkedCount: number;
-  soundMuted: boolean;
-  onToggleSound: () => void;
   onClearLocalData: () => void;
 }
 
@@ -50,8 +42,6 @@ export function ProfileScreen({
   telegramUser,
   results,
   bookmarkedCount,
-  soundMuted,
-  onToggleSound,
   onClearLocalData,
 }: ProfileScreenProps) {
   const [copiedEmail, setCopiedEmail] = useState(false);
@@ -91,7 +81,7 @@ export function ProfileScreen({
 
 
   return (
-    <div className="max-w-3xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-4">
+    <div className="max-w-3xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-3">
       <div>
         <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900">
           Student Profile
@@ -107,9 +97,21 @@ export function ProfileScreen({
       >
         {telegramUser ? (
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-teal-700 text-white font-bold text-sm flex items-center justify-center shrink-0">
-              {avatarInitial(telegramUser.first_name)}
-            </div>
+            {telegramUser.photo_url ? (
+              <img
+                src={`${telegramUser.photo_url}${telegramUser.photo_url.includes('?') ? '&' : '?'}pq=${Math.floor(Date.now() / 60000)}`}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="w-12 h-12 rounded-full object-cover shrink-0 ring-2 ring-teal-100"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-full bg-teal-700 text-white font-bold text-base flex items-center justify-center shrink-0">
+                {avatarInitial(telegramUser.first_name)}
+              </div>
+            )}
             <div>
               <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
                 <ShieldCheck className="w-3.5 h-3.5" />
@@ -191,32 +193,6 @@ export function ProfileScreen({
       <section className="exam-surface rounded-xl divide-y divide-stone-100 overflow-hidden">
         <div className="px-4 py-3 flex items-center justify-between gap-3">
           <div>
-            <div className="text-xs font-bold text-stone-900">Interface Sound Effects</div>
-            <div className="text-[11px] text-stone-500">
-              Subtle audio cues for selecting options, marking, or submitting.
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={onToggleSound}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 whitespace-nowrap"
-          >
-            {soundMuted ? (
-              <>
-                <VolumeX className="w-3.5 h-3.5 text-stone-500" />
-                <span>Muted</span>
-              </>
-            ) : (
-              <>
-                <Volume2 className="w-3.5 h-3.5 text-teal-700" />
-                <span>Enabled</span>
-              </>
-            )}
-          </button>
-        </div>
-
-        <div className="px-4 py-3 flex items-center justify-between gap-3">
-          <div>
             <div className="text-xs font-bold text-stone-900">Clear Local Exam History</div>
             <div className="text-[11px] text-stone-500">
               Removes saved attempts, local results, and bookmarks from this browser.
@@ -239,7 +215,7 @@ export function ProfileScreen({
         <h2 className="text-[11px] font-bold uppercase tracking-wider text-stone-500 px-0.5">
           Developer &amp; Contacts
         </h2>
-        <div className="exam-surface rounded-xl p-4 space-y-3.5">
+        <div className="exam-surface rounded-xl p-4 space-y-3">
           <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-teal-800 via-teal-700 to-emerald-700 px-4 py-5 text-center shadow-sm">
             <div className="pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full bg-white/10" />
             <div className="pointer-events-none absolute -bottom-12 -left-8 h-28 w-28 rounded-full bg-white/10" />
@@ -280,17 +256,18 @@ Pusparghya Manna
                 )}
               </button>
             </div>
-
           </div>
 
-          <p role="status" aria-live="polite" className="text-[11px] font-medium min-h-4">
+          {(copiedEmail || copyFailed) && (
+            <p role="status" aria-live="polite" className="text-[11px] font-medium">
             {copiedEmail && <span className="text-emerald-700">Email copied to clipboard.</span>}
             {copyFailed && (
               <span className="text-red-700">
                 Couldn’t copy automatically — please copy it manually: {DEVELOPER_EMAIL}
               </span>
             )}
-          </p>
+            </p>
+          )}
 
           <div className="pt-2.5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
             <span>© {new Date().getFullYear()} PrimeQuiz · Pusparghya Manna</span>
@@ -311,7 +288,6 @@ Pusparghya Manna
         }}
         onClose={() => setResetConfirmOpen(false)}
       />
-
     </div>
   );
 }

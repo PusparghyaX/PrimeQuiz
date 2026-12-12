@@ -5,8 +5,6 @@ import {
   ClipboardList,
   Home,
   User,
-  Volume2,
-  VolumeX,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import type { NavigationTab, TelegramUser } from '../types';
@@ -15,8 +13,6 @@ interface NavigationProps {
   activeTab: NavigationTab;
   onSelectTab: (tab: NavigationTab) => void;
   telegramUser: TelegramUser | null;
-  soundMuted: boolean;
-  onToggleSound: () => void;
 }
 
 const NAV_ITEMS: { id: NavigationTab; label: string; icon: typeof Home }[] = [
@@ -82,8 +78,6 @@ export function Navigation({
   activeTab,
   onSelectTab,
   telegramUser,
-  soundMuted,
-  onToggleSound,
 }: NavigationProps) {
   const profileLabel = telegramUser
     ? [telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')
@@ -186,22 +180,6 @@ export function Navigation({
 
           {/* Compact Utility Actions */}
           <div className="flex items-center gap-1.5 shrink-0">
-            <motion.button
-              type="button"
-              onClick={onToggleSound}
-              whileTap={{ scale: 0.92 }}
-              aria-label={soundMuted ? 'Unmute interface sounds' : 'Mute interface sounds'}
-              aria-pressed={soundMuted}
-              title={soundMuted ? 'Unmute sounds' : 'Mute sounds'}
-              className="min-w-10 min-h-10 rounded-full border border-stone-200 bg-stone-50 text-stone-600 hover:text-stone-900 hover:bg-stone-100 flex items-center justify-center transition-colors"
-            >
-              {soundMuted ? (
-                <VolumeX className="w-3.5 h-3.5" />
-              ) : (
-                <Volume2 className="w-3.5 h-3.5 text-teal-700" />
-              )}
-            </motion.button>
-
             <motion.button
               type="button"
               onClick={() => onSelectTab('profile')}
