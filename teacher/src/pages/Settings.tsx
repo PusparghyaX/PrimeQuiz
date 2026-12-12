@@ -4,6 +4,7 @@ import {
   Check,
   Globe,
   LogOut,
+  Trash2,
   Monitor,
   Send,
   User,
@@ -33,11 +34,29 @@ export function SettingsPage({
   const [name, setName] = useState(teacher.name);
   const [institute, setInstitute] = useState(teacher.institute_name || '');
   const [saving, setSaving] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
 
   useEffect(() => {
     setName(teacher.name);
     setInstitute(teacher.institute_name || '');
   }, [teacher]);
+
+
+  const handleDeleteAccount = async () => {
+    const confirmed = window.confirm(
+      'Delete your account permanently? All your batches, exams, questions, results and diagram images will be deleted. This cannot be undone.'
+    );
+    if (!confirmed) return;
+    setDeletingAccount(true);
+    try {
+      await apiRequest('/api/teacher/account', { method: 'DELETE' });
+      toastSuccess('Account deleted');
+      onLogout();
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Failed to delete account');
+      setDeletingAccount(false);
+    }
+  };
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -170,6 +189,18 @@ export function SettingsPage({
           }
         >
           <LogOut className="w-3.5 h-3.5" /> Sign out
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleDeleteAccount()}
+          disabled={deletingAccount}
+          className={
+            btnD +
+            ' w-full justify-center border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 py-2.5 mt-2 disabled:opacity-60'
+          }
+        >
+          <Trash2 className="w-3.5 h-3.5" />{' '}
+          {deletingAccount ? 'Deleting account…' : 'Delete account'}
         </button>
       </div>
     </div>

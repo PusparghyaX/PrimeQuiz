@@ -7,6 +7,7 @@ import type { R2Bucket, R2ObjectBody, R2PutOptions, WorkerEnv } from '../types.t
 export interface MediaStore {
   put(key: string, bytes: ArrayBuffer, options?: R2PutOptions): Promise<void>;
   get(key: string): Promise<R2ObjectBody | null>;
+  delete(key: string): Promise<void>;
 }
 
 class TigrisMediaStore implements MediaStore {
@@ -75,6 +76,13 @@ class TigrisMediaStore implements MediaStore {
       arrayBuffer: async () => data,
     };
   }
+
+  async delete(key: string): Promise<void> {
+    const res = await this.client.fetch(this.objectUrl(key), { method: 'DELETE' });
+    if (!res.ok && res.status !== 404) {
+      throw new Error(`Tigris delete failed (${res.status})`);
+    }
+  }
 }
 
 export function getMediaStore(env: WorkerEnv): MediaStore {
@@ -85,6 +93,7 @@ export function getMediaStore(env: WorkerEnv): MediaStore {
         await bucket.put(key, bytes, options);
       },
       get: (key) => bucket.get(key),
+      delete: (key) => bucket.delete(key),
     };
   }
   return new TigrisMediaStore(env);

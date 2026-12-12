@@ -14,6 +14,7 @@ import {
   generatePublicCode,
   rankSubmittedAttempts,
 } from '../services/scoring.ts';
+import { getMediaStore } from '../services/mediaStore.ts';
 import type {
   AttemptRow,
   BatchEnrollmentRow,
@@ -34,6 +35,55 @@ export const teacherRoutes = new Hono<{
 }>();
 
 teacherRoutes.use('*', requireTeacherAuth);
+
+const DIAGRAM_URL_COLUMNS = [
+  'question_diagram_url',
+  'option_a_diagram_url',
+  'option_b_diagram_url',
+  'option_c_diagram_url',
+  'option_d_diagram_url',
+] as const;
+
+function mediaKeyFromUrl(url: string | null | undefined): string | null {
+  if (!url || typeof url !== 'string') return null;
+  const trimmed = url.trim();
+  const marker = '/api/media/';
+  const idx = trimmed.indexOf(marker);
+  if (idx === -1) return null;
+  const key = decodeURIComponent(trimmed.slice(idx + marker.length).split(/[?#]/)[0]);
+  return key.startsWith('diagrams/') && !key.includes('..') ? key : null;
+}
+
+async function deleteMediaKeys(env: WorkerEnv, keys: Iterable<string>): Promise<void> {
+  const unique = [...new Set(keys)];
+  if (unique.length === 0) return;
+  const store = getMediaStore(env);
+  await Promise.allSettled(unique.map((key) => store.delete(key)));
+}
+
+async function collectExamMediaKeys(
+  db: WorkerEnv['DB'],
+  examIds: string[]
+): Promise<string[]> {
+  if (examIds.length === 0) return [];
+  const placeholders = examIds.map(() => '?').join(', ');
+  const rows = await db
+    .prepare(
+      `SELECT ${DIAGRAM_URL_COLUMNS.join(', ')} FROM questions WHERE exam_id IN (${placeholders})`
+    )
+    .bind(...examIds)
+    .all<Record<string, string | null>>();
+  const keys: string[] = [];
+  for (const row of rows.results ?? []) {
+    for (const col of DIAGRAM_URL_COLUMNS) {
+      const key = mediaKeyFromUrl(row[col]);
+      if (key) keys.push(key);
+    }
+  }
+  return keys;
+}
+
+
 
 async function ensureTeacherExists(
   db: WorkerEnv['DB'],
@@ -934,6 +984,7 @@ teacherRoutes.delete('/exams/:id', async (c) => {
     return c.json({ error: 'Exam not found' }, 404);
   }
 
+  const mediaKeys = await collectExamMediaKeys(c.env.DB, [id]);
   await c.env.DB.prepare('DELETE FROM questions WHERE exam_id = ?').bind(id).run();
   await c.env.DB.prepare('DELETE FROM attempts WHERE exam_id = ? AND teacher_id = ?')
     .bind(id, auth.uid)
@@ -941,6 +992,7 @@ teacherRoutes.delete('/exams/:id', async (c) => {
   await c.env.DB.prepare('DELETE FROM exams WHERE id = ? AND teacher_id = ?')
     .bind(id, auth.uid)
     .run();
+  await deleteMediaKeys(c.env, mediaKeys);
 
   return c.json({ deleted: true, id });
 });
@@ -1041,6 +1093,7 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
     });
   }
 
+  const oldMediaKeys = await collectExamMediaKeys(c.env.DB, [examId]);
   await c.env.DB.prepare('DELETE FROM questions WHERE exam_id = ?').bind(examId).run();
 
   for (const q of normalized) {
@@ -1077,6 +1130,18 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
   await c.env.DB.prepare('UPDATE exams SET updated_at = ? WHERE id = ? AND teacher_id = ?')
     .bind(Date.now(), examId, auth.uid)
     .run();
+
+  const keptKeys = new Set<string>();
+  for (const q of normalized) {
+    for (const col of DIAGRAM_URL_COLUMNS) {
+      const key = mediaKeyFromUrl(q[col]);
+      if (key) keptKeys.add(key);
+    }
+  }
+  await deleteMediaKeys(
+    c.env,
+    oldMediaKeys.filter((key) => !keptKeys.has(key))
+  );
 
   return c.json({ questions: normalized, count: normalized.length });
 });
@@ -1402,4 +1467,33 @@ teacherRoutes.get('/exams/:id/analytics', async (c) => {
     },
     questionStats,
   });
+});
+
+// Delete teacher account: removes all exams, questions, attempts,
+// batches, enrollments, diagram images, and the teacher row itself.
+teacherRoutes.delete('/account', async (c) => {
+  const auth = c.get('teacher');
+
+  const examsRes = await c.env.DB.prepare('SELECT id FROM exams WHERE teacher_id = ?')
+    .bind(auth.uid)
+    .all<{ id: string }>();
+  const examIds = (examsRes.results ?? []).map((e) => e.id);
+  const mediaKeys = await collectExamMediaKeys(c.env.DB, examIds);
+
+  if (examIds.length > 0) {
+    const placeholders = examIds.map(() => '?').join(', ');
+    await c.env.DB.prepare(`DELETE FROM questions WHERE exam_id IN (${placeholders})`)
+      .bind(...examIds)
+      .run();
+  }
+  await c.env.DB.prepare('DELETE FROM attempts WHERE teacher_id = ?').bind(auth.uid).run();
+  await c.env.DB.prepare('DELETE FROM exams WHERE teacher_id = ?').bind(auth.uid).run();
+  await c.env.DB.prepare('DELETE FROM batch_enrollments WHERE teacher_id = ?')
+    .bind(auth.uid)
+    .run();
+  await c.env.DB.prepare('DELETE FROM batches WHERE teacher_id = ?').bind(auth.uid).run();
+  await c.env.DB.prepare('DELETE FROM teachers WHERE id = ?').bind(auth.uid).run();
+  await deleteMediaKeys(c.env, mediaKeys);
+
+  return c.json({ deleted: true });
 });
