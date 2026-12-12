@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import Aurora from './reactbits/Aurora';
 import BlurText from './reactbits/BlurText';
-import ShinyText from './reactbits/ShinyText';
 
 function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(
@@ -22,7 +21,7 @@ function usePrefersReducedMotion() {
 
 /**
  * Opening screen — shown only while the app actually boots (no fake delay).
- * React Bits Aurora backdrop + BlurText wordmark + ShinyText status.
+ * React Bits Aurora backdrop + BlurText wordmark.
  */
 export function BootLoadingScreen({
   status = 'Preparing your assessments...',
@@ -101,45 +100,7 @@ export function BootLoadingScreen({
           />
         )}
 
-        <motion.p
-          initial={reducedMotion ? false : { opacity: 0, y: 8 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: 0.55, duration: 0.45, ease: 'easeOut' }}
-          className="mt-3 text-[11px] font-semibold uppercase tracking-[0.32em] text-teal-200/80"
-        >
-          Student Exam Portal
-        </motion.p>
 
-        <motion.div
-          initial={reducedMotion ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          transition={{ delay: 0.75, duration: 0.4 }}
-          className="mt-12 flex w-52 flex-col items-center gap-3.5"
-        >
-          <div aria-hidden="true" className="h-1 w-full overflow-hidden rounded-full bg-white/10">
-            {reducedMotion ? (
-              <div className="h-full w-1/2 rounded-full bg-teal-300/80" />
-            ) : (
-              <motion.div
-                className="h-full w-2/5 rounded-full bg-gradient-to-r from-teal-400 to-emerald-300"
-                animate={{ x: ['-110%', '280%'] }}
-                transition={{ duration: 1.25, repeat: Infinity, ease: 'easeInOut' }}
-              />
-            )}
-          </div>
-          <p className="min-h-4 text-xs font-medium text-teal-100/85">
-            {reducedMotion ? (
-              status
-            ) : (
-              <ShinyText
-                text={status}
-                color="rgba(204,251,241,0.75)"
-                shineColor="#ffffff"
-                speed={2.2}
-              />
-            )}
-          </p>
-        </motion.div>
       </div>
     </div>
   );
