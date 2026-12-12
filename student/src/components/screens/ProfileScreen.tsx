@@ -318,19 +318,19 @@ export function ProfileScreen({
           Developer &amp; Contacts
         </h2>
         <div className="exam-surface rounded-xl p-4 space-y-3.5">
-          <div className="flex items-start gap-3">
-            <div className="w-8 h-8 rounded-lg bg-teal-700 text-white flex items-center justify-center shrink-0">
-              <Code2 className="w-4 h-4" />
-            </div>
-            <div className="space-y-0.5">
-              <div className="text-[11px] font-semibold text-teal-700">Developer Credit</div>
-              <h3 className="text-sm font-bold text-stone-900">
-                Built &amp; Maintained by Pusparghya Manna
+          <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-teal-800 via-teal-700 to-emerald-700 px-4 py-5 text-center shadow-sm">
+            <div className="pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full bg-white/10" />
+            <div className="pointer-events-none absolute -bottom-12 -left-8 h-28 w-28 rounded-full bg-white/10" />
+            <div className="relative flex flex-col items-center gap-2">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/30">
+                <Code2 className="w-4.5 h-4.5" />
+              </span>
+              <h3 className="text-[15px] font-bold tracking-tight text-white">
+                Built &amp; Maintained by{' '}
+                <span className="underline decoration-amber-300 decoration-2 underline-offset-4">
+                  Pusparghya Manna
+                </span>
               </h3>
-              <p className="text-[11px] text-stone-600 leading-relaxed">
-                PrimeQuiz Unified Student Exam App — built for fast, distraction-free assessments
-                across web browsers and Telegram Mini Apps.
-              </p>
             </div>
           </div>
 

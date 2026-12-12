@@ -115,9 +115,6 @@ export function ExamsScreen({
       <div className="flex items-end justify-between gap-3">
         <div>
           <h1 className="text-lg sm:text-xl font-bold tracking-tight text-stone-900">All Exams</h1>
-          <p className="text-xs text-stone-600 mt-0.5">
-            Live leaderboard exams, upcoming scheduled tests, and past practice papers.
-          </p>
         </div>
 
         <button
