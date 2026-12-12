@@ -44,6 +44,14 @@ interface LiveExamScreenProps {
   onOpenReview: () => void;
   onAutoSubmit: () => void;
   onTickSecond: () => void;
+  /** Set by the parent when a (auto-)submit attempt failed; enables retry UI. */
+  submitError?: string | null;
+  isSubmitting?: boolean;
+  /** Optional explicit retry handler; defaults to onAutoSubmit. */
+  onRetrySubmit?: () => void;
+  /** e.g. 'saving' | 'saved' | 'offline' | 'error' (free-form tolerated). */
+  syncStatus?: string;
+  syncError?: string | null;
 }
 
 const OPTION_KEYS: OptionKey[] = ['A', 'B', 'C', 'D'];
@@ -64,10 +72,20 @@ export function LiveExamScreen({
   onOpenReview,
   onAutoSubmit,
   onTickSecond,
+  submitError,
+  isSubmitting,
+  onRetrySubmit,
+  syncStatus,
+  syncError,
 }: LiveExamScreenProps) {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [formulaOpen, setFormulaOpen] = useState(false);
   const [scratchpadOpen, setScratchpadOpen] = useState(false);
+  // Count (not boolean): question + option diagrams can each open a lightbox.
+  const [lightboxOpenCount, setLightboxOpenCount] = useState(0);
+  const handleLightboxChange = (open: boolean) =>
+    setLightboxOpenCount((c) => Math.max(0, c + (open ? 1 : -1)));
+  const [retryNonce, setRetryNonce] = useState(0);
 
   const currentQuestion = session.questions[currentIndex];
   const selectedOption = currentQuestion ? answers[currentQuestion.id] : undefined;
@@ -90,6 +108,44 @@ export function LiveExamScreen({
   useEffect(() => {
     autoSubmitFiredRef.current = false;
   }, [session.attemptId]);
+
+  // Latest submit callbacks in a ref so the backoff timer is not reset by
+  // parent re-renders handing us new function identities.
+  const submitCallbacksRef = useRef({ onAutoSubmit, onRetrySubmit });
+  submitCallbacksRef.current = { onAutoSubmit, onRetrySubmit };
+  const retryAttemptRef = useRef(0);
+
+  const fireSubmit = () => {
+    autoSubmitFiredRef.current = true;
+    const { onAutoSubmit: auto, onRetrySubmit: retry } = submitCallbacksRef.current;
+    (retry ?? auto)();
+  };
+
+  // A failed submit must not permanently latch auto-submit: clear the fired
+  // flag and retry with backoff (5s, 10s, 20s, then 20s) while time is out.
+  useEffect(() => {
+    if (!submitError) {
+      retryAttemptRef.current = 0;
+      return;
+    }
+    autoSubmitFiredRef.current = false;
+    if (remainingSeconds > 0 || isSubmitting) return;
+    const delaysMs = [5_000, 10_000, 20_000];
+    const delay = delaysMs[Math.min(retryAttemptRef.current, delaysMs.length - 1)];
+    retryAttemptRef.current += 1;
+    const id = window.setTimeout(() => {
+      if (!autoSubmitFiredRef.current) fireSubmit();
+    }, delay);
+    return () => window.clearTimeout(id);
+    // fireSubmit reads refs only; retryNonce re-arms after a manual retry
+    // whose failure reuses the same error string.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [submitError, remainingSeconds, isSubmitting, retryNonce]);
+
+  const handleRetrySubmit = () => {
+    setRetryNonce((n) => n + 1);
+    fireSubmit();
+  };
 
   // Countdown tick (hard cutoff auto-submit fires once at 0)
   useEffect(() => {
@@ -117,7 +173,17 @@ export function LiveExamScreen({
   // Keyboard shortcuts
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (formulaOpen || scratchpadOpen || paletteOpen || isPaused || !currentQuestion) return;
+      // Never hijack browser/OS shortcuts (Ctrl+A must not select option A).
+      if (e.ctrlKey || e.metaKey || e.altKey) return;
+      if (
+        formulaOpen ||
+        scratchpadOpen ||
+        paletteOpen ||
+        lightboxOpenCount > 0 ||
+        isPaused ||
+        !currentQuestion
+      )
+        return;
       const target = e.target as HTMLElement | null;
       if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) return;
 
@@ -149,6 +215,7 @@ export function LiveExamScreen({
     currentQuestion,
     formulaOpen,
     isPaused,
+    lightboxOpenCount,
     onGoToIndex,
     onSelectAnswer,
     paletteOpen,
@@ -261,6 +328,41 @@ export function LiveExamScreen({
           </div>
 
           <div className="flex items-center gap-1.5 shrink-0">
+            {syncStatus !== undefined && (
+              <span
+                role="status"
+                title={syncError || undefined}
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10.5px] font-semibold ${
+                  syncError || /error|fail/i.test(syncStatus)
+                    ? 'bg-red-50 border-red-200 text-red-700'
+                    : /offline/i.test(syncStatus)
+                    ? 'bg-amber-50 border-amber-200 text-amber-800'
+                    : 'bg-stone-50 border-stone-200 text-stone-600'
+                }`}
+              >
+                <span
+                  aria-hidden="true"
+                  className={`w-1.5 h-1.5 rounded-full ${
+                    syncError || /error|fail/i.test(syncStatus)
+                      ? 'bg-red-500'
+                      : /offline|saving|syncing|pending/i.test(syncStatus)
+                      ? 'bg-amber-500'
+                      : 'bg-emerald-500'
+                  }`}
+                />
+                <span className="hidden min-[480px]:inline">
+                {/error|fail/i.test(syncStatus) || syncError
+                  ? 'Sync error'
+                  : /offline/i.test(syncStatus)
+                  ? 'Offline'
+                  : /saving|syncing|pending/i.test(syncStatus)
+                  ? 'Saving…'
+                  : /saved|synced|online|idle/i.test(syncStatus)
+                  ? 'Saved'
+                  : syncStatus}
+                </span>
+              </span>
+            )}
             {/* Timer */}
             <div
               role="timer"
@@ -354,6 +456,45 @@ export function LiveExamScreen({
         </div>
       </header>
 
+      {submitError ? (
+        <div
+          role="alert"
+          className="bg-red-50 border-b border-red-200 px-3 sm:px-5 py-2.5"
+        >
+          <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
+            <p className="text-xs font-semibold text-red-800 flex items-center gap-1.5 min-w-0">
+              <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+              <span>
+                Submission failed: {submitError} Your answers are still saved on this
+                device — retrying automatically.
+              </span>
+            </p>
+            <button
+              type="button"
+              onClick={handleRetrySubmit}
+              disabled={isSubmitting}
+              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-red-700 hover:bg-red-800 disabled:opacity-60 text-white text-xs font-semibold shrink-0"
+            >
+              <Send className="w-3 h-3" />
+              <span>{isSubmitting ? 'Retrying…' : 'Retry submit'}</span>
+            </button>
+          </div>
+        </div>
+      ) : isSubmitting ? (
+        <div role="status" className="bg-teal-50 border-b border-teal-200 px-3 sm:px-5 py-2">
+          <p className="max-w-5xl mx-auto text-xs font-semibold text-teal-800">
+            Submitting your answers…
+          </p>
+        </div>
+      ) : syncError ? (
+        <div role="alert" className="bg-amber-50 border-b border-amber-200 px-3 sm:px-5 py-2">
+          <p className="max-w-5xl mx-auto text-xs font-semibold text-amber-900">
+            Couldn’t sync your latest answers ({syncError}). They remain saved on this
+            device and will sync when the connection returns.
+          </p>
+        </div>
+      ) : null}
+
       {/* Main Split Workspace */}
       <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-5 py-3.5 pb-18 lg:pb-6">
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_250px] gap-4 items-start">
@@ -383,7 +524,7 @@ export function LiveExamScreen({
             </div>
 
             {/* Question Text */}
-            <div className="text-sm sm:text-[15px] font-medium text-stone-900 leading-relaxed">
+            <div className="text-sm sm:text-[15px] font-medium text-stone-900 leading-relaxed whitespace-pre-line">
               {currentQuestion.question_text}
             </div>
 
@@ -394,6 +535,7 @@ export function LiveExamScreen({
                 alt={`Diagram for Question ${currentIndex + 1}`}
                 caption={currentQuestion.question_diagram_caption}
                 variant="question"
+                onLightboxChange={handleLightboxChange}
               />
             )}
 
@@ -446,7 +588,7 @@ export function LiveExamScreen({
                         {isSelected ? <Check className="w-3.5 h-3.5" /> : key}
                       </span>
                       <div className="flex-1 min-w-0">
-                        <div className="text-[13px] sm:text-sm font-medium text-stone-900 leading-snug">
+                        <div className="text-[13px] sm:text-sm font-medium text-stone-900 leading-snug whitespace-pre-line">
                           {optionText}
                         </div>
                         {optionDiagram && (
@@ -454,6 +596,7 @@ export function LiveExamScreen({
                             src={optionDiagram}
                             alt={`Option ${key} diagram`}
                             variant="option"
+                            onLightboxChange={handleLightboxChange}
                           />
                         )}
                       </div>
@@ -684,7 +827,7 @@ export function LiveExamScreen({
         defaultCategory={defaultFormulaCategory}
       />
 
-      <ScratchpadModal open={scratchpadOpen} onClose={() => setScratchpadOpen(false)} />
+      <ScratchpadModal open={scratchpadOpen} onClose={() => setScratchpadOpen(false)} questionId={session.questions[currentIndex]?.id} />
     </div>
   );
 }

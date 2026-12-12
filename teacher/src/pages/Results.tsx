@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -12,7 +12,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { apiDownloadCsv, apiRequest, resolveMediaUrl } from '../api';
+import { apiRequest, resolveMediaUrl } from '../api';
 import { MathText } from '../components/MathText';
 import { AnimatedCheckIcon } from '../components/ui/AnimatedIcons';
 import {
@@ -63,6 +63,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
     [exams, activeBatchId]
   );
 
+  // Respect the active batch filter even for deep-linked examIds.
   const selectedExam = useMemo(
     () => visibleExams.find((e) => e.id === selectedExamId) || null,
     [visibleExams, selectedExamId]
@@ -73,40 +74,24 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
     if (paramId) setSelectedExamId(paramId);
   }, [searchParams]);
 
-  // If the teacher switches the active batch filter and the previously selected exam
-  // belongs to another batch, clear the selection so the UI reflects the active batch.
-  useEffect(() => {
-    if (!selectedExamId) return;
-    if (exams.length > 0 && !visibleExams.some((e) => e.id === selectedExamId)) {
-      setSelectedExamId('');
-      setResults([]);
-      setAnalytics(null);
-      if (searchParams.get('examId')) {
-        setSearchParams({}, { replace: true });
-      }
-    }
-  }, [activeBatchId, exams.length, visibleExams, selectedExamId, searchParams, setSearchParams]);
-
   const loadSeqRef = useRef(0);
-  const activeAbortRef = useRef<AbortController | null>(null);
+  const loadAbortRef = useRef<AbortController | null>(null);
 
-  const loadExamResults = useCallback(async (examId: string) => {
-    activeAbortRef.current?.abort();
+  const loadExamResults = async (examId: string) => {
     const seq = ++loadSeqRef.current;
-
+    loadAbortRef.current?.abort();
     if (!examId) {
       setResults([]);
       setAnalytics(null);
       setLoading(false);
       return;
     }
-
     const controller = new AbortController();
-    activeAbortRef.current = controller;
-    setLoading(true);
+    loadAbortRef.current = controller;
+    // Clear previous exam's data so stale analytics never show under a new exam.
     setResults([]);
     setAnalytics(null);
-
+    setLoading(true);
     try {
       const [resData, anaData] = await Promise.all([
         apiRequest<{ results: AttemptSummary[] }>(
@@ -118,39 +103,23 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
           { signal: controller.signal }
         ),
       ]);
-      if (seq !== loadSeqRef.current || controller.signal.aborted) return;
+      if (seq !== loadSeqRef.current) return;
       setResults(resData.results || []);
       setAnalytics(anaData);
     } catch (err) {
-      if (
-        seq !== loadSeqRef.current ||
-        controller.signal.aborted ||
-        (err instanceof DOMException && err.name === 'AbortError')
-      ) {
-        return;
-      }
+      if (seq !== loadSeqRef.current) return;
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       toastError(err instanceof Error ? err.message : 'Failed to load results');
     } finally {
-      if (seq === loadSeqRef.current) {
-        setLoading(false);
-      }
+      if (seq === loadSeqRef.current) setLoading(false);
     }
-  }, []);
+  };
 
   useEffect(() => {
-    if (selectedExam) {
-      void loadExamResults(selectedExam.id);
-    } else {
-      activeAbortRef.current?.abort();
-      loadSeqRef.current += 1;
-      setResults([]);
-      setAnalytics(null);
-      setLoading(false);
+    if (selectedExamId) {
+      void loadExamResults(selectedExamId);
     }
-    return () => {
-      activeAbortRef.current?.abort();
-    };
-  }, [selectedExam, loadExamResults]);
+  }, [selectedExamId]);
 
   const rankedCount = useMemo(
     () => results.filter((r) => r.attempt_mode !== 'practice').length,
@@ -183,7 +152,10 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
     return { avgPct, passRate, buckets, highestPct };
   }, [filteredResults]);
 
+  const detailSeqRef = useRef(0);
+
   const openAttemptDetail = async (attempt: AttemptSummary) => {
+    const seq = ++detailSeqRef.current;
     setDetailAttempt(attempt);
     setDetailQuestions([]);
     setDetailOpen(true);
@@ -193,12 +165,14 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
         attempt: AttemptSummary;
         questions: DetailedQuestionAttempt[];
       }>(`/api/teacher/attempts/${attempt.id}`);
+      if (seq !== detailSeqRef.current) return;
       setDetailAttempt({ ...attempt, ...data.attempt });
       setDetailQuestions(data.questions || []);
     } catch (err) {
+      if (seq !== detailSeqRef.current) return;
       toastError(err instanceof Error ? err.message : 'Failed to load attempt details');
     } finally {
-      setDetailLoading(false);
+      if (seq === detailSeqRef.current) setDetailLoading(false);
     }
   };
 
@@ -228,7 +202,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
       ...source.map((r, i) =>
         r.attempt_mode === 'practice'
           ? `• ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} [Practice] — ${r.score}/${r.max_score} (${r.percentage}%)`
-          : `${r.rank ?? i + 1}. ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} — ${r.score}/${r.max_score} (${r.percentage}%)`
+          : `${i + 1}. ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} — ${r.score}/${r.max_score} (${r.percentage}%)`
       ),
     ];
     try {
@@ -241,17 +215,72 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
     }
   };
 
-  const exportCsv = async () => {
-    if (!selectedExam) return;
-    try {
-      await apiDownloadCsv(
-        `/api/teacher/results/export?examId=${encodeURIComponent(selectedExam.id)}`,
-        `${selectedExam.public_code}-results.csv`
+  // Export exactly the rows on screen (channel + mode filters applied),
+  // generated client-side from the already-loaded results.
+  const exportCsv = () => {
+    if (!selectedExam || filteredResults.length === 0) return;
+    const escapeCell = (value: string | number) => {
+      let text = String(value ?? '');
+      // Neutralize spreadsheet formula injection.
+      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+      return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    };
+    const header = [
+      'Rank',
+      'Mode',
+      'Student Name',
+      'Roll Number',
+      'Channel',
+      'Telegram Handle',
+      'Exam Title',
+      'Exam Code',
+      'Score',
+      'Max Score',
+      'Percentage',
+      'Correct',
+      'Wrong',
+      'Skipped',
+      'Time (sec)',
+      'Status',
+      'Submitted At',
+    ];
+    const lines = [header.map(escapeCell).join(',')];
+    filteredResults.forEach((r, i) => {
+      const isPractice = r.attempt_mode === 'practice';
+      lines.push(
+        [
+          isPractice ? '' : i + 1,
+          isPractice ? 'Practice' : 'Ranked',
+          r.student_name,
+          r.student_roll || '',
+          r.student_type,
+          r.student_username ? `@${r.student_username}` : '',
+          selectedExam.title,
+          selectedExam.public_code,
+          r.score,
+          r.max_score,
+          `${r.percentage}%`,
+          r.correct_count,
+          r.wrong_count,
+          r.skipped_count,
+          r.time_taken_seconds,
+          r.status,
+          r.submitted_at ? new Date(r.submitted_at).toISOString() : '',
+        ]
+          .map(escapeCell)
+          .join(',')
       );
-      toastSuccess('CSV exported');
-    } catch (err) {
-      toastError(err instanceof Error ? err.message : 'CSV export failed');
-    }
+    });
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${selectedExam.public_code}-results.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    toastSuccess('CSV exported');
   };
 
   // VIEW 1: Exam List Drill-Down
@@ -350,7 +379,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
           <button
             type="button"
             disabled={filteredResults.length === 0}
-            onClick={() => void exportCsv()}
+            onClick={exportCsv}
             className={btnS + ' !py-1.5 !px-2.5 text-[11px]'}
           >
             <Download className="w-3.5 h-3.5" /> CSV

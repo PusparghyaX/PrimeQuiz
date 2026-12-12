@@ -1,7 +1,8 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { BookMarked, Search, X } from 'lucide-react';
 import { FORMULA_SHEET_ITEMS } from '../data/formulaSheet';
 import type { FormulaItem } from '../types';
+import { Modal } from './Modal';
 
 interface FormulaSheetModalProps {
   open: boolean;
@@ -25,6 +26,12 @@ export function FormulaSheetModal({
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<'All' | FormulaItem['category']>(defaultCategory);
 
+  // Re-sync to the subject's default category every time the sheet opens,
+  // not just on first mount.
+  useEffect(() => {
+    if (open) setCategory(defaultCategory);
+  }, [open, defaultCategory]);
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return FORMULA_SHEET_ITEMS.filter((item) => {
@@ -38,20 +45,14 @@ export function FormulaSheetModal({
     });
   }, [query, category]);
 
-  if (!open) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Formula Sheet and Constants"
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-stone-950/60 flex items-center justify-center p-4"
+    <Modal
+      open={open}
+      onClose={onClose}
+      label="Formula Sheet and Constants"
+      maxWidthClass="max-w-2xl"
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-2xl max-h-[85vh] bg-white rounded-2xl border border-stone-200 shadow-2xl flex flex-col overflow-hidden"
-      >
+      <div className="flex flex-col min-h-0 max-h-[85dvh]">
         <div className="px-5 py-4 border-b border-stone-200 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center">
@@ -74,7 +75,7 @@ export function FormulaSheetModal({
 
         <div className="px-5 py-3 border-b border-stone-100 bg-stone-50 space-y-3">
           <div className="relative">
-            <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -transtone-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={query}
@@ -102,7 +103,7 @@ export function FormulaSheetModal({
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto p-5 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto p-5 space-y-3">
           {filtered.length === 0 ? (
             <div className="text-center py-10 text-sm text-stone-500">
               No matching formulas found for &ldquo;{query}&rdquo;.
@@ -126,6 +127,6 @@ export function FormulaSheetModal({
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

@@ -103,8 +103,13 @@ export function AuthRecoveryPage() {
               <form onSubmit={handleCompleteReset} className="space-y-3">
                 <div className={inpIconWrap}>
                   <Lock className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
+                  <label htmlFor="recovery-new-password" className="sr-only">
+                    New password
+                  </label>
                   <input
+                    id="recovery-new-password"
                     type="password"
+                    autoComplete="new-password"
                     required
                     minLength={6}
                     value={newPassword}
@@ -115,8 +120,13 @@ export function AuthRecoveryPage() {
                 </div>
                 <div className={inpIconWrap}>
                   <Lock className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
+                  <label htmlFor="recovery-confirm-password" className="sr-only">
+                    Confirm new password
+                  </label>
                   <input
+                    id="recovery-confirm-password"
                     type="password"
+                    autoComplete="new-password"
                     required
                     minLength={6}
                     value={confirmPassword}
@@ -150,8 +160,13 @@ export function AuthRecoveryPage() {
               <form onSubmit={handleRequestReset} className="space-y-3">
                 <div className={inpIconWrap}>
                   <Mail className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
+                  <label htmlFor="recovery-email" className="sr-only">
+                    Email
+                  </label>
                   <input
+                    id="recovery-email"
                     type="email"
+                    autoComplete="email"
                     required
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}

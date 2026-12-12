@@ -14,6 +14,13 @@ import {
   normalizeAnswersMap,
   rankSubmittedAttempts,
 } from '../services/scoring.ts';
+import {
+  chunkArray,
+  clientIp,
+  isUniqueConstraintError,
+  readJsonBody,
+} from '../services/http.ts';
+import { rateLimitResponse } from '../services/rateLimit.ts';
 import { sendTelegramResultReceipt } from '../services/telegramNotify.ts';
 import type {
   AttemptMode,
@@ -79,11 +86,6 @@ function sanitizeClientId(raw: unknown): string | null {
   return trimmed;
 }
 
-function isUniqueConstraintError(err: unknown): boolean {
-  const msg = err instanceof Error ? err.message : String(err);
-  return /UNIQUE constraint failed/i.test(msg);
-}
-
 function matchesWebsiteStudent(
   attempt: Pick<AttemptRow, 'student_client_id' | 'student_name' | 'student_roll'>,
   candidate: { clientId: string; normalizedName: string; normalizedRoll: string }
@@ -92,105 +94,12 @@ function matchesWebsiteStudent(
     return true;
   }
   const attemptRoll = normalizeRollPart(attempt.student_roll || '');
-  if (candidate.normalizedRoll && attemptRoll && attemptRoll === candidate.normalizedRoll) {
-    return true;
-  }
   const attemptName = normalizeIdentityPart(attempt.student_name || '');
+  // Require name AND roll together — roll alone would let anyone block or
+  // impersonate a classmate who shares/knows the roll number.
   return (
     attemptName === candidate.normalizedName && attemptRoll === candidate.normalizedRoll
   );
-}
-
-// Narrow server-side grace window (5s) for in-flight submissions triggered right at countdown zero.
-// Any client answers sent after effectiveDeadline + LATE_SUBMISSION_GRACE_MS are ignored in favor
-// of the last server-persisted answers_json.
-const LATE_SUBMISSION_GRACE_MS = 5_000;
-const MAX_PRACTICE_PAUSE_MS = 4 * 60 * 60 * 1000;
-
-function parseStoredAnswers(answersJson: string | null | undefined): Record<string, string> {
-  try {
-    const parsed = JSON.parse(answersJson || '{}') as Record<string, string>;
-    return parsed && typeof parsed === 'object' ? parsed : {};
-  } catch {
-    return {};
-  }
-}
-
-function resolveEffectiveDeadline(
-  attempt: Pick<AttemptRow, 'expires_at'>,
-  exam: Pick<ExamRow, 'ends_at'>,
-  attemptMode: AttemptMode
-): number {
-  if (attemptMode === 'ranked' && exam.ends_at) {
-    return Math.min(attempt.expires_at, exam.ends_at);
-  }
-  return attempt.expires_at;
-}
-
-function maskStudentRoll(roll: string): string {
-  const trimmed = roll.trim();
-  if (!trimmed) return '';
-  if (trimmed.length <= 3) {
-    return '*'.repeat(trimmed.length);
-  }
-  return `***${trimmed.slice(-3)}`;
-}
-
-async function buildAlreadySubmittedResult(params: {
-  db: WorkerEnv['DB'];
-  attempt: AttemptRow;
-  exam: ExamRow;
-  questions: QuestionRow[];
-}) {
-  const { db, attempt, exam, questions } = params;
-  const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
-  const countsForLeaderboard = attemptMode === 'ranked';
-  const existingAnswers = parseStoredAnswers(attempt.answers_json);
-  const existingCalc = calculateExamScore(exam, questions, existingAnswers);
-
-  let myRank: number | null = null;
-  let totalRankedSubmitted = 0;
-  if (countsForLeaderboard) {
-    const allSubmittedRes = await db
-      .prepare(
-        'SELECT id, score, time_taken_seconds, submitted_at, attempt_mode FROM attempts WHERE exam_id = ? AND status = ?'
-      )
-      .bind(exam.id, 'submitted')
-      .all<Pick<AttemptRow, 'id' | 'score' | 'time_taken_seconds' | 'submitted_at' | 'attempt_mode'>>();
-    const ranked = rankSubmittedAttempts(allSubmittedRes.results);
-    totalRankedSubmitted = ranked.length;
-    myRank = ranked.find((r) => r.id === attempt.id)?.rank ?? null;
-  }
-
-  return {
-    attemptId: attempt.id,
-    attemptMode,
-    countsForLeaderboard,
-    autoSubmitted: Boolean(attempt.auto_submitted),
-    alreadySubmitted: true,
-    scorecard: {
-      score: attempt.score,
-      maxScore: attempt.max_score,
-      percentage: existingCalc.percentage,
-      correctCount: attempt.correct_count,
-      wrongCount: attempt.wrong_count,
-      skippedCount: attempt.skipped_count,
-      rank: myRank,
-      totalSubmitted: totalRankedSubmitted,
-      timeTakenSeconds: attempt.time_taken_seconds,
-    },
-    solutions: exam.show_solutions_after
-      ? questions.map((q) => {
-          const item = existingCalc.breakdown.find((b) => b.questionId === q.id);
-          return {
-            ...q,
-            selected_option: item?.selectedOption ?? null,
-            result_status: item?.status ?? 'skipped',
-            marks_awarded: item?.marksAwarded ?? 0,
-          };
-        })
-      : null,
-  };
 }
 
 async function finalizeAttemptSubmission(params: {
@@ -207,21 +116,23 @@ async function finalizeAttemptSubmission(params: {
   const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
   const countsForLeaderboard = attemptMode === 'ranked';
 
-  const cleanAnswers = normalizeAnswersMap(rawAnswers);
+  const cleanAnswers = normalizeAnswersMap(
+    rawAnswers,
+    new Set(questions.map((q) => q.id))
+  );
   const calc = calculateExamScore(exam, questions, cleanAnswers);
   const submittedAt = Date.now();
   const maxDurationSeconds = Math.max(1, Math.round((exam.duration_minutes || 1) * 60));
   const actualElapsed = Math.max(1, Math.round((submittedAt - attempt.started_at) / 1000));
   const cappedElapsed = Math.min(actualElapsed, maxDurationSeconds);
 
-  // Atomic conditional transition: only one concurrent request can transition in_progress -> submitted.
   const updateRes = await db
     .prepare(
       `UPDATE attempts SET
         status = ?, auto_submitted = ?, answers_json = ?, score = ?, max_score = ?,
         correct_count = ?, wrong_count = ?, skipped_count = ?,
         submitted_at = ?, time_taken_seconds = ?
-       WHERE id = ? AND status = ?`
+       WHERE id = ? AND status = 'in_progress'`
     )
     .bind(
       'submitted',
@@ -234,19 +145,55 @@ async function finalizeAttemptSubmission(params: {
       calc.skippedCount,
       submittedAt,
       cappedElapsed,
-      attempt.id,
-      'in_progress'
+      attempt.id
     )
     .run();
 
   if ((updateRes.meta?.changes ?? 0) === 0) {
-    const latest = await db
+    // Lost the finalize race: another submit/auto-submit already graded
+    // this attempt. Return the stored result without re-grading or
+    // re-sending the Telegram receipt.
+    const existing = await db
       .prepare('SELECT * FROM attempts WHERE id = ?')
       .bind(attempt.id)
       .first<AttemptRow>();
-    if (latest) {
-      return buildAlreadySubmittedResult({ db, attempt: latest, exam, questions });
+    const stored = existing ?? attempt;
+    let storedAnswers: Record<string, string> = {};
+    try {
+      storedAnswers = JSON.parse(stored.answers_json || '{}') as Record<string, string>;
+    } catch {
+      storedAnswers = {};
     }
+    const storedCalc = calculateExamScore(exam, questions, storedAnswers);
+    return {
+      attemptId: attempt.id,
+      attemptMode,
+      countsForLeaderboard,
+      autoSubmitted: Boolean(stored.auto_submitted),
+      alreadySubmitted: true,
+      scorecard: {
+        score: stored.score,
+        maxScore: stored.max_score,
+        percentage: storedCalc.percentage,
+        correctCount: stored.correct_count,
+        wrongCount: stored.wrong_count,
+        skippedCount: stored.skipped_count,
+        rank: null,
+        totalSubmitted: 0,
+        timeTakenSeconds: stored.time_taken_seconds,
+      },
+      solutions: exam.show_solutions_after
+        ? questions.map((q) => {
+            const item = storedCalc.breakdown.find((b) => b.questionId === q.id);
+            return {
+              ...q,
+              selected_option: item?.selectedOption ?? null,
+              result_status: item?.status ?? 'skipped',
+              marks_awarded: item?.marksAwarded ?? 0,
+            };
+          })
+        : null,
+    };
   }
 
   let myRank: number | null = null;
@@ -325,6 +272,10 @@ async function finalizeAttemptSubmission(params: {
 
 // 1. Public Exam Metadata
 studentRoutes.get('/exam/:public_code/meta', async (c) => {
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `code-lookup:ip:${clientIp(c)}`, limit: 1000, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
   const code = c.req.param('public_code').trim().toUpperCase();
   const exam = await c.env.DB.prepare('SELECT * FROM exams WHERE public_code = ?')
     .bind(code)
@@ -423,30 +374,19 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     );
   }
 
-  const attemptMode: AttemptMode = gate.mode;
-  const countsForLeaderboard = attemptMode === 'ranked';
+  let attemptMode: AttemptMode = gate.mode;
   const tgLink = buildTelegramExamLink(c.env.BOT_USERNAME, c.env.APP_SHORT_NAME, exam.public_code);
 
-  let body: {
+  const parsed = await readJsonBody<{
     studentName?: string;
     studentRoll?: string;
     studentClientId?: string;
     resumeSessionToken?: string;
     name?: string;
     roll_number?: string;
-  } = {};
-  try {
-    body = (await c.req.json()) as {
-      studentName?: string;
-      studentRoll?: string;
-      studentClientId?: string;
-      resumeSessionToken?: string;
-      name?: string;
-      roll_number?: string;
-    };
-  } catch {
-    // Allowed for Telegram mode where identity comes from initData
-  }
+  }>(c, { allowEmpty: true });
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
   let studentType: 'telegram' | 'website';
   let studentTgId: string | null = null;
@@ -625,6 +565,17 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     );
   }
 
+  // A student who already took this exam in practice mode (solutions shown)
+  // can never take a ranked attempt on it afterwards, even if the teacher
+  // reopens/extends the window — their attempt stays practice/unranked.
+  if (
+    attemptMode === 'ranked' &&
+    priorAttempts.some((p) => p.status === 'submitted' && p.attempt_mode === 'practice')
+  ) {
+    attemptMode = 'practice';
+  }
+  const countsForLeaderboard = attemptMode === 'ranked';
+
   // Single-attempt lock for official ranked attempts (both Telegram AND Website delivery)
   if (countsForLeaderboard && !exam.allow_multiple_attempts) {
     const priorRanked = priorAttempts.find(
@@ -733,10 +684,12 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
 // 2b. Live Progress Autosave + Server-Enforced Hard Cutoff Auto-Submit & Kickout
 studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
   const attemptId = c.req.param('attemptId');
-  const body = (await c.req.json()) as {
+  const parsed = await readJsonBody<{
     sessionToken?: string;
     answers?: Record<string, string | null>;
-  };
+  }>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
   const token = (body.sessionToken || c.req.header('x-attempt-token') || '').trim();
   if (!token) {
@@ -773,33 +726,58 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
   const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
 
   if (attempt.status === 'submitted') {
-    const already = await buildAlreadySubmittedResult({
-      db: c.env.DB,
-      attempt,
-      exam,
-      questions: questionsRes.results,
-    });
+    const existingAnswers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
+    const existingCalc = calculateExamScore(exam, questionsRes.results, existingAnswers);
     return c.json({
       saved: true,
+      autoSubmitted: true,
       kickedOut: true,
+      alreadySubmitted: true,
       reason: 'ALREADY_SUBMITTED',
-      ...already,
+      attemptMode,
+      countsForLeaderboard: attemptMode === 'ranked',
+      scorecard: {
+        score: attempt.score,
+        maxScore: attempt.max_score,
+        percentage: existingCalc.percentage,
+        correctCount: attempt.correct_count,
+        wrongCount: attempt.wrong_count,
+        skippedCount: attempt.skipped_count,
+        timeTakenSeconds: attempt.time_taken_seconds,
+      },
+      solutions: exam.show_solutions_after ? questionsRes.results : null,
     });
   }
 
-  const cleanAnswers = normalizeAnswersMap(body.answers);
+  const questionIds = new Set(questionsRes.results.map((q) => q.id));
+  let savedAnswers: Record<string, string> = {};
+  try {
+    savedAnswers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
+  } catch {
+    savedAnswers = {};
+  }
+  // Merge into the autosaved answers instead of replacing wholesale;
+  // an explicit null clears that question's answer.
+  const mergedAnswers: Record<string, string> = { ...savedAnswers };
+  if (body.answers && typeof body.answers === 'object') {
+    for (const [qId, val] of Object.entries(body.answers)) {
+      if (!questionIds.has(qId)) continue;
+      if (val === null) {
+        delete mergedAnswers[qId];
+      } else if (typeof val === 'string' && ['A', 'B', 'C', 'D'].includes(val.toUpperCase())) {
+        mergedAnswers[qId] = val.toUpperCase();
+      }
+    }
+  }
+  const cleanAnswers = normalizeAnswersMap(mergedAnswers, questionIds);
   const now = Date.now();
-  const effectiveDeadline = resolveEffectiveDeadline(attempt, exam, attemptMode);
   const hardWindowClosed =
     attemptMode === 'ranked' && Boolean(exam.ends_at && now >= exam.ends_at);
-  const timeExpired = now >= effectiveDeadline || hardWindowClosed;
+  const timeExpired = now >= attempt.expires_at || hardWindowClosed;
 
   if (timeExpired) {
-    // Reject late client answers sent beyond the narrow boundary grace window;
-    // grade the last server-persisted answers_json instead.
-    const pastGrace = now > effectiveDeadline + LATE_SUBMISSION_GRACE_MS;
-    const answersToGrade = pastGrace ? parseStoredAnswers(attempt.answers_json) : cleanAnswers;
-
+    // Past the deadline only the last autosaved answers count; answers in
+    // this late request are ignored.
     const result = await finalizeAttemptSubmission({
       db: c.env.DB,
       botToken: c.env.BOT_TOKEN,
@@ -807,44 +785,23 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
       attempt,
       exam,
       questions: questionsRes.results,
-      rawAnswers: answersToGrade,
+      rawAnswers: savedAnswers,
       autoSubmitted: true,
     });
 
     return c.json({
       saved: true,
       kickedOut: true,
-      lateAnswersIgnored: pastGrace,
       reason: hardWindowClosed ? 'WINDOW_ENDED' : 'TIME_ENDED',
       ...result,
     });
   }
 
-  const saveRes = await c.env.DB.prepare(
-    'UPDATE attempts SET answers_json = ? WHERE id = ? AND status = ?'
+  await c.env.DB.prepare(
+    "UPDATE attempts SET answers_json = ? WHERE id = ? AND status = 'in_progress'"
   )
-    .bind(JSON.stringify(cleanAnswers), attempt.id, 'in_progress')
+    .bind(JSON.stringify(cleanAnswers), attempt.id)
     .run();
-
-  if ((saveRes.meta?.changes ?? 0) === 0) {
-    const latest = await c.env.DB.prepare('SELECT * FROM attempts WHERE id = ?')
-      .bind(attempt.id)
-      .first<AttemptRow>();
-    if (latest) {
-      const already = await buildAlreadySubmittedResult({
-        db: c.env.DB,
-        attempt: latest,
-        exam,
-        questions: questionsRes.results,
-      });
-      return c.json({
-        saved: true,
-        kickedOut: true,
-        reason: 'ALREADY_SUBMITTED',
-        ...already,
-      });
-    }
-  }
 
   return c.json({
     saved: true,
@@ -857,82 +814,16 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
   });
 });
 
-// 2c. Extend Server Deadline After Practice Pause (Practice Mode Only — Never Ranked)
-studentRoutes.post('/attempts/:attemptId/practice-extend', async (c) => {
-  const attemptId = c.req.param('attemptId');
-  const body = (await c.req.json().catch(() => ({}))) as {
-    sessionToken?: string;
-    pauseDurationMs?: number;
-  };
-
-  const token = (body.sessionToken || c.req.header('x-attempt-token') || '').trim();
-  if (!token) {
-    return c.json({ error: 'Missing attempt sessionToken' }, 401);
-  }
-
-  const attempt = await c.env.DB.prepare('SELECT * FROM attempts WHERE id = ?')
-    .bind(attemptId)
-    .first<AttemptRow>();
-
-  if (!attempt) {
-    return c.json({ error: 'Attempt not found' }, 404);
-  }
-
-  const tokenHash = await sha256Hex(token);
-  if (tokenHash !== attempt.session_token_hash) {
-    return c.json({ error: 'Invalid sessionToken for attempt' }, 403);
-  }
-
-  if (attempt.attempt_mode !== 'practice') {
-    return c.json({ error: 'Timer pause is only allowed in unranked practice attempts' }, 403);
-  }
-
-  if (attempt.status !== 'in_progress') {
-    return c.json({ error: 'Attempt has already been submitted' }, 409);
-  }
-
-  const exam = await c.env.DB.prepare('SELECT * FROM exams WHERE id = ?')
-    .bind(attempt.exam_id)
-    .first<ExamRow>();
-
-  if (!exam) {
-    return c.json({ error: 'Exam not found' }, 404);
-  }
-
-  const rawDelta = typeof body.pauseDurationMs === 'number' && Number.isFinite(body.pauseDurationMs)
-    ? body.pauseDurationMs
-    : 0;
-  const clampedDelta = Math.max(0, Math.min(Math.round(rawDelta), MAX_PRACTICE_PAUSE_MS));
-  const now = Date.now();
-  const maxAllowedExpiresAt = now + Math.max(1, exam.duration_minutes) * 60 * 1000;
-  const nextExpiresAt = Math.min(attempt.expires_at + clampedDelta, maxAllowedExpiresAt);
-
-  const updateRes = await c.env.DB.prepare(
-    'UPDATE attempts SET expires_at = ? WHERE id = ? AND status = ?'
-  )
-    .bind(nextExpiresAt, attempt.id, 'in_progress')
-    .run();
-
-  if ((updateRes.meta?.changes ?? 0) === 0) {
-    return c.json({ error: 'Attempt has already been submitted' }, 409);
-  }
-
-  return c.json({
-    ok: true,
-    serverNow: now,
-    expiresAt: nextExpiresAt,
-    remainingSeconds: Math.max(0, Math.ceil((nextExpiresAt - now) / 1000)),
-  });
-});
-
 // 3. Atomic Submission, Grading & Async Telegram Receipt
 studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
   const attemptId = c.req.param('attemptId');
-  const body = (await c.req.json()) as {
+  const parsed = await readJsonBody<{
     sessionToken?: string;
     answers?: Record<string, string | null>;
     autoSubmitted?: boolean;
-  };
+  }>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
   const token = (body.sessionToken || c.req.header('x-attempt-token') || '').trim();
   if (!token) {
@@ -969,26 +860,46 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
   const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
 
   if (attempt.status === 'submitted') {
-    const already = await buildAlreadySubmittedResult({
-      db: c.env.DB,
-      attempt,
-      exam,
-      questions: questionsRes.results,
+    const existingAnswers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
+    const existingCalc = calculateExamScore(exam, questionsRes.results, existingAnswers);
+    return c.json({
+      attemptId: attempt.id,
+      attemptMode,
+      countsForLeaderboard: attemptMode === 'ranked',
+      autoSubmitted: Boolean(attempt.auto_submitted),
+      alreadySubmitted: true,
+      scorecard: {
+        score: attempt.score,
+        maxScore: attempt.max_score,
+        percentage: existingCalc.percentage,
+        correctCount: attempt.correct_count,
+        wrongCount: attempt.wrong_count,
+        skippedCount: attempt.skipped_count,
+        rank: null,
+        timeTakenSeconds: attempt.time_taken_seconds,
+      },
+      solutions: exam.show_solutions_after ? questionsRes.results : null,
     });
-    return c.json(already);
   }
 
   const now = Date.now();
-  const effectiveDeadline = resolveEffectiveDeadline(attempt, exam, attemptMode);
-  const pastGrace = now > effectiveDeadline + LATE_SUBMISSION_GRACE_MS;
-  const isAuto = Boolean(body.autoSubmitted) || now >= effectiveDeadline;
-
-  // Enforce server-side deadline: late answers sent after expiry + grace window are ignored
-  // and only the last server-persisted answers_json are graded.
-  const answersToGrade =
-    pastGrace || body.answers === undefined
-      ? parseStoredAnswers(attempt.answers_json)
-      : body.answers;
+  const hardWindowClosed =
+    attemptMode === 'ranked' && Boolean(exam.ends_at && now >= exam.ends_at);
+  const pastDeadline = now >= attempt.expires_at || hardWindowClosed;
+  const isAuto = Boolean(body.autoSubmitted) || pastDeadline;
+  let savedAnswers: Record<string, string> = {};
+  try {
+    savedAnswers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
+  } catch {
+    savedAnswers = {};
+  }
+  // After the deadline, only the last autosaved answers are graded —
+  // answers supplied in a late submit are ignored.
+  const fallbackAnswers = pastDeadline
+    ? savedAnswers
+    : body.answers !== undefined
+      ? body.answers
+      : savedAnswers;
 
   const result = await finalizeAttemptSubmission({
     db: c.env.DB,
@@ -997,24 +908,34 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
     attempt,
     exam,
     questions: questionsRes.results,
-    rawAnswers: answersToGrade,
+    rawAnswers: fallbackAnswers,
     autoSubmitted: isAuto,
   });
 
-  return c.json({
-    ...result,
-    ...(pastGrace ? { lateAnswersIgnored: true } : {}),
-  });
+  return c.json(result);
 });
 
 // 4. Official Exam Leaderboard (Ranked Open-Window Attempts ONLY — Practice Excluded!)
-studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
-  const code = c.req.param('public_code').trim().toUpperCase();
-  const exam = await c.env.DB.prepare('SELECT id, title, public_code FROM exams WHERE public_code = ?')
-    .bind(code)
-    .first<Pick<ExamRow, 'id' | 'title' | 'public_code'>>();
+function maskRoll(roll: string | null | undefined): string {
+  const clean = (roll || '').trim();
+  if (!clean) return '';
+  if (clean.length <= 2) return '••';
+  return `••${clean.slice(-2)}`;
+}
 
-  if (!exam) {
+studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `code-lookup:ip:${clientIp(c)}`, limit: 1000, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
+  const code = c.req.param('public_code').trim().toUpperCase();
+  const exam = await c.env.DB.prepare(
+    'SELECT id, title, public_code, status FROM exams WHERE public_code = ?'
+  )
+    .bind(code)
+    .first<Pick<ExamRow, 'id' | 'title' | 'public_code' | 'status'>>();
+
+  if (!exam || exam.status === 'draft') {
     return c.json({ error: 'Exam not found' }, 404);
   }
 
@@ -1025,15 +946,18 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
   const callerClientId = sanitizeClientId(c.req.header('x-student-client-id'));
 
   const attemptsRes = await c.env.DB.prepare(
-    'SELECT id, student_tg_id, student_client_id, student_name, student_roll, student_type, attempt_mode, score, max_score, correct_count, wrong_count, skipped_count, time_taken_seconds, submitted_at FROM attempts WHERE exam_id = ? AND status = ?'
+    `SELECT id, student_tg_id, student_client_id, student_name, student_roll, student_type, attempt_mode, score, max_score, correct_count, wrong_count, skipped_count, time_taken_seconds, submitted_at
+     FROM attempts WHERE exam_id = ? AND status = ? AND attempt_mode != 'practice'
+     ORDER BY score DESC, time_taken_seconds ASC, submitted_at ASC LIMIT 50`
   )
     .bind(exam.id, 'submitted')
     .all<AttemptRow>();
 
   // rankSubmittedAttempts automatically excludes attempt_mode === 'practice'
   const ranked = rankSubmittedAttempts(attemptsRes.results).slice(0, 50);
+  const { status: _status, ...publicExam } = exam;
   return c.json({
-    exam,
+    exam: publicExam,
     leaderboard: ranked.map((r) => {
       const attempted = (r.correct_count || 0) + (r.wrong_count || 0);
       const accuracy =
@@ -1046,7 +970,7 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
         rank: r.rank,
         attempt_id: r.id,
         student_name: r.student_name,
-        student_roll: isCurrentUser ? (r.student_roll || '') : maskStudentRoll(r.student_roll || ''),
+        student_roll: maskRoll(r.student_roll),
         student_type: r.student_type,
         score: r.score,
         max_score: r.max_score,
@@ -1085,6 +1009,13 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
     return c.json({ error: 'Invalid attempt token' }, 403);
   }
 
+  if (attempt.status !== 'submitted') {
+    return c.json(
+      { error: 'Review is available only after the attempt is submitted' },
+      409
+    );
+  }
+
   const exam = await c.env.DB.prepare('SELECT * FROM exams WHERE id = ?')
     .bind(attempt.exam_id)
     .first<ExamRow>();
@@ -1099,7 +1030,12 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
     .bind(exam.id)
     .all<QuestionRow>();
 
-  const answers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
+  let answers: Record<string, string> = {};
+  try {
+    answers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
+  } catch {
+    answers = {};
+  }
   const calc = calculateExamScore(exam, questionsRes.results, answers);
   const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
 
@@ -1151,22 +1087,27 @@ async function buildStudentBatchExamFeed(
     .bind(batchId)
     .all<ExamRow>();
 
-  const questionsRes = await db
-    .prepare('SELECT id, exam_id FROM questions')
-    .all<{ id: string; exam_id: string }>();
+  const examIds = examsRes.results.map((e) => e.id);
   const qCountMap = new Map<string, number>();
-  for (const q of questionsRes.results) {
-    qCountMap.set(q.exam_id, (qCountMap.get(q.exam_id) || 0) + 1);
-  }
-
-  const attemptsRes = await db
-    .prepare('SELECT id, exam_id, attempt_mode FROM attempts WHERE status = ?')
-    .bind('submitted')
-    .all<{ id: string; exam_id: string; attempt_mode?: AttemptMode }>();
   const aCountMap = new Map<string, number>();
-  for (const a of attemptsRes.results) {
-    if (a.attempt_mode === 'practice') continue;
-    aCountMap.set(a.exam_id, (aCountMap.get(a.exam_id) || 0) + 1);
+  for (const chunk of chunkArray(examIds)) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const qCounts = await db
+      .prepare(
+        `SELECT exam_id, COUNT(*) AS n FROM questions WHERE exam_id IN (${placeholders}) GROUP BY exam_id`
+      )
+      .bind(...chunk)
+      .all<{ exam_id: string; n: number }>();
+    for (const r of qCounts.results) qCountMap.set(r.exam_id, r.n);
+    const aCounts = await db
+      .prepare(
+        `SELECT exam_id, COUNT(*) AS n FROM attempts
+         WHERE status = 'submitted' AND attempt_mode != 'practice' AND exam_id IN (${placeholders})
+         GROUP BY exam_id`
+      )
+      .bind(...chunk)
+      .all<{ exam_id: string; n: number }>();
+    for (const r of aCounts.results) aCountMap.set(r.exam_id, r.n);
   }
 
   const formatted = examsRes.results
@@ -1215,6 +1156,10 @@ async function buildStudentBatchExamFeed(
 }
 
 studentRoutes.get('/batch/:join_code', async (c) => {
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `code-lookup:ip:${clientIp(c)}`, limit: 1000, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
   const code = c.req.param('join_code').trim().toUpperCase();
   const batch = await c.env.DB.prepare('SELECT * FROM batches WHERE join_code = ?')
     .bind(code)
@@ -1260,6 +1205,10 @@ studentRoutes.get('/batch/:join_code', async (c) => {
 });
 
 studentRoutes.post('/batch/:join_code/enroll', async (c) => {
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `enroll:ip:${clientIp(c)}`, limit: 120, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
   const code = c.req.param('join_code').trim().toUpperCase();
   const batch = await c.env.DB.prepare('SELECT * FROM batches WHERE join_code = ?')
     .bind(code)
@@ -1269,16 +1218,13 @@ studentRoutes.post('/batch/:join_code/enroll', async (c) => {
     return c.json({ error: 'Batch not found. Check your join code.' }, 404);
   }
 
-  let body: { studentName?: string; studentRoll?: string; studentClientId?: string } = {};
-  try {
-    body = (await c.req.json()) as {
-      studentName?: string;
-      studentRoll?: string;
-      studentClientId?: string;
-    };
-  } catch {
-    // Telegram enrollments can rely solely on x-telegram-init-data
-  }
+  const parsed = await readJsonBody<{
+    studentName?: string;
+    studentRoll?: string;
+    studentClientId?: string;
+  }>(c, { allowEmpty: true });
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
   const initData = c.req.header('x-telegram-init-data') || '';
   const botToken = c.env.BOT_TOKEN || '';
@@ -1312,28 +1258,35 @@ studentRoutes.post('/batch/:join_code/enroll', async (c) => {
     }
   }
 
-  // Idempotent enrollment lookup
-  const existingRes = await c.env.DB.prepare(
-    'SELECT * FROM batch_enrollments WHERE batch_id = ?'
-  )
-    .bind(batch.id)
-    .all<BatchEnrollmentRow>();
-
-  const existing = existingRes.results.find((en) => {
-    if (studentTgId && en.student_tg_id === studentTgId) return true;
-    if (studentClientId && en.student_client_id && en.student_client_id === studentClientId) {
-      return true;
-    }
-    if (
-      !studentTgId &&
-      en.student_type === 'website' &&
-      normalizeIdentityPart(en.student_name) === normalizeIdentityPart(studentName) &&
-      normalizeRollPart(en.student_roll || '') === normalizeRollPart(studentRoll)
-    ) {
-      return true;
-    }
-    return false;
-  });
+  // Idempotent enrollment lookup (scoped queries, never a full batch scan)
+  let existing: BatchEnrollmentRow | null = null;
+  if (studentTgId) {
+    existing = await c.env.DB.prepare(
+      'SELECT * FROM batch_enrollments WHERE batch_id = ? AND student_tg_id = ?'
+    )
+      .bind(batch.id, studentTgId)
+      .first<BatchEnrollmentRow>();
+  }
+  if (!existing && studentClientId) {
+    existing = await c.env.DB.prepare(
+      'SELECT * FROM batch_enrollments WHERE batch_id = ? AND student_client_id = ?'
+    )
+      .bind(batch.id, studentClientId)
+      .first<BatchEnrollmentRow>();
+  }
+  if (!existing && !studentTgId && studentName) {
+    const candidates = await c.env.DB.prepare(
+      "SELECT * FROM batch_enrollments WHERE batch_id = ? AND student_type = 'website' AND student_roll = ?"
+    )
+      .bind(batch.id, studentRoll)
+      .all<BatchEnrollmentRow>();
+    existing =
+      candidates.results.find(
+        (en) =>
+          normalizeIdentityPart(en.student_name) === normalizeIdentityPart(studentName) &&
+          normalizeRollPart(en.student_roll || '') === normalizeRollPart(studentRoll)
+      ) ?? null;
+  }
 
   const now = Date.now();
   let enrollment: BatchEnrollmentRow;
@@ -1354,25 +1307,48 @@ studentRoutes.post('/batch/:join_code/enroll', async (c) => {
       enrolled_at: now,
     };
 
-    await c.env.DB.prepare(
-      `INSERT INTO batch_enrollments (
+    try {
+      await c.env.DB.prepare(
+        `INSERT INTO batch_enrollments (
         id, batch_id, teacher_id, student_type, student_tg_id, student_client_id,
         student_name, student_roll, student_username, enrolled_at
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-      .bind(
-        enrollment.id,
-        enrollment.batch_id,
-        enrollment.teacher_id,
-        enrollment.student_type,
-        enrollment.student_tg_id,
-        enrollment.student_client_id,
-        enrollment.student_name,
-        enrollment.student_roll,
-        enrollment.student_username,
-        enrollment.enrolled_at
       )
-      .run();
+        .bind(
+          enrollment.id,
+          enrollment.batch_id,
+          enrollment.teacher_id,
+          enrollment.student_type,
+          enrollment.student_tg_id,
+          enrollment.student_client_id,
+          enrollment.student_name,
+          enrollment.student_roll,
+          enrollment.student_username,
+          enrollment.enrolled_at
+        )
+        .run();
+    } catch (err) {
+      if (!isUniqueConstraintError(err)) throw err;
+      // Lost an enrollment race: return the row that won.
+      const winner =
+        (studentTgId
+          ? await c.env.DB.prepare(
+              'SELECT * FROM batch_enrollments WHERE batch_id = ? AND student_tg_id = ?'
+            )
+              .bind(batch.id, studentTgId)
+              .first<BatchEnrollmentRow>()
+          : null) ??
+        (studentClientId
+          ? await c.env.DB.prepare(
+              'SELECT * FROM batch_enrollments WHERE batch_id = ? AND student_client_id = ?'
+            )
+              .bind(batch.id, studentClientId)
+              .first<BatchEnrollmentRow>()
+          : null);
+      if (!winner) throw err;
+      enrollment = winner;
+      existing = winner;
+    }
   }
 
   const feed = await buildStudentBatchExamFeed(c.env.DB, c.env, batch.id, now);
@@ -1456,10 +1432,15 @@ studentRoutes.get('/student/batches', async (c) => {
       .all<BatchEnrollmentRow>();
     matchedEnrollments = res.results;
   } else if (enrollmentIdSet.size > 0) {
-    const allRes = await c.env.DB.prepare(
-      'SELECT * FROM batch_enrollments ORDER BY enrolled_at DESC'
-    ).all<BatchEnrollmentRow>();
-    matchedEnrollments = allRes.results.filter((en) => enrollmentIdSet.has(en.id));
+    for (const chunk of chunkArray([...enrollmentIdSet].slice(0, 200))) {
+      const placeholders = chunk.map(() => '?').join(', ');
+      const res = await c.env.DB.prepare(
+        `SELECT * FROM batch_enrollments WHERE id IN (${placeholders}) ORDER BY enrolled_at DESC`
+      )
+        .bind(...chunk)
+        .all<BatchEnrollmentRow>();
+      matchedEnrollments.push(...res.results);
+    }
   }
 
   const now = Date.now();
@@ -1529,20 +1510,40 @@ studentRoutes.get('/student/batches', async (c) => {
 // exams/attempts deleted by the teacher disappear from the student portal
 // (including averages) instead of living forever in local storage.
 studentRoutes.post('/student/results/validate', async (c) => {
-  const body = (await c.req.json().catch(() => ({}))) as { attemptIds?: unknown };
-  const attemptIds = Array.isArray(body.attemptIds)
-    ? body.attemptIds
+  const parsed = await readJsonBody<{ attemptIds?: unknown }>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const attemptIds = Array.isArray(parsed.body.attemptIds)
+    ? parsed.body.attemptIds
         .filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 80)
-        .slice(0, 200)
+        .slice(0, 500)
     : [];
   if (attemptIds.length === 0) {
     return c.json({ existingAttemptIds: [] });
   }
-  const placeholders = attemptIds.map(() => '?').join(', ');
-  const rows = await c.env.DB.prepare(
-    `SELECT a.id AS id FROM attempts a JOIN exams e ON e.id = a.exam_id WHERE a.id IN (${placeholders})`
-  )
-    .bind(...attemptIds)
-    .all<{ id: string }>();
-  return c.json({ existingAttemptIds: (rows.results ?? []).map((r) => r.id) });
+  const existingAttemptIds: string[] = [];
+  for (const chunk of chunkArray(attemptIds)) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const rows = await c.env.DB.prepare(
+      `SELECT id, exam_id FROM attempts WHERE id IN (${placeholders})`
+    )
+      .bind(...chunk)
+      .all<{ id: string; exam_id: string }>();
+    const found = rows.results ?? [];
+    if (found.length === 0) continue;
+    const examIds = [...new Set(found.map((r) => r.exam_id))];
+    const liveExamIds = new Set<string>();
+    for (const examChunk of chunkArray(examIds)) {
+      const examPlaceholders = examChunk.map(() => '?').join(', ');
+      const examRows = await c.env.DB.prepare(
+        `SELECT id FROM exams WHERE id IN (${examPlaceholders})`
+      )
+        .bind(...examChunk)
+        .all<{ id: string }>();
+      for (const r of examRows.results ?? []) liveExamIds.add(r.id);
+    }
+    for (const r of found) {
+      if (liveExamIds.has(r.exam_id)) existingAttemptIds.push(r.id);
+    }
+  }
+  return c.json({ existingAttemptIds });
 });

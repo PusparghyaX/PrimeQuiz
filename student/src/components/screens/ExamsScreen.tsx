@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
+  AlertCircle,
   ArrowRight,
   CalendarClock,
   Check,
@@ -36,6 +37,7 @@ export function ExamsScreen({
   const [filter, setFilter] = useState<FilterMode>('all');
   const [query, setQuery] = useState('');
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+  const [copyFailedCode, setCopyFailedCode] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
@@ -65,26 +67,46 @@ export function ExamsScreen({
 
   const filteredExams = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return scopedExams.filter((exam) => {
-      const st = getExamAvailabilityState(exam, nowMs).status;
-      if (filter !== 'all' && st !== filter) return false;
-      if (!q) return true;
-      return (
-        exam.title.toLowerCase().includes(q) ||
-        exam.subject.toLowerCase().includes(q) ||
-        exam.public_code.toLowerCase().includes(q)
-      );
-    });
-  }, [scopedExams, filter, query, nowMs]);
+    const batchNameById = new Map(batches.map((b) => [b.batch.id, b.batch.name]));
+    const statusRank = { live: 0, upcoming: 1, ended: 2 } as const;
+    return scopedExams
+      .filter((exam) => {
+        const st = getExamAvailabilityState(exam, nowMs).status;
+        if (filter !== 'all' && st !== filter) return false;
+        if (!q) return true;
+        const batchName =
+          exam.batch_name || (exam.batch_id ? batchNameById.get(exam.batch_id) : undefined);
+        return (
+          exam.title.toLowerCase().includes(q) ||
+          exam.subject.toLowerCase().includes(q) ||
+          exam.public_code.toLowerCase().includes(q) ||
+          (batchName?.toLowerCase().includes(q) ?? false)
+        );
+      })
+      .slice()
+      .sort((a, b) => {
+        const sa = getExamAvailabilityState(a, nowMs).status;
+        const sb = getExamAvailabilityState(b, nowMs).status;
+        if (statusRank[sa] !== statusRank[sb]) return statusRank[sa] - statusRank[sb];
+        // Within a group: soonest-closing live / soonest-opening scheduled
+        // first; most recently ended past exams first.
+        if (sa === 'live') return (a.ends_at ?? Infinity) - (b.ends_at ?? Infinity);
+        if (sa === 'upcoming') return (a.starts_at ?? Infinity) - (b.starts_at ?? Infinity);
+        return (b.ends_at ?? 0) - (a.ends_at ?? 0);
+      });
+  }, [scopedExams, batches, filter, query, nowMs]);
 
   const handleCopyLink = async (publicCode: string) => {
     const url = `${window.location.origin}/exam/${publicCode}`;
     try {
       await navigator.clipboard.writeText(url);
+      setCopyFailedCode(null);
       setCopiedCode(publicCode);
       window.setTimeout(() => setCopiedCode(null), 1800);
     } catch {
-      // ignore clipboard errors
+      setCopiedCode(null);
+      setCopyFailedCode(publicCode);
+      window.setTimeout(() => setCopyFailedCode(null), 5000);
     }
   };
 
@@ -113,6 +135,7 @@ export function ExamsScreen({
         <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5">
           <button
             type="button"
+            aria-pressed={selectedBatchId === ''}
             onClick={() => onSelectBatchId('')}
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
               selectedBatchId === ''
@@ -129,6 +152,7 @@ export function ExamsScreen({
               <button
                 key={feed.batch.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => onSelectBatchId(feed.batch.id)}
                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold whitespace-nowrap transition-colors cursor-pointer ${
                   active
@@ -158,6 +182,7 @@ export function ExamsScreen({
             <button
               key={tab.id}
               type="button"
+              aria-pressed={filter === tab.id}
               onClick={() => setFilter(tab.id)}
               className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                 filter === tab.id
@@ -174,6 +199,7 @@ export function ExamsScreen({
           <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
+            aria-label="Search exams by title, subject, batch, or code"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search title, batch, or code..."
@@ -190,7 +216,7 @@ export function ExamsScreen({
               ? 'No exams in your feed yet.'
               : 'No exams match your current filter.'}
           </p>
-          {scopedExams.length === 0 && (
+          {scopedExams.length === 0 ? (
             <button
               type="button"
               onClick={onOpenJoinBatch}
@@ -198,6 +224,18 @@ export function ExamsScreen({
             >
               <Layers className="w-3.5 h-3.5" />
               <span>Enroll in a Batch</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => {
+                setQuery('');
+                setFilter('all');
+              }}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-teal-700 bg-teal-50 hover:bg-teal-100/70 text-teal-800 text-xs font-semibold cursor-pointer"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Clear search &amp; filters</span>
             </button>
           )}
         </div>
@@ -259,12 +297,18 @@ export function ExamsScreen({
                   <button
                     type="button"
                     onClick={() => handleCopyLink(exam.public_code)}
+                    aria-label={`Copy link for ${exam.title}`}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 transition-colors whitespace-nowrap cursor-pointer"
                   >
                     {copiedCode === exam.public_code ? (
                       <>
                         <Check className="w-3 h-3 text-emerald-600" />
                         <span className="text-emerald-700">Copied</span>
+                      </>
+                    ) : copyFailedCode === exam.public_code ? (
+                      <>
+                        <AlertCircle className="w-3 h-3 text-red-600" />
+                        <span className="text-red-700">Copy failed</span>
                       </>
                     ) : (
                       <>

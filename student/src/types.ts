@@ -150,7 +150,6 @@ export interface ActiveAttemptSession {
   rollNumber: string;
   startedAt: number;
   serverNow: number;
-  clockOffsetMs: number;
   expiresAt: number;
   windowEndsAt?: number | null;
   durationSeconds: number;
@@ -200,8 +199,11 @@ export interface AutoSaveResult {
   reason?: KickoutReason;
   remainingSeconds?: number;
   expiresAt?: number;
-  serverNow?: number;
   result?: AttemptResultRecord;
+  /** Human-readable failure message when saved is false due to an error. */
+  error?: string;
+  /** HTTP status of the failure; 0 means network failure / timeout / offline. */
+  errorStatus?: number;
 }
 
 export interface LeaderboardEntry {

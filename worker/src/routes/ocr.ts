@@ -1,5 +1,7 @@
 import { Hono } from 'hono';
 import { requireTeacherAuth } from '../auth/firebase.ts';
+import { readJsonBody } from '../services/http.ts';
+import { rateLimitResponse } from '../services/rateLimit.ts';
 import { padNormalizedBox } from '../services/scoring.ts';
 import type { OptionLetter, WorkerEnv, WorkerVariables } from '../types.ts';
 
@@ -18,7 +20,7 @@ export interface ParsedOcrQuestion {
   option_b: string;
   option_c: string;
   option_d: string;
-  correct_option: OptionLetter;
+  correct_option: OptionLetter | null;
   explanation: string;
   diagrams: ParsedDiagramBox[];
 }
@@ -123,19 +125,24 @@ const VALID_TARGETS = new Set<DiagramTarget>([
 
 const LETTERS: OptionLetter[] = ['A', 'B', 'C', 'D'];
 
-export function normalizeOcrCorrectOption(raw: unknown): OptionLetter {
+/**
+ * Normalizes an OCR answer to A-D. Numeric answers are 1-based
+ * (1 -> A, 2 -> B, 3 -> C, 4 -> D) for both numbers and numeric strings.
+ * Unknown/unrecognized answers return null instead of silently defaulting
+ * to 'A', so the teacher must pick the correct option explicitly.
+ */
+export function normalizeOcrCorrectOption(raw: unknown): OptionLetter | null {
   if (typeof raw === 'number' && Number.isFinite(raw)) {
     const idx = Math.trunc(raw);
-    if (idx >= 0 && idx <= 3) return LETTERS[idx];
     if (idx >= 1 && idx <= 4) return LETTERS[idx - 1];
+    return null;
   }
   const s = String(raw ?? '').trim().toUpperCase();
   if (s === 'A' || s === 'B' || s === 'C' || s === 'D') return s;
-  if (/^[0-3]$/.test(s)) return LETTERS[Number(s)];
   if (/^[1-4]$/.test(s)) return LETTERS[Number(s) - 1];
   const letterMatch = /\b([A-D])\b/.exec(s);
   if (letterMatch) return letterMatch[1] as OptionLetter;
-  return 'A';
+  return null;
 }
 
 /**
@@ -319,9 +326,7 @@ export function normalizeParsedQuestions(raw: unknown): ParsedOcrQuestion[] {
       const optionC = sanitizeLatexControlChars(String(obj.option_c ?? legacyOptions[2] ?? ''));
       const optionD = sanitizeLatexControlChars(String(obj.option_d ?? legacyOptions[3] ?? ''));
 
-      const correct_option = normalizeOcrCorrectOption(
-        obj.correct_option ?? obj.answer ?? 'A'
-      );
+      const correct_option = normalizeOcrCorrectOption(obj.correct_option ?? obj.answer);
 
       const diagrams: ParsedDiagramBox[] = [];
       const rawDiagrams = Array.isArray(obj.diagrams) ? obj.diagrams : [];
@@ -440,11 +445,20 @@ function extractGeminiJsonText(data: {
 }
 
 ocrRoutes.post('/parse-page', async (c) => {
-  const body = (await c.req.json().catch(() => ({}))) as {
+  const teacher = c.get('teacher');
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `ocr:day:${teacher.uid}`, limit: 200, windowSec: 86400 },
+    { key: `ocr:hour:${teacher.uid}`, limit: 60, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
+
+  const parsed = await readJsonBody<{
     imageBase64?: string;
     fileBase64?: string;
     mimeType?: string;
-  };
+  }>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
   const rawBase64 =
     typeof body.imageBase64 === 'string' && body.imageBase64.trim()
@@ -488,7 +502,7 @@ ocrRoutes.post('/parse-page', async (c) => {
   for (const model of models) {
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
-    )}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    )}:generateContent`;
 
     const generationConfig = buildGenerationConfig(model);
 
@@ -498,6 +512,7 @@ ocrRoutes.post('/parse-page', async (c) => {
         headers: {
           'Content-Type': 'application/json',
           'User-Agent': 'aistudio-build',
+          'x-goog-api-key': apiKey,
         },
         signal: AbortSignal.timeout(45_000),
         body: JSON.stringify({
@@ -521,15 +536,24 @@ ocrRoutes.post('/parse-page', async (c) => {
 
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
+        console.error('[PrimeQuiz OCR] upstream error', {
+          model,
+          status: res.status,
+          body: errText.slice(0, 500),
+        });
         lastErrorStatus = res.status;
-        lastErrorText = `Model ${model} returned ${res.status}: ${errText.slice(0, 220)}`;
-        if ([400, 404, 429, 500, 502, 503].includes(res.status)) {
+        lastErrorText = 'OCR service request failed';
+        if (res.status === 429) {
+          // Quota exhausted: retrying other models only multiplies spend.
+          return c.json(
+            { error: 'OCR quota exceeded. Please try again later.' },
+            429
+          );
+        }
+        if ([400, 404, 500, 502, 503].includes(res.status)) {
           continue;
         }
-        return c.json(
-          { error: `Gemini Vision OCR failed (${res.status})`, details: errText.slice(0, 300) },
-          502
-        );
+        return c.json({ error: 'Gemini Vision OCR failed. Please try again.' }, 502);
       }
 
       const data = (await res.json()) as {
@@ -542,7 +566,8 @@ ocrRoutes.post('/parse-page', async (c) => {
 
       const rawText = extractGeminiJsonText(data);
       if (!rawText) {
-        lastErrorText = `Model ${model} returned an empty response`;
+        console.error('[PrimeQuiz OCR] empty response', { model });
+        lastErrorText = 'OCR service returned an empty response';
         continue;
       }
 
@@ -555,16 +580,20 @@ ocrRoutes.post('/parse-page', async (c) => {
         paddingAppliedPercent: 3,
       });
     } catch (err) {
-      lastErrorText = err instanceof Error ? err.message : 'OCR processing failed';
+      console.error('[PrimeQuiz OCR] request error', {
+        model,
+        error: err instanceof Error ? err.message : String(err),
+      });
+      lastErrorText = 'OCR processing failed';
       continue;
     }
   }
 
   return c.json(
     {
-      error: `Gemini Vision OCR could not process this page (${lastErrorStatus})`,
+      error: 'Gemini Vision OCR could not process this page. Please try again.',
       details: lastErrorText,
     },
-    502
+    lastErrorStatus === 429 ? 429 : 502
   );
 });

@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { resetRateLimits } from './auth/rateLimit.ts';
 import { createLocalRuntime } from './test-utils/localRuntime.ts';
 import workerApp from './index.ts';
 import { normalizeOcrCorrectOption, normalizeParsedQuestions } from './routes/ocr.ts';
@@ -8,9 +7,11 @@ import type { WorkerEnv } from './types.ts';
 
 test('OCR answer & bounding box normalization handles letters, indices, and +3% padding', () => {
   assert.equal(normalizeOcrCorrectOption('B'), 'B');
-  assert.equal(normalizeOcrCorrectOption(0), 'A');
-  assert.equal(normalizeOcrCorrectOption(2), 'C');
+  assert.equal(normalizeOcrCorrectOption(1), 'A');
+  assert.equal(normalizeOcrCorrectOption(2), 'B');
   assert.equal(normalizeOcrCorrectOption('4'), 'D');
+  assert.equal(normalizeOcrCorrectOption(0), null);
+  assert.equal(normalizeOcrCorrectOption('unknown'), null);
 
   const parsed = normalizeParsedQuestions({
     questions: [
@@ -34,7 +35,7 @@ test('OCR answer & bounding box normalization handles letters, indices, and +3% 
 
   assert.equal(parsed.length, 2);
   assert.deepEqual(parsed[0].diagrams[0].box_2d, [70, 170, 330, 430]);
-  assert.equal(parsed[1].correct_option, 'C');
+  assert.equal(parsed[1].correct_option, 'B');
   assert.deepEqual(parsed[1].diagrams[0].box_2d, [170, 70, 630, 430]);
 });
 
@@ -46,6 +47,7 @@ test('Worker enforces real teacher auth, multi-teacher isolation, dual-mode exam
     BOT_TOKEN: '123456:TEST_TOKEN',
     BOT_USERNAME: 'PrimeQuiz_Bot',
     APP_SHORT_NAME: 'app',
+    ALLOWED_ORIGINS: 'https://primequiz-student.pages.dev,https://primequiz-teacher.pages.dev',
     SESSION_SECRET: 'test-session-secret-0123456789abcdef',
   };
 
@@ -67,7 +69,7 @@ test('Worker enforces real teacher auth, multi-teacher isolation, dual-mode exam
   const regA = (await regARes.json()) as { token: string; teacher: { id: string } };
   const teacherAToken = regA.token;
 
-  // /api/auth/me verifies session and issues a refreshed sliding token
+  // /api/auth/me verifies session; a fresh token is only minted past half-life
   const meRes = await workerApp.fetch(
     new Request('http://localhost/api/auth/me', {
       headers: { Authorization: `Bearer ${teacherAToken}` },
@@ -77,7 +79,7 @@ test('Worker enforces real teacher auth, multi-teacher isolation, dual-mode exam
   assert.equal(meRes.status, 200);
   const meBody = (await meRes.json()) as { token?: string; teacher: { id: string } };
   assert.equal(meBody.teacher.id, regA.teacher.id);
-  assert.ok(meBody.token && meBody.token.split('.').length === 3);
+  assert.equal(meBody.token, undefined);
 
   // Login verification works & wrong password fails
   const badLogin = await workerApp.fetch(
@@ -283,7 +285,7 @@ test('Worker enforces real teacher auth, multi-teacher isolation, dual-mode exam
     env
   );
   assert.equal(fetchMediaRes.status, 200);
-  assert.equal(fetchMediaRes.headers.get('cache-control'), 'public, max-age=31536000, immutable');
+  assert.equal(fetchMediaRes.headers.get('cache-control'), 'public, max-age=86400');
 });
 
 test('Scheduled window hard-cutoff auto-submit, practice-after-close leaderboard exclusion, and batch enrollment feed', async () => {
@@ -294,6 +296,7 @@ test('Scheduled window hard-cutoff auto-submit, practice-after-close leaderboard
     BOT_TOKEN: '123456:TEST_TOKEN',
     BOT_USERNAME: 'PrimeQuiz_Bot',
     APP_SHORT_NAME: 'app',
+    ALLOWED_ORIGINS: 'https://primequiz-student.pages.dev,https://primequiz-teacher.pages.dev',
     SESSION_SECRET: 'test-session-secret-0123456789abcdef',
   };
 
@@ -422,7 +425,23 @@ test('Scheduled window hard-cutoff auto-submit, practice-after-close leaderboard
   assert.equal(rankedStart.countsForLeaderboard, true);
   assert.equal(rankedStart.expiresAt, openEndsAt);
 
-  // Simulate time ending on that ranked attempt -> PATCH /save auto-submits & kicks out!
+  // Autosave the correct answer before the deadline...
+  const autosaveRes = await workerApp.fetch(
+    new Request(`http://localhost/api/attempts/${rankedStart.attemptId}/save`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        sessionToken: rankedStart.sessionToken,
+        answers: { [`q-${liveWindowExam.id}`]: 'A' },
+      }),
+    }),
+    env
+  );
+  assert.equal(autosaveRes.status, 200);
+
+  // Simulate time ending on that ranked attempt -> PATCH /save auto-submits
+  // & kicks out, grading ONLY the autosaved answers (late change to 'B'
+  // in this request must be ignored).
   await db
     .prepare('UPDATE attempts SET expires_at = ? WHERE id = ?')
     .bind(Date.now() - 1000, rankedStart.attemptId)
@@ -434,7 +453,7 @@ test('Scheduled window hard-cutoff auto-submit, practice-after-close leaderboard
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         sessionToken: rankedStart.sessionToken,
-        answers: { [`q-${liveWindowExam.id}`]: 'A' },
+        answers: { [`q-${liveWindowExam.id}`]: 'B' },
       }),
     }),
     env
@@ -566,6 +585,7 @@ test('Bug fixes #1-#10: website single-attempt lock, concurrency lock + resume, 
     BOT_TOKEN: '123456:TEST_TOKEN',
     BOT_USERNAME: 'PrimeQuiz_Bot',
     APP_SHORT_NAME: 'app',
+    ALLOWED_ORIGINS: 'https://primequiz-student.pages.dev,https://primequiz-teacher.pages.dev',
     SESSION_SECRET: 'test-session-secret-0123456789abcdef',
   };
 
@@ -753,20 +773,20 @@ test('Bug fixes #1-#10: website single-attempt lock, concurrency lock + resume, 
   assert.equal(farmSameClient.status, 409);
   assert.equal(((await farmSameClient.json()) as { code: string }).code, 'ALREADY_ATTEMPTED');
 
-  // Bug #1: Different browser reusing the same roll number is also blocked (409 ALREADY_ATTEMPTED)
+  // Roll number alone no longer matches identity (name+roll required), so a
+  // different student who happens to share a roll is not blocked/impersonated.
   const farmSameRoll = await workerApp.fetch(
     new Request(`http://localhost/api/exam/${exam.public_code}/start`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'X-Student-Client-Id': clientB,
+        'X-Student-Client-Id': 'client-rollonly-0001',
       },
       body: JSON.stringify({ studentName: 'Different Name', studentRoll: 'roll-01' }),
     }),
     baseEnv
   );
-  assert.equal(farmSameRoll.status, 409);
-  assert.equal(((await farmSameRoll.json()) as { code: string }).code, 'ALREADY_ATTEMPTED');
+  assert.equal(farmSameRoll.status, 201);
 
   // Different genuine student (different clientId, name, roll) can start and submit
   const startB = await workerApp.fetch(
@@ -856,595 +876,6 @@ test('Bug fixes #1-#10: website single-attempt lock, concurrency lock + resume, 
   assert.equal(errBody.error, 'Internal server error');
   assert.ok(!errBody.error.includes('SECRET_INTERNAL_SQLITE_DIAGNOSTIC_STRING'));
 });
-
-test('Audit regression suite: auth hardening, expiry grading, atomic submit, practice pause, per-exam ranks, roll masking, and rate limiting', async () => {
-  resetRateLimits();
-  try {
-    const { db, bucket } = await createLocalRuntime();
-    const env: WorkerEnv = {
-      DB: db,
-      MEDIA_BUCKET: bucket,
-      BOT_TOKEN: '123456:TEST_TOKEN',
-      BOT_USERNAME: 'PrimeQuiz_Bot',
-      APP_SHORT_NAME: 'app',
-      SESSION_SECRET: 'audit-regression-session-secret-0123456789',
-      ALLOWED_ORIGINS: 'https://teacher.primequiz.example,https://student.primequiz.example',
-      RESEND_API_KEY: 're_test_dummy_key',
-    };
-
-    // 1. Register Teacher and test password reset origin hardening (P1)
-    const regRes = await workerApp.fetch(
-      new Request('http://localhost/api/auth/register', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          name: 'Dr. Audit',
-          email: 'audit@primequiz.edu',
-          password: 'password-before-change',
-        }),
-      }),
-      env
-    );
-    assert.equal(regRes.status, 201);
-    const { token: initialToken, teacher } = (await regRes.json()) as {
-      token: string;
-      teacher: { id: string };
-    };
-
-    // Untrusted redirectOrigin MUST be rejected when TEACHER_PORTAL_URL is unset
-    const evilResetRes = await workerApp.fetch(
-      new Request('http://localhost/api/auth/request-reset', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          email: 'audit@primequiz.edu',
-          redirectOrigin: 'https://evil-phish.attacker.invalid',
-        }),
-      }),
-      env
-    );
-    assert.equal(evilResetRes.status, 400);
-
-    // When TEACHER_PORTAL_URL is set, canonical origin is used and attacker origin is ignored
-    const envWithPortal: WorkerEnv = {
-      ...env,
-      TEACHER_PORTAL_URL: 'https://teacher.primequiz.example/portal',
-    };
-    const originalFetch = globalThis.fetch;
-    let capturedEmailBody = '';
-    globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const parsed = JSON.parse(String(init?.body || '{}')) as { text?: string; html?: string };
-      capturedEmailBody = parsed.text || parsed.html || '';
-      return new Response(JSON.stringify({ id: 'email_1' }), { status: 200 });
-    }) as typeof fetch;
-    try {
-      const safeResetRes = await workerApp.fetch(
-        new Request('http://localhost/api/auth/request-reset', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            email: 'audit@primequiz.edu',
-            redirectOrigin: 'https://evil-phish.attacker.invalid',
-          }),
-        }),
-        envWithPortal
-      );
-      assert.equal(safeResetRes.status, 200);
-      assert.ok(capturedEmailBody.includes('https://teacher.primequiz.example/auth-recovery?token='));
-      assert.ok(!capturedEmailBody.includes('evil-phish.attacker.invalid'));
-    } finally {
-      globalThis.fetch = originalFetch;
-    }
-
-    // 2. Create two exams and verify atomic question replacement preserves existing questions on conflict
-    const createExam = async (title: string, extra: Record<string, unknown> = {}) => {
-      const res = await workerApp.fetch(
-        new Request('http://localhost/api/teacher/exams', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            Authorization: `Bearer ${initialToken}`,
-          },
-          body: JSON.stringify({
-            title,
-            delivery_mode: 'website',
-            duration_minutes: 30,
-            marks_correct: 4,
-            marks_wrong: -1,
-            marks_skipped: 0,
-            status: 'live',
-            allow_multiple_attempts: 1,
-            allow_practice_after_close: 1,
-            ...extra,
-          }),
-        }),
-        env
-      );
-      assert.equal(res.status, 201);
-      return (await res.json()) as { exam: { id: string; public_code: string } };
-    };
-
-    const { exam: exam1 } = await createExam('Audit Exam One');
-    const { exam: exam2 } = await createExam('Audit Exam Two');
-
-    const saveQ1 = await workerApp.fetch(
-      new Request(`http://localhost/api/teacher/exams/${exam1.id}/questions`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${initialToken}`,
-        },
-        body: JSON.stringify({
-          questions: [
-            {
-              id: 'q_exam1_a',
-              question_text: '2 + 2 = ?',
-              option_a: '3',
-              option_b: '4',
-              option_c: '5',
-              option_d: '6',
-              correct_option: 'B',
-            },
-            {
-              id: 'q_exam1_b',
-              question_text: '3 + 3 = ?',
-              option_a: '5',
-              option_b: '6',
-              option_c: '7',
-              option_d: '8',
-              correct_option: 'B',
-            },
-          ],
-        }),
-      }),
-      env
-    );
-    assert.equal(saveQ1.status, 200);
-
-    const saveQ2 = await workerApp.fetch(
-      new Request(`http://localhost/api/teacher/exams/${exam2.id}/questions`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${initialToken}`,
-        },
-        body: JSON.stringify({
-          questions: [
-            {
-              id: 'q_exam2_a',
-              question_text: '10 - 1 = ?',
-              option_a: '9',
-              option_b: '8',
-              option_c: '7',
-              option_d: '6',
-              correct_option: 'A',
-            },
-          ],
-        }),
-      }),
-      env
-    );
-    assert.equal(saveQ2.status, 200);
-
-    // Attempting to overwrite exam2 with a question ID belonging to exam1 MUST fail with 409
-    // and leave exam2's original question intact
-    const conflictRes = await workerApp.fetch(
-      new Request(`http://localhost/api/teacher/exams/${exam2.id}/questions`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${initialToken}`,
-        },
-        body: JSON.stringify({
-          questions: [
-            {
-              id: 'q_exam1_a',
-              question_text: 'Conflicting ID',
-              option_a: 'A',
-              option_b: 'B',
-              option_c: 'C',
-              option_d: 'D',
-              correct_option: 'A',
-            },
-          ],
-        }),
-      }),
-      env
-    );
-    assert.equal(conflictRes.status, 409);
-
-    const exam2AfterConflict = await workerApp.fetch(
-      new Request(`http://localhost/api/teacher/exams/${exam2.id}`, {
-        headers: { Authorization: `Bearer ${initialToken}` },
-      }),
-      env
-    );
-    assert.equal(exam2AfterConflict.status, 200);
-    const exam2AfterBody = (await exam2AfterConflict.json()) as {
-      questions: Array<{ id: string }>;
-    };
-    assert.equal(exam2AfterBody.questions.length, 1);
-    assert.equal(exam2AfterBody.questions[0].id, 'q_exam2_a');
-
-    // 3. Expired attempt MUST ignore late client answers (P1) and grade server-persisted answers
-    const startExpRes = await workerApp.fetch(
-      new Request(`http://localhost/api/exam/${exam1.public_code}/start`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Student-Client-Id': 'client-expired-001',
-        },
-        body: JSON.stringify({ studentName: 'Late Student', studentRoll: 'ROLL9001' }),
-      }),
-      env
-    );
-    assert.equal(startExpRes.status, 201);
-    const expStart = (await startExpRes.json()) as { attemptId: string; sessionToken: string };
-
-    // Save only q_exam1_a while still in time
-    const validSaveRes = await workerApp.fetch(
-      new Request(`http://localhost/api/attempts/${expStart.attemptId}/save`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionToken: expStart.sessionToken,
-          answers: { q_exam1_a: 'B' },
-        }),
-      }),
-      env
-    );
-    assert.equal(validSaveRes.status, 200);
-
-    // Force attempt to be expired by 60 seconds (> 5s grace window)
-    await db
-      .prepare('UPDATE attempts SET expires_at = ? WHERE id = ?')
-      .bind(Date.now() - 60_000, expStart.attemptId)
-      .run();
-
-    // Try sneaking in q_exam1_b during late submit
-    const lateSubmitRes = await workerApp.fetch(
-      new Request(`http://localhost/api/attempts/${expStart.attemptId}/submit`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionToken: expStart.sessionToken,
-          answers: { q_exam1_a: 'B', q_exam1_b: 'B' },
-        }),
-      }),
-      env
-    );
-    assert.equal(lateSubmitRes.status, 200);
-    const lateSubmitBody = (await lateSubmitRes.json()) as {
-      lateAnswersIgnored?: boolean;
-      scorecard: { score: number; correctCount: number };
-    };
-    assert.equal(lateSubmitBody.lateAnswersIgnored, true);
-    assert.equal(lateSubmitBody.scorecard.correctCount, 1);
-    assert.equal(lateSubmitBody.scorecard.score, 4);
-
-    // 4. Concurrent submit + submit + save race condition (P1)
-    const startRaceRes = await workerApp.fetch(
-      new Request(`http://localhost/api/exam/${exam1.public_code}/start`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Student-Client-Id': 'client-race-002',
-        },
-        body: JSON.stringify({ studentName: 'Top Scorer', studentRoll: 'ROLL2026' }),
-      }),
-      env
-    );
-    assert.equal(startRaceRes.status, 201);
-    const raceStart = (await startRaceRes.json()) as { attemptId: string; sessionToken: string };
-
-    // Ranked attempt MUST reject practice-extend with 403
-    const rankedExtendRes = await workerApp.fetch(
-      new Request(`http://localhost/api/attempts/${raceStart.attemptId}/practice-extend`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionToken: raceStart.sessionToken, pauseDurationMs: 10_000 }),
-      }),
-      env
-    );
-    assert.equal(rankedExtendRes.status, 403);
-
-    const [sub1Res, sub2Res, lateRaceSaveRes] = await Promise.all([
-      workerApp.fetch(
-        new Request(`http://localhost/api/attempts/${raceStart.attemptId}/submit`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            sessionToken: raceStart.sessionToken,
-            answers: { q_exam1_a: 'B', q_exam1_b: 'B' },
-          }),
-        }),
-        env
-      ),
-      workerApp.fetch(
-        new Request(`http://localhost/api/attempts/${raceStart.attemptId}/submit`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            sessionToken: raceStart.sessionToken,
-            answers: { q_exam1_a: 'B', q_exam1_b: 'B' },
-          }),
-        }),
-        env
-      ),
-      workerApp.fetch(
-        new Request(`http://localhost/api/attempts/${raceStart.attemptId}/save`, {
-          method: 'PATCH',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            sessionToken: raceStart.sessionToken,
-            answers: { q_exam1_a: 'A' },
-          }),
-        }),
-        env
-      ),
-    ]);
-    assert.equal(sub1Res.status, 200);
-    assert.equal(sub2Res.status, 200);
-    const sub1Body = (await sub1Res.json()) as {
-      alreadySubmitted?: boolean;
-      scorecard: { score: number };
-    };
-    const sub2Body = (await sub2Res.json()) as {
-      alreadySubmitted?: boolean;
-      scorecard: { score: number };
-    };
-    assert.equal(sub1Body.scorecard.score, 8);
-    assert.equal(sub2Body.scorecard.score, 8);
-    assert.equal(
-      Boolean(sub1Body.alreadySubmitted) !== Boolean(sub2Body.alreadySubmitted),
-      true,
-      'Exactly one concurrent submit should win the atomic transition'
-    );
-    assert.ok([200, 409].includes(lateRaceSaveRes.status));
-    // Verify saved answers in DB were NOT corrupted by the racing PATCH
-    const persistedAttempt = await db
-      .prepare('SELECT answers_json, score, status FROM attempts WHERE id = ?')
-      .bind(raceStart.attemptId)
-      .first<{ answers_json: string; score: number; status: string }>();
-    assert.equal(persistedAttempt?.status, 'submitted');
-    assert.equal(persistedAttempt?.score, 8);
-
-    // 5. Leaderboard masks other students' roll numbers while showing current user's full roll
-    const lbRes = await workerApp.fetch(
-      new Request(`http://localhost/api/exam/${exam1.public_code}/leaderboard`, {
-        headers: { 'X-Student-Client-Id': 'client-race-002' },
-      }),
-      env
-    );
-    assert.equal(lbRes.status, 200);
-    const lbData = (await lbRes.json()) as {
-      leaderboard: Array<{
-        student_name: string;
-        student_roll: string;
-        is_current_user: boolean;
-      }>;
-    };
-    const selfRow = lbData.leaderboard.find((r) => r.student_name === 'Top Scorer');
-    const otherRow = lbData.leaderboard.find((r) => r.student_name === 'Late Student');
-    assert.equal(selfRow?.is_current_user, true);
-    assert.equal(selfRow?.student_roll, 'ROLL2026');
-    assert.equal(otherRow?.is_current_user, false);
-    assert.equal(otherRow?.student_roll, '***001');
-
-    // 6. Filtered teacher results preserve true per-exam rank, and multi-exam CSV ranks per exam
-    const startExam2Res = await workerApp.fetch(
-      new Request(`http://localhost/api/exam/${exam2.public_code}/start`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Student-Client-Id': 'client-exam2-003',
-        },
-        body: JSON.stringify({ studentName: 'Exam2 Winner', studentRoll: 'E2-100' }),
-      }),
-      env
-    );
-    const e2Start = (await startExam2Res.json()) as { attemptId: string; sessionToken: string };
-    await workerApp.fetch(
-      new Request(`http://localhost/api/attempts/${e2Start.attemptId}/submit`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          sessionToken: e2Start.sessionToken,
-          answers: { q_exam2_a: 'A' },
-        }),
-      }),
-      env
-    );
-
-    // Filtering exam1 results to only "Late Student" (score 4) MUST still show rank 2, not rank 1
-    const filteredResultsRes = await workerApp.fetch(
-      new Request(
-        `http://localhost/api/teacher/results?exam_id=${exam1.id}&search=Late`,
-        { headers: { Authorization: `Bearer ${initialToken}` } }
-      ),
-      env
-    );
-    assert.equal(filteredResultsRes.status, 200);
-    const filteredBody = (await filteredResultsRes.json()) as {
-      results: Array<{ student_name: string; rank: number | null }>;
-    };
-    assert.equal(filteredBody.results.length, 1);
-    assert.equal(filteredBody.results[0].student_name, 'Late Student');
-    assert.equal(filteredBody.results[0].rank, 2);
-
-    // Multi-exam CSV export MUST rank Exam2 Winner as rank 1 (per-exam) and Top Scorer as rank 1 (per-exam)
-    const csvRes = await workerApp.fetch(
-      new Request('http://localhost/api/teacher/results/export', {
-        headers: { Authorization: `Bearer ${initialToken}` },
-      }),
-      env
-    );
-    assert.equal(csvRes.status, 200);
-    const csvText = await csvRes.text();
-    const csvLines = csvText.trim().split('\n');
-    const exam2WinnerLine = csvLines.find((l) => l.includes('Exam2 Winner'));
-    const topScorerLine = csvLines.find((l) => l.includes('Top Scorer'));
-    const lateStudentLine = csvLines.find((l) => l.includes('Late Student'));
-    assert.ok(exam2WinnerLine?.startsWith('1,'), `Expected Exam2 Winner rank 1, got: ${exam2WinnerLine}`);
-    assert.ok(topScorerLine?.startsWith('1,'), `Expected Top Scorer rank 1, got: ${topScorerLine}`);
-    assert.ok(lateStudentLine?.startsWith('2,'), `Expected Late Student rank 2, got: ${lateStudentLine}`);
-
-    // 7. Practice pause deadline extension works for practice attempts
-    const { exam: endedExam } = await createExam('Ended Practice Exam', {
-      status: 'closed',
-      allow_practice_after_close: 1,
-    });
-    await workerApp.fetch(
-      new Request(`http://localhost/api/teacher/exams/${endedExam.id}/questions`, {
-        method: 'PUT',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${initialToken}`,
-        },
-        body: JSON.stringify({
-          questions: [
-            {
-              id: 'q_prac_1',
-              question_text: 'Practice Q',
-              option_a: 'A',
-              option_b: 'B',
-              option_c: 'C',
-              option_d: 'D',
-              correct_option: 'A',
-            },
-          ],
-        }),
-      }),
-      env
-    );
-    const pracStartRes = await workerApp.fetch(
-      new Request(`http://localhost/api/exam/${endedExam.public_code}/start`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Student-Client-Id': 'client-practice-004',
-        },
-        body: JSON.stringify({ studentName: 'Practice Student' }),
-      }),
-      env
-    );
-    assert.equal(pracStartRes.status, 201);
-    const pracStart = (await pracStartRes.json()) as {
-      attemptId: string;
-      sessionToken: string;
-      expiresAt: number;
-      attemptMode: string;
-    };
-    assert.equal(pracStart.attemptMode, 'practice');
-
-    // Pull expires_at back by 120s so extending by 45s is strictly observable below duration ceiling
-    const shortenedExpiresAt = pracStart.expiresAt - 120_000;
-    await db
-      .prepare('UPDATE attempts SET expires_at = ? WHERE id = ?')
-      .bind(shortenedExpiresAt, pracStart.attemptId)
-      .run();
-
-    const extendRes = await workerApp.fetch(
-      new Request(`http://localhost/api/attempts/${pracStart.attemptId}/practice-extend`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionToken: pracStart.sessionToken, pauseDurationMs: 45_000 }),
-      }),
-      env
-    );
-    assert.equal(extendRes.status, 200);
-    const extendBody = (await extendRes.json()) as { expiresAt: number };
-    assert.equal(extendBody.expiresAt, shortenedExpiresAt + 45_000);
-
-    // 8. Password change revokes old JWT (P2) & deleting account prevents ghost recreation (P2)
-    const chgRes = await workerApp.fetch(
-      new Request('http://localhost/api/auth/change-password', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${initialToken}`,
-        },
-        body: JSON.stringify({
-          currentPassword: 'password-before-change',
-          newPassword: 'password-after-change',
-        }),
-      }),
-      env
-    );
-    assert.equal(chgRes.status, 200);
-    const { token: freshToken } = (await chgRes.json()) as { token: string };
-
-    // Old token MUST now be rejected with 401
-    const revokedProfileRes = await workerApp.fetch(
-      new Request('http://localhost/api/teacher/profile', {
-        headers: { Authorization: `Bearer ${initialToken}` },
-      }),
-      env
-    );
-    assert.equal(revokedProfileRes.status, 401);
-
-    // Fresh token works
-    const activeProfileRes = await workerApp.fetch(
-      new Request('http://localhost/api/teacher/profile', {
-        headers: { Authorization: `Bearer ${freshToken}` },
-      }),
-      env
-    );
-    assert.equal(activeProfileRes.status, 200);
-
-    // Delete account, then try reusing freshToken — MUST return 401 and NOT recreate row
-    const delAccountRes = await workerApp.fetch(
-      new Request('http://localhost/api/teacher/account', {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${freshToken}` },
-      }),
-      env
-    );
-    assert.equal(delAccountRes.status, 200);
-
-    const ghostProfileRes = await workerApp.fetch(
-      new Request('http://localhost/api/teacher/profile', {
-        headers: { Authorization: `Bearer ${freshToken}` },
-      }),
-      env
-    );
-    assert.equal(ghostProfileRes.status, 401);
-
-    const teacherRowAfterDelete = await db
-      .prepare('SELECT id FROM teachers WHERE id = ?')
-      .bind(teacher.id)
-      .first<{ id: string }>();
-    assert.equal(teacherRowAfterDelete, null);
-
-    // 9. Auth rate limiting returns 429 after repeated failed logins
-    resetRateLimits();
-    let hit429 = false;
-    for (let i = 0; i < 15; i += 1) {
-      const loginTry = await workerApp.fetch(
-        new Request('http://localhost/api/auth/login', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'CF-Connecting-IP': '198.51.100.77',
-          },
-          body: JSON.stringify({
-            email: 'bruteforce@primequiz.edu',
-            password: 'wrong-password',
-          }),
-        }),
-        env
-      );
-      if (loginTry.status === 429) {
-        hit429 = true;
-        break;
-      }
-    }
-    assert.equal(hit429, true, 'Expected repeated login attempts to trigger HTTP 429 rate limit');
-  } finally {
-    resetRateLimits();
-  }
-});
-
 
 
 

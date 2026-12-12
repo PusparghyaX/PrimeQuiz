@@ -1,15 +1,32 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pencil, Trash2, Undo2, X } from 'lucide-react';
+import { Modal } from './Modal';
 
 interface ScratchpadModalProps {
   open: boolean;
   onClose: () => void;
+  /** Strokes are kept per question; omit to use one shared pad. */
+  questionId?: string;
 }
 
 interface Stroke {
   color: string;
+  /** Line width as a fraction of canvas width, so it rescales on resize. */
   width: number;
+  /** Points normalized to 0-1 relative to the canvas size. */
   points: { x: number; y: number }[];
+}
+
+// Strokes survive closing/reopening the pad within an attempt, keyed by
+// question. Call clearScratchpadStrokes() when a new attempt starts.
+const strokesByQuestion = new Map<string, Stroke[]>();
+
+export function clearScratchpadStrokes(questionId?: string): void {
+  if (questionId === undefined) {
+    strokesByQuestion.clear();
+  } else {
+    strokesByQuestion.delete(questionId);
+  }
 }
 
 const PEN_COLORS = [
@@ -19,27 +36,56 @@ const PEN_COLORS = [
   { label: 'Emerald', value: '#059669' },
 ];
 
-export function ScratchpadModal({ open, onClose }: ScratchpadModalProps) {
+export function ScratchpadModal({ open, onClose, questionId }: ScratchpadModalProps) {
+  const storageKey = questionId ?? 'global';
+
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const strokesRef = useRef<Stroke[]>([]);
   const activeStrokeRef = useRef<Stroke | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
+  const cssSizeRef = useRef({ width: 0, height: 0 });
+  const pendingPointsRef = useRef<{ x: number; y: number }[]>([]);
+  const rafIdRef = useRef<number | null>(null);
 
   const [color, setColor] = useState('#0f172a');
-  const [lineWidth, setLineWidth] = useState(2.5);
+  const [lineWidth, setLineWidth] = useState(2);
   const [strokeCount, setStrokeCount] = useState(0);
 
-  const redraw = () => {
+  const getContext = () => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return null;
     const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-
+    if (!ctx) return null;
     const dpr = window.devicePixelRatio || 1;
-    const width = canvas.width / dpr;
-    const height = canvas.height / dpr;
-
-    ctx.save();
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    return ctx;
+  };
+
+  const drawSegment = (
+    ctx: CanvasRenderingContext2D,
+    stroke: Stroke,
+    from: { x: number; y: number },
+    to: { x: number; y: number }
+  ) => {
+    const { width, height } = cssSizeRef.current;
+    ctx.beginPath();
+    ctx.strokeStyle = stroke.color;
+    ctx.lineWidth = Math.max(0.5, stroke.width * width);
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.moveTo(from.x * width, from.y * height);
+    // A zero-length segment with round caps still paints a dot.
+    ctx.lineTo(to.x * width + (from.x === to.x && from.y === to.y ? 0.1 : 0), to.y * height);
+    ctx.stroke();
+  };
+
+  /** Full repaint: only on open, resize, undo and clear. */
+  const redrawAll = () => {
+    const ctx = getContext();
+    if (!ctx) return;
+    const { width, height } = cssSizeRef.current;
+    if (width === 0 || height === 0) return;
+
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(0, 0, width, height);
 
@@ -54,28 +100,51 @@ export function ScratchpadModal({ open, onClose }: ScratchpadModalProps) {
     const allStrokes = activeStrokeRef.current
       ? [...strokesRef.current, activeStrokeRef.current]
       : strokesRef.current;
-
     for (const stroke of allStrokes) {
       if (stroke.points.length === 0) continue;
-      ctx.beginPath();
-      ctx.strokeStyle = stroke.color;
-      ctx.lineWidth = stroke.width;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.moveTo(stroke.points[0].x, stroke.points[0].y);
-      for (let i = 1; i < stroke.points.length; i += 1) {
-        ctx.lineTo(stroke.points[i].x, stroke.points[i].y);
-      }
       if (stroke.points.length === 1) {
-        ctx.lineTo(stroke.points[0].x + 0.1, stroke.points[0].y + 0.1);
+        drawSegment(ctx, stroke, stroke.points[0], stroke.points[0]);
+        continue;
       }
-      ctx.stroke();
+      for (let i = 1; i < stroke.points.length; i += 1) {
+        drawSegment(ctx, stroke, stroke.points[i - 1], stroke.points[i]);
+      }
     }
-    ctx.restore();
   };
 
+  /** Append queued points to the active stroke, painting only new segments. */
+  const flushPendingPoints = () => {
+    rafIdRef.current = null;
+    const stroke = activeStrokeRef.current;
+    const pending = pendingPointsRef.current;
+    pendingPointsRef.current = [];
+    if (!stroke || pending.length === 0) return;
+    const ctx = getContext();
+    for (const point of pending) {
+      const previous = stroke.points[stroke.points.length - 1];
+      stroke.points.push(point);
+      if (ctx && previous) drawSegment(ctx, stroke, previous, point);
+    }
+  };
+
+  const cancelPendingFrame = () => {
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
+    pendingPointsRef.current = [];
+  };
+
+  // Load this question's strokes and size the canvas whenever the pad opens
+  // (or the question changes while it is open); rescale on resize. Points
+  // are normalized, so a resize just repaints them at the new size.
   useEffect(() => {
     if (!open) return;
+    strokesRef.current = strokesByQuestion.get(storageKey) ?? [];
+    activeStrokeRef.current = null;
+    activePointerIdRef.current = null;
+    setStrokeCount(strokesRef.current.length);
+
     const canvas = canvasRef.current;
     if (!canvas) return;
 
@@ -83,75 +152,111 @@ export function ScratchpadModal({ open, onClose }: ScratchpadModalProps) {
       const parent = canvas.parentElement;
       if (!parent) return;
       const rect = parent.getBoundingClientRect();
+      if (rect.width === 0 || rect.height === 0) return;
       const dpr = window.devicePixelRatio || 1;
+      cssSizeRef.current = { width: rect.width, height: rect.height };
       canvas.width = Math.max(1, Math.floor(rect.width * dpr));
       canvas.height = Math.max(1, Math.floor(rect.height * dpr));
-      redraw();
+      redrawAll();
     };
 
     resize();
+    const observer =
+      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
+    if (observer && canvas.parentElement) observer.observe(canvas.parentElement);
     window.addEventListener('resize', resize);
-    return () => window.removeEventListener('resize', resize);
-  }, [open]);
+    return () => {
+      observer?.disconnect();
+      window.removeEventListener('resize', resize);
+      cancelPendingFrame();
+    };
+    // redrawAll/cancelPendingFrame only touch refs.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, storageKey]);
 
-  const getPoint = (e: React.PointerEvent<HTMLCanvasElement>) => {
+  const getNormalizedPoint = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
     if (!canvas) return { x: 0, y: 0 };
     const rect = canvas.getBoundingClientRect();
     return {
-      x: e.clientX - rect.left,
-      y: e.clientY - rect.top,
+      x: rect.width > 0 ? (clientX - rect.left) / rect.width : 0,
+      y: rect.height > 0 ? (clientY - rect.top) / rect.height : 0,
     };
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    // One drawing pointer at a time; ignore right/middle-click and any
+    // additional touch while a stroke is in progress.
+    if (activePointerIdRef.current !== null) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (!e.isPrimary) return;
+
     e.currentTarget.setPointerCapture(e.pointerId);
-    const pt = getPoint(e);
-    activeStrokeRef.current = { color, width: lineWidth, points: [pt] };
-    redraw();
+    activePointerIdRef.current = e.pointerId;
+    const { width } = cssSizeRef.current;
+    const point = getNormalizedPoint(e.clientX, e.clientY);
+    activeStrokeRef.current = {
+      color,
+      width: width > 0 ? lineWidth / width : 0.003,
+      points: [point],
+    };
+    const ctx = getContext();
+    if (ctx) drawSegment(ctx, activeStrokeRef.current, point, point);
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLCanvasElement>) => {
-    if (!activeStrokeRef.current) return;
-    activeStrokeRef.current.points.push(getPoint(e));
-    redraw();
+    if (e.pointerId !== activePointerIdRef.current || !activeStrokeRef.current) return;
+
+    const coalesced =
+      typeof e.nativeEvent.getCoalescedEvents === 'function'
+        ? e.nativeEvent.getCoalescedEvents()
+        : [];
+    const events = coalesced.length > 0 ? coalesced : [e.nativeEvent];
+    for (const event of events) {
+      pendingPointsRef.current.push(getNormalizedPoint(event.clientX, event.clientY));
+    }
+    // Coalesce bursts of pointermove into one paint per animation frame.
+    if (rafIdRef.current === null) {
+      rafIdRef.current = requestAnimationFrame(flushPendingPoints);
+    }
   };
 
-  const handlePointerUp = () => {
+  const finishStroke = (e: React.PointerEvent<HTMLCanvasElement>) => {
+    if (e.pointerId !== activePointerIdRef.current) return;
+    // Paint any points still queued for the next frame before committing.
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      flushPendingPoints();
+    }
+    activePointerIdRef.current = null;
     if (!activeStrokeRef.current) return;
     strokesRef.current = [...strokesRef.current, activeStrokeRef.current];
+    strokesByQuestion.set(storageKey, strokesRef.current);
     activeStrokeRef.current = null;
     setStrokeCount(strokesRef.current.length);
-    redraw();
   };
 
   const handleUndo = () => {
+    if (activeStrokeRef.current) return;
     strokesRef.current = strokesRef.current.slice(0, -1);
+    strokesByQuestion.set(storageKey, strokesRef.current);
     setStrokeCount(strokesRef.current.length);
-    redraw();
+    redrawAll();
   };
 
   const handleClear = () => {
-    strokesRef.current = [];
+    cancelPendingFrame();
     activeStrokeRef.current = null;
+    activePointerIdRef.current = null;
+    strokesRef.current = [];
+    strokesByQuestion.delete(storageKey);
     setStrokeCount(0);
-    redraw();
+    redrawAll();
   };
 
-  if (!open) return null;
-
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Exam Rough Scratchpad"
-      onClick={onClose}
-      className="fixed inset-0 z-50 bg-stone-950/60 flex items-center justify-center p-4"
-    >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl h-[80vh] bg-white rounded-2xl border border-stone-200 shadow-2xl flex flex-col overflow-hidden"
-      >
+    <Modal open={open} onClose={onClose} label="Exam Rough Scratchpad" maxWidthClass="max-w-3xl">
+      <div className="flex flex-col h-[80dvh] min-h-0">
         <div className="px-5 py-3.5 border-b border-stone-200 flex items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-8 h-8 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center">
@@ -234,17 +339,18 @@ export function ScratchpadModal({ open, onClose }: ScratchpadModalProps) {
           </div>
         </div>
 
-        <div className="flex-1 relative bg-white touch-none">
+        <div className="flex-1 relative bg-white touch-none min-h-0">
           <canvas
             ref={canvasRef}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
+            onPointerUp={finishStroke}
+            onPointerCancel={finishStroke}
+            onContextMenu={(e) => e.preventDefault()}
             className="w-full h-full block cursor-crosshair"
           />
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

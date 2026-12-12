@@ -1,17 +1,22 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
 import {
   dismissToast,
+  pauseToast,
   resolveConfirm,
+  resumeToast,
   subscribeConfirm,
   subscribeToasts,
   type ConfirmRequest,
   type ToastItem,
 } from '../lib/notify';
+import { useModalA11y } from '../lib/useModalA11y';
 
 export const NotifyHost: React.FC = () => {
   const [items, setItems] = useState<ToastItem[]>([]);
   const [confirmReq, setConfirmReq] = useState<ConfirmRequest | null>(null);
+  const confirmRef = useRef<HTMLDivElement | null>(null);
+  useModalA11y(Boolean(confirmReq), () => resolveConfirm(false), confirmRef);
 
   useEffect(() => {
     const u1 = subscribeToasts(setItems);
@@ -46,6 +51,10 @@ export const NotifyHost: React.FC = () => {
             return (
               <div
                 key={item.id}
+                onMouseEnter={() => pauseToast(item.id)}
+                onMouseLeave={() => resumeToast(item.id)}
+                onFocus={() => pauseToast(item.id)}
+                onBlur={() => resumeToast(item.id)}
                 className="animate-notif-in flex items-start gap-2.5 bg-white dark:bg-[#14171D] border border-zinc-200 dark:border-zinc-800 rounded-xl px-3.5 py-2.5 shadow-lg"
               >
                 <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${iconColor}`} />
@@ -83,7 +92,7 @@ export const NotifyHost: React.FC = () => {
             className="absolute inset-0 bg-black/50 backdrop-blur-[1px]"
             onClick={() => resolveConfirm(false)}
           />
-          <div className="relative w-full max-w-xs rounded-xl bg-white dark:bg-[#14171D] border border-zinc-200 dark:border-zinc-800 p-4 shadow-2xl space-y-3">
+          <div ref={confirmRef} className="relative w-full max-w-xs rounded-xl bg-white dark:bg-[#14171D] border border-zinc-200 dark:border-zinc-800 p-4 shadow-2xl space-y-3">
             <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
               {confirmReq.title}
             </h3>

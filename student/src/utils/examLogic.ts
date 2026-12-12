@@ -123,8 +123,16 @@ export function buildTelegramBatchLink(
 }
 
 /**
- * Resolves relative Worker media paths (e.g. /api/media/diagrams/...) against apiBaseUrl
- * so R2 diagrams load properly when the Student Portal is hosted on a separate Cloudflare Pages origin.
+ * Resolves Worker media URLs against apiBaseUrl so diagrams load properly when
+ * the Student Portal is hosted on a separate Cloudflare Pages origin.
+ *
+ * Allowlist (diagram URLs come from teacher-authored content, so arbitrary
+ * external URLs are not trusted):
+ * - relative `/api/media/...` paths, resolved against apiBaseUrl;
+ * - absolute http(s) URLs on the same origin as apiBaseUrl;
+ * - absolute https URLs whose path contains `/api/media/`;
+ * - `data:image/...` and `blob:` URLs.
+ * Anything else (including other external http/https URLs) returns null.
  */
 export function resolveMediaUrl(
   url: string | null | undefined,
@@ -133,19 +141,43 @@ export function resolveMediaUrl(
   if (!url) return null;
   const trimmed = url.trim();
   if (!trimmed) return null;
-  if (
-    trimmed.startsWith('http://') ||
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('data:') ||
-    trimmed.startsWith('blob:')
-  ) {
+  const lower = trimmed.toLowerCase();
+  if (lower.startsWith('data:image/') || lower.startsWith('blob:')) {
     return trimmed;
   }
-  const cleanBase = (apiBaseUrl || '').replace(/\/+$/, '');
-  if (!cleanBase) {
-    return trimmed;
+
+  const cleanBase = (apiBaseUrl || '').trim().replace(/\/+$/, '');
+
+  // Absolute (or protocol-relative) URL: apply the origin/path allowlist.
+  if (/^(https?:)?\/\//i.test(trimmed)) {
+    let parsed: URL;
+    try {
+      parsed = new URL(trimmed.startsWith('//') ? `https:${trimmed}` : trimmed);
+    } catch {
+      return null;
+    }
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    let apiOrigin: string | null = null;
+    if (cleanBase) {
+      try {
+        apiOrigin = new URL(cleanBase).origin;
+      } catch {
+        apiOrigin = null;
+      }
+    }
+    if (apiOrigin && parsed.origin === apiOrigin) return parsed.toString();
+    if (parsed.protocol === 'https:' && parsed.pathname.includes('/api/media/')) {
+      return parsed.toString();
+    }
+    return null;
   }
-  return `${cleanBase}${trimmed.startsWith('/') ? '' : '/'}${trimmed}`;
+
+  // Relative path: only Worker media paths are allowed.
+  const normalized = trimmed.replace(/^\.\//, '');
+  const path = normalized.startsWith('/') ? normalized : `/${normalized}`;
+  if (!path.startsWith('/api/media/')) return null;
+  if (!cleanBase) return path;
+  return `${cleanBase}${path}`;
 }
 
 export function computeRemainingSecondsFromDeadline(

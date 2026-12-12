@@ -27,7 +27,7 @@ import { CustomSelect } from '../components/ui/CustomSelect';
 import { ActionOverlay, Badge } from '../components/ui/Primitives';
 import { SchedulePicker } from '../components/ui/SchedulePicker';
 import { Sheet } from '../components/ui/Sheet';
-import { prepareImageForOcr } from '../lib/image';
+import { MAX_OCR_FILE_BYTES, prepareImageForOcr } from '../lib/image';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import {
   formatRelativeCountdown,
@@ -137,6 +137,69 @@ function emptyQuestion(): Question {
   };
 }
 
+/**
+ * Number input with string state so the field can be cleared while typing;
+ * the value is clamped only on blur.
+ */
+function NumberField({
+  value,
+  min,
+  max,
+  step,
+  onCommit,
+  ariaLabel,
+}: {
+  value: number;
+  min: number;
+  max?: number;
+  step?: string;
+  onCommit: (next: number) => void;
+  ariaLabel: string;
+}) {
+  const [text, setText] = useState(String(value));
+  const focusedRef = useRef(false);
+
+  useEffect(() => {
+    if (!focusedRef.current) setText(String(value));
+  }, [value]);
+
+  const clamp = (n: number) => {
+    let next = Math.max(min, n);
+    if (max !== undefined) next = Math.min(max, next);
+    return next;
+  };
+
+  return (
+    <input
+      type="number"
+      inputMode="decimal"
+      min={min}
+      max={max}
+      step={step}
+      aria-label={ariaLabel}
+      className={inp + ' tabular-nums'}
+      value={text}
+      onFocus={() => {
+        focusedRef.current = true;
+      }}
+      onChange={(e) => {
+        setText(e.target.value);
+        const parsed = Number(e.target.value);
+        if (e.target.value.trim() !== '' && Number.isFinite(parsed)) {
+          onCommit(parsed);
+        }
+      }}
+      onBlur={() => {
+        focusedRef.current = false;
+        const parsed = Number(text);
+        const next = clamp(Number.isFinite(parsed) && text.trim() !== '' ? parsed : min);
+        onCommit(next);
+        setText(String(next));
+      }}
+    />
+  );
+}
+
 export function ExamsPage({
   exams,
   batches,
@@ -170,10 +233,24 @@ export function ExamsPage({
   const [uploadingImg, setUploadingImg] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  // Snapshot of form+questions when the wizard opened, for dirty checking.
+  const initialSnapshotRef = useRef<string>('');
+  // OCR cancellation: bumping the generation invalidates in-flight work.
+  const ocrGenerationRef = useRef(0);
+  const ocrAbortRef = useRef<Set<AbortController>>(new Set());
+
+  const cancelOcr = () => {
+    ocrGenerationRef.current += 1;
+    ocrAbortRef.current.forEach((c) => c.abort());
+    ocrAbortRef.current.clear();
+  };
 
   const startCreate = () => {
+    cancelOcr();
+    const initialForm = emptyForm(activeBatchId);
+    initialSnapshotRef.current = JSON.stringify({ form: initialForm, qs: [] });
     setEditId(null);
-    setForm(emptyForm(activeBatchId));
+    setForm(initialForm);
     setQs([]);
     setStep('info');
     setInfoTab('details');
@@ -246,10 +323,10 @@ export function ExamsPage({
       const data = await apiRequest<{ exam: Exam; questions: Question[] }>(
         `/api/teacher/exams/${exam.id}`
       );
-      const normalizedStatus: ExamStatus =
-        data.exam.status === 'draft' ? 'scheduled' : data.exam.status;
+      cancelOcr();
+      const normalizedStatus: ExamStatus = data.exam.status;
       setEditId(data.exam.id);
-      setForm({
+      const loadedForm: ExamFormState = {
         title: data.exam.title,
         description: data.exam.description || '',
         batch_id: data.exam.batch_id || '',
@@ -268,7 +345,12 @@ export function ExamsPage({
         require_roll_in_web: Boolean(data.exam.require_roll_in_web),
         allow_practice_after_close: data.exam.allow_practice_after_close !== 0,
         status: normalizedStatus,
+      };
+      initialSnapshotRef.current = JSON.stringify({
+        form: loadedForm,
+        qs: data.questions || [],
       });
+      setForm(loadedForm);
       setQs(data.questions || []);
       setStep('info');
       setInfoTab(initialTab);
@@ -340,13 +422,56 @@ export function ExamsPage({
     });
   }, [exams, activeBatchId, search]);
 
-  // Real Gemini Vision OCR queue processor (images + PDFs)
-  const processOcrItem = async (item: OcrQueueItem) => {
+  const isDirty =
+    open &&
+    (JSON.stringify({ form, qs }) !== initialSnapshotRef.current ||
+      ocrQueue.some((i) => i.status === 'pending' || i.status === 'running' || i.status === 'done') ||
+      Boolean(
+        editQ &&
+          JSON.stringify(editQ) !==
+            JSON.stringify(qs.find((q) => q.id === editQ.id) ?? null) &&
+          (editQ.question_text.trim() ||
+            editQ.option_a.trim() ||
+            qs.some((q) => q.id === editQ.id))
+      ));
+
+  const closeSheet = async () => {
+    if (isDirty) {
+      const ok = await confirmAsync(
+        'You have unsaved changes in this exam. Discard them and close?',
+        { title: 'Discard unsaved changes?', confirmText: 'Discard', danger: true }
+      );
+      if (!ok) return;
+    }
+    cancelOcr();
+    setWorkbenchItem(null);
+    setOpen(false);
+  };
+
+  // Warn on tab close / reload while the wizard has unsaved work.
+  useEffect(() => {
+    if (!isDirty) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => {
+      e.preventDefault();
+      e.returnValue = '';
+    };
+    window.addEventListener('beforeunload', onBeforeUnload);
+    return () => window.removeEventListener('beforeunload', onBeforeUnload);
+  }, [isDirty]);
+
+  // Real Gemini Vision OCR queue processor (images + PDFs).
+  // Cancellation: closing the wizard bumps ocrGenerationRef and aborts
+  // in-flight requests; stale completions must not toast or reopen UI.
+  const processOcrItem = async (item: OcrQueueItem, generation: number) => {
+    const isStale = () => generation !== ocrGenerationRef.current;
     setOcrQueue((prev) =>
       prev.map((x) => (x.id === item.id ? { ...x, status: 'running', error: undefined } : x))
     );
+    const controller = new AbortController();
+    ocrAbortRef.current.add(controller);
     try {
       const prepared = await prepareImageForOcr(item.file);
+      if (isStale()) return;
       const data = await apiRequest<{
         questions: ParsedOcrQuestion[];
         model: string;
@@ -357,7 +482,9 @@ export function ExamsPage({
           mimeType: prepared.mimeType,
         }),
         timeoutMs: 120_000,
+        signal: controller.signal,
       });
+      if (isStale()) return;
 
       const updated: OcrQueueItem = {
         ...item,
@@ -381,11 +508,15 @@ export function ExamsPage({
         }
       }
     } catch (err) {
+      if (isStale()) return;
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       const msg = err instanceof Error ? err.message : 'OCR failed';
       setOcrQueue((prev) =>
         prev.map((x) => (x.id === item.id ? { ...x, status: 'error', error: msg } : x))
       );
       toastError(msg);
+    } finally {
+      ocrAbortRef.current.delete(controller);
     }
   };
 
@@ -413,13 +544,23 @@ export function ExamsPage({
   };
 
   const handleOcrFiles = async (fileList: FileList | File[]) => {
-    const files = Array.from(fileList).filter(
+    const allFiles = Array.from(fileList).filter(
       (f) => f.type.startsWith('image/') || f.type === 'application/pdf' || /\.(png|jpe?g|webp|pdf)$/i.test(f.name)
     );
-    if (files.length === 0) {
+    if (allFiles.length === 0) {
       toastError('Please drop or select PNG, JPG, WebP, or PDF files');
       return;
     }
+    const oversized = allFiles.filter((f) => f.size > MAX_OCR_FILE_BYTES);
+    const files = allFiles.filter((f) => f.size <= MAX_OCR_FILE_BYTES);
+    if (oversized.length > 0) {
+      toastError(
+        `Skipped ${oversized.length} file${oversized.length === 1 ? '' : 's'} over 10 MB: ${oversized
+          .map((f) => f.name)
+          .join(', ')}`
+      );
+    }
+    if (files.length === 0) return;
     const newItems: OcrQueueItem[] = files.map((file) => ({
       id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       name: file.name || `pasted-page-${Date.now()}.png`,
@@ -428,9 +569,18 @@ export function ExamsPage({
     }));
     setOcrQueue((prev) => [...prev, ...newItems]);
 
-    for (const item of newItems) {
-      await processOcrItem(item);
-    }
+    // Process up to 3 files in parallel; stop feeding the pool if the
+    // wizard was closed (generation changed) in the meantime.
+    const generation = ocrGenerationRef.current;
+    const queue = [...newItems];
+    const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+      while (queue.length > 0 && generation === ocrGenerationRef.current) {
+        const item = queue.shift();
+        if (!item) break;
+        await processOcrItem(item, generation);
+      }
+    });
+    await Promise.all(workers);
   };
 
   // Support Ctrl+V / Cmd+V pasting screenshots directly into Photo OCR
@@ -474,6 +624,13 @@ export function ExamsPage({
       toastError('Question text is required');
       return;
     }
+    const emptyOption = (['A', 'B', 'C', 'D'] as OptionLetter[]).find(
+      (L) => !editQ[`option_${L.toLowerCase()}` as 'option_a'].trim()
+    );
+    if (emptyOption) {
+      toastError(`Option ${emptyOption} is required`);
+      return;
+    }
     setQs((prev) => {
       const exists = prev.some((x) => x.id === editQ.id);
       if (exists) return prev.map((x) => (x.id === editQ.id ? editQ : x));
@@ -501,8 +658,9 @@ export function ExamsPage({
         method: 'POST',
         body: JSON.stringify({ dataUrl: prepared.dataUrl }),
       });
-      setEditQ({ ...editQ, [field]: uploaded.url });
-      toastSuccess('Diagram uploaded to R2');
+      // Functional update: don't revert edits typed while uploading.
+      setEditQ((prev) => (prev ? { ...prev, [field]: uploaded.url } : prev));
+      toastSuccess('Diagram uploaded');
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Diagram upload failed');
     } finally {
@@ -519,29 +677,55 @@ export function ExamsPage({
         return;
       }
       const letters: OptionLetter[] = ['A', 'B', 'C', 'D'];
-      const imported: Question[] = list
-        .map((item: Record<string, unknown>) => {
-          const opts = Array.isArray(item.options) ? item.options : [];
-          const rawAns = item.correct_option ?? item.answer ?? 'A';
-          let correct: OptionLetter = 'A';
-          if (typeof rawAns === 'number' && rawAns >= 0 && rawAns <= 3) {
-            correct = letters[rawAns];
-          } else {
-            const s = String(rawAns).trim().toUpperCase();
-            if (['A', 'B', 'C', 'D'].includes(s)) correct = s as OptionLetter;
-          }
-          return {
-            id: crypto.randomUUID(),
-            question_text: String(item.question_text ?? item.question ?? '').trim(),
-            option_a: String(item.option_a ?? opts[0] ?? '').trim() || 'Option A',
-            option_b: String(item.option_b ?? opts[1] ?? '').trim() || 'Option B',
-            option_c: String(item.option_c ?? opts[2] ?? '').trim() || 'Option C',
-            option_d: String(item.option_d ?? opts[3] ?? '').trim() || 'Option D',
-            correct_option: correct,
-            explanation: String(item.explanation ?? '').trim(),
-          };
-        })
-        .filter((q) => q.question_text.length > 0);
+      let skipped = 0;
+      let fixedAnswers = 0;
+      let defaultedOptions = 0;
+      const diagramUrl = (value: unknown): string | null =>
+        typeof value === 'string' && value.trim() ? value.trim() : null;
+      const imported: Question[] = [];
+      for (const rawItem of list as Record<string, unknown>[]) {
+        const item = rawItem ?? {};
+        const questionText = String(item.question_text ?? item.question ?? '').trim();
+        if (!questionText) {
+          skipped += 1;
+          continue;
+        }
+        const opts = Array.isArray(item.options) ? item.options : [];
+        const rawAns = item.correct_option ?? item.answer;
+        let correct: OptionLetter = 'A';
+        if (typeof rawAns === 'number' && rawAns >= 0 && rawAns <= 3) {
+          correct = letters[rawAns];
+        } else if (
+          typeof rawAns === 'string' &&
+          ['A', 'B', 'C', 'D'].includes(rawAns.trim().toUpperCase())
+        ) {
+          correct = rawAns.trim().toUpperCase() as OptionLetter;
+        } else {
+          fixedAnswers += 1;
+        }
+        const optionText = (value: unknown, fallback: string) => {
+          const text = String(value ?? '').trim();
+          if (!text) defaultedOptions += 1;
+          return text || fallback;
+        };
+        imported.push({
+          id: crypto.randomUUID(),
+          question_text: questionText,
+          question_diagram_url: diagramUrl(
+            item.question_diagram_url ?? item.diagram_url ?? item.image_url
+          ),
+          option_a: optionText(item.option_a ?? opts[0], 'Option A'),
+          option_a_diagram_url: diagramUrl(item.option_a_diagram_url),
+          option_b: optionText(item.option_b ?? opts[1], 'Option B'),
+          option_b_diagram_url: diagramUrl(item.option_b_diagram_url),
+          option_c: optionText(item.option_c ?? opts[2], 'Option C'),
+          option_c_diagram_url: diagramUrl(item.option_c_diagram_url),
+          option_d: optionText(item.option_d ?? opts[3], 'Option D'),
+          option_d_diagram_url: diagramUrl(item.option_d_diagram_url),
+          correct_option: correct,
+          explanation: String(item.explanation ?? '').trim(),
+        });
+      }
 
       if (imported.length === 0) {
         toastError('No valid questions found in JSON');
@@ -550,7 +734,14 @@ export function ExamsPage({
       setQs((prev) => [...prev, ...imported]);
       setJsonText('');
       setQMode('list');
-      toastSuccess(`Imported ${imported.length} questions`);
+      const notes: string[] = [];
+      if (skipped > 0) notes.push(`${skipped} skipped (no question text)`);
+      if (fixedAnswers > 0) notes.push(`${fixedAnswers} answer(s) defaulted to A`);
+      if (defaultedOptions > 0) notes.push(`${defaultedOptions} empty option(s) filled in`);
+      toastSuccess(
+        `Imported ${imported.length} question${imported.length === 1 ? '' : 's'}`,
+        notes.length > 0 ? notes.join(' · ') : undefined
+      );
     } catch {
       toastError('Invalid JSON format');
     }
@@ -577,8 +768,29 @@ export function ExamsPage({
         return;
       }
     }
+    if (form.status === 'published' || form.status === 'scheduled') {
+      if (qs.length === 0) {
+        toastError('Add at least one question before publishing — or save as Draft');
+        setStep('questions');
+        return;
+      }
+      const incomplete = qs.findIndex(
+        (q) =>
+          !q.question_text.trim() ||
+          !q.option_a.trim() ||
+          !q.option_b.trim() ||
+          !q.option_c.trim() ||
+          !q.option_d.trim()
+      );
+      if (incomplete >= 0) {
+        toastError(`Question ${incomplete + 1} is incomplete — text and all options are required`);
+        setStep('questions');
+        return;
+      }
+    }
     setBusyLabel(editId ? 'Saving exam…' : 'Creating exam…');
     setSaving(true);
+    let createdThisAttempt = false;
     try {
       const payload = {
         ...form,
@@ -602,6 +814,10 @@ export function ExamsPage({
         });
         savedExam = res.exam;
         examId = savedExam.id;
+        createdThisAttempt = true;
+        // Record the new id immediately: if saving questions fails, a retry
+        // updates this exam instead of creating a duplicate.
+        setEditId(savedExam.id);
       }
 
       await apiRequest(`/api/teacher/exams/${examId}/questions`, {
@@ -609,12 +825,19 @@ export function ExamsPage({
         body: JSON.stringify({ questions: qs }),
       });
 
-      toastSuccess(editId ? 'Exam updated' : 'Exam created');
+      toastSuccess(createdThisAttempt ? 'Exam created' : 'Exam updated');
+      initialSnapshotRef.current = JSON.stringify({ form, qs });
+      cancelOcr();
       setOpen(false);
       setShareExam(savedExam);
       onRefresh();
     } catch (err) {
-      toastError(err instanceof Error ? err.message : 'Failed to save exam');
+      const msg = err instanceof Error ? err.message : 'Failed to save exam';
+      toastError(
+        createdThisAttempt
+          ? `${msg} — the exam was created; press Save again to retry saving questions.`
+          : msg
+      );
     } finally {
       setSaving(false);
     }
@@ -822,7 +1045,7 @@ export function ExamsPage({
           title={editId ? 'Edit exam' : 'New exam'}
           subtitle={editId ? 'Update exam details & questions' : 'Create a new examination'}
           icon={<Edit3 className="w-4 h-4" />}
-          onClose={() => setOpen(false)}
+          onClose={() => void closeSheet()}
           wide={Boolean(workbenchItem)}
         >
           {workbenchItem && workbenchItem.pageDataUrl && workbenchItem.extracted ? (
@@ -973,7 +1196,7 @@ export function ExamsPage({
                           <label className={labelReq}>Status</label>
                           <CustomSelect
                             ariaLabel="Exam status"
-                            value={form.status === 'draft' ? 'scheduled' : form.status}
+                            value={form.status}
                             onChange={(val) => {
                               const next = val as ExamStatus;
                               if (next === 'scheduled') {
@@ -1004,6 +1227,12 @@ export function ExamsPage({
                                 label: 'Scheduled',
                                 description: 'Opens at your chosen date & time',
                                 dotClassName: 'bg-amber-500',
+                              },
+                              {
+                                value: 'draft',
+                                label: 'Draft',
+                                description: 'Not visible to students yet',
+                                dotClassName: 'bg-zinc-400',
                               },
                               {
                                 value: 'closed',
@@ -1080,39 +1309,37 @@ export function ExamsPage({
                       <div className="grid grid-cols-3 gap-2">
                         <div>
                           <label className={labelReq}>Duration (min)</label>
-                          <input
-                            type="number"
-                            min={1}
-                            className={inp + ' tabular-nums'}
+                          <NumberField
+                            ariaLabel="Duration in minutes"
                             value={form.duration_minutes}
-                            onChange={(e) =>
-                              setForm({ ...form, duration_minutes: Math.max(1, +e.target.value) })
+                            min={1}
+                            max={600}
+                            onCommit={(next) =>
+                              setForm((prev) => ({ ...prev, duration_minutes: next }))
                             }
                           />
                         </div>
                         <div>
                           <label className={labelReq}>+ Marks</label>
-                          <input
-                            type="number"
-                            step="0.25"
-                            min={0.25}
-                            className={inp + ' tabular-nums'}
+                          <NumberField
+                            ariaLabel="Positive marks"
                             value={form.positive_marks}
-                            onChange={(e) =>
-                              setForm({ ...form, positive_marks: Math.max(0.25, +e.target.value) })
+                            min={0.25}
+                            step="0.25"
+                            onCommit={(next) =>
+                              setForm((prev) => ({ ...prev, positive_marks: next }))
                             }
                           />
                         </div>
                         <div>
                           <label className={labelReq}>- Negative</label>
-                          <input
-                            type="number"
-                            step="0.25"
-                            min={0}
-                            className={inp + ' tabular-nums'}
+                          <NumberField
+                            ariaLabel="Negative marks"
                             value={form.negative_marks}
-                            onChange={(e) =>
-                              setForm({ ...form, negative_marks: Math.max(0, +e.target.value) })
+                            min={0}
+                            step="0.25"
+                            onCommit={(next) =>
+                              setForm((prev) => ({ ...prev, negative_marks: next }))
                             }
                           />
                         </div>
@@ -1193,7 +1420,7 @@ export function ExamsPage({
                   ) : (
                     /* SCHEDULE TIME SELECTION TAB */
                     <div className="space-y-3">
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {(
                           [
                             {
@@ -1209,6 +1436,12 @@ export function ExamsPage({
                               dot: 'bg-amber-500',
                             },
                             {
+                              id: 'draft' as const,
+                              label: 'Draft',
+                              sub: 'Not visible yet',
+                              dot: 'bg-zinc-400',
+                            },
+                            {
                               id: 'closed' as const,
                               label: 'Ended',
                               sub: 'Close access',
@@ -1216,8 +1449,7 @@ export function ExamsPage({
                             },
                           ] as const
                         ).map((opt) => {
-                          const active =
-                            (form.status === 'draft' ? 'scheduled' : form.status) === opt.id;
+                          const active = form.status === opt.id;
                           return (
                             <button
                               key={opt.id}
@@ -1277,7 +1509,9 @@ export function ExamsPage({
                           <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
                             {form.status === 'published'
                               ? 'This exam will be Live immediately after saving'
-                              : 'This exam is marked as Ended (closed to students)'}
+                              : form.status === 'draft'
+                                ? 'This exam will be saved as a Draft (not visible to students)'
+                                : 'This exam is marked as Ended (closed to students)'}
                           </div>
                           <p className="text-[11px] text-zinc-500 dark:text-zinc-400 max-w-xs mx-auto">
                             Switch to Schedule to set an exact start date, time, and optional
@@ -1562,7 +1796,7 @@ export function ExamsPage({
                                   <button
                                     type="button"
                                     className="underline text-blue-600 dark:text-blue-400 cursor-pointer"
-                                    onClick={() => void processOcrItem(item)}
+                                    onClick={() => void processOcrItem(item, ocrGenerationRef.current)}
                                   >
                                     Retry
                                   </button>

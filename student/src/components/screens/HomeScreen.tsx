@@ -58,8 +58,10 @@ export function HomeScreen({
   const [codeError, setCodeError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  // 1s tick so resume-banner remaining time (ranked, from expiresAt) and
+  // live/scheduled status stay current instead of going stale.
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 15_000);
+    const id = window.setInterval(() => setNowMs(Date.now()), 1_000);
     return () => window.clearInterval(id);
   }, []);
 
@@ -73,12 +75,52 @@ export function HomeScreen({
   });
 
   const recentResults = results.slice(0, 3);
-  const latestSaved = savedAttempts[0] || null;
 
+  // Weighted accuracy: Σcorrect / Σattempted (practice + ranked as-is),
+  // excluding zero-attempt results. A plain mean of percentages would let
+  // a 1-question attempt outweigh a 50-question one.
+  const attemptedResults = results.filter((r) => r.correctCount + r.incorrectCount > 0);
+  const totalCorrect = attemptedResults.reduce((acc, r) => acc + r.correctCount, 0);
+  const totalAttempted = attemptedResults.reduce(
+    (acc, r) => acc + r.correctCount + r.incorrectCount,
+    0
+  );
   const avgAccuracy =
-    results.length > 0
-      ? Math.round(results.reduce((acc, r) => acc + r.accuracy, 0) / results.length)
-      : null;
+    totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : null;
+
+  /** Live remaining seconds: ranked counts down to expiresAt/window end;
+   *  practice keeps its saved (pausable) remaining time. */
+  const savedRemainingSeconds = (saved: LocalAttemptState): number => {
+    if (saved.isPractice) return Math.max(0, saved.remainingSeconds);
+    const deadlines = [saved.expiresAt, saved.windowEndsAt ?? undefined].filter(
+      (v): v is number => typeof v === 'number' && Number.isFinite(v)
+    );
+    if (deadlines.length === 0) return Math.max(0, saved.remainingSeconds);
+    return Math.max(0, Math.ceil((Math.min(...deadlines) - nowMs) / 1000));
+  };
+
+  /** Batch counts derived from the exams list (same source as the lists
+   *  below) when it fully covers the batch; otherwise the feed's grouping. */
+  const batchCounts = (feed: EnrolledBatchFeed) => {
+    const fromExams = exams.filter((e) => e.batch_id === feed.batch.id);
+    if (fromExams.length === 0 || fromExams.length !== feed.exams.length) {
+      return {
+        live: feed.grouped.live.length,
+        scheduled: feed.grouped.scheduled.length,
+        past: feed.grouped.past.length,
+      };
+    }
+    let live = 0;
+    let scheduled = 0;
+    let past = 0;
+    for (const ex of fromExams) {
+      const st = getExamAvailabilityState(ex, nowMs).status;
+      if (st === 'live') live += 1;
+      else if (st === 'upcoming') scheduled += 1;
+      else past += 1;
+    }
+    return { live, scheduled, past };
+  };
 
   const handleOpenByCode = (e: React.FormEvent) => {
     e.preventDefault();
@@ -193,37 +235,51 @@ export function HomeScreen({
         </div>
       </motion.section>
 
-      {/* Active Saved Attempt Resume Banner */}
-      {latestSaved && (
-        <motion.section
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-        >
-          <div className="space-y-0.5">
-            <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-800">
-              <Clock className="w-3.5 h-3.5" />
-              <span>Continue In-Progress Attempt</span>
-            </div>
-            <div className="text-sm font-bold text-stone-900">{latestSaved.examTitle}</div>
-            <div className="text-[11px] text-stone-600 tabular-nums">
-              {Object.keys(latestSaved.answers).length} answered ·{' '}
-              <span className="font-mono font-semibold">
-                {formatClock(latestSaved.remainingSeconds)}
-              </span>{' '}
-              left
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => onOpenExam(latestSaved.examCode)}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+      {/* Active Saved Attempt Resume Banners (all saved attempts) */}
+      {savedAttempts.map((saved) => {
+        const remaining = savedRemainingSeconds(saved);
+        const expired = !saved.isPractice && remaining <= 0;
+        return (
+          <motion.section
+            key={saved.attemptId}
+            initial={{ opacity: 0, y: 6 }}
+            animate={{ opacity: 1, y: 0 }}
+            className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
           >
-            <Play className="w-3.5 h-3.5 fill-current" />
-            <span>Resume Exam</span>
-          </button>
-        </motion.section>
-      )}
+            <div className="space-y-0.5">
+              <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-800">
+                <Clock className="w-3.5 h-3.5" />
+                <span>
+                  Continue In-Progress Attempt{saved.isPractice ? ' · Practice' : ' · Ranked'}
+                </span>
+              </div>
+              <div className="text-sm font-bold text-stone-900">{saved.examTitle}</div>
+              <div className="text-[11px] text-stone-600 tabular-nums">
+                {Object.keys(saved.answers).length} answered ·{' '}
+                {expired ? (
+                  <span className="font-semibold text-red-700">
+                    time expired — resume to submit your saved answers
+                  </span>
+                ) : (
+                  <>
+                    <span className="font-mono font-semibold">{formatClock(remaining)}</span>{' '}
+                    left
+                  </>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => onOpenExam(saved.examCode)}
+              aria-label={`Resume ${saved.examTitle}`}
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Play className="w-3.5 h-3.5 fill-current" />
+              <span>Resume Exam</span>
+            </button>
+          </motion.section>
+        );
+      })}
 
       {/* Enrolled Batches Section */}
       <section className="space-y-2.5">
@@ -290,11 +346,16 @@ export function HomeScreen({
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-2 border-t border-stone-100 text-[11px] font-semibold tabular-nums">
                   <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                    <span className="text-emerald-700">{feed.grouped.live.length} Live</span>
-                    <span className="text-amber-700">
-                      {feed.grouped.scheduled.length} Scheduled
-                    </span>
-                    <span className="text-stone-600">{feed.grouped.past.length} Past</span>
+                    {(() => {
+                      const counts = batchCounts(feed);
+                      return (
+                        <>
+                          <span className="text-emerald-700">{counts.live} Live</span>
+                          <span className="text-amber-700">{counts.scheduled} Scheduled</span>
+                          <span className="text-stone-600">{counts.past} Past</span>
+                        </>
+                      );
+                    })()}
                   </div>
                   <span className="inline-flex items-center gap-1 text-teal-700">
                     <span>View</span>

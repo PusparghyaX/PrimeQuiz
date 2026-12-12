@@ -1,14 +1,17 @@
 import { Hono } from 'hono';
 import { requireTeacherAuth } from '../auth/firebase.ts';
-import { checkRateLimit, getClientIp } from '../auth/rateLimit.ts';
 import {
+  DUMMY_PASSWORD_HASH,
   hashPassword,
+  SESSION_TTL_SEC,
   SessionConfigError,
   signPasswordResetToken,
   signTeacherSessionJwt,
   verifyPassword,
   verifyPasswordResetToken,
 } from '../auth/session.ts';
+import { clientIp, readJsonBody } from '../services/http.ts';
+import { rateLimitResponse } from '../services/rateLimit.ts';
 import type { TeacherRow, WorkerEnv, WorkerVariables } from '../types.ts';
 
 export const authRoutes = new Hono<{
@@ -16,12 +19,7 @@ export const authRoutes = new Hono<{
   Variables: WorkerVariables;
 }>();
 
-const RATE_WINDOW_MS = 15 * 60 * 1000;
-const LOGIN_MAX_PER_IP = 30;
-const LOGIN_MAX_PER_EMAIL = 10;
-const REGISTER_MAX_PER_IP = 15;
-const RESET_MAX_PER_IP = 10;
-const RESET_MAX_PER_EMAIL = 5;
+const MIN_PASSWORD_LENGTH = 8;
 
 function normalizeEmail(raw: unknown): string {
   return typeof raw === 'string' ? raw.trim().toLowerCase() : '';
@@ -31,66 +29,46 @@ function isValidEmail(email: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
 }
 
-function parseTrustedOrigin(raw: string | undefined): string | null {
-  if (!raw || typeof raw !== 'string') return null;
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.includes('*')) return null;
-  try {
-    const parsed = new URL(trimmed);
-    const isLocalhost =
-      parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
-    if (parsed.protocol !== 'https:' && !(parsed.protocol === 'http:' && isLocalhost)) {
-      return null;
-    }
-    return parsed.origin;
-  } catch {
-    return null;
-  }
+export function allowedOrigins(env: WorkerEnv): string[] {
+  return (env.ALLOWED_ORIGINS || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
 }
 
 /**
- * Resolves a safe, server-controlled origin for password-reset links.
- * Never trusts arbitrary client-supplied redirectOrigin values.
+ * A password-reset redirect origin is only honored when it exactly matches
+ * an allowlisted origin (or localhost for development). Anything else is
+ * ignored so reset tokens can never be delivered to an attacker's site.
  */
-function resolveSafeResetOrigin(env: WorkerEnv, requestedOrigin: unknown): string | null {
-  // 1. Canonical server-configured teacher portal URL always takes precedence.
-  const canonical = parseTrustedOrigin(env.TEACHER_PORTAL_URL);
-  if (canonical) {
-    return canonical;
-  }
-
-  // 2. Fallback: allow only an exact match against configured ALLOWED_ORIGINS.
-  const allowlisted = (env.ALLOWED_ORIGINS || '')
-    .split(',')
-    .map((entry) => parseTrustedOrigin(entry))
-    .filter((origin): origin is string => Boolean(origin));
-
-  if (typeof requestedOrigin === 'string' && requestedOrigin.trim()) {
-    const candidate = parseTrustedOrigin(requestedOrigin);
-    if (candidate && allowlisted.includes(candidate)) {
-      return candidate;
+export function resolveResetOrigin(raw: unknown, env: WorkerEnv): string {
+  const allowed = allowedOrigins(env);
+  if (typeof raw === 'string' && raw.trim()) {
+    try {
+      const origin = new URL(raw.trim()).origin;
+      if (allowed.includes(origin)) return origin;
+      if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return origin;
+    } catch {
+      // fall through to default
     }
-    // Untrusted requestedOrigin is rejected rather than interpolated into reset emails.
-    return null;
   }
-
-  return allowlisted[0] ?? null;
+  return allowed.find((o) => o.startsWith('https://')) || '';
 }
 
 authRoutes.post('/register', async (c) => {
-  const ip = getClientIp(c);
-  const ipLimit = checkRateLimit(`auth:register:ip:${ip}`, REGISTER_MAX_PER_IP, RATE_WINDOW_MS);
-  if (!ipLimit.allowed) {
-    c.header('Retry-After', String(ipLimit.retryAfterSeconds));
-    return c.json({ error: 'Too many registration attempts. Please try again later.' }, 429);
-  }
-
-  const body = (await c.req.json().catch(() => ({}))) as {
+  const parsed = await readJsonBody<{
     name?: string;
     email?: string;
     password?: string;
     institute_name?: string;
-  };
+  }>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
+
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `register:ip:${clientIp(c)}`, limit: 10, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
 
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
   const email = normalizeEmail(body.email);
@@ -104,8 +82,11 @@ authRoutes.post('/register', async (c) => {
   if (!isValidEmail(email)) {
     return c.json({ error: 'Please enter a valid email address' }, 400);
   }
-  if (password.length < 6) {
-    return c.json({ error: 'Password must be at least 6 characters' }, 400);
+  if (password.length < MIN_PASSWORD_LENGTH) {
+    return c.json(
+      { error: `Password must be at least ${MIN_PASSWORD_LENGTH} characters` },
+      400
+    );
   }
 
   const existing = await c.env.DB.prepare('SELECT id FROM teachers WHERE email = ?')
@@ -118,15 +99,14 @@ authRoutes.post('/register', async (c) => {
   const id = `tch_${crypto.randomUUID().replace(/-/g, '').slice(0, 20)}`;
   const now = Date.now();
   const passwordHash = await hashPassword(password);
-  const tokenVersion = 1;
 
   await c.env.DB.prepare(
-    'INSERT INTO teachers (id, email, password_hash, name, institute_name, token_version, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    'INSERT INTO teachers (id, email, password_hash, name, institute_name, created_at) VALUES (?, ?, ?, ?, ?, ?)'
   )
-    .bind(id, email, passwordHash, name, instituteName, tokenVersion, now)
+    .bind(id, email, passwordHash, name, instituteName, now)
     .run();
 
-  const token = await signTeacherSessionJwt({ uid: id, email, name, tokenVersion }, c.env);
+  const token = await signTeacherSessionJwt({ uid: id, email, name }, c.env, 0);
 
   return c.json(
     {
@@ -146,17 +126,9 @@ authRoutes.post('/register', async (c) => {
 });
 
 authRoutes.post('/login', async (c) => {
-  const ip = getClientIp(c);
-  const ipLimit = checkRateLimit(`auth:login:ip:${ip}`, LOGIN_MAX_PER_IP, RATE_WINDOW_MS);
-  if (!ipLimit.allowed) {
-    c.header('Retry-After', String(ipLimit.retryAfterSeconds));
-    return c.json({ error: 'Too many login attempts. Please wait before trying again.' }, 429);
-  }
-
-  const body = (await c.req.json().catch(() => ({}))) as {
-    email?: string;
-    password?: string;
-  };
+  const parsed = await readJsonBody<{ email?: string; password?: string }>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
   const email = normalizeEmail(body.email);
   const password = typeof body.password === 'string' ? body.password : '';
@@ -165,23 +137,21 @@ authRoutes.post('/login', async (c) => {
     return c.json({ error: 'Email and password are required' }, 400);
   }
 
-  const emailLimit = checkRateLimit(
-    `auth:login:email:${email}`,
-    LOGIN_MAX_PER_EMAIL,
-    RATE_WINDOW_MS
-  );
-  if (!emailLimit.allowed) {
-    c.header('Retry-After', String(emailLimit.retryAfterSeconds));
-    return c.json({ error: 'Too many login attempts for this account. Please try again later.' }, 429);
-  }
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `login:ip-email:${clientIp(c)}:${email}`, limit: 10, windowSec: 900 },
+    { key: `login:ip:${clientIp(c)}`, limit: 50, windowSec: 900 },
+  ]);
+  if (limited) return limited;
 
   const teacher = await c.env.DB.prepare(
-    'SELECT id, email, password_hash, name, institute_name, token_version, created_at FROM teachers WHERE email = ?'
+    'SELECT id, email, password_hash, name, institute_name, created_at, token_version FROM teachers WHERE email = ?'
   )
     .bind(email)
     .first<TeacherRow>();
 
   if (!teacher || !teacher.password_hash) {
+    // Spend the same PBKDF2 time as a real verification (timing enumeration).
+    await verifyPassword(password, DUMMY_PASSWORD_HASH);
     return c.json({ error: 'Invalid email or password' }, 401);
   }
 
@@ -190,10 +160,10 @@ authRoutes.post('/login', async (c) => {
     return c.json({ error: 'Invalid email or password' }, 401);
   }
 
-  const tokenVersion = typeof teacher.token_version === 'number' ? teacher.token_version : 1;
   const token = await signTeacherSessionJwt(
-    { uid: teacher.id, email: teacher.email, name: teacher.name, tokenVersion },
-    c.env
+    { uid: teacher.id, email: teacher.email, name: teacher.name },
+    c.env,
+    teacher.token_version ?? 0
   );
 
   return c.json({
@@ -213,7 +183,7 @@ authRoutes.post('/login', async (c) => {
 authRoutes.get('/me', requireTeacherAuth, async (c) => {
   const auth = c.get('teacher');
   const teacher = await c.env.DB.prepare(
-    'SELECT id, email, name, institute_name, token_version, created_at FROM teachers WHERE id = ?'
+    'SELECT id, email, name, institute_name, created_at, token_version FROM teachers WHERE id = ?'
   )
     .bind(auth.uid)
     .first<TeacherRow>();
@@ -222,21 +192,25 @@ authRoutes.get('/me', requireTeacherAuth, async (c) => {
     return c.json({ error: 'Account not found' }, 404);
   }
 
-  const tokenVersion = typeof teacher.token_version === 'number' ? teacher.token_version : 1;
-  const token = await signTeacherSessionJwt(
-    { uid: teacher.id, email: teacher.email, name: teacher.name, tokenVersion },
-    c.env
-  );
+  // Only mint a fresh token once the current one is past half its lifetime,
+  // so /me does not create an indefinitely sliding session.
+  const nowSec = Math.floor(Date.now() / 1000);
+  const shouldRefresh =
+    auth.authSource === 'session' &&
+    typeof auth.expiresAt === 'number' &&
+    auth.expiresAt - nowSec < SESSION_TTL_SEC / 2;
+  const token = shouldRefresh
+    ? await signTeacherSessionJwt(
+        { uid: teacher.id, email: teacher.email, name: teacher.name },
+        c.env,
+        teacher.token_version ?? 0
+      )
+    : undefined;
 
+  const { token_version: _tv, ...publicTeacher } = teacher;
   return c.json({
-    token,
-    teacher: {
-      id: teacher.id,
-      email: teacher.email,
-      name: teacher.name,
-      institute_name: teacher.institute_name,
-      created_at: teacher.created_at,
-    },
+    ...(token ? { token } : {}),
+    teacher: publicTeacher,
     botUsername: c.env.BOT_USERNAME || 'PrimeQuiz_Bot',
     appShortName: c.env.APP_SHORT_NAME || 'app',
   });
@@ -244,23 +218,29 @@ authRoutes.get('/me', requireTeacherAuth, async (c) => {
 
 authRoutes.post('/change-password', requireTeacherAuth, async (c) => {
   const auth = c.get('teacher');
-  const body = (await c.req.json().catch(() => ({}))) as {
-    currentPassword?: string;
-    newPassword?: string;
-  };
+  const parsed = await readJsonBody<{ currentPassword?: string; newPassword?: string }>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
+
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `change-password:${auth.uid}`, limit: 10, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
 
   const currentPassword = typeof body.currentPassword === 'string' ? body.currentPassword : '';
   const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
 
-  if (!currentPassword || newPassword.length < 6) {
+  if (!currentPassword || newPassword.length < MIN_PASSWORD_LENGTH) {
     return c.json(
-      { error: 'Current password and a new password (min 6 characters) are required' },
+      {
+        error: `Current password and a new password (min ${MIN_PASSWORD_LENGTH} characters) are required`,
+      },
       400
     );
   }
 
   const teacher = await c.env.DB.prepare(
-    'SELECT id, email, password_hash, name, institute_name, token_version, created_at FROM teachers WHERE id = ?'
+    'SELECT id, email, password_hash, name, institute_name, created_at, token_version FROM teachers WHERE id = ?'
   )
     .bind(auth.uid)
     .first<TeacherRow>();
@@ -275,45 +255,44 @@ authRoutes.post('/change-password', requireTeacherAuth, async (c) => {
   }
 
   const nextHash = await hashPassword(newPassword);
-  const nextVersion = (typeof teacher.token_version === 'number' ? teacher.token_version : 1) + 1;
-  await c.env.DB.prepare('UPDATE teachers SET password_hash = ?, token_version = ? WHERE id = ?')
-    .bind(nextHash, nextVersion, teacher.id)
+  const nextTokenVersion = (teacher.token_version ?? 0) + 1;
+  await c.env.DB.prepare(
+    'UPDATE teachers SET password_hash = ?, token_version = ? WHERE id = ?'
+  )
+    .bind(nextHash, nextTokenVersion, teacher.id)
     .run();
 
   const token = await signTeacherSessionJwt(
-    { uid: teacher.id, email: teacher.email, name: teacher.name, tokenVersion: nextVersion },
-    c.env
+    { uid: teacher.id, email: teacher.email, name: teacher.name },
+    c.env,
+    nextTokenVersion
   );
 
   return c.json({ ok: true, token });
 });
 
 authRoutes.post('/request-reset', async (c) => {
-  const ip = getClientIp(c);
-  const ipLimit = checkRateLimit(`auth:reset:ip:${ip}`, RESET_MAX_PER_IP, RATE_WINDOW_MS);
-  if (!ipLimit.allowed) {
-    c.header('Retry-After', String(ipLimit.retryAfterSeconds));
-    return c.json({ error: 'Too many password reset requests. Please try again later.' }, 429);
-  }
+  const parsed = await readJsonBody<{ email?: string; redirectOrigin?: string }>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
-  const body = (await c.req.json().catch(() => ({}))) as {
-    email?: string;
-    redirectOrigin?: string;
-  };
   const email = normalizeEmail(body.email);
   if (!isValidEmail(email)) {
     return c.json({ error: 'Please enter a valid email address' }, 400);
   }
 
-  const emailLimit = checkRateLimit(
-    `auth:reset:email:${email}`,
-    RESET_MAX_PER_EMAIL,
-    RATE_WINDOW_MS
-  );
-  if (!emailLimit.allowed) {
-    c.header('Retry-After', String(emailLimit.retryAfterSeconds));
-    return c.json({ error: 'Too many reset requests for this email. Please try again later.' }, 429);
-  }
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `reset:ip-email:${clientIp(c)}:${email}`, limit: 5, windowSec: 3600 },
+    { key: `reset:ip:${clientIp(c)}`, limit: 20, windowSec: 3600 },
+    { key: `reset:email:${email}`, limit: 5, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
+
+  const teacher = await c.env.DB.prepare(
+    'SELECT id, email, password_hash, name FROM teachers WHERE email = ?'
+  )
+    .bind(email)
+    .first<TeacherRow>();
 
   const resendKey = (c.env.RESEND_API_KEY || '').trim();
   if (!resendKey) {
@@ -326,23 +305,6 @@ authRoutes.post('/request-reset', async (c) => {
     );
   }
 
-  const safeOrigin = resolveSafeResetOrigin(c.env, body.redirectOrigin);
-  if (!safeOrigin) {
-    return c.json(
-      {
-        error:
-          'Password reset URL origin is not configured or not allowed. Set TEACHER_PORTAL_URL on the Worker.',
-      },
-      400
-    );
-  }
-
-  const teacher = await c.env.DB.prepare(
-    'SELECT id, email, password_hash, name FROM teachers WHERE email = ?'
-  )
-    .bind(email)
-    .first<TeacherRow>();
-
   // Always return a generic success response even if the email is not registered
   // so account existence cannot be enumerated.
   if (teacher && teacher.password_hash) {
@@ -354,7 +316,10 @@ authRoutes.post('/request-reset', async (c) => {
       },
       c.env
     );
-    const resetLink = `${safeOrigin}/auth-recovery?token=${encodeURIComponent(resetToken)}`;
+    const origin = resolveResetOrigin(body.redirectOrigin, c.env);
+    const resetLink = origin
+      ? `${origin}/auth-recovery?token=${encodeURIComponent(resetToken)}`
+      : resetToken;
 
     const from = (c.env.RESET_FROM_EMAIL || 'PrimeQuiz <noreply@primequiz.app>').trim();
     const res = await fetch('https://api.resend.com/emails', {
@@ -382,23 +347,23 @@ authRoutes.post('/request-reset', async (c) => {
 });
 
 authRoutes.post('/reset-password', async (c) => {
-  const ip = getClientIp(c);
-  const ipLimit = checkRateLimit(`auth:reset-confirm:ip:${ip}`, RESET_MAX_PER_IP, RATE_WINDOW_MS);
-  if (!ipLimit.allowed) {
-    c.header('Retry-After', String(ipLimit.retryAfterSeconds));
-    return c.json({ error: 'Too many password reset attempts. Please try again later.' }, 429);
-  }
+  const parsed = await readJsonBody<{ token?: string; newPassword?: string }>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
-  const body = (await c.req.json().catch(() => ({}))) as {
-    token?: string;
-    newPassword?: string;
-  };
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `reset-password:ip:${clientIp(c)}`, limit: 20, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
+
   const token = typeof body.token === 'string' ? body.token.trim() : '';
   const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
 
-  if (!token || newPassword.length < 6) {
+  if (!token || newPassword.length < MIN_PASSWORD_LENGTH) {
     return c.json(
-      { error: 'A valid reset token and a new password (min 6 characters) are required' },
+      {
+        error: `A valid reset token and a new password (min ${MIN_PASSWORD_LENGTH} characters) are required`,
+      },
       400
     );
   }
@@ -428,9 +393,10 @@ authRoutes.post('/reset-password', async (c) => {
   }
 
   const nextHash = await hashPassword(newPassword);
-  const nextVersion = (typeof teacher.token_version === 'number' ? teacher.token_version : 1) + 1;
-  await c.env.DB.prepare('UPDATE teachers SET password_hash = ?, token_version = ? WHERE id = ?')
-    .bind(nextHash, nextVersion, teacher.id)
+  await c.env.DB.prepare(
+    'UPDATE teachers SET password_hash = ?, token_version = ? WHERE id = ?'
+  )
+    .bind(nextHash, (teacher.token_version ?? 0) + 1, teacher.id)
     .run();
 
   return c.json({ ok: true });

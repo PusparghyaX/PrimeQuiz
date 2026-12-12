@@ -28,11 +28,13 @@ export interface ScoreCalculationResult {
 const VALID_OPTIONS = new Set<string>(['A', 'B', 'C', 'D']);
 
 export function normalizeAnswersMap(
-  raw: Record<string, string | null | undefined> | null | undefined
+  raw: Record<string, string | null | undefined> | null | undefined,
+  allowedQuestionIds?: Set<string>
 ): Record<string, OptionLetter> {
   const out: Record<string, OptionLetter> = {};
   if (!raw || typeof raw !== 'object') return out;
   for (const [qId, val] of Object.entries(raw)) {
+    if (allowedQuestionIds && !allowedQuestionIds.has(qId)) continue;
     if (typeof val === 'string') {
       const upper = val.trim().toUpperCase();
       if (VALID_OPTIONS.has(upper)) {
@@ -196,11 +198,17 @@ export function padNormalizedBox(
 
 export function generatePublicCode(length = 8): string {
   const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
-  const bytes = new Uint8Array(length);
-  crypto.getRandomValues(bytes);
+  // Rejection sampling avoids modulo bias for any alphabet size.
+  const limit = 256 - (256 % alphabet.length);
   let code = '';
-  for (let i = 0; i < length; i += 1) {
-    code += alphabet[bytes[i] % alphabet.length];
+  while (code.length < length) {
+    const bytes = new Uint8Array(length * 2);
+    crypto.getRandomValues(bytes);
+    for (const b of bytes) {
+      if (b >= limit) continue;
+      code += alphabet[b % alphabet.length];
+      if (code.length >= length) break;
+    }
   }
   return code;
 }

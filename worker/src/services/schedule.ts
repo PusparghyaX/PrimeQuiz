@@ -19,7 +19,7 @@ export function normalizeExamStatusInput(
   raw: unknown,
   fallback: ExamStatus = 'published'
 ): ExamStatus {
-  if (raw === 'published' || raw === 'scheduled' || raw === 'closed') {
+  if (raw === 'published' || raw === 'scheduled' || raw === 'closed' || raw === 'draft') {
     return raw;
   }
   return fallback;

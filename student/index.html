@@ -3,6 +3,9 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0f766e" />
+    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230f766e'/%3E%3Ctext x='50' y='68' font-size='56' font-family='sans-serif' font-weight='800' fill='white' text-anchor='middle'%3EQ%3C/text%3E%3C/svg%3E" />
+    <link rel="preconnect" href="https://telegram.org" />
     <title>PrimeQuiz — Student Exam App</title>
     <meta
       name="description"
@@ -24,7 +27,11 @@
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
   </head>
   <body class="bg-[#FAF9F6] text-stone-900 antialiased selection:bg-teal-100 selection:text-teal-900">
-    <div id="root"></div>
+    <div id="root">
+      <div style="min-height:100dvh;display:flex;align-items:center;justify-content:center;font-family:sans-serif;color:#44403c;font-size:14px">
+        Loading PrimeQuiz…
+      </div>
+    </div>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

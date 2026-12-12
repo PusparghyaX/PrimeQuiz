@@ -87,7 +87,7 @@ export async function verifyTelegramInitData(
   }
 
   const authDate = Number(params.get('auth_date') || 0);
-  if (!Number.isFinite(authDate) || authDate <= 0 || nowSec - authDate > maxAgeSec) {
+  if (!Number.isFinite(authDate) || authDate <= 0 || authDate > nowSec + 60 || nowSec - authDate > maxAgeSec) {
     return null;
   }
 

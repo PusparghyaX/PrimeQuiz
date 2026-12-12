@@ -24,7 +24,21 @@ import {
   getExamAvailabilityState,
   validateCandidateIdentity,
 } from '../../utils/examLogic';
+import { ConfirmModal } from '../ConfirmModal';
 import { BrandLogo } from '../Navigation';
+
+/** First grapheme cluster (emoji-safe), '?' for empty/whitespace names. */
+function avatarInitial(name: string | null | undefined): string {
+  const trimmed = (name ?? '').trim();
+  if (!trimmed) return '?';
+  try {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+    const first = segmenter.segment(trimmed)[Symbol.iterator]().next().value?.segment;
+    return (first ?? '?').toUpperCase();
+  } catch {
+    return ([...trimmed][0] ?? '?').toUpperCase();
+  }
+}
 
 interface ExamDetailsScreenProps {
   exam: ExamMeta;
@@ -62,12 +76,28 @@ export function ExamDetailsScreen({
   );
   const [touched, setTouched] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const [confirmKind, setConfirmKind] = useState<'discard' | 'fresh-start' | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
     const id = window.setInterval(() => setNowMs(Date.now()), 1000);
     return () => window.clearInterval(id);
   }, []);
+
+  // Resync identity when navigating to a different exam without unmounting:
+  // stale name/roll from the previous exam must not carry over silently.
+  useEffect(() => {
+    const identity = getSavedStudentIdentity();
+    setCandidateName(savedAttempt?.candidateName || identity.name || '');
+    setRollNumber(savedAttempt?.rollNumber || identity.rollNumber || '');
+    setTouched(false);
+    setCopiedLink(false);
+    setCopyFailed(false);
+    setConfirmKind(null);
+    // Only on exam change — typing / savedAttempt updates must not clobber input.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [exam.public_code]);
 
   const isTelegramAuthenticated = Boolean(telegramUser);
   const availability = useMemo(
@@ -86,12 +116,7 @@ export function ExamDetailsScreen({
     [candidateName, rollNumber, exam.require_roll_in_web, isTelegramAuthenticated]
   );
 
-  const handleSubmitStart = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!availability.canStart) return;
-    setTouched(true);
-    if (!validation.valid) return;
-
+  const doStartExam = () => {
     const finalName = telegramUser
       ? [telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')
       : candidateName.trim();
@@ -99,6 +124,13 @@ export function ExamDetailsScreen({
 
     if (!telegramUser) {
       saveStudentIdentity({ name: finalName, rollNumber: finalRoll });
+    } else {
+      // Persist the (editable) roll for next time without overwriting a
+      // web-mode name with the Telegram display name.
+      saveStudentIdentity({
+        name: getSavedStudentIdentity().name || finalName,
+        rollNumber: finalRoll,
+      });
     }
 
     onStartExam({
@@ -108,14 +140,30 @@ export function ExamDetailsScreen({
     });
   };
 
+  const handleSubmitStart = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!availability.canStart) return;
+    setTouched(true);
+    if (!validation.valid) return;
+    // Starting fresh while a saved attempt exists discards that progress.
+    if (savedAttempt) {
+      setConfirmKind('fresh-start');
+      return;
+    }
+    doStartExam();
+  };
+
   const handleCopyDirectLink = async () => {
     const url = `${window.location.origin}/exam/${exam.public_code}`;
     try {
       await navigator.clipboard.writeText(url);
+      setCopyFailed(false);
       setCopiedLink(true);
       window.setTimeout(() => setCopiedLink(false), 2000);
     } catch {
-      // ignore clipboard errors
+      setCopiedLink(false);
+      setCopyFailed(true);
+      window.setTimeout(() => setCopyFailed(false), 5000);
     }
   };
 
@@ -141,12 +189,18 @@ export function ExamDetailsScreen({
           <button
             type="button"
             onClick={handleCopyDirectLink}
+            aria-label="Copy direct exam link"
             className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 transition-colors cursor-pointer"
           >
             {copiedLink ? (
               <>
                 <Check className="w-3 h-3 text-emerald-600" />
                 <span>Copied</span>
+              </>
+            ) : copyFailed ? (
+              <>
+                <AlertCircle className="w-3 h-3 text-red-600" />
+                <span className="text-red-700">Copy failed</span>
               </>
             ) : (
               <>
@@ -159,6 +213,18 @@ export function ExamDetailsScreen({
       </header>
 
       <main className="max-w-3xl mx-auto px-3 sm:px-5 pt-4 sm:pt-5 space-y-3.5">
+        {copyFailed && (
+          <p
+            role="status"
+            aria-live="polite"
+            className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 break-all"
+          >
+            Couldn’t copy automatically — copy this link manually:{' '}
+            <span className="font-mono font-semibold">
+              {`${window.location.origin}/exam/${exam.public_code}`}
+            </span>
+          </p>
+        )}
         {/* Assessment Summary */}
         <section className="exam-surface rounded-xl p-4 sm:p-5 space-y-3.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -305,7 +371,8 @@ export function ExamDetailsScreen({
             <div className="rounded-lg bg-stone-50 border border-stone-200 px-3 py-2">
               <div className="text-[10.5px] font-medium text-stone-500">Marking</div>
               <div className="text-sm font-bold font-mono text-stone-900 tabular-nums mt-0.5">
-                +{exam.marks_per_question} / -{exam.negative_marks}
+                +{exam.marks_per_question} /{' '}
+                {exam.negative_marks > 0 ? `-${exam.negative_marks}` : '0'}
               </div>
             </div>
 
@@ -371,7 +438,8 @@ export function ExamDetailsScreen({
             <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
-                onClick={onDiscardSavedAttempt}
+                onClick={() => setConfirmKind('discard')}
+                aria-label="Discard saved attempt"
                 className="px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 cursor-pointer"
               >
                 Discard
@@ -380,6 +448,7 @@ export function ExamDetailsScreen({
                 type="button"
                 disabled={isStarting}
                 onClick={onResumeAttempt}
+                aria-label="Resume saved attempt" 
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
               >
                 <RotateCcw className="w-3 h-3" />
@@ -400,10 +469,11 @@ export function ExamDetailsScreen({
 
           <form onSubmit={handleSubmitStart} className="space-y-3.5">
             {isTelegramAuthenticated && telegramUser ? (
+              <div className="space-y-2.5">
               <div className="rounded-lg bg-teal-50/70 border border-teal-200 p-3 flex items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
                   <div className="w-8 h-8 rounded-full bg-teal-700 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                    {telegramUser.first_name[0]?.toUpperCase() || 'T'}
+                    {avatarInitial(telegramUser.first_name)}
                   </div>
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-stone-900 truncate">
@@ -420,6 +490,29 @@ export function ExamDetailsScreen({
                   <ShieldCheck className="w-3.5 h-3.5" />
                   <span>Verified</span>
                 </span>
+              </div>
+              <div>
+                <label
+                  htmlFor="telegram-roll"
+                  className="block text-[11px] font-semibold text-stone-700 mb-1"
+                >
+                  Roll Number <span className="text-stone-400 font-normal">(Optional)</span>
+                </label>
+                <input
+                  id="telegram-roll"
+                  type="text"
+                  value={rollNumber}
+                  onChange={(e) => setRollNumber(e.target.value)}
+                  placeholder="e.g. 2026-PHY-104"
+                  disabled={!availability.canStart}
+                  aria-describedby="telegram-roll-hint"
+                  className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs font-mono text-stone-900 placeholder:font-sans placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:bg-stone-50 disabled:text-stone-400"
+                />
+                <p id="telegram-roll-hint" className="mt-1 text-[11px] text-stone-500">
+                  Prefilled from your last attempt — edit or clear it if it isn’t yours.
+                  This exact value is submitted with your exam.
+                </p>
+              </div>
               </div>
             ) : (
               <div className="space-y-2.5">
@@ -446,11 +539,15 @@ export function ExamDetailsScreen({
                       onChange={(e) => setCandidateName(e.target.value)}
                       onBlur={() => setTouched(true)}
                       placeholder="e.g. Aarav Sharma"
+                      aria-invalid={touched && Boolean(validation.nameError)}
+                      aria-describedby={
+                        touched && validation.nameError ? 'candidate-name-error' : undefined
+                      }
                       disabled={!availability.canStart}
                       className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:bg-stone-50 disabled:text-stone-400"
                     />
                     {touched && validation.nameError && (
-                      <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-red-600">
+                      <p id="candidate-name-error" role="alert" className="mt-1 flex items-center gap-1 text-[11px] font-medium text-red-600">
                         <AlertCircle className="w-3 h-3 shrink-0" />
                         <span>{validation.nameError}</span>
                       </p>
@@ -476,11 +573,15 @@ export function ExamDetailsScreen({
                       onChange={(e) => setRollNumber(e.target.value)}
                       onBlur={() => setTouched(true)}
                       placeholder="e.g. 2026-PHY-104"
+                      aria-invalid={touched && Boolean(validation.rollError)}
+                      aria-describedby={
+                        touched && validation.rollError ? 'candidate-roll-error' : undefined
+                      }
                       disabled={!availability.canStart}
                       className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs font-mono text-stone-900 placeholder:font-sans placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:bg-stone-50 disabled:text-stone-400"
                     />
                     {touched && validation.rollError && (
-                      <p className="mt-1 flex items-center gap-1 text-[11px] font-medium text-red-600">
+                      <p id="candidate-roll-error" role="alert" className="mt-1 flex items-center gap-1 text-[11px] font-medium text-red-600">
                         <AlertCircle className="w-3 h-3 shrink-0" />
                         <span>{validation.rollError}</span>
                       </p>
@@ -490,18 +591,11 @@ export function ExamDetailsScreen({
               </div>
             )}
 
-            {canResumeSaved && savedAttempt && (
-              <div className="rounded-lg border border-amber-200 bg-amber-50/70 px-3 py-2 text-[11px] text-amber-900">
-                You already have an active attempt saved above. Click <strong>Resume</strong> to
-                continue, or click <strong>Discard</strong> first to start a new attempt.
-              </div>
-            )}
-
             <button
               type="submit"
-              disabled={isStarting || !availability.canStart || canResumeSaved}
+              disabled={isStarting || !availability.canStart}
               className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-white text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed ${
-                !availability.canStart || canResumeSaved
+                !availability.canStart
                   ? 'bg-stone-300 text-stone-600'
                   : availability.startMode === 'practice'
                   ? 'bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400'
@@ -517,11 +611,6 @@ export function ExamDetailsScreen({
                 <>
                   <Lock className="w-3.5 h-3.5" />
                   <span>Exam Closed</span>
-                </>
-              ) : canResumeSaved ? (
-                <>
-                  <RotateCcw className="w-3.5 h-3.5" />
-                  <span>Resume Unfinished Attempt Above</span>
                 </>
               ) : (
                 <>
@@ -539,6 +628,42 @@ export function ExamDetailsScreen({
           </form>
         </section>
       </main>
+
+      <ConfirmModal
+        open={confirmKind === 'discard'}
+        title="Discard saved attempt?"
+        message={
+          savedAttempt
+            ? `Your saved progress (${savedAnsweredCount} answered, ${formatClock(savedAttempt.remainingSeconds)} remaining) will be permanently deleted. You will have to start this exam from the beginning.`
+            : 'Your saved progress will be permanently deleted.'
+        }
+        confirmText="Discard attempt"
+        cancelText="Keep saved attempt"
+        danger
+        onConfirm={() => {
+          setConfirmKind(null);
+          onDiscardSavedAttempt();
+        }}
+        onClose={() => setConfirmKind(null)}
+      />
+
+      <ConfirmModal
+        open={confirmKind === 'fresh-start'}
+        title="Start fresh and discard saved progress?"
+        message={
+          savedAttempt
+            ? `You have a saved attempt with ${savedAnsweredCount} answered and ${formatClock(savedAttempt.remainingSeconds)} remaining. Starting a new attempt will permanently discard that saved progress. Resume instead to keep it.`
+            : 'Starting a new attempt will discard your saved progress.'
+        }
+        confirmText="Discard & start fresh"
+        cancelText="Keep saved attempt"
+        danger
+        onConfirm={() => {
+          setConfirmKind(null);
+          doStartExam();
+        }}
+        onClose={() => setConfirmKind(null)}
+      />
     </div>
   );
 }

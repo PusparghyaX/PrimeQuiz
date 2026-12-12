@@ -1,5 +1,20 @@
-import React, { useMemo } from 'react';
-import katex from 'katex';
+import React, { useEffect, useMemo, useState } from 'react';
+import type katexType from 'katex';
+
+// KaTeX is heavy; load it lazily the first time math actually renders and
+// show the raw TeX until it arrives.
+let katexModule: typeof katexType | null = null;
+let katexPromise: Promise<typeof katexType> | null = null;
+
+function loadKatex(): Promise<typeof katexType> {
+  if (!katexPromise) {
+    katexPromise = import('katex').then((m) => {
+      katexModule = m.default;
+      return m.default;
+    });
+  }
+  return katexPromise;
+}
 
 interface Segment {
   kind: 'text' | 'inline' | 'block';
@@ -40,12 +55,32 @@ interface MathTextProps {
 
 export const MathText: React.FC<MathTextProps> = ({ text, className = '', inline }) => {
   const segments = useMemo(() => tokenizeMath(text || ''), [text]);
+  const hasMath = segments.some((seg) => seg.kind !== 'text');
+  const [katex, setKatex] = useState<typeof katexType | null>(katexModule);
+
+  useEffect(() => {
+    if (!hasMath || katex) return;
+    let active = true;
+    void loadKatex().then((mod) => {
+      if (active) setKatex(mod);
+    });
+    return () => {
+      active = false;
+    };
+  }, [hasMath, katex]);
 
   return (
     <span className={`${inline ? 'inline' : 'block'} ${className}`}>
       {segments.map((seg, idx) => {
         if (seg.kind === 'text') {
           return <React.Fragment key={idx}>{seg.content}</React.Fragment>;
+        }
+        if (!katex) {
+          return (
+            <span key={idx} className={seg.kind === 'block' ? 'block my-2' : undefined}>
+              {seg.content}
+            </span>
+          );
         }
         const html = katex.renderToString(seg.content, {
           displayMode: seg.kind === 'block',

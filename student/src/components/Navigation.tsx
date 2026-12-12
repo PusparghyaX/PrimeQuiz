@@ -126,11 +126,13 @@ export function Navigation({
     <>
       {/* Compact Floating Top Header */}
       <header className="sticky top-0 z-30 px-2.5 sm:px-5 pt-2 pb-1 pointer-events-none">
-        <div className="pointer-events-auto max-w-4xl mx-auto rounded-full bg-white/95 backdrop-blur-md border border-stone-200/90 shadow-[0_6px_18px_-10px_rgba(28,25,23,0.12)] px-2.5 sm:px-3 h-11 flex items-center justify-between gap-2">
+        <div className="pointer-events-auto max-w-4xl mx-auto rounded-full bg-white/95 backdrop-blur-md border border-stone-200/90 shadow-[0_6px_18px_-10px_rgba(28,25,23,0.12)] px-2.5 sm:px-3 h-12 flex items-center justify-between gap-2">
           <button
             type="button"
             onClick={() => onSelectTab('home')}
-            className="text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded-lg pl-0.5"
+            aria-label="PrimeQuiz Student — go to Home"
+            aria-current={activeTab === 'home' ? 'page' : undefined}
+            className="text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded-lg pl-0.5 min-h-10 inline-flex items-center"
           >
             <BrandLogo />
           </button>
@@ -163,7 +165,9 @@ export function Navigation({
                   }}
                   type="button"
                   onClick={() => onSelectTab(item.id)}
-                  className={`group relative z-10 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                  aria-label={item.label}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`group relative z-10 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 min-h-10 min-w-10 rounded-full text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                     isActive
                       ? 'text-teal-800'
                       : 'text-stone-600 hover:text-stone-900'
@@ -187,8 +191,9 @@ export function Navigation({
               onClick={onToggleSound}
               whileTap={{ scale: 0.92 }}
               aria-label={soundMuted ? 'Unmute interface sounds' : 'Mute interface sounds'}
+              aria-pressed={soundMuted}
               title={soundMuted ? 'Unmute sounds' : 'Mute sounds'}
-              className="w-7.5 h-7.5 rounded-full border border-stone-200 bg-stone-50 text-stone-600 hover:text-stone-900 hover:bg-stone-100 flex items-center justify-center transition-colors"
+              className="min-w-10 min-h-10 rounded-full border border-stone-200 bg-stone-50 text-stone-600 hover:text-stone-900 hover:bg-stone-100 flex items-center justify-center transition-colors"
             >
               {soundMuted ? (
                 <VolumeX className="w-3.5 h-3.5" />
@@ -201,7 +206,9 @@ export function Navigation({
               type="button"
               onClick={() => onSelectTab('profile')}
               whileTap={{ scale: 0.96 }}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full border transition-colors text-[11px] font-semibold whitespace-nowrap ${
+              aria-label={`Profile: ${profileLabel}`}
+              aria-current={activeTab === 'profile' ? 'page' : undefined}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 min-h-10 min-w-10 rounded-full border transition-colors text-[11px] font-semibold whitespace-nowrap ${
                 activeTab === 'profile'
                   ? 'border-teal-200 bg-teal-50 text-teal-800'
                   : 'border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700'
@@ -237,7 +244,9 @@ export function Navigation({
                   key={item.id}
                   type="button"
                   onClick={() => onSelectTab(item.id)}
-                  className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 rounded-full transition-colors duration-150 focus:outline-none ${
+                  aria-label={item.label}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-10 min-w-10 rounded-full transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                     isActive ? 'text-white' : 'text-stone-500 hover:text-stone-900'
                   }`}
                 >

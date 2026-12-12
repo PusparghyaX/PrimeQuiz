@@ -1,6 +1,12 @@
+interface ActiveTone {
+  osc: OscillatorNode;
+  gain: GainNode;
+}
+
 class SoundEffects {
   private ctx: AudioContext | null = null;
   private muted: boolean = false;
+  private activeTones = new Set<ActiveTone>();
 
   constructor() {
     try {
@@ -19,9 +25,6 @@ class SoundEffects {
       if (!AudioCtx) return null;
       this.ctx = new AudioCtx();
     }
-    if (this.ctx.state === 'suspended') {
-      this.ctx.resume().catch(() => {});
-    }
     return this.ctx;
   }
 
@@ -36,7 +39,71 @@ class SoundEffects {
     } catch {
       // ignore storage errors
     }
+    if (this.muted) {
+      this.stopAllTones();
+    }
     return this.muted;
+  }
+
+  /** Immediately silence and disconnect every scheduled/playing tone. */
+  private stopAllTones() {
+    for (const tone of Array.from(this.activeTones)) {
+      this.activeTones.delete(tone);
+      tone.osc.onended = null;
+      try {
+        tone.osc.stop();
+      } catch {
+        // already stopped / never started
+      }
+      try {
+        tone.osc.disconnect();
+      } catch {
+        // ignore
+      }
+      try {
+        tone.gain.disconnect();
+      } catch {
+        // ignore
+      }
+    }
+  }
+
+  private scheduleTone(
+    ctx: AudioContext,
+    freq: number,
+    duration: number,
+    type: OscillatorType,
+    volume: number,
+    delay: number
+  ) {
+    if (this.muted || ctx.state !== 'running') return;
+    const now = ctx.currentTime + delay;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    const tone: ActiveTone = { osc, gain };
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.exponentialRampToValueAtTime(volume, now + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.onended = () => {
+      this.activeTones.delete(tone);
+      try {
+        osc.disconnect();
+      } catch {
+        // ignore
+      }
+      try {
+        gain.disconnect();
+      } catch {
+        // ignore
+      }
+    };
+    this.activeTones.add(tone);
+    osc.start(now);
+    osc.stop(now + duration + 0.02);
   }
 
   private playTone(
@@ -48,18 +115,26 @@ class SoundEffects {
   ) {
     const ctx = this.getContext();
     if (!ctx) return;
-    const now = ctx.currentTime + delay;
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(freq, now);
-    gain.gain.setValueAtTime(0.0001, now);
-    gain.gain.exponentialRampToValueAtTime(volume, now + 0.01);
-    gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(now);
-    osc.stop(now + duration + 0.02);
+    if (ctx.state === 'running') {
+      this.scheduleTone(ctx, freq, duration, type, volume, delay);
+      return;
+    }
+    if (ctx.state === 'suspended') {
+      // Never schedule against a suspended context (tones would pile up and
+      // burst out on resume). Resume first, then schedule only if running
+      // and still unmuted; otherwise skip the tone entirely.
+      ctx
+        .resume()
+        .then(() => {
+          if (!this.muted && ctx.state === 'running') {
+            this.scheduleTone(ctx, freq, duration, type, volume, delay);
+          }
+        })
+        .catch(() => {
+          // Autoplay policy blocked resume; skip silently.
+        });
+    }
+    // 'closed' / 'interrupted': skip.
   }
 
   click() {

@@ -1,4 +1,4 @@
-import React, { lazy, Suspense, useCallback, useEffect, useState } from 'react';
+import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import {
@@ -7,6 +7,7 @@ import {
   getCachedTeacherSession,
   getSessionToken,
   setCachedTeacherSession,
+  setUnauthorizedHandler,
   setSessionToken,
 } from './api';
 import { DashboardLayout } from './components/layout/DashboardLayout';
@@ -15,13 +16,13 @@ import { NotifyHost } from './components/NotifyHost';
 import { isFirebaseConfigured, subscribeFirebaseAuth } from './firebase';
 import { toastError } from './lib/notify';
 import { initTheme } from './lib/theme';
-import { HomePage } from './pages/Home';
-import type { Batch, Exam, OverviewResponse, TeacherProfile } from './types';
-
+// Route-level code splitting: each page (and its heavy deps like KaTeX via
+// MathText) loads on demand instead of in the initial bundle.
 const AuthRecoveryPage = lazy(() =>
   import('./pages/AuthRecovery').then((m) => ({ default: m.AuthRecoveryPage }))
 );
 const ExamsPage = lazy(() => import('./pages/Exams').then((m) => ({ default: m.ExamsPage })));
+const HomePage = lazy(() => import('./pages/Home').then((m) => ({ default: m.HomePage })));
 const PublicInfoPage = lazy(() =>
   import('./pages/PublicInfo').then((m) => ({ default: m.PublicInfoPage }))
 );
@@ -35,13 +36,14 @@ const TelegramReviewPage = lazy(() =>
   import('./pages/TelegramReview').then((m) => ({ default: m.TelegramReviewPage }))
 );
 
-function RouteFallback() {
+function PageFallback() {
   return (
-    <div className="min-h-[40dvh] flex items-center justify-center">
+    <div className="flex items-center justify-center py-16">
       <div className="w-6 h-6 border-2 border-blue-600 dark:border-blue-500 border-t-transparent rounded-full animate-spin" />
     </div>
   );
 }
+import type { Batch, Exam, OverviewResponse, TeacherProfile } from './types';
 
 function AuthenticatedWorkspace({
   teacher,
@@ -62,19 +64,33 @@ function AuthenticatedWorkspace({
   const [activeBatchId, setActiveBatchId] = useState('');
   const [loading, setLoading] = useState(true);
 
+  const loadSeqRef = useRef(0);
+  const loadAbortRef = useRef<AbortController | null>(null);
+
   const loadWorkspace = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
+    loadAbortRef.current?.abort();
+    const controller = new AbortController();
+    loadAbortRef.current = controller;
     setLoading(true);
     try {
       const qs = activeBatchId ? `?batchId=${encodeURIComponent(activeBatchId)}` : '';
       const [batchesRes, examsRes, overviewRes] = await Promise.all([
-        apiRequest<{ batches: Batch[] }>('/api/teacher/batches'),
-        apiRequest<{ exams: Exam[] }>('/api/teacher/exams'),
-        apiRequest<OverviewResponse>(`/api/teacher/overview${qs}`),
+        apiRequest<{ batches: Batch[] }>('/api/teacher/batches', {
+          signal: controller.signal,
+        }),
+        apiRequest<{ exams: Exam[] }>('/api/teacher/exams', { signal: controller.signal }),
+        apiRequest<OverviewResponse>(`/api/teacher/overview${qs}`, {
+          signal: controller.signal,
+        }),
       ]);
+      if (seq !== loadSeqRef.current) return; // superseded by a newer load
       setBatches(batchesRes.batches || []);
       setExams(examsRes.exams || []);
       setOverview(overviewRes);
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       const status = (err as { status?: number })?.status;
       if (status === 401) {
         onLogout();
@@ -82,7 +98,7 @@ function AuthenticatedWorkspace({
       }
       toastError(err instanceof Error ? err.message : 'Failed to load dashboard');
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [activeBatchId, onLogout]);
 
@@ -99,61 +115,61 @@ function AuthenticatedWorkspace({
       recentAttempts={overview?.recentAttempts || []}
       onLogout={onLogout}
     >
-      <Suspense fallback={<RouteFallback />}>
-        <Routes>
-          <Route
-            path="/"
-            element={
-              <HomePage
-                overview={overview}
-                loading={loading}
-                batches={batches}
-                exams={exams}
-                botUsername={botUsername}
-                appShortName={appShortName}
-                activeBatchId={activeBatchId}
-                onSelectBatch={setActiveBatchId}
-                onRefresh={() => void loadWorkspace()}
-              />
-            }
-          />
-          <Route
-            path="/exams"
-            element={
-              <ExamsPage
-                exams={exams}
-                batches={batches}
-                activeBatchId={activeBatchId}
-                botUsername={botUsername}
-                appShortName={appShortName}
-                onRefresh={() => void loadWorkspace()}
-              />
-            }
-          />
-          <Route
-            path="/results"
-            element={
-              <ResultsPage
-                exams={exams}
-                activeBatchId={activeBatchId}
-                onRefresh={() => void loadWorkspace()}
-              />
-            }
-          />
-          <Route
-            path="/settings"
-            element={
-              <SettingsPage
-                teacher={teacher}
-                botUsername={botUsername}
-                appShortName={appShortName}
-                onProfileUpdated={onTeacherChange}
-                onLogout={onLogout}
-              />
-            }
-          />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+      <Suspense fallback={<PageFallback />}>
+      <Routes>
+        <Route
+          path="/"
+          element={
+            <HomePage
+              overview={overview}
+              loading={loading}
+              batches={batches}
+              exams={exams}
+              botUsername={botUsername}
+              appShortName={appShortName}
+              activeBatchId={activeBatchId}
+              onSelectBatch={setActiveBatchId}
+              onRefresh={() => void loadWorkspace()}
+            />
+          }
+        />
+        <Route
+          path="/exams"
+          element={
+            <ExamsPage
+              exams={exams}
+              batches={batches}
+              activeBatchId={activeBatchId}
+              botUsername={botUsername}
+              appShortName={appShortName}
+              onRefresh={() => void loadWorkspace()}
+            />
+          }
+        />
+        <Route
+          path="/results"
+          element={
+            <ResultsPage
+              exams={exams}
+              activeBatchId={activeBatchId}
+              onRefresh={() => void loadWorkspace()}
+            />
+          }
+        />
+        <Route
+          path="/settings"
+          element={
+            <SettingsPage
+              teacher={teacher}
+              botUsername={botUsername}
+              appShortName={appShortName}
+              onProfileUpdated={onTeacherChange}
+              onLogout={onLogout}
+            />
+          }
+        />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Routes>
       </Suspense>
     </DashboardLayout>
   );
@@ -163,7 +179,9 @@ export default function App() {
   const initialToken = getSessionToken();
   const initialCache = initialToken ? getCachedTeacherSession() : null;
 
-  const [booting, setBooting] = useState(!initialCache);
+  // Always validate an existing token before rendering the dashboard so a
+  // stale cached profile never flashes (e.g. another teacher on this device).
+  const [booting, setBooting] = useState(Boolean(initialToken) || isFirebaseConfigured);
   const [teacher, setTeacher] = useState<TeacherProfile | null>(initialCache?.teacher ?? null);
   const [botUsername, setBotUsername] = useState(initialCache?.botUsername ?? 'PrimeQuiz_Bot');
   const [appShortName, setAppShortName] = useState(initialCache?.appShortName ?? 'app');
@@ -289,11 +307,20 @@ export default function App() {
     setTeacher(null);
   }, []);
 
+  // Central 401 handling: any authenticated API call that returns 401
+  // (expired/revoked session) signs the teacher out immediately.
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      void handleLogout();
+    });
+    return () => setUnauthorizedHandler(null);
+  }, [handleLogout]);
+
   return (
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
         <NotifyHost />
-        <Suspense fallback={<RouteFallback />}>
+        <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/privacy" element={<PublicInfoPage kind="privacy" />} />
           <Route path="/terms" element={<PublicInfoPage kind="terms" />} />

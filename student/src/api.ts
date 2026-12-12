@@ -58,6 +58,16 @@ export function getOrCreateStudentClientId(): string {
   return generated;
 }
 
+/** Forget the stored student client id (e.g. on account/data reset). */
+export function clearStudentClientId(): void {
+  inMemoryClientId = null;
+  try {
+    localStorage.removeItem(CLIENT_ID_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
 export const APP_CONFIG = {
   apiBaseUrl: (import.meta.env.VITE_API_BASE_URL ?? '').trim(),
   tgBotUsername: (import.meta.env.VITE_TG_BOT_USERNAME || 'PrimeQuiz_Bot')
@@ -108,6 +118,16 @@ export interface TelegramWebAppWindow {
       };
       ready?: () => void;
       expand?: () => void;
+      BackButton?: {
+        show: () => void;
+        hide: () => void;
+        onClick: (callback: () => void) => void;
+        offClick: (callback: () => void) => void;
+      };
+      enableClosingConfirmation?: () => void;
+      disableClosingConfirmation?: () => void;
+      disableVerticalSwipes?: () => void;
+      enableVerticalSwipes?: () => void;
     };
   };
 }
@@ -147,16 +167,62 @@ function apiUrl(path: string): string {
   return `${base}${path}`;
 }
 
-async function fetchWorkerJson<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(apiUrl(path), {
-    ...init,
-    headers: {
-      ...buildAuthHeaders(),
-      ...(init?.headers || {}),
-    },
-  });
+const FETCH_TIMEOUT_MS = 15_000;
 
-  const payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+async function fetchWorkerJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const callerSignal = init?.signal ?? null;
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutId = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, FETCH_TIMEOUT_MS);
+  const forwardCallerAbort = () => controller.abort(callerSignal?.reason);
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort(callerSignal.reason);
+    } else {
+      callerSignal.addEventListener('abort', forwardCallerAbort, { once: true });
+    }
+  }
+
+  let res: Response;
+  let payload: Record<string, unknown>;
+  try {
+    res = await fetch(apiUrl(path), {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        ...buildAuthHeaders(),
+        ...((init?.headers as Record<string, string> | undefined) || {}),
+      },
+    });
+    payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  } catch (err) {
+    if (timedOut) {
+      throw new ApiError(
+        'Request timed out. Please check your connection and try again.',
+        0,
+        { code: 'TIMEOUT' }
+      );
+    }
+    if (callerSignal?.aborted) {
+      // Caller-initiated cancellation: preserve its abort semantics.
+      throw err;
+    }
+    const detail = err instanceof Error && err.message ? `: ${err.message}` : '';
+    throw new ApiError(
+      `Network error. Please check your connection and try again${detail}`,
+      0,
+      { code: 'NETWORK_ERROR' }
+    );
+  } finally {
+    clearTimeout(timeoutId);
+    if (callerSignal) {
+      callerSignal.removeEventListener('abort', forwardCallerAbort);
+    }
+  }
+
   if (!res.ok) {
     const message =
       typeof payload.error === 'string' && payload.error.trim()
@@ -185,11 +251,45 @@ function readStoredResults(): AttemptResultRecord[] {
   }
 }
 
-function writeStoredResults(records: AttemptResultRecord[]): void {
+const MAX_STORED_RESULTS = 50;
+/** Only the newest records keep their (large) reviewItems in localStorage. */
+const RESULTS_WITH_REVIEW_ITEMS = 10;
+
+/**
+ * Newest-first, capped at MAX_STORED_RESULTS, with reviewItems stripped from
+ * every record beyond the newest RESULTS_WITH_REVIEW_ITEMS so localStorage
+ * quota is not blown by old solution reviews.
+ */
+function normalizeStoredResults(records: AttemptResultRecord[]): AttemptResultRecord[] {
+  return [...records]
+    .sort((a, b) => b.submittedAt - a.submittedAt)
+    .slice(0, MAX_STORED_RESULTS)
+    .map((record, idx) =>
+      idx < RESULTS_WITH_REVIEW_ITEMS || !record.reviewItems?.length
+        ? record
+        : { ...record, reviewItems: [] }
+    );
+}
+
+function writeStoredResults(records: AttemptResultRecord[]): boolean {
+  const normalized = normalizeStoredResults(records);
   try {
-    localStorage.setItem(RESULTS_STORAGE_KEY, JSON.stringify(records));
+    localStorage.setItem(RESULTS_STORAGE_KEY, JSON.stringify(normalized));
+    return true;
   } catch {
-    // ignore storage quota errors
+    // Quota failure: retry with all reviewItems stripped and fewer records.
+    for (const limit of [25, 10]) {
+      try {
+        const stripped = normalized
+          .slice(0, limit)
+          .map((record) => ({ ...record, reviewItems: [] }));
+        localStorage.setItem(RESULTS_STORAGE_KEY, JSON.stringify(stripped));
+        return true;
+      } catch {
+        // try the next, smaller fallback
+      }
+    }
+    return false;
   }
 }
 
@@ -639,50 +739,47 @@ export async function listStudentBatches(): Promise<EnrolledBatchFeed[]> {
   if (joinCodes.length > 0) params.set('joinCodes', joinCodes.join(','));
 
   const qs = params.toString() ? `?${params.toString()}` : '';
-  try {
-    const res = await fetchWorkerJson<{
-      serverNow: number;
-      batches: Array<{
-        enrollment_id: string;
-        enrolled_at: number;
-        batch: BatchInfo;
-        exams: WorkerExamPayload[];
-        grouped: {
-          live: WorkerExamPayload[];
-          scheduled: WorkerExamPayload[];
-          past: WorkerExamPayload[];
-        };
-      }>;
-    }>(`/api/student/batches${qs}`);
+  // Errors propagate to the caller (no silent empty feed on failure).
+  const res = await fetchWorkerJson<{
+    serverNow: number;
+    batches: Array<{
+      enrollment_id: string;
+      enrolled_at: number;
+      batch: BatchInfo;
+      exams: WorkerExamPayload[];
+      grouped: {
+        live: WorkerExamPayload[];
+        scheduled: WorkerExamPayload[];
+        past: WorkerExamPayload[];
+      };
+    }>;
+  }>(`/api/student/batches${qs}`);
 
-    return (res.batches || []).map((item) => {
-      const fallback = {
-        id: item.batch.id,
-        name: item.batch.name,
-        teacher_name: item.batch.teacher_name,
-        institute_name: item.batch.institute_name,
-      };
-      return {
-        enrollmentId: item.enrollment_id,
-        enrolledAt: item.enrolled_at,
-        batch: item.batch,
-        exams: (item.exams || []).map((e) => mapWorkerExamToMeta(e, res.serverNow, fallback)),
-        grouped: {
-          live: (item.grouped?.live || []).map((e) =>
-            mapWorkerExamToMeta(e, res.serverNow, fallback)
-          ),
-          scheduled: (item.grouped?.scheduled || []).map((e) =>
-            mapWorkerExamToMeta(e, res.serverNow, fallback)
-          ),
-          past: (item.grouped?.past || []).map((e) =>
-            mapWorkerExamToMeta(e, res.serverNow, fallback)
-          ),
-        },
-      };
-    });
-  } catch {
-    return [];
-  }
+  return (res.batches || []).map((item) => {
+    const fallback = {
+      id: item.batch.id,
+      name: item.batch.name,
+      teacher_name: item.batch.teacher_name,
+      institute_name: item.batch.institute_name,
+    };
+    return {
+      enrollmentId: item.enrollment_id,
+      enrolledAt: item.enrolled_at,
+      batch: item.batch,
+      exams: (item.exams || []).map((e) => mapWorkerExamToMeta(e, res.serverNow, fallback)),
+      grouped: {
+        live: (item.grouped?.live || []).map((e) =>
+          mapWorkerExamToMeta(e, res.serverNow, fallback)
+        ),
+        scheduled: (item.grouped?.scheduled || []).map((e) =>
+          mapWorkerExamToMeta(e, res.serverNow, fallback)
+        ),
+        past: (item.grouped?.past || []).map((e) =>
+          mapWorkerExamToMeta(e, res.serverNow, fallback)
+        ),
+      },
+    };
+  });
 }
 
 // ---- Exam & Attempt APIs ----
@@ -777,8 +874,6 @@ export async function startExamAttempt(params: {
     Math.ceil((res.expiresAt - res.startedAt) / 1000)
   );
 
-  const clockOffsetMs = res.serverNow - Date.now();
-
   return {
     attemptId: res.attemptId,
     sessionToken: res.sessionToken,
@@ -791,7 +886,6 @@ export async function startExamAttempt(params: {
     rollNumber: params.rollNumber.trim(),
     startedAt: res.startedAt,
     serverNow: res.serverNow,
-    clockOffsetMs,
     expiresAt: res.expiresAt,
     windowEndsAt: res.windowEndsAt ?? res.exam.ends_at ?? null,
     durationSeconds,
@@ -816,7 +910,6 @@ export async function syncAttemptProgress(params: {
       reason?: KickoutReason;
       remainingSeconds?: number;
       expiresAt?: number;
-      serverNow?: number;
       attemptId?: string;
       attemptMode?: AttemptMode;
       countsForLeaderboard?: boolean;
@@ -860,41 +953,45 @@ export async function syncAttemptProgress(params: {
       kickedOut: false,
       remainingSeconds: res.remainingSeconds,
       expiresAt: res.expiresAt,
-      serverNow: res.serverNow,
     };
-  } catch {
-    return { saved: false, autoSubmitted: false, kickedOut: false };
+  } catch (err) {
+    // Surface the failure instead of swallowing it: errorStatus 0 means
+    // network failure / timeout (offline), 401/403/404 are terminal.
+    return {
+      saved: false,
+      autoSubmitted: false,
+      kickedOut: false,
+      error: err instanceof Error && err.message ? err.message : 'Autosave failed.',
+      errorStatus: err instanceof ApiError ? err.status : 0,
+    };
   }
 }
 
-export async function extendPracticeDeadline(params: {
-  session: ActiveAttemptSession;
-  pauseDurationMs: number;
-}): Promise<{ ok: boolean; serverNow?: number; expiresAt?: number; remainingSeconds?: number }> {
-  if (!params.session.isPractice) {
-    return { ok: false };
-  }
+/**
+ * Fire-and-forget autosave for pagehide / tab-hidden, where a normal fetch
+ * may be cancelled as the page unloads. sendBeacon cannot set the auth
+ * headers or use PATCH, so this uses fetch with keepalive instead.
+ * Returns true if the request was dispatched.
+ */
+export function syncAttemptProgressBeacon(
+  session: ActiveAttemptSession,
+  answers: Record<string, OptionKey>
+): boolean {
   try {
-    const res = await fetchWorkerJson<{
-      ok?: boolean;
-      serverNow?: number;
-      expiresAt?: number;
-      remainingSeconds?: number;
-    }>(`/api/attempts/${encodeURIComponent(params.session.attemptId)}/practice-extend`, {
-      method: 'POST',
+    void fetch(apiUrl(`/api/attempts/${encodeURIComponent(session.attemptId)}/save`), {
+      method: 'PATCH',
+      headers: buildAuthHeaders(),
       body: JSON.stringify({
-        sessionToken: params.session.sessionToken,
-        pauseDurationMs: Math.max(0, Math.round(params.pauseDurationMs)),
+        sessionToken: session.sessionToken,
+        answers,
       }),
+      keepalive: true,
+    }).catch(() => {
+      // fire-and-forget: nothing can be done with a failure during unload
     });
-    return {
-      ok: Boolean(res.ok),
-      serverNow: res.serverNow,
-      expiresAt: res.expiresAt,
-      remainingSeconds: res.remainingSeconds,
-    };
+    return true;
   } catch {
-    return { ok: false };
+    return false;
   }
 }
 
@@ -950,26 +1047,43 @@ export async function submitExamAttempt(params: {
 export async function listStudentResults(): Promise<AttemptResultRecord[]> {
   const stored = readStoredResults();
   if (stored.length === 0) return stored;
-  try {
-    // Prune results whose exam/attempt was deleted by the teacher so they
-    // vanish from Results and averages. On any network/server failure keep
-    // everything — never delete local results just because we're offline.
-    const res = await fetchWorkerJson<{ existingAttemptIds: string[] }>(
-      '/api/student/results/validate',
-      {
-        method: 'POST',
-        body: JSON.stringify({ attemptIds: stored.map((r) => r.attemptId) }),
-      }
-    );
-    const existing = new Set(res.existingAttemptIds || []);
-    const kept = stored.filter((r) => existing.has(r.attemptId));
-    if (kept.length !== stored.length) {
-      writeStoredResults(kept);
-    }
-    return kept.sort((a, b) => b.submittedAt - a.submittedAt);
-  } catch {
-    return stored.sort((a, b) => b.submittedAt - a.submittedAt);
+  // Prune results whose exam/attempt was deleted by the teacher so they
+  // vanish from Results and averages. Validate in chunks of 100 ids and
+  // prune ONLY ids covered by a successful chunk response — records in a
+  // failed chunk are kept, so being offline never deletes local results.
+  const CHUNK_SIZE = 100;
+  const chunks: AttemptResultRecord[][] = [];
+  for (let i = 0; i < stored.length; i += CHUNK_SIZE) {
+    chunks.push(stored.slice(i, i + CHUNK_SIZE));
   }
+
+  const prunedIds = new Set<string>();
+  await Promise.all(
+    chunks.map(async (chunk) => {
+      try {
+        const res = await fetchWorkerJson<{ existingAttemptIds: string[] }>(
+          '/api/student/results/validate',
+          {
+            method: 'POST',
+            body: JSON.stringify({ attemptIds: chunk.map((r) => r.attemptId) }),
+          }
+        );
+        if (!Array.isArray(res.existingAttemptIds)) return; // malformed: keep chunk
+        const existing = new Set(res.existingAttemptIds);
+        for (const record of chunk) {
+          if (!existing.has(record.attemptId)) prunedIds.add(record.attemptId);
+        }
+      } catch {
+        // Failed chunk: keep all of its records.
+      }
+    })
+  );
+
+  const kept = stored.filter((r) => !prunedIds.has(r.attemptId));
+  if (prunedIds.size > 0 || stored.length > MAX_STORED_RESULTS) {
+    writeStoredResults(kept);
+  }
+  return kept.sort((a, b) => b.submittedAt - a.submittedAt);
 }
 
 export async function getExamLeaderboard(publicCode: string): Promise<LeaderboardEntry[]> {
@@ -978,40 +1092,37 @@ export async function getExamLeaderboard(publicCode: string): Promise<Leaderboar
 
   const ownAttemptIds = new Set(readStoredResults().map((r) => r.attemptId));
 
-  try {
-    const res = await fetchWorkerJson<{
-      leaderboard: Array<{
-        rank: number;
-        attempt_id?: string;
-        student_name: string;
-        student_roll?: string;
-        score: number;
-        max_score: number;
-        percentage: number;
-        accuracy?: number;
-        time_taken_seconds: number;
-        submitted_at: number | null;
-        is_current_user?: boolean;
-      }>;
-    }>(`/api/exam/${encodeURIComponent(rawClean.toUpperCase())}/leaderboard`);
+  // Errors propagate to the caller (no silent empty leaderboard on failure).
+  const res = await fetchWorkerJson<{
+    leaderboard: Array<{
+      rank: number;
+      attempt_id?: string;
+      student_name: string;
+      student_roll?: string;
+      score: number;
+      max_score: number;
+      percentage: number;
+      accuracy?: number;
+      time_taken_seconds: number;
+      submitted_at: number | null;
+      is_current_user?: boolean;
+    }>;
+  }>(`/api/exam/${encodeURIComponent(rawClean.toUpperCase())}/leaderboard`);
 
-    return (res.leaderboard || []).map((row, idx) => {
-      const attemptId = row.attempt_id || `lb_${rawClean}_${idx}`;
-      return {
-        rank: row.rank,
-        attemptId,
-        studentName: row.student_name,
-        rollNumber: row.student_roll || undefined,
-        score: row.score,
-        maxScore: row.max_score,
-        percentage: row.percentage,
-        accuracy: typeof row.accuracy === 'number' ? row.accuracy : row.percentage,
-        timeTakenSeconds: row.time_taken_seconds || 0,
-        submittedAt: row.submitted_at || Date.now(),
-        isCurrentUser: Boolean(row.is_current_user) || ownAttemptIds.has(attemptId),
-      };
-    });
-  } catch {
-    return [];
-  }
+  return (res.leaderboard || []).map((row, idx) => {
+    const attemptId = row.attempt_id || `lb_${rawClean}_${idx}`;
+    return {
+      rank: row.rank,
+      attemptId,
+      studentName: row.student_name,
+      rollNumber: row.student_roll || undefined,
+      score: row.score,
+      maxScore: row.max_score,
+      percentage: row.percentage,
+      accuracy: typeof row.accuracy === 'number' ? row.accuracy : row.percentage,
+      timeTakenSeconds: row.time_taken_seconds || 0,
+      submittedAt: row.submitted_at || Date.now(),
+      isCurrentUser: Boolean(row.is_current_user) || ownAttemptIds.has(attemptId),
+    };
+  });
 }

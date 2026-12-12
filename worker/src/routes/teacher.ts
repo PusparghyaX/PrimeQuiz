@@ -14,9 +14,11 @@ import {
   generatePublicCode,
   rankSubmittedAttempts,
 } from '../services/scoring.ts';
+import { chunkArray, isUniqueConstraintError, readJsonBody } from '../services/http.ts';
 import { getMediaStore } from '../services/mediaStore.ts';
 import type {
   AttemptRow,
+  AuthenticatedTeacher,
   BatchEnrollmentRow,
   BatchRow,
   DeliveryMode,
@@ -54,104 +56,163 @@ function mediaKeyFromUrl(url: string | null | undefined): string | null {
   return key.startsWith('diagrams/') && !key.includes('..') ? key : null;
 }
 
+function safeTeacherMediaPrefix(teacherId: string): string {
+  const safe = teacherId.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || 'teacher';
+  return `diagrams/${safe}/`;
+}
+
+/**
+ * Deletes diagram files, but only keys under the caller's own
+ * diagrams/<teacherId>/ prefix, and only when no remaining question
+ * (in any exam) still references the file. Call AFTER the DB rows that
+ * referenced the keys have been removed/updated.
+ */
 async function deleteMediaKeys(
   env: WorkerEnv,
+  teacherId: string,
   keys: Iterable<string>
-): Promise<{ deleted: number; failed: string[] }> {
-  const unique = [...new Set(keys)];
-  if (unique.length === 0) return { deleted: 0, failed: [] };
-  const store = getMediaStore(env);
-  const results = await Promise.allSettled(unique.map((key) => store.delete(key)));
-  const failed: string[] = [];
-  let deleted = 0;
-  results.forEach((res, idx) => {
-    if (res.status === 'fulfilled') {
-      deleted += 1;
-    } else {
-      const key = unique[idx];
-      failed.push(key);
-      console.error('[PrimeQuiz Worker] Failed to delete media key:', key, res.reason);
+): Promise<void> {
+  const prefix = safeTeacherMediaPrefix(teacherId);
+  const candidates = [...new Set(keys)].filter((key) => key.startsWith(prefix));
+  if (candidates.length === 0) return;
+
+  const referenced = new Set<string>();
+  const rows = await env.DB.prepare(
+    `SELECT ${DIAGRAM_URL_COLUMNS.join(', ')} FROM questions`
+  ).all<Record<string, string | null>>();
+  for (const row of rows.results ?? []) {
+    for (const col of DIAGRAM_URL_COLUMNS) {
+      const key = mediaKeyFromUrl(row[col]);
+      if (key) referenced.add(key);
     }
-  });
-  return { deleted, failed };
+  }
+
+  const toDelete = candidates.filter((key) => !referenced.has(key));
+  if (toDelete.length === 0) return;
+  const store = getMediaStore(env);
+  await Promise.allSettled(toDelete.map((key) => store.delete(key)));
 }
 
 async function collectExamMediaKeys(
   db: WorkerEnv['DB'],
   examIds: string[]
 ): Promise<string[]> {
-  if (examIds.length === 0) return [];
-  const placeholders = examIds.map(() => '?').join(', ');
-  const rows = await db
-    .prepare(
-      `SELECT ${DIAGRAM_URL_COLUMNS.join(', ')} FROM questions WHERE exam_id IN (${placeholders})`
-    )
-    .bind(...examIds)
-    .all<Record<string, string | null>>();
   const keys: string[] = [];
-  for (const row of rows.results ?? []) {
-    for (const col of DIAGRAM_URL_COLUMNS) {
-      const key = mediaKeyFromUrl(row[col]);
-      if (key) keys.push(key);
+  for (const chunk of chunkArray(examIds)) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const rows = await db
+      .prepare(
+        `SELECT ${DIAGRAM_URL_COLUMNS.join(', ')} FROM questions WHERE exam_id IN (${placeholders})`
+      )
+      .bind(...chunk)
+      .all<Record<string, string | null>>();
+    for (const row of rows.results ?? []) {
+      for (const col of DIAGRAM_URL_COLUMNS) {
+        const key = mediaKeyFromUrl(row[col]);
+        if (key) keys.push(key);
+      }
     }
   }
   return keys;
 }
 
-
-
-async function findTeacherById(db: WorkerEnv['DB'], uid: string): Promise<TeacherRow | null> {
-  return db
-    .prepare('SELECT id, email, name, institute_name, created_at FROM teachers WHERE id = ?')
-    .bind(uid)
-    .first<TeacherRow>();
+function publicAttempt<T extends AttemptRow>(a: T) {
+  const {
+    session_token_hash: _hash,
+    answers_json: _answers,
+    student_client_id: _clientId,
+    ...rest
+  } = a;
+  return rest;
 }
 
-async function ensureFirebaseTeacherExists(
+export class TeacherConflictError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'TeacherConflictError';
+  }
+}
+
+/**
+ * Returns the teacher row. Auto-creation is ONLY for Firebase-authenticated
+ * users (first sync). Worker session JWTs must already have a row — the
+ * auth middleware rejects them otherwise, so a deleted account can never
+ * be resurrected by an old token.
+ */
+async function ensureTeacherExists(
   db: WorkerEnv['DB'],
-  auth: { uid: string; email: string; name: string; authMethod?: 'worker_jwt' | 'firebase' },
-  fallbackName?: string
-): Promise<TeacherRow | null> {
-  const existing = await findTeacherById(db, auth.uid);
+  auth: AuthenticatedTeacher,
+  nameOverride?: string
+): Promise<TeacherRow> {
+  const existing = await db
+    .prepare('SELECT id, email, name, institute_name, created_at FROM teachers WHERE id = ?')
+    .bind(auth.uid)
+    .first<TeacherRow>();
   if (existing) return existing;
 
-  // Never silently recreate deleted Worker-JWT accounts.
-  if (auth.authMethod !== 'firebase') {
-    return null;
+  if (auth.authSource !== 'firebase') {
+    throw new TeacherConflictError('Account not found — please sign in again');
+  }
+
+  const byEmail = await db
+    .prepare('SELECT id FROM teachers WHERE email = ?')
+    .bind(auth.email)
+    .first<{ id: string }>();
+  if (byEmail) {
+    throw new TeacherConflictError(
+      'An account with this email already exists. Sign in with your password instead.'
+    );
   }
 
   const now = Date.now();
-  const displayName = (fallbackName || auth.name || 'Instructor').trim().slice(0, 120);
-  await db
-    .prepare(
-      'INSERT INTO teachers (id, email, name, institute_name, token_version, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-    )
-    .bind(auth.uid, auth.email, displayName, '', 1, now)
-    .run();
+  const name = nameOverride || auth.name || 'Instructor';
+  try {
+    await db
+      .prepare(
+        'INSERT INTO teachers (id, email, name, institute_name, created_at) VALUES (?, ?, ?, ?, ?)'
+      )
+      .bind(auth.uid, auth.email, name, '', now)
+      .run();
+  } catch (err) {
+    if (isUniqueConstraintError(err)) {
+      const raced = await db
+        .prepare('SELECT id, email, name, institute_name, created_at FROM teachers WHERE id = ?')
+        .bind(auth.uid)
+        .first<TeacherRow>();
+      if (raced) return raced;
+      throw new TeacherConflictError(
+        'An account with this email already exists. Sign in with your password instead.'
+      );
+    }
+    throw err;
+  }
 
   return {
     id: auth.uid,
     email: auth.email,
-    name: displayName,
+    name,
     institute_name: '',
     created_at: now,
   };
 }
 
+teacherRoutes.onError((err, c) => {
+  if (err instanceof TeacherConflictError) {
+    return c.json({ error: err.message }, 409);
+  }
+  throw err;
+});
+
 // 1. Profile Sync & Settings
 teacherRoutes.post('/sync-profile', async (c) => {
   const auth = c.get('teacher');
-  let body: { name?: string; institute_name?: string } = {};
-  try {
-    body = (await c.req.json()) as { name?: string; institute_name?: string };
-  } catch {
-    // Empty body allowed
-  }
+  const parsed = await readJsonBody<{ name?: string; institute_name?: string }>(c, {
+    allowEmpty: true,
+  });
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
-  const teacher = await ensureFirebaseTeacherExists(c.env.DB, auth, body.name);
-  if (!teacher) {
-    return c.json({ error: 'Account not found' }, 404);
-  }
+  const teacher = await ensureTeacherExists(c.env.DB, auth, body.name || auth.name);
 
   if (
     (typeof body.name === 'string' && body.name.trim()) ||
@@ -184,10 +245,7 @@ teacherRoutes.post('/sync-profile', async (c) => {
 
 teacherRoutes.get('/profile', async (c) => {
   const auth = c.get('teacher');
-  const teacher = await findTeacherById(c.env.DB, auth.uid);
-  if (!teacher) {
-    return c.json({ error: 'Account not found' }, 404);
-  }
+  const teacher = await ensureTeacherExists(c.env.DB, auth);
   return c.json({
     teacher,
     botUsername: c.env.BOT_USERNAME || 'PrimeQuiz_Bot',
@@ -197,11 +255,10 @@ teacherRoutes.get('/profile', async (c) => {
 
 teacherRoutes.put('/profile', async (c) => {
   const auth = c.get('teacher');
-  const existing = await findTeacherById(c.env.DB, auth.uid);
-  if (!existing) {
-    return c.json({ error: 'Account not found' }, 404);
-  }
-  const body = (await c.req.json()) as { name?: string; institute_name?: string };
+  await ensureTeacherExists(c.env.DB, auth);
+  const parsed = await readJsonBody<{ name?: string; institute_name?: string }>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
   const instituteName =
@@ -215,7 +272,11 @@ teacherRoutes.put('/profile', async (c) => {
     .bind(name, instituteName, auth.uid)
     .run();
 
-  const updated = await findTeacherById(c.env.DB, auth.uid);
+  const updated = await c.env.DB.prepare(
+    'SELECT id, email, name, institute_name, created_at FROM teachers WHERE id = ?'
+  )
+    .bind(auth.uid)
+    .first<TeacherRow>();
 
   return c.json({ teacher: updated });
 });
@@ -223,6 +284,7 @@ teacherRoutes.put('/profile', async (c) => {
 // 2. Overview Dashboard Stats
 teacherRoutes.get('/overview', async (c) => {
   const auth = c.get('teacher');
+  await ensureTeacherExists(c.env.DB, auth);
   const batchId = (c.req.query('batchId') || '').trim();
 
   const batchesRes = await c.env.DB.prepare(
@@ -242,7 +304,7 @@ teacherRoutes.get('/overview', async (c) => {
         .all<ExamRow>();
 
   const attemptsRes = await c.env.DB.prepare(
-    'SELECT * FROM attempts WHERE teacher_id = ? ORDER BY started_at DESC'
+    'SELECT * FROM attempts WHERE teacher_id = ? ORDER BY started_at DESC LIMIT 1000'
   )
     .bind(auth.uid)
     .all<AttemptRow>();
@@ -254,14 +316,15 @@ teacherRoutes.get('/overview', async (c) => {
     : attemptsRes.results;
 
   const submitted = filteredAttempts.filter((a) => a.status === 'submitted');
+  const rankedSubmitted = submitted.filter((a) => a.attempt_mode !== 'practice');
   const avgPct =
-    submitted.length > 0
+    rankedSubmitted.length > 0
       ? Math.round(
-          (submitted.reduce(
+          (rankedSubmitted.reduce(
             (acc, a) => acc + (a.max_score > 0 ? Math.max(0, (a.score / a.max_score) * 100) : 0),
             0
           ) /
-            submitted.length) *
+            rankedSubmitted.length) *
             10
         ) / 10
       : 0;
@@ -272,7 +335,7 @@ teacherRoutes.get('/overview', async (c) => {
   const recentAttempts = submitted.slice(0, 12).map((a) => {
     const exam = examMap.get(a.exam_id);
     return {
-      ...a,
+      ...publicAttempt(a),
       exam_title: exam?.title || 'Untitled Exam',
       exam_code: exam?.public_code || '',
       percentage:
@@ -378,6 +441,7 @@ teacherRoutes.get('/overview', async (c) => {
 // 3. Batches CRUD & Student Enrollments
 teacherRoutes.get('/batches', async (c) => {
   const auth = c.get('teacher');
+  await ensureTeacherExists(c.env.DB, auth);
 
   const batches = await c.env.DB.prepare(
     'SELECT id, teacher_id, name, description, join_code, created_at FROM batches WHERE teacher_id = ? ORDER BY created_at DESC'
@@ -385,38 +449,43 @@ teacherRoutes.get('/batches', async (c) => {
     .bind(auth.uid)
     .all<BatchRow>();
 
-  const exams = await c.env.DB.prepare(
-    'SELECT id, batch_id FROM exams WHERE teacher_id = ?'
+  const examCountsRes = await c.env.DB.prepare(
+    'SELECT batch_id, COUNT(*) AS n FROM exams WHERE teacher_id = ? GROUP BY batch_id'
   )
     .bind(auth.uid)
-    .all<{ id: string; batch_id: string | null }>();
-
-  const enrollments = await c.env.DB.prepare(
-    'SELECT id, batch_id FROM batch_enrollments WHERE teacher_id = ?'
-  )
-    .bind(auth.uid)
-    .all<{ id: string; batch_id: string }>();
-
+    .all<{ batch_id: string | null; n: number }>();
   const examCounts = new Map<string, number>();
-  for (const e of exams.results) {
-    if (e.batch_id) {
-      examCounts.set(e.batch_id, (examCounts.get(e.batch_id) || 0) + 1);
-    }
+  for (const e of examCountsRes.results) {
+    if (e.batch_id) examCounts.set(e.batch_id, e.n);
   }
 
+  const studentCountsRes = await c.env.DB.prepare(
+    'SELECT batch_id, COUNT(*) AS n FROM batch_enrollments WHERE teacher_id = ? GROUP BY batch_id'
+  )
+    .bind(auth.uid)
+    .all<{ batch_id: string; n: number }>();
   const studentCounts = new Map<string, number>();
-  for (const en of enrollments.results) {
-    studentCounts.set(en.batch_id, (studentCounts.get(en.batch_id) || 0) + 1);
+  for (const en of studentCountsRes.results) {
+    studentCounts.set(en.batch_id, en.n);
   }
 
   const enriched = [];
   for (const b of batches.results) {
     let joinCode = (b.join_code || '').trim().toUpperCase();
     if (!joinCode) {
-      joinCode = generatePublicCode(6);
-      await c.env.DB.prepare('UPDATE batches SET join_code = ? WHERE id = ? AND teacher_id = ?')
-        .bind(joinCode, b.id, auth.uid)
-        .run();
+      for (let attempt = 0; attempt < 5 && !joinCode; attempt += 1) {
+        const candidate = generatePublicCode(6);
+        try {
+          await c.env.DB.prepare(
+            'UPDATE batches SET join_code = ? WHERE id = ? AND teacher_id = ?'
+          )
+            .bind(candidate, b.id, auth.uid)
+            .run();
+          joinCode = candidate;
+        } catch (err) {
+          if (!isUniqueConstraintError(err)) throw err;
+        }
+      }
     }
     enriched.push({
       ...b,
@@ -432,7 +501,10 @@ teacherRoutes.get('/batches', async (c) => {
 
 teacherRoutes.post('/batches', async (c) => {
   const auth = c.get('teacher');
-  const body = (await c.req.json()) as { name?: string; description?: string };
+  await ensureTeacherExists(c.env.DB, auth);
+  const parsed = await readJsonBody<{ name?: string; description?: string }>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
   const description =
@@ -443,13 +515,21 @@ teacherRoutes.post('/batches', async (c) => {
   }
 
   const id = crypto.randomUUID();
-  const joinCode = generatePublicCode(6);
   const now = Date.now();
-  await c.env.DB.prepare(
-    'INSERT INTO batches (id, teacher_id, name, description, join_code, created_at) VALUES (?, ?, ?, ?, ?, ?)'
-  )
-    .bind(id, auth.uid, name, description, joinCode, now)
-    .run();
+  let joinCode = '';
+  for (let attempt = 0; attempt < 5 && !joinCode; attempt += 1) {
+    const candidate = generatePublicCode(6);
+    try {
+      await c.env.DB.prepare(
+        'INSERT INTO batches (id, teacher_id, name, description, join_code, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+      )
+        .bind(id, auth.uid, name, description, candidate, now)
+        .run();
+      joinCode = candidate;
+    } catch (err) {
+      if (!isUniqueConstraintError(err) || attempt === 4) throw err;
+    }
+  }
 
   return c.json(
     {
@@ -472,7 +552,9 @@ teacherRoutes.post('/batches', async (c) => {
 teacherRoutes.put('/batches/:id', async (c) => {
   const auth = c.get('teacher');
   const id = c.req.param('id');
-  const body = (await c.req.json()) as { name?: string; description?: string };
+  const parsed = await readJsonBody<{ name?: string; description?: string }>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
   const existing = await c.env.DB.prepare(
     'SELECT * FROM batches WHERE id = ? AND teacher_id = ?'
@@ -556,7 +638,7 @@ teacherRoutes.get('/batches/:id/students', async (c) => {
 teacherRoutes.post('/batches/:id/students', async (c) => {
   const auth = c.get('teacher');
   const id = c.req.param('id');
-  const body = (await c.req.json()) as {
+  const parsed = await readJsonBody<{
     studentName?: string;
     student_name?: string;
     studentRoll?: string;
@@ -565,7 +647,9 @@ teacherRoutes.post('/batches/:id/students', async (c) => {
     student_username?: string;
     studentType?: 'telegram' | 'website';
     student_type?: 'telegram' | 'website';
-  };
+  }>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
   const batch = await c.env.DB.prepare(
     'SELECT id FROM batches WHERE id = ? AND teacher_id = ?'
@@ -652,6 +736,7 @@ teacherRoutes.delete('/batches/:id/students/:enrollmentId', async (c) => {
 // 4. Exams CRUD
 teacherRoutes.get('/exams', async (c) => {
   const auth = c.get('teacher');
+  await ensureTeacherExists(c.env.DB, auth);
 
   const batchId = (c.req.query('batchId') || '').trim();
   const status = (c.req.query('status') || '').trim();
@@ -670,25 +755,21 @@ teacherRoutes.get('/exams', async (c) => {
     .all<{ id: string; name: string }>();
   const batchMap = new Map(batchesRes.results.map((b) => [b.id, b.name]));
 
-  const questionsRes = await c.env.DB.prepare(
-    'SELECT id, exam_id FROM questions'
-  ).all<{ id: string; exam_id: string }>();
-  const qCountMap = new Map<string, number>();
-  for (const q of questionsRes.results) {
-    qCountMap.set(q.exam_id, (qCountMap.get(q.exam_id) || 0) + 1);
-  }
-
-  const attemptsRes = await c.env.DB.prepare(
-    'SELECT id, exam_id, status FROM attempts WHERE teacher_id = ?'
+  const qCountsRes = await c.env.DB.prepare(
+    `SELECT q.exam_id AS exam_id, COUNT(*) AS n FROM questions q
+     JOIN exams e ON e.id = q.exam_id WHERE e.teacher_id = ? GROUP BY q.exam_id`
   )
     .bind(auth.uid)
-    .all<{ id: string; exam_id: string; status: string }>();
-  const aCountMap = new Map<string, number>();
-  for (const a of attemptsRes.results) {
-    if (a.status === 'submitted') {
-      aCountMap.set(a.exam_id, (aCountMap.get(a.exam_id) || 0) + 1);
-    }
-  }
+    .all<{ exam_id: string; n: number }>();
+  const qCountMap = new Map(qCountsRes.results.map((r) => [r.exam_id, r.n]));
+
+  const aCountsRes = await c.env.DB.prepare(
+    `SELECT exam_id, COUNT(*) AS n FROM attempts
+     WHERE teacher_id = ? AND status = 'submitted' GROUP BY exam_id`
+  )
+    .bind(auth.uid)
+    .all<{ exam_id: string; n: number }>();
+  const aCountMap = new Map(aCountsRes.results.map((r) => [r.exam_id, r.n]));
 
   const filtered = examsRes.results
     .filter((exam) => {
@@ -739,9 +820,31 @@ function toFlag(val: boolean | number | undefined, fallback: number): number {
   return fallback;
 }
 
+/** Clamps a finite number into [min, max]; returns null for non-finite input. */
+function clampFinite(
+  val: unknown,
+  fallback: number,
+  min: number,
+  max: number
+): number | null {
+  if (val === undefined) return fallback;
+  const n = typeof val === 'number' ? val : Number(val);
+  if (!Number.isFinite(n)) return null;
+  return Math.max(min, Math.min(max, n));
+}
+
+function validTimestampOrNull(val: unknown): number | null | undefined {
+  if (val === undefined) return undefined;
+  if (val === null) return null;
+  return typeof val === 'number' && Number.isFinite(val) && val > 0 ? val : undefined;
+}
+
 teacherRoutes.post('/exams', async (c) => {
   const auth = c.get('teacher');
-  const body = (await c.req.json()) as ExamPayload;
+  await ensureTeacherExists(c.env.DB, auth);
+  const parsed = await readJsonBody<ExamPayload>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
   const title = typeof body.title === 'string' ? body.title.trim().slice(0, 180) : '';
   if (!title) {
@@ -750,15 +853,24 @@ teacherRoutes.post('/exams', async (c) => {
 
   const deliveryMode: DeliveryMode = body.delivery_mode === 'website' ? 'website' : 'telegram';
   const status: ExamStatus = normalizeExamStatusInput(body.status, 'published');
-  const startsAt = typeof body.starts_at === 'number' ? body.starts_at : null;
-  const endsAt = typeof body.ends_at === 'number' ? body.ends_at : null;
-  const scheduleCheck = validateExamSchedule(status, startsAt, endsAt);
+  const startsAt = validTimestampOrNull(body.starts_at);
+  const endsAt = validTimestampOrNull(body.ends_at);
+  if (startsAt === undefined && body.starts_at !== undefined && body.starts_at !== null) {
+    return c.json({ error: 'starts_at must be a valid timestamp' }, 400);
+  }
+  if (endsAt === undefined && body.ends_at !== undefined && body.ends_at !== null) {
+    return c.json({ error: 'ends_at must be a valid timestamp' }, 400);
+  }
+  const scheduleCheck = validateExamSchedule(status, startsAt ?? null, endsAt ?? null);
   if (!scheduleCheck.valid) {
     return c.json({ error: scheduleCheck.error }, 400);
   }
-  const durationMinutes = Math.max(1, Math.min(360, Number(body.duration_minutes ?? 30)));
-  const positiveMarks = Math.max(0.25, Math.min(100, Number(body.positive_marks ?? 4)));
-  const negativeMarks = Math.max(0, Math.min(100, Number(body.negative_marks ?? 1)));
+  const durationMinutes = clampFinite(body.duration_minutes, 30, 1, 360);
+  const positiveMarks = clampFinite(body.positive_marks, 4, 0.25, 100);
+  const negativeMarks = clampFinite(body.negative_marks, 1, 0, 100);
+  if (durationMinutes === null || positiveMarks === null || negativeMarks === null) {
+    return c.json({ error: 'duration_minutes and marks must be valid numbers' }, 400);
+  }
 
   let batchId: string | null = null;
   if (body.batch_id) {
@@ -774,7 +886,7 @@ teacherRoutes.post('/exams', async (c) => {
   }
 
   const id = crypto.randomUUID();
-  const publicCode = generatePublicCode(8);
+  let publicCode = generatePublicCode(8);
   const now = Date.now();
 
   const exam: ExamRow = {
@@ -788,8 +900,8 @@ teacherRoutes.post('/exams', async (c) => {
     duration_minutes: durationMinutes,
     positive_marks: positiveMarks,
     negative_marks: negativeMarks,
-    starts_at: startsAt,
-    ends_at: endsAt,
+    starts_at: startsAt ?? null,
+    ends_at: endsAt ?? null,
     allow_multiple_attempts: toFlag(body.allow_multiple_attempts, 0),
     show_solutions_after: toFlag(body.show_solutions_after, 1),
     send_tg_receipt: toFlag(body.send_tg_receipt, 1),
@@ -800,19 +912,22 @@ teacherRoutes.post('/exams', async (c) => {
     updated_at: now,
   };
 
-  await c.env.DB.prepare(
-    `INSERT INTO exams (
+  for (let attempt = 0; ; attempt += 1) {
+    exam.public_code = publicCode;
+    try {
+      await c.env.DB.prepare(
+        `INSERT INTO exams (
       id, teacher_id, batch_id, public_code, title, description, delivery_mode,
       duration_minutes, positive_marks, negative_marks, starts_at, ends_at,
       allow_multiple_attempts, show_solutions_after, send_tg_receipt,
       require_roll_in_web, allow_practice_after_close, status, created_at, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  )
-    .bind(
-      exam.id,
-      exam.teacher_id,
-      exam.batch_id,
-      exam.public_code,
+      )
+        .bind(
+          exam.id,
+          exam.teacher_id,
+          exam.batch_id,
+          exam.public_code,
       exam.title,
       exam.description,
       exam.delivery_mode,
@@ -825,12 +940,18 @@ teacherRoutes.post('/exams', async (c) => {
       exam.show_solutions_after,
       exam.send_tg_receipt,
       exam.require_roll_in_web,
-      exam.allow_practice_after_close,
-      exam.status,
-      exam.created_at,
-      exam.updated_at
-    )
-    .run();
+          exam.allow_practice_after_close,
+          exam.status,
+          exam.created_at,
+          exam.updated_at
+        )
+        .run();
+      break;
+    } catch (err) {
+      if (!isUniqueConstraintError(err) || attempt >= 4) throw err;
+      publicCode = generatePublicCode(8);
+    }
+  }
 
   return c.json(
     {
@@ -877,7 +998,9 @@ teacherRoutes.get('/exams/:id', async (c) => {
 teacherRoutes.put('/exams/:id', async (c) => {
   const auth = c.get('teacher');
   const id = c.req.param('id');
-  const body = (await c.req.json()) as ExamPayload;
+  const parsed = await readJsonBody<ExamPayload>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
   const existing = await c.env.DB.prepare(
     'SELECT * FROM exams WHERE id = ? AND teacher_id = ?'
@@ -921,20 +1044,15 @@ teacherRoutes.put('/exams/:id', async (c) => {
       body.delivery_mode === 'website' || body.delivery_mode === 'telegram'
         ? body.delivery_mode
         : existing.delivery_mode,
-    duration_minutes:
-      body.duration_minutes !== undefined
-        ? Math.max(1, Math.min(360, Number(body.duration_minutes)))
-        : existing.duration_minutes,
-    positive_marks:
-      body.positive_marks !== undefined
-        ? Math.max(0.25, Math.min(100, Number(body.positive_marks)))
-        : existing.positive_marks,
-    negative_marks:
-      body.negative_marks !== undefined
-        ? Math.max(0, Math.min(100, Number(body.negative_marks)))
-        : existing.negative_marks,
-    starts_at: body.starts_at !== undefined ? body.starts_at : existing.starts_at,
-    ends_at: body.ends_at !== undefined ? body.ends_at : existing.ends_at,
+    duration_minutes: clampFinite(body.duration_minutes, existing.duration_minutes, 1, 360) ?? NaN,
+    positive_marks: clampFinite(body.positive_marks, existing.positive_marks, 0.25, 100) ?? NaN,
+    negative_marks: clampFinite(body.negative_marks, existing.negative_marks, 0, 100) ?? NaN,
+    starts_at:
+      body.starts_at !== undefined
+        ? (validTimestampOrNull(body.starts_at) ?? NaN)
+        : existing.starts_at,
+    ends_at:
+      body.ends_at !== undefined ? (validTimestampOrNull(body.ends_at) ?? NaN) : existing.ends_at,
     allow_multiple_attempts: toFlag(body.allow_multiple_attempts, existing.allow_multiple_attempts),
     show_solutions_after: toFlag(body.show_solutions_after, existing.show_solutions_after),
     send_tg_receipt: toFlag(body.send_tg_receipt, existing.send_tg_receipt),
@@ -950,6 +1068,15 @@ teacherRoutes.put('/exams/:id', async (c) => {
     updated_at: Date.now(),
   };
 
+  if (
+    !Number.isFinite(updated.duration_minutes) ||
+    !Number.isFinite(updated.positive_marks) ||
+    !Number.isFinite(updated.negative_marks) ||
+    (updated.starts_at !== null && !Number.isFinite(updated.starts_at)) ||
+    (updated.ends_at !== null && !Number.isFinite(updated.ends_at))
+  ) {
+    return c.json({ error: 'duration_minutes, marks and schedule must be valid numbers' }, 400);
+  }
   const scheduleCheck = validateExamSchedule(updated.status, updated.starts_at, updated.ends_at);
   if (!scheduleCheck.valid) {
     return c.json({ error: scheduleCheck.error }, 400);
@@ -1016,7 +1143,7 @@ teacherRoutes.delete('/exams/:id', async (c) => {
   await c.env.DB.prepare('DELETE FROM exams WHERE id = ? AND teacher_id = ?')
     .bind(id, auth.uid)
     .run();
-  await deleteMediaKeys(c.env, mediaKeys);
+  await deleteMediaKeys(c.env, auth.uid, mediaKeys);
 
   return c.json({ deleted: true, id });
 });
@@ -1057,7 +1184,9 @@ function sanitizeDiagramUrl(url: string | null | undefined): string | null {
 teacherRoutes.put('/exams/:id/questions', async (c) => {
   const auth = c.get('teacher');
   const examId = c.req.param('id');
-  const body = (await c.req.json()) as { questions?: QuestionInput[] };
+  const parsed = await readJsonBody<{ questions?: QuestionInput[] }>(c);
+  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const body = parsed.body;
 
   const exam = await c.env.DB.prepare(
     'SELECT id FROM exams WHERE id = ? AND teacher_id = ?'
@@ -1072,45 +1201,57 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
   if (!Array.isArray(body.questions)) {
     return c.json({ error: 'questions array is required' }, 400);
   }
+  if (body.questions.length > 200) {
+    return c.json({ error: 'An exam can have at most 200 questions' }, 400);
+  }
+
+  // Questions are locked once students have submitted: editing the paper or
+  // answer key afterwards would silently change historical results.
+  const submitted = await c.env.DB.prepare(
+    "SELECT id FROM attempts WHERE exam_id = ? AND status = 'submitted' LIMIT 1"
+  )
+    .bind(examId)
+    .first<{ id: string }>();
+  if (submitted) {
+    return c.json(
+      {
+        error:
+          'Questions cannot be edited after students have submitted this exam. Create a new exam instead.',
+      },
+      409
+    );
+  }
 
   const normalized: QuestionRow[] = [];
   const seenIds = new Set<string>();
-  const explicitIds: string[] = [];
-
   for (let idx = 0; idx < body.questions.length; idx += 1) {
     const q = body.questions[idx];
-    const qText = typeof q.question_text === 'string' ? q.question_text.trim() : '';
-    const optA = typeof q.option_a === 'string' ? q.option_a.trim() : '';
-    const optB = typeof q.option_b === 'string' ? q.option_b.trim() : '';
-    const optC = typeof q.option_c === 'string' ? q.option_c.trim() : '';
-    const optD = typeof q.option_d === 'string' ? q.option_d.trim() : '';
-    const correct = String(q.correct_option || 'A').trim().toUpperCase();
+    const qText = typeof q.question_text === 'string' ? q.question_text.trim().slice(0, 10000) : '';
+    const optA = typeof q.option_a === 'string' ? q.option_a.trim().slice(0, 2000) : '';
+    const optB = typeof q.option_b === 'string' ? q.option_b.trim().slice(0, 2000) : '';
+    const optC = typeof q.option_c === 'string' ? q.option_c.trim().slice(0, 2000) : '';
+    const optD = typeof q.option_d === 'string' ? q.option_d.trim().slice(0, 2000) : '';
+    const correct = String(q.correct_option ?? '').trim().toUpperCase();
 
     if (!qText) {
       return c.json({ error: `Question ${idx + 1} is missing question text` }, 400);
     }
     if (!['A', 'B', 'C', 'D'].includes(correct)) {
-      return c.json({ error: `Question ${idx + 1} has invalid correct_option` }, 400);
-    }
-
-    const candidateId =
-      typeof q.id === 'string' && q.id.trim() && q.id.trim().length <= 64
-        ? q.id.trim()
-        : crypto.randomUUID();
-
-    if (seenIds.has(candidateId)) {
       return c.json(
-        { error: `Duplicate question ID "${candidateId}" found in payload` },
+        { error: `Question ${idx + 1} is missing a valid correct_option (A-D)` },
         400
       );
     }
-    seenIds.add(candidateId);
-    if (typeof q.id === 'string' && q.id.trim() && q.id.trim().length <= 64) {
-      explicitIds.push(candidateId);
-    }
+
+    let qid =
+      typeof q.id === 'string' && q.id.length > 0 && q.id.length <= 64
+        ? q.id
+        : crypto.randomUUID();
+    if (seenIds.has(qid)) qid = crypto.randomUUID();
+    seenIds.add(qid);
 
     normalized.push({
-      id: candidateId,
+      id: qid,
       exam_id: examId,
       order_index: idx + 1,
       question_text: qText,
@@ -1124,67 +1265,71 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
       option_d: optD || 'Option D',
       option_d_diagram_url: sanitizeDiagramUrl(q.option_d_diagram_url),
       correct_option: correct as OptionLetter,
-      explanation: typeof q.explanation === 'string' ? q.explanation.trim() : '',
+      explanation:
+        typeof q.explanation === 'string' ? q.explanation.trim().slice(0, 10000) : '',
       marks_override:
         typeof q.marks_override === 'number' && Number.isFinite(q.marks_override)
-          ? q.marks_override
+          ? Math.max(0, Math.min(100, q.marks_override))
           : null,
       negative_override:
         typeof q.negative_override === 'number' && Number.isFinite(q.negative_override)
-          ? q.negative_override
+          ? Math.max(0, Math.min(100, q.negative_override))
           : null,
     });
   }
 
-  // Guard against question IDs owned by another exam before running the atomic batch
-  if (explicitIds.length > 0) {
-    const placeholders = explicitIds.map(() => '?').join(', ');
-    const conflictingRows = await c.env.DB.prepare(
+  // Client-supplied IDs that collide with another exam's questions are
+  // regenerated server-side so the replace can never fail on the global PK.
+  const clientIds = normalized.map((q) => q.id);
+  const colliding = new Set<string>();
+  for (const chunk of chunkArray(clientIds)) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const rows = await c.env.DB.prepare(
       `SELECT id, exam_id FROM questions WHERE id IN (${placeholders})`
     )
-      .bind(...explicitIds)
+      .bind(...chunk)
       .all<{ id: string; exam_id: string }>();
-    const foreign = (conflictingRows.results ?? []).find((row) => row.exam_id !== examId);
-    if (foreign) {
-      return c.json(
-        { error: `Question ID "${foreign.id}" belongs to another exam and cannot be reused.` },
-        409
-      );
+    for (const row of rows.results ?? []) {
+      if (row.exam_id !== examId) colliding.add(row.id);
     }
+  }
+  for (const q of normalized) {
+    if (colliding.has(q.id)) q.id = crypto.randomUUID();
   }
 
   const oldMediaKeys = await collectExamMediaKeys(c.env.DB, [examId]);
 
-  // Execute delete + all inserts + exam timestamp update atomically in a single D1 batch transaction
-  const batchStatements = [
+  const statements = [
     c.env.DB.prepare('DELETE FROM questions WHERE exam_id = ?').bind(examId),
     ...normalized.map((q) =>
-      c.env.DB.prepare(
-        `INSERT INTO questions (
-          id, exam_id, order_index, question_text, question_diagram_url,
-          option_a, option_a_diagram_url, option_b, option_b_diagram_url,
-          option_c, option_c_diagram_url, option_d, option_d_diagram_url,
-          correct_option, explanation, marks_override, negative_override
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      ).bind(
-        q.id,
-        q.exam_id,
-        q.order_index,
-        q.question_text,
-        q.question_diagram_url,
-        q.option_a,
-        q.option_a_diagram_url,
-        q.option_b,
-        q.option_b_diagram_url,
-        q.option_c,
-        q.option_c_diagram_url,
-        q.option_d,
-        q.option_d_diagram_url,
-        q.correct_option,
-        q.explanation,
-        q.marks_override,
-        q.negative_override
-      )
+      c.env.DB
+        .prepare(
+          `INSERT INTO questions (
+        id, exam_id, order_index, question_text, question_diagram_url,
+        option_a, option_a_diagram_url, option_b, option_b_diagram_url,
+        option_c, option_c_diagram_url, option_d, option_d_diagram_url,
+        correct_option, explanation, marks_override, negative_override
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .bind(
+          q.id,
+          q.exam_id,
+          q.order_index,
+          q.question_text,
+          q.question_diagram_url,
+          q.option_a,
+          q.option_a_diagram_url,
+          q.option_b,
+          q.option_b_diagram_url,
+          q.option_c,
+          q.option_c_diagram_url,
+          q.option_d,
+          q.option_d_diagram_url,
+          q.correct_option,
+          q.explanation,
+          q.marks_override,
+          q.negative_override
+        )
     ),
     c.env.DB.prepare('UPDATE exams SET updated_at = ? WHERE id = ? AND teacher_id = ?').bind(
       Date.now(),
@@ -1192,8 +1337,7 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
       auth.uid
     ),
   ];
-
-  await c.env.DB.batch(batchStatements);
+  await c.env.DB.batch(statements);
 
   const keptKeys = new Set<string>();
   for (const q of normalized) {
@@ -1204,29 +1348,13 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
   }
   await deleteMediaKeys(
     c.env,
+    auth.uid,
     oldMediaKeys.filter((key) => !keptKeys.has(key))
   );
 
   return c.json({ questions: normalized, count: normalized.length });
 });
 
-function computePerExamRankLookup(attempts: AttemptRow[]): Map<string, number> {
-  const byExam = new Map<string, AttemptRow[]>();
-  for (const a of attempts) {
-    if (a.status === 'submitted') {
-      const list = byExam.get(a.exam_id) || [];
-      list.push(a);
-      byExam.set(a.exam_id, list);
-    }
-  }
-  const rankLookup = new Map<string, number>();
-  for (const list of byExam.values()) {
-    for (const ranked of rankSubmittedAttempts(list)) {
-      rankLookup.set(ranked.id, ranked.rank);
-    }
-  }
-  return rankLookup;
-}
 
 // 6. Results, Attempt Details, Delete & CSV Export
 teacherRoutes.get('/results', async (c) => {
@@ -1251,14 +1379,10 @@ teacherRoutes.get('/results', async (c) => {
   const batchMap = new Map(batchesRes.results.map((b) => [b.id, b.name]));
 
   const attemptsRes = await c.env.DB.prepare(
-    'SELECT * FROM attempts WHERE teacher_id = ? ORDER BY submitted_at DESC, started_at DESC'
+    'SELECT * FROM attempts WHERE teacher_id = ? ORDER BY submitted_at DESC, started_at DESC LIMIT 1000'
   )
     .bind(auth.uid)
     .all<AttemptRow>();
-
-  // Compute true per-exam ranks across ALL submitted attempts BEFORE applying UI filters
-  // so searching/filtering by student or channel never distorts a student's real rank.
-  const rankLookup = computePerExamRankLookup(attemptsRes.results);
 
   const filtered = attemptsRes.results.filter((a) => {
     const exam = examMap.get(a.exam_id);
@@ -1273,13 +1397,29 @@ teacherRoutes.get('/results', async (c) => {
     return true;
   });
 
+  // Compute rank within each exam
+  const byExam = new Map<string, AttemptRow[]>();
+  for (const a of filtered) {
+    if (a.status === 'submitted') {
+      const list = byExam.get(a.exam_id) || [];
+      list.push(a);
+      byExam.set(a.exam_id, list);
+    }
+  }
+  const rankLookup = new Map<string, number>();
+  for (const list of byExam.values()) {
+    for (const ranked of rankSubmittedAttempts(list)) {
+      rankLookup.set(ranked.id, ranked.rank);
+    }
+  }
+
   const rows = filtered.map((a) => {
     const exam = examMap.get(a.exam_id)!;
     const pct =
       a.max_score > 0 ? Math.max(0, Math.round((a.score / a.max_score) * 1000) / 10) : 0;
     const mode = a.attempt_mode === 'practice' ? 'practice' : 'ranked';
     return {
-      ...a,
+      ...publicAttempt(a),
       attempt_mode: mode,
       exam_title: exam.title,
       exam_code: exam.public_code,
@@ -1346,7 +1486,7 @@ teacherRoutes.get('/attempts/:attemptId', async (c) => {
 
   return c.json({
     attempt: {
-      ...attempt,
+      ...publicAttempt(attempt),
       percentage: calc.percentage,
     },
     exam,
@@ -1388,7 +1528,7 @@ teacherRoutes.get('/results/export', async (c) => {
   const examMap = new Map(examsRes.results.map((e) => [e.id, e]));
 
   const attemptsRes = await c.env.DB.prepare(
-    'SELECT * FROM attempts WHERE teacher_id = ? ORDER BY score DESC, time_taken_seconds ASC'
+    'SELECT * FROM attempts WHERE teacher_id = ? ORDER BY score DESC, time_taken_seconds ASC LIMIT 1000'
   )
     .bind(auth.uid)
     .all<AttemptRow>();
@@ -1421,9 +1561,8 @@ teacherRoutes.get('/results/export', async (c) => {
     'Submitted At',
   ];
 
-  // Rank strictly per-exam across ALL submitted attempts so multi-exam or filtered CSV exports
-  // preserve each student's true exam rank instead of ranking across different exams.
-  const rankMap = computePerExamRankLookup(attemptsRes.results);
+  const ranked = rankSubmittedAttempts(filtered.filter((a) => a.status === 'submitted'));
+  const rankMap = new Map(ranked.map((r) => [r.id, r.rank]));
 
   const lines = [header.map(escapeCsvCell).join(',')];
   for (const a of filtered) {
@@ -1484,7 +1623,7 @@ teacherRoutes.get('/exams/:id/analytics', async (c) => {
     .all<QuestionRow>();
 
   const attemptsRes = await c.env.DB.prepare(
-    'SELECT * FROM attempts WHERE exam_id = ? AND teacher_id = ? AND status = ?'
+    "SELECT * FROM attempts WHERE exam_id = ? AND teacher_id = ? AND status = ? AND attempt_mode != 'practice' LIMIT 5000"
   )
     .bind(examId, auth.uid, 'submitted')
     .all<AttemptRow>();
@@ -1551,10 +1690,10 @@ teacherRoutes.delete('/account', async (c) => {
   const examIds = (examsRes.results ?? []).map((e) => e.id);
   const mediaKeys = await collectExamMediaKeys(c.env.DB, examIds);
 
-  if (examIds.length > 0) {
-    const placeholders = examIds.map(() => '?').join(', ');
+  for (const chunk of chunkArray(examIds)) {
+    const placeholders = chunk.map(() => '?').join(', ');
     await c.env.DB.prepare(`DELETE FROM questions WHERE exam_id IN (${placeholders})`)
-      .bind(...examIds)
+      .bind(...chunk)
       .run();
   }
   await c.env.DB.prepare('DELETE FROM attempts WHERE teacher_id = ?').bind(auth.uid).run();
@@ -1564,7 +1703,7 @@ teacherRoutes.delete('/account', async (c) => {
     .run();
   await c.env.DB.prepare('DELETE FROM batches WHERE teacher_id = ?').bind(auth.uid).run();
   await c.env.DB.prepare('DELETE FROM teachers WHERE id = ?').bind(auth.uid).run();
-  await deleteMediaKeys(c.env, mediaKeys);
+  await deleteMediaKeys(c.env, auth.uid, mediaKeys);
 
   return c.json({ deleted: true });
 });

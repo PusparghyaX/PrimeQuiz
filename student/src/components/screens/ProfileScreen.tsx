@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { AnimatePresence, motion } from 'motion/react';
 import { APP_CONFIG } from '../../api';
+import { ConfirmModal } from '../ConfirmModal';
 import type { AttemptResultRecord, TelegramUser } from '../../types';
 
 interface ProfileScreenProps {
@@ -96,6 +97,19 @@ const LEGAL_DOCUMENTS: Record<LegalDocKey, LegalDocument> = {
 
 const DEVELOPER_EMAIL = 'pusparghyamanna26@gmail.com';
 
+/** First grapheme cluster (emoji-safe), '?' for empty/whitespace names. */
+function avatarInitial(name: string | null | undefined): string {
+  const trimmed = (name ?? '').trim();
+  if (!trimmed) return '?';
+  try {
+    const segmenter = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
+    const first = segmenter.segment(trimmed)[Symbol.iterator]().next().value?.segment;
+    return (first ?? '?').toUpperCase();
+  } catch {
+    return ([...trimmed][0] ?? '?').toUpperCase();
+  }
+}
+
 export function ProfileScreen({
   telegramUser,
   results,
@@ -106,9 +120,25 @@ export function ProfileScreen({
 }: ProfileScreenProps) {
   const [activeLegalDoc, setActiveLegalDoc] = useState<LegalDocKey | null>(null);
   const [copiedEmail, setCopiedEmail] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
 
+  // Best Score counts ranked attempts only — a practice 100% must not
+  // masquerade as the official best.
+  const rankedResults = results.filter((r) => r.countsForLeaderboard);
   const bestPercentage =
-    results.length > 0 ? Math.max(...results.map((r) => r.percentage)) : null;
+    rankedResults.length > 0 ? Math.max(...rankedResults.map((r) => r.percentage)) : null;
+
+  // Weighted accuracy: Σcorrect / Σ(correct+incorrect), skipping
+  // zero-attempt results (they carry no accuracy signal).
+  const attemptedResults = results.filter((r) => r.correctCount + r.incorrectCount > 0);
+  const totalCorrect = attemptedResults.reduce((acc, r) => acc + r.correctCount, 0);
+  const totalAttempted = attemptedResults.reduce(
+    (acc, r) => acc + r.correctCount + r.incorrectCount,
+    0
+  );
+  const avgAccuracy =
+    totalAttempted > 0 ? Math.round((totalCorrect / totalAttempted) * 100) : null;
 
   useEffect(() => {
     if (!activeLegalDoc) return;
@@ -122,10 +152,13 @@ export function ProfileScreen({
   const handleCopyEmail = async () => {
     try {
       await navigator.clipboard.writeText(DEVELOPER_EMAIL);
+      setCopyFailed(false);
       setCopiedEmail(true);
       window.setTimeout(() => setCopiedEmail(false), 1800);
     } catch {
-      // ignore clipboard errors
+      setCopiedEmail(false);
+      setCopyFailed(true);
+      window.setTimeout(() => setCopyFailed(false), 4000);
     }
   };
 
@@ -153,7 +186,7 @@ export function ProfileScreen({
         {telegramUser ? (
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-xl bg-teal-700 text-white font-bold text-sm flex items-center justify-center shrink-0">
-              {telegramUser.first_name.charAt(0).toUpperCase()}
+              {avatarInitial(telegramUser.first_name)}
             </div>
             <div>
               <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
@@ -190,7 +223,7 @@ export function ProfileScreen({
       </motion.section>
 
       {/* Local Study Summary */}
-      <section className="grid grid-cols-3 gap-2.5">
+      <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         <div className="exam-surface rounded-xl p-3.5">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 mb-1">
             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
@@ -204,10 +237,20 @@ export function ProfileScreen({
         <div className="exam-surface rounded-xl p-3.5">
           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 mb-1">
             <Award className="w-3.5 h-3.5 text-teal-700 shrink-0" />
-            <span className="truncate">Best Score</span>
+            <span className="truncate">Best Score (Ranked)</span>
           </div>
           <div className="text-lg font-extrabold font-mono text-stone-900 tabular-nums">
             {bestPercentage !== null ? `${bestPercentage}%` : '—'}
+          </div>
+        </div>
+
+        <div className="exam-surface rounded-xl p-3.5">
+          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500 mb-1">
+            <CheckCircle2 className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+            <span className="truncate">Avg. Accuracy</span>
+          </div>
+          <div className="text-lg font-extrabold font-mono text-stone-900 tabular-nums">
+            {avgAccuracy !== null ? `${avgAccuracy}%` : '—'}
           </div>
         </div>
 
@@ -259,7 +302,8 @@ export function ProfileScreen({
           </div>
           <button
             type="button"
-            onClick={onClearLocalData}
+            onClick={() => setResetConfirmOpen(true)}
+            aria-label="Reset local data"
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-200 bg-white hover:bg-red-50 text-[11px] font-semibold text-red-700 whitespace-nowrap"
           >
             <Trash2 className="w-3 h-3" />
@@ -341,6 +385,15 @@ export function ProfileScreen({
             </a>
           </div>
 
+          <p role="status" aria-live="polite" className="text-[11px] font-medium min-h-4">
+            {copiedEmail && <span className="text-emerald-700">Email copied to clipboard.</span>}
+            {copyFailed && (
+              <span className="text-red-700">
+                Couldn’t copy automatically — please copy it manually: {DEVELOPER_EMAIL}
+              </span>
+            )}
+          </p>
+
           <div className="pt-2.5 border-t border-stone-100 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500">
             <span>© {new Date().getFullYear()} PrimeQuiz · Pusparghya Manna</span>
             <div className="flex items-center gap-2.5">
@@ -369,6 +422,20 @@ export function ProfileScreen({
           </div>
         </div>
       </section>
+
+      <ConfirmModal
+        open={resetConfirmOpen}
+        title="Reset local data?"
+        message="This permanently deletes everything PrimeQuiz stored on this device: your saved in-progress attempts, local result history, and bookmarked questions. Ranked submissions already sent to your teacher are not affected. This cannot be undone."
+        confirmText="Reset Data"
+        cancelText="Keep my data"
+        danger
+        onConfirm={() => {
+          setResetConfirmOpen(false);
+          onClearLocalData();
+        }}
+        onClose={() => setResetConfirmOpen(false)}
+      />
 
       {/* Policy Modal */}
       <AnimatePresence>

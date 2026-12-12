@@ -1,10 +1,15 @@
 import { Hono } from 'hono';
 import { requireTeacherAuth } from '../auth/firebase.ts';
-import type { WorkerEnv, WorkerVariables } from '../types.ts';
+import { readJsonBody } from '../services/http.ts';
 import { getMediaStore } from '../services/mediaStore.ts';
+import { rateLimitResponse } from '../services/rateLimit.ts';
+import type { WorkerEnv, WorkerVariables } from '../types.ts';
 
-const ALLOWED_MIME = new Set(['image/webp', 'image/png', 'image/jpeg', 'image/svg+xml']);
+// SVG is intentionally NOT allowed: unsanitized SVG can carry script and
+// would be served from the API origin (stored XSS on direct navigation).
+const ALLOWED_MIME = new Set(['image/webp', 'image/png', 'image/jpeg']);
 const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const MEDIA_CACHE_CONTROL = 'public, max-age=86400';
 
 function extForMime(mime: string): string {
   switch (mime) {
@@ -14,11 +19,32 @@ function extForMime(mime: string): string {
       return 'png';
     case 'image/jpeg':
       return 'jpg';
-    case 'image/svg+xml':
-      return 'svg';
     default:
       return 'webp';
   }
+}
+
+/** Detects the real image type from magic bytes; declared MIME is not trusted. */
+export function detectImageMime(bytes: ArrayBuffer): string | null {
+  const b = new Uint8Array(bytes);
+  if (
+    b.length >= 8 &&
+    b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 &&
+    b[4] === 0x0d && b[5] === 0x0a && b[6] === 0x1a && b[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) {
+    return 'image/jpeg';
+  }
+  if (
+    b.length >= 12 &&
+    b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46 && // RIFF
+    b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50 // WEBP
+  ) {
+    return 'image/webp';
+  }
+  return null;
 }
 
 export const teacherMediaRoutes = new Hono<{
@@ -30,38 +56,50 @@ teacherMediaRoutes.use('*', requireTeacherAuth);
 
 teacherMediaRoutes.post('/upload', async (c) => {
   const teacher = c.get('teacher');
+
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `media-upload:${teacher.uid}`, limit: 500, windowSec: 86400 },
+  ]);
+  if (limited) return limited;
+
   const contentTypeHeader = (c.req.header('content-type') || '').toLowerCase();
 
   let bytes: ArrayBuffer;
-  let mimeType = 'image/webp';
+  let declaredMime = '';
 
   if (contentTypeHeader.includes('multipart/form-data')) {
-    const formData = await c.req.formData();
+    let formData: FormData;
+    try {
+      formData = await c.req.formData();
+    } catch {
+      return c.json({ error: 'Invalid multipart payload' }, 400);
+    }
     const file = formData.get('file');
     if (!file || typeof file === 'string') {
       return c.json({ error: 'Missing file in multipart payload' }, 400);
     }
     const blob = file as Blob;
-    mimeType = blob.type || 'image/webp';
-    if (!ALLOWED_MIME.has(mimeType)) {
-      return c.json({ error: `Unsupported image type: ${mimeType}` }, 400);
-    }
+    declaredMime = (blob.type || '').toLowerCase();
     if (blob.size > MAX_UPLOAD_BYTES) {
       return c.json({ error: 'Image exceeds 5MB limit' }, 413);
     }
     bytes = await blob.arrayBuffer();
   } else {
-    const body = (await c.req.json()) as { dataUrl?: string; mimeType?: string };
+    const parsed = await readJsonBody<{ dataUrl?: string; mimeType?: string }>(c);
+    if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+    const body = parsed.body;
     const dataUrl = typeof body.dataUrl === 'string' ? body.dataUrl.trim() : '';
     const match = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(dataUrl);
     if (!match) {
       return c.json({ error: 'Expected multipart/form-data file or base64 dataUrl' }, 400);
     }
-    mimeType = match[1].toLowerCase();
-    if (!ALLOWED_MIME.has(mimeType)) {
-      return c.json({ error: `Unsupported image type: ${mimeType}` }, 400);
+    declaredMime = match[1].toLowerCase();
+    let binary: string;
+    try {
+      binary = atob(match[2]);
+    } catch {
+      return c.json({ error: 'Invalid base64 image data' }, 400);
     }
-    const binary = atob(match[2]);
     if (binary.length > MAX_UPLOAD_BYTES) {
       return c.json({ error: 'Image exceeds 5MB limit' }, 413);
     }
@@ -72,6 +110,20 @@ teacherMediaRoutes.post('/upload', async (c) => {
     bytes = arr.buffer;
   }
 
+  if (declaredMime && !ALLOWED_MIME.has(declaredMime)) {
+    return c.json({ error: `Unsupported image type: ${declaredMime}` }, 400);
+  }
+  const mimeType = detectImageMime(bytes);
+  if (!mimeType) {
+    return c.json(
+      { error: 'File content is not a valid PNG, JPEG or WebP image' },
+      400
+    );
+  }
+  if (declaredMime && declaredMime !== mimeType) {
+    return c.json({ error: 'Declared image type does not match file content' }, 400);
+  }
+
   const safeTeacherId = teacher.uid.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 48) || 'teacher';
   const ext = extForMime(mimeType);
   const key = `diagrams/${safeTeacherId}/${Date.now()}-${crypto.randomUUID().slice(0, 10)}.${ext}`;
@@ -79,7 +131,7 @@ teacherMediaRoutes.post('/upload', async (c) => {
   await getMediaStore(c.env).put(key, bytes, {
     httpMetadata: {
       contentType: mimeType,
-      cacheControl: 'public, max-age=31536000, immutable',
+      cacheControl: MEDIA_CACHE_CONTROL,
     },
   });
 
@@ -109,14 +161,20 @@ publicMediaRoutes.get('/:key{.+}', async (c) => {
     return c.json({ error: 'Media object not found' }, 404);
   }
 
-  const contentType = object.httpMetadata?.contentType || 'image/webp';
+  const storedType = (object.httpMetadata?.contentType || '').toLowerCase();
+  // Legacy objects (e.g. old SVG uploads) are served as downloads under a
+  // sandboxed CSP so they can never execute script on this origin.
+  const contentType = ALLOWED_MIME.has(storedType) ? storedType : 'application/octet-stream';
+  const filename = key.split('/').pop()?.replace(/[^a-zA-Z0-9._-]/g, '') || 'diagram';
   const data = await object.arrayBuffer();
 
   return new Response(data, {
     status: 200,
     headers: {
       'Content-Type': contentType,
-      'Cache-Control': 'public, max-age=31536000, immutable',
+      'Cache-Control': MEDIA_CACHE_CONTROL,
+      'Content-Security-Policy': 'sandbox',
+      'Content-Disposition': `inline; filename="${filename}"`,
       'X-Content-Type-Options': 'nosniff',
     },
   });

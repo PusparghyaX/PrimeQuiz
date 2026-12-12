@@ -56,8 +56,12 @@ export function ResultsScreen({
     );
   }
 
-  const activeResult =
-    results.find((r) => r.attemptId === selectedAttemptId) || results[0];
+  const selectedResult = selectedAttemptId
+    ? results.find((r) => r.attemptId === selectedAttemptId)
+    : undefined;
+  const activeResult = selectedResult || results[0];
+  const selectedMissing = Boolean(selectedAttemptId && !selectedResult);
+  const activeAttempted = activeResult.correctCount + activeResult.incorrectCount;
 
   const isUnrankedPractice = activeResult.isPractice || !activeResult.countsForLeaderboard;
 
@@ -70,6 +74,19 @@ export function ResultsScreen({
 
   return (
     <div className="max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-4">
+      {selectedMissing && (
+        <section
+          role="status"
+          className="rounded-xl border border-stone-300 bg-stone-100 px-3.5 py-2.5 flex items-start gap-2.5 text-xs text-stone-800"
+        >
+          <AlertTriangle className="w-4 h-4 text-stone-500 shrink-0 mt-0.5" />
+          <span>
+            <strong>That result is no longer available — showing latest.</strong> It may
+            have been deleted or cleared from this device.
+          </span>
+        </section>
+      )}
+
       {/* Auto-Submitted / Window Cutoff Banner */}
       {activeResult.autoSubmitted && (
         <section
@@ -153,7 +170,7 @@ export function ResultsScreen({
               <span>Accuracy</span>
             </div>
             <div className="text-base font-bold font-mono text-stone-900 tabular-nums mt-0.5">
-              {activeResult.accuracy}%
+              {activeAttempted > 0 ? `${activeResult.accuracy}%` : '—'}
             </div>
           </div>
 
@@ -170,7 +187,7 @@ export function ResultsScreen({
           <div className="rounded-lg bg-stone-50 border border-stone-200 px-3 py-2.5">
             <div className="flex items-center gap-1 text-[10.5px] font-medium text-stone-500">
               <Award className="w-3 h-3" />
-              <span>Rank</span>
+              <span>Rank at submission</span>
             </div>
             {isUnrankedPractice ? (
               <div className="text-xs font-bold text-indigo-700 mt-0.5">Unranked</div>
@@ -263,10 +280,20 @@ export function ResultsScreen({
             {results.map((item) => {
               const isSelected = item.attemptId === activeResult.attemptId;
               const itemUnranked = item.isPractice || !item.countsForLeaderboard;
+              const itemDate = new Date(item.submittedAt).toLocaleString(undefined, {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+              });
+              const itemAttempted = item.correctCount + item.incorrectCount;
               return (
                 <button
                   key={item.attemptId}
                   type="button"
+                  aria-pressed={isSelected}
+                  aria-current={isSelected ? 'true' : undefined}
                   onClick={() => onSelectAttempt(item.attemptId)}
                   className={`w-full px-3.5 py-2.5 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer ${
                     isSelected ? 'bg-teal-50/70' : 'bg-white hover:bg-stone-50'
@@ -277,6 +304,7 @@ export function ResultsScreen({
                       {item.examTitle}
                     </div>
                     <div className="text-[11px] text-stone-500 mt-0.5 truncate">
+                      {itemDate} · <span className="font-mono">#{item.examCode}</span> ·{' '}
                       {item.candidateName} · {itemUnranked ? 'Practice' : 'Ranked'}
                       {item.autoSubmitted ? ' · Auto' : ''} ·{' '}
                       {formatDurationVerbose(item.timeTakenSeconds)}
@@ -287,7 +315,8 @@ export function ResultsScreen({
                       {item.score} / {item.maxScore}
                     </div>
                     <div className="text-[11px] font-semibold text-stone-600 tabular-nums">
-                      {item.percentage}% · {item.accuracy}% acc
+                      {item.percentage}% ·{' '}
+                      {itemAttempted > 0 ? `${item.accuracy}% acc` : '— acc'}
                     </div>
                   </div>
                 </button>

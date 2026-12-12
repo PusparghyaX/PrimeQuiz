@@ -13,6 +13,34 @@ export interface CachedTeacherSession {
 
 let memorySessionToken: string | null = null;
 
+// NOTE (audit #2): the session JWT is persisted in localStorage so teachers
+// stay signed in across tab/browser restarts. Moving it to an httpOnly
+// cookie requires a backend change (cookie issuance + CSRF protection) and
+// is tracked separately; the backend has shortened token TTL. Mitigations
+// in place: no dangerouslySetInnerHTML sinks except KaTeX output rendered
+// with trust:false, and central 401 handling below clears the session.
+let unauthorizedHandler: (() => void) | null = null;
+
+/** Register the app-level handler invoked on any authenticated 401. */
+export function setUnauthorizedHandler(handler: (() => void) | null) {
+  unauthorizedHandler = handler;
+}
+
+const AUTH_PATHS_EXEMPT_FROM_401_HANDLER = [
+  '/api/auth/login',
+  '/api/auth/register',
+  '/api/auth/request-reset',
+  '/api/auth/reset-password',
+  '/api/auth/change-password',
+];
+
+function handleUnauthorized(path: string) {
+  if (AUTH_PATHS_EXEMPT_FROM_401_HANDLER.some((p) => path.startsWith(p))) return;
+  setSessionToken(null);
+  setCachedTeacherSession(null);
+  unauthorizedHandler?.();
+}
+
 export function getApiBase(): string {
   return API_BASE;
 }
@@ -122,23 +150,16 @@ export async function apiRequest<T = unknown>(
   }
 
   const controller = new AbortController();
-  const externalSignal = options.signal;
-  let timedOut = false;
-
-  const onExternalAbort = () => controller.abort();
-  if (externalSignal) {
-    if (externalSignal.aborted) {
-      controller.abort();
-    } else {
-      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
-    }
-  }
-
   const timeout = options.timeoutMs ?? 60_000;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, timeout);
+  const timer = setTimeout(() => controller.abort(), timeout);
+  // Respect a caller-supplied AbortSignal instead of overwriting it:
+  // abort our controller when either the timeout or the caller fires.
+  const callerSignal = options.signal;
+  const onCallerAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) controller.abort();
+    else callerSignal.addEventListener('abort', onCallerAbort, { once: true });
+  }
 
   try {
     const res = await fetch(`${API_BASE}${path}`, {
@@ -156,6 +177,7 @@ export async function apiRequest<T = unknown>(
         typeof payload === 'object' && payload && 'error' in payload
           ? String((payload as { error: unknown }).error)
           : `Request failed (${res.status})`;
+      if (res.status === 401) handleUnauthorized(path);
       const err = new Error(msg) as Error & { status?: number };
       err.status = res.status;
       throw err;
@@ -164,17 +186,15 @@ export async function apiRequest<T = unknown>(
     return payload as T;
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
-      if (timedOut) {
-        throw new Error('Request timed out. Please try again.');
-      }
-      throw err;
+      // Caller-initiated aborts (superseded requests) propagate as-is so
+      // callers can ignore them; only our own timeout becomes an error.
+      if (callerSignal?.aborted) throw err;
+      throw new Error('Request timed out. Please try again.');
     }
     throw err;
   } finally {
     clearTimeout(timer);
-    if (externalSignal) {
-      externalSignal.removeEventListener('abort', onExternalAbort);
-    }
+    callerSignal?.removeEventListener('abort', onCallerAbort);
   }
 }
 
@@ -234,14 +254,46 @@ export async function apiLogin(payload: {
   return res;
 }
 
-export async function apiDownloadCsv(path: string, filename: string): Promise<void> {
+export async function apiDownloadCsv(
+  path: string,
+  filename: string,
+  timeoutMs = 60_000
+): Promise<void> {
   const token = await resolveBearerToken();
   const headers = new Headers();
   if (token) headers.set('Authorization', `Bearer ${token}`);
 
-  const res = await fetch(`${API_BASE}${path}`, { headers });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { headers, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Export timed out. Please try again.');
+    }
+    throw err;
+  } finally {
+    clearTimeout(timer);
+  }
   if (!res.ok) {
-    throw new Error(`Export failed (${res.status})`);
+    if (res.status === 401) handleUnauthorized(path);
+    let message = `Export failed (${res.status})`;
+    try {
+      const contentType = res.headers.get('content-type') || '';
+      if (contentType.includes('application/json')) {
+        const payload = (await res.json().catch(() => null)) as { error?: unknown } | null;
+        if (payload?.error) message = String(payload.error);
+      } else {
+        const text = (await res.text()).trim();
+        if (text) message = text.slice(0, 200);
+      }
+    } catch {
+      // keep generic message
+    }
+    const err = new Error(message) as Error & { status?: number };
+    err.status = res.status;
+    throw err;
   }
   const blob = await res.blob();
   const url = URL.createObjectURL(blob);

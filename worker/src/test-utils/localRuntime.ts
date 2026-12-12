@@ -15,7 +15,8 @@ type TableName =
   | 'batch_enrollments'
   | 'exams'
   | 'questions'
-  | 'attempts';
+  | 'attempts'
+  | 'rate_limits';
 type RowRecord = Record<string, unknown>;
 
 interface StoredR2Entry {
@@ -144,44 +145,85 @@ function parseWhere(
     return { predicate: () => true, nextParamIdx: paramStartIdx };
   }
 
-  const conditions = whereClause
-    .trim()
-    .split(/\s+AND\s+/i)
-    .map((c) => c.trim())
-    .filter(Boolean);
-
+  // Split into OR groups, each a list of AND conditions. Parameter order is
+  // textual, so walk conditions left to right consuming params.
   let idx = paramStartIdx;
-  const checks: Array<{ col: string; expected?: unknown; inValues?: unknown[] }> = [];
+  type Check = (row: RowRecord) => boolean;
+  const orGroups: Check[][] = [];
 
-  for (const cond of conditions) {
-    const inMatch = /^([a-zA-Z0-9_]+)\s+IN\s*\(([^)]+)\)$/i.exec(cond);
-    if (inMatch) {
-      const placeholderCount = (inMatch[2].match(/\?/g) || []).length;
-      const inValues = params.slice(idx, idx + placeholderCount);
-      idx += placeholderCount;
-      checks.push({ col: inMatch[1], inValues });
-      continue;
+  for (const orPart of whereClause.trim().split(/\s+OR\s+/i)) {
+    const checks: Check[] = [];
+    for (const condRaw of orPart.split(/\s+AND\s+/i)) {
+      let cond = condRaw.trim();
+      if (cond.startsWith('(') && cond.endsWith(')') && !/\bIN\s*\(/i.test(cond)) {
+        cond = cond.slice(1, -1).trim();
+      }
+      if (!cond) continue;
+
+      const inMatch = /^([a-zA-Z0-9_.]+)\s+IN\s*\(([^)]+)\)$/i.exec(cond);
+      if (inMatch) {
+        const col = inMatch[1].split('.').pop() as string;
+        const count = inMatch[2].split(',').filter((x) => x.trim() === '?').length;
+        const values = params.slice(idx, idx + count);
+        idx += count;
+        checks.push((row) => values.includes(row[col]));
+        continue;
+      }
+      const isNotNull = /^([a-zA-Z0-9_.]+)\s+IS\s+NOT\s+NULL$/i.exec(cond);
+      if (isNotNull) {
+        const col = isNotNull[1].split('.').pop() as string;
+        checks.push((row) => row[col] !== null && row[col] !== undefined);
+        continue;
+      }
+      const isNull = /^([a-zA-Z0-9_.]+)\s+IS\s+NULL$/i.exec(cond);
+      if (isNull) {
+        const col = isNull[1].split('.').pop() as string;
+        checks.push((row) => row[col] === null || row[col] === undefined);
+        continue;
+      }
+      const cmp = /^([a-zA-Z0-9_.]+)\s*(=|!=|<>|<=|>=|<|>)\s*(\?|'[^']*'|[0-9]+)$/.exec(cond);
+      if (cmp) {
+        const col = cmp[1].split('.').pop() as string;
+        const op = cmp[2];
+        let expected: unknown;
+        if (cmp[3] === '?') {
+          expected = params[idx];
+          idx += 1;
+        } else if (cmp[3].startsWith("'")) {
+          expected = cmp[3].slice(1, -1);
+        } else {
+          expected = Number(cmp[3]);
+        }
+        checks.push((row) => {
+          const actual = row[col];
+          switch (op) {
+            case '=':
+              return actual === expected;
+            case '!=':
+            case '<>':
+              return actual !== expected;
+            case '<':
+              return (actual as number) < (expected as number);
+            case '<=':
+              return (actual as number) <= (expected as number);
+            case '>':
+              return (actual as number) > (expected as number);
+            case '>=':
+              return (actual as number) >= (expected as number);
+            default:
+              return false;
+          }
+        });
+        continue;
+      }
+      // Unknown condition: fail closed so unsupported SQL is noticed.
+      checks.push(() => false);
     }
-    const eqMatch = /^([a-zA-Z0-9_]+)\s*=\s*\?$/.exec(cond);
-    if (eqMatch) {
-      checks.push({ col: eqMatch[1], expected: params[idx] });
-      idx += 1;
-      continue;
-    }
-    const isNullMatch = /^([a-zA-Z0-9_]+)\s+IS\s+NULL$/i.exec(cond);
-    if (isNullMatch) {
-      checks.push({ col: isNullMatch[1], expected: null });
-    }
+    orGroups.push(checks);
   }
 
   return {
-    predicate: (row) =>
-      checks.every(({ col, expected, inValues }) => {
-        const actual = row[col];
-        if (inValues) return inValues.includes(actual);
-        if (expected === null) return actual === null || actual === undefined;
-        return actual === expected;
-      }),
+    predicate: (row) => orGroups.some((group) => group.every((check) => check(row))),
     nextParamIdx: idx,
   };
 }
@@ -221,6 +263,7 @@ export class LocalD1Database implements D1Database {
     exams: [],
     questions: [],
     attempts: [],
+    rate_limits: [],
   };
 
   private onChange?: () => void;
@@ -237,27 +280,93 @@ export class LocalD1Database implements D1Database {
       const sql = query.replace(/\s+/g, ' ').trim();
 
       const selectMatch =
-        /^SELECT\s+(.+?)\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+WHERE\s+(.+?))?(?:\s+ORDER\s+BY\s+(.+?))?$/i.exec(
+        /^SELECT\s+(.+?)\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+(?!WHERE\b|JOIN\b|GROUP\b|ORDER\b|LIMIT\b)(\w+))?(?:\s+JOIN\s+([a-zA-Z0-9_]+)(?:\s+(?!ON\b)(\w+))?\s+ON\s+([a-zA-Z0-9_.]+)\s*=\s*([a-zA-Z0-9_.]+))?(?:\s+WHERE\s+(.+?))?(?:\s+GROUP\s+BY\s+([a-zA-Z0-9_.]+))?(?:\s+ORDER\s+BY\s+(.+?))?(?:\s+LIMIT\s+(\d+|\?))?$/i.exec(
           sql
         );
       if (selectMatch) {
-        const [, colsRaw, tableNameRaw, whereRaw, orderRaw] = selectMatch;
+        const [, colsRaw, tableNameRaw, aliasRaw, joinTableRaw, joinAliasRaw, joinLeft, joinRight, whereRaw, groupRaw, orderRaw, limitRaw] =
+          selectMatch;
         const table = db.tables[tableNameRaw as TableName];
         if (!table) throw new Error(`Unknown table: ${tableNameRaw}`);
-        const { predicate } = parseWhere(whereRaw, boundParams, 0);
-        const matched = applyOrderBy(table.filter(predicate), orderRaw);
+
+        let rows: RowRecord[] = table.map((r) => ({ ...r }));
+        if (joinTableRaw) {
+          const joinTable = db.tables[joinTableRaw as TableName];
+          if (!joinTable) throw new Error(`Unknown table: ${joinTableRaw}`);
+          const leftCol = (joinLeft || '').split('.').pop() as string;
+          const rightCol = (joinRight || '').split('.').pop() as string;
+          const leftIsMain = (joinLeft || '').startsWith(`${aliasRaw || tableNameRaw}.`);
+          const mainCol = leftIsMain ? leftCol : rightCol;
+          const joinCol = leftIsMain ? rightCol : leftCol;
+          const joined: RowRecord[] = [];
+          for (const row of rows) {
+            for (const jr of joinTable) {
+              if (row[mainCol] === jr[joinCol]) {
+                // Main-table columns win on name collisions; join columns
+                // that only exist on the joined table are merged in.
+                joined.push({ ...jr, ...row });
+              }
+            }
+          }
+          rows = joined;
+        }
+
+        const { predicate, nextParamIdx } = parseWhere(whereRaw, boundParams, 0);
+        let matched = applyOrderBy(rows.filter(predicate), orderRaw);
 
         const cols = colsRaw.trim();
-        const projected =
-          cols === '*'
-            ? matched.map((r) => ({ ...r }))
-            : matched.map((r) => {
-                const out: RowRecord = {};
-                for (const col of cols.split(',').map((c) => c.trim())) {
-                  out[col] = r[col];
-                }
-                return out;
-              });
+        let projected: RowRecord[];
+        if (groupRaw || /COUNT\(\*\)/i.test(cols)) {
+          const groupCol = groupRaw ? (groupRaw.split('.').pop() as string) : null;
+          const groups = new Map<unknown, RowRecord[]>();
+          for (const row of matched) {
+            const key = groupCol ? row[groupCol] : '__all__';
+            const list = groups.get(key) || [];
+            list.push(row);
+            groups.set(key, list);
+          }
+          projected = [...groups.entries()].map(([key, list]) => {
+            const out: RowRecord = {};
+            for (const colRaw of cols.split(',').map((c) => c.trim())) {
+              const countMatch = /^COUNT\(\*\)\s+AS\s+(\w+)$/i.exec(colRaw);
+              if (countMatch) {
+                out[countMatch[1]] = list.length;
+                continue;
+              }
+              const aliasMatch = /^([a-zA-Z0-9_.]+)\s+AS\s+(\w+)$/i.exec(colRaw);
+              if (aliasMatch) {
+                const col = aliasMatch[1].split('.').pop() as string;
+                out[aliasMatch[2]] = groupCol === col ? key : list[0]?.[col];
+                continue;
+              }
+              const col = colRaw.split('.').pop() as string;
+              out[col] = groupCol === col ? key : list[0]?.[col];
+            }
+            return out;
+          });
+        } else if (cols === '*') {
+          projected = matched;
+        } else {
+          projected = matched.map((r) => {
+            const out: RowRecord = {};
+            for (const colRaw of cols.split(',').map((c) => c.trim())) {
+              const aliasMatch = /^([a-zA-Z0-9_.]+)\s+AS\s+(\w+)$/i.exec(colRaw);
+              if (aliasMatch) {
+                out[aliasMatch[2]] = r[aliasMatch[1].split('.').pop() as string];
+              } else {
+                const col = colRaw.split('.').pop() as string;
+                out[col] = r[col];
+              }
+            }
+            return out;
+          });
+        }
+
+        if (limitRaw) {
+          const limit =
+            limitRaw === '?' ? Number(boundParams[nextParamIdx]) : Number(limitRaw);
+          if (Number.isFinite(limit)) projected = projected.slice(0, limit);
+        }
 
         return {
           results: projected as T[],
@@ -267,9 +376,12 @@ export class LocalD1Database implements D1Database {
       }
 
       const insertMatch =
-        /^INSERT\s+INTO\s+([a-zA-Z0-9_]+)\s*\((.+?)\)\s*VALUES\s*\((.+?)\)$/i.exec(sql);
+        /^INSERT\s+(?:OR\s+IGNORE\s+)?INTO\s+([a-zA-Z0-9_]+)\s*\((.+?)\)\s*VALUES\s*\((.+?)\)(?:\s+ON\s+CONFLICT\(([^)]+)\)\s+DO\s+UPDATE\s+SET\s+(\w+)\s*=\s*\5\s*\+\s*1)?(?:\s+RETURNING\s+(\w+))?$/i.exec(
+          sql
+        );
       if (insertMatch) {
-        const [, tableNameRaw, colsRaw] = insertMatch;
+        const [, tableNameRaw, colsRaw, , conflictColsRaw, incrementCol, returningCol] =
+          insertMatch;
         const table = db.tables[tableNameRaw as TableName];
         if (!table) throw new Error(`Unknown table: ${tableNameRaw}`);
         const cols = colsRaw.split(',').map((c) => c.trim());
@@ -277,12 +389,63 @@ export class LocalD1Database implements D1Database {
         cols.forEach((col, i) => {
           row[col] = boundParams[i] ?? null;
         });
+        // Column defaults from migrations
+        if (tableNameRaw === 'teachers' && row.token_version === undefined) {
+          row.token_version = 0;
+        }
+        if (tableNameRaw === 'teachers' && row.password_hash === undefined) {
+          row.password_hash = '';
+        }
 
-        // Mirror SQLite PRIMARY KEY uniqueness on `id`
-        if (row.id !== undefined && row.id !== null) {
-          const pkConflict = table.some((existing) => existing.id === row.id);
-          if (pkConflict) {
-            throw new Error(`UNIQUE constraint failed: ${tableNameRaw}.id`);
+        const uniqueViolation = (colsToCheck: string[]): boolean =>
+          table.some((existing) =>
+            colsToCheck.every(
+              (col) => row[col] !== null && row[col] !== undefined && existing[col] === row[col]
+            )
+          );
+
+        // ON CONFLICT ... DO UPDATE SET col = col + 1 (rate_limits upsert)
+        if (conflictColsRaw && incrementCol) {
+          const conflictCols = conflictColsRaw.split(',').map((c) => c.trim());
+          const existing = table.find((r) =>
+            conflictCols.every((col) => r[col] === row[col])
+          );
+          if (existing) {
+            existing[incrementCol] = Number(existing[incrementCol] || 0) + 1;
+            db.onChange?.();
+            return {
+              results: (returningCol
+                ? [{ [returningCol]: existing[returningCol] }]
+                : []) as T[],
+              success: true,
+              meta: { changes: 1 },
+            };
+          }
+          table.push(row);
+          db.onChange?.();
+          return {
+            results: (returningCol ? [{ [returningCol]: row[returningCol] }] : []) as T[],
+            success: true,
+            meta: { changes: 1 },
+          };
+        }
+
+        // Mirror SQLite unique constraints / indexes
+        const uniqueSets: string[][] = [];
+        if (tableNameRaw === 'teachers') uniqueSets.push(['id'], ['email']);
+        if (tableNameRaw === 'batches') uniqueSets.push(['id'], ['join_code']);
+        if (tableNameRaw === 'exams') uniqueSets.push(['id'], ['public_code']);
+        if (tableNameRaw === 'questions') uniqueSets.push(['id']);
+        if (tableNameRaw === 'attempts') uniqueSets.push(['id']);
+        if (tableNameRaw === 'batch_enrollments') {
+          uniqueSets.push(['id'], ['batch_id', 'student_tg_id'], ['batch_id', 'student_client_id']);
+        }
+        if (tableNameRaw === 'rate_limits') uniqueSets.push(['key', 'window_start']);
+        for (const colsToCheck of uniqueSets) {
+          if (uniqueViolation(colsToCheck)) {
+            throw new Error(
+              `UNIQUE constraint failed: ${colsToCheck.map((c) => `${tableNameRaw}.${c}`).join(', ')}`
+            );
           }
         }
 
@@ -338,6 +501,13 @@ export class LocalD1Database implements D1Database {
           if (paramMatch) {
             updates.push({ col: paramMatch[1], val: boundParams[pIdx] ?? null });
             pIdx += 1;
+            continue;
+          }
+          const incrMatch = /^([a-zA-Z0-9_]+)\s*=\s*\1\s*\+\s*(\?|[0-9]+)$/.exec(assign);
+          if (incrMatch) {
+            const delta =
+              incrMatch[2] === '?' ? Number(boundParams[pIdx++]) : Number(incrMatch[2]);
+            updates.push({ col: incrMatch[1], val: { __increment: delta } });
           }
         }
         const { predicate } = parseWhere(whereRaw, boundParams, pIdx);
@@ -345,7 +515,13 @@ export class LocalD1Database implements D1Database {
         for (const row of table) {
           if (predicate(row)) {
             for (const { col, val } of updates) {
-              row[col] = val;
+              if (val && typeof val === 'object' && '__increment' in val) {
+                row[col] =
+                  Number(row[col] || 0) +
+                  Number((val as { __increment: number }).__increment);
+              } else {
+                row[col] = val;
+              }
             }
             changes += 1;
           }
@@ -402,23 +578,21 @@ export class LocalD1Database implements D1Database {
   }
 
   async batch<T = unknown>(statements: D1PreparedStatement[]): Promise<D1Result<T>[]> {
-    // Mirror Cloudflare D1 atomic transaction semantics: rollback all tables if any statement fails.
-    const snapshot = structuredClone(this.tables);
-    const prevOnChange = this.onChange;
-    this.onChange = undefined;
+    // D1 batch() is transactional: roll back every table on any failure.
+    const snapshot = JSON.parse(JSON.stringify(this.tables)) as Record<
+      TableName,
+      RowRecord[]
+    >;
+    const out: D1Result<T>[] = [];
     try {
-      const out: D1Result<T>[] = [];
       for (const st of statements) {
         out.push((await st.run()) as D1Result<T>);
       }
-      this.onChange = prevOnChange;
-      this.onChange?.();
-      return out;
     } catch (err) {
       this.tables = snapshot;
-      this.onChange = prevOnChange;
       throw err;
     }
+    return out;
   }
 }
 
@@ -444,6 +618,9 @@ export async function createLocalRuntime(persistPath?: string): Promise<{
             exams: Array.isArray(parsed.tables.exams) ? parsed.tables.exams : [],
             questions: Array.isArray(parsed.tables.questions) ? parsed.tables.questions : [],
             attempts: Array.isArray(parsed.tables.attempts) ? parsed.tables.attempts : [],
+            rate_limits: Array.isArray(parsed.tables.rate_limits)
+              ? parsed.tables.rate_limits
+              : [],
           };
         }
         if (Array.isArray(parsed.media)) {

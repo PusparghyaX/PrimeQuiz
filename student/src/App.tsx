@@ -1,8 +1,8 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { motion, MotionConfig } from 'motion/react';
 import {
   ApiError,
-  extendPracticeDeadline,
+  clearStudentClientId,
   getBookmarkedQuestionIds,
   getExamMeta,
   getTelegramContext,
@@ -14,24 +14,36 @@ import {
   toggleBookmarkedQuestionId,
   type TelegramWebAppWindow,
 } from './api';
-import { BatchEnrollModal } from './components/BatchEnrollModal';
 import { BootLoadingScreen } from './components/LoadingSkeleton';
 import { Navigation } from './components/Navigation';
 import { TelegramOnlyGate } from './components/TelegramOnlyGate';
-import { ExamDetailsScreen } from './components/screens/ExamDetailsScreen';
-import { HomeScreen } from './components/screens/HomeScreen';
 
+const BatchEnrollModal = lazy(() =>
+  import('./components/BatchEnrollModal').then((m) => ({ default: m.BatchEnrollModal }))
+);
 const AnswersScreen = lazy(() =>
   import('./components/screens/AnswersScreen').then((m) => ({ default: m.AnswersScreen }))
 );
+const ExamDetailsScreen = lazy(() =>
+  import('./components/screens/ExamDetailsScreen').then((m) => ({
+    default: m.ExamDetailsScreen,
+  }))
+);
 const ExamReviewScreen = lazy(() =>
-  import('./components/screens/ExamReviewScreen').then((m) => ({ default: m.ExamReviewScreen }))
+  import('./components/screens/ExamReviewScreen').then((m) => ({
+    default: m.ExamReviewScreen,
+  }))
 );
 const ExamsScreen = lazy(() =>
   import('./components/screens/ExamsScreen').then((m) => ({ default: m.ExamsScreen }))
 );
+const HomeScreen = lazy(() =>
+  import('./components/screens/HomeScreen').then((m) => ({ default: m.HomeScreen }))
+);
 const LeaderboardScreen = lazy(() =>
-  import('./components/screens/LeaderboardScreen').then((m) => ({ default: m.LeaderboardScreen }))
+  import('./components/screens/LeaderboardScreen').then((m) => ({
+    default: m.LeaderboardScreen,
+  }))
 );
 const LiveExamScreen = lazy(() =>
   import('./components/screens/LiveExamScreen').then((m) => ({ default: m.LiveExamScreen }))
@@ -43,6 +55,13 @@ const ResultsScreen = lazy(() =>
   import('./components/screens/ResultsScreen').then((m) => ({ default: m.ResultsScreen }))
 );
 
+function ScreenFallback() {
+  return (
+    <div className="min-h-[50dvh] flex items-center justify-center" role="status" aria-label="Loading">
+      <div className="w-8 h-8 rounded-full border-2 border-teal-700 border-t-transparent animate-spin" />
+    </div>
+  );
+}
 import {
   clearSavedAttempt,
   listAllSavedAttempts,
@@ -67,8 +86,6 @@ import {
   shouldBlockWithTelegramGate,
 } from './utils/examLogic';
 
-const VALID_TABS: NavigationTab[] = ['home', 'exams', 'results', 'leaderboard', 'profile'];
-
 function pushUrlSilently(path: string) {
   try {
     if (window.location.pathname + window.location.search !== path) {
@@ -77,17 +94,6 @@ function pushUrlSilently(path: string) {
   } catch {
     // ignore history errors in sandboxed iframes
   }
-}
-
-function ScreenFallback() {
-  return (
-    <div className="min-h-[50dvh] flex items-center justify-center p-6">
-      <div className="flex items-center gap-2 text-xs font-medium text-stone-500">
-        <span className="w-3.5 h-3.5 rounded-full border-2 border-teal-600 border-t-transparent animate-spin" />
-        <span>Loading view...</span>
-      </div>
-    </div>
-  );
 }
 
 export default function App() {
@@ -115,6 +121,9 @@ export default function App() {
   const [startError, setStartError] = useState<string | null>(null);
   const [isStartingExam, setIsStartingExam] = useState(false);
   const [isSubmittingExam, setIsSubmittingExam] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [feedError, setFeedError] = useState<string | null>(null);
+  const [openExamError, setOpenExamError] = useState<string | null>(null);
 
   const [activeSession, setActiveSession] = useState<ActiveAttemptSession | null>(null);
   const [restoredState, setRestoredState] = useState<LocalAttemptState | null>(null);
@@ -126,16 +135,27 @@ export default function App() {
   }, []);
 
   const refreshPortalFeeds = useCallback(async () => {
-    const [freshBatches, freshResults] = await Promise.all([
-      listStudentBatches(),
-      listStudentResults(),
-    ]);
-    const freshExams = await listExams(freshBatches);
-    setBatches(freshBatches);
-    setExams(freshExams);
-    setResults(freshResults);
-    refreshSavedAttempts();
-    return { freshBatches, freshExams, freshResults };
+    try {
+      const [freshBatches, freshResults] = await Promise.all([
+        listStudentBatches(),
+        listStudentResults(),
+      ]);
+      const freshExams = await listExams(freshBatches);
+      setBatches(freshBatches);
+      setExams(freshExams);
+      setResults(freshResults);
+      setFeedError(null);
+      refreshSavedAttempts();
+      return { freshBatches, freshExams, freshResults };
+    } catch (err) {
+      // Keep showing previous data; surface a retryable error instead of
+      // pretending the student is not enrolled / has no exams.
+      setFeedError(
+        err instanceof Error ? err.message : 'Could not refresh. Check your connection.'
+      );
+      refreshSavedAttempts();
+      return null;
+    }
   }, [refreshSavedAttempts]);
 
   // Immediate server-side kickout handler when autosave detects expired timer or closed scheduled window
@@ -186,7 +206,14 @@ export default function App() {
     let mounted = true;
     (async () => {
       try {
-        const batchFeeds = await listStudentBatches();
+        const batchFeeds = await listStudentBatches().catch((err) => {
+          if (mounted) {
+            setFeedError(
+              err instanceof Error ? err.message : 'Could not load your batches.'
+            );
+          }
+          return [] as EnrolledBatchFeed[];
+        });
         const [allExams, allResults] = await Promise.all([
           listExams(batchFeeds),
           listStudentResults(),
@@ -210,7 +237,14 @@ export default function App() {
             setBatchModalOpen(true);
           }
         } else if (target.examCode) {
-          const meta = await getExamMeta(target.examCode);
+          const meta = await getExamMeta(target.examCode).catch((err) => {
+            if (mounted) {
+              setOpenExamError(
+                err instanceof Error ? err.message : 'Could not load this exam.'
+              );
+            }
+            return null;
+          });
           if (!mounted) return;
           if (meta) {
             setSelectedExam(meta);
@@ -244,94 +278,6 @@ export default function App() {
       ? '/student'
       : '/';
 
-  const activeSessionRef = useRef<ActiveAttemptSession | null>(null);
-  const batchesRef = useRef<EnrolledBatchFeed[]>([]);
-  const resultsRef = useRef<AttemptResultRecord[]>([]);
-  useEffect(() => {
-    activeSessionRef.current = activeSession;
-  }, [activeSession]);
-  useEffect(() => {
-    batchesRef.current = batches;
-  }, [batches]);
-  useEffect(() => {
-    resultsRef.current = results;
-  }, [results]);
-
-  // Synchronize screen state with browser Back / Forward navigation
-  useEffect(() => {
-    let popToken = 0;
-    const handlePopState = () => {
-      // Do not silently abandon an active timed exam via browser Back
-      if (activeSessionRef.current) {
-        return;
-      }
-
-      const myToken = ++popToken;
-      const target = parseDirectLinkTarget({
-        startParam: null,
-        pathname: window.location.pathname,
-        search: window.location.search,
-      });
-
-      setForceTelegramGate(target.forceTelegramGate);
-      setStartError(null);
-
-      if (target.examCode) {
-        void (async () => {
-          const meta = await getExamMeta(target.examCode!);
-          if (myToken !== popToken) return;
-          if (meta) {
-            setSelectedExam(meta);
-            setExamNotFoundCode(null);
-          } else {
-            setSelectedExam(null);
-            setExamNotFoundCode(target.examCode);
-          }
-          setScreen('exam-details');
-          refreshSavedAttempts();
-        })();
-        return;
-      }
-
-      if (target.batchCode) {
-        const existing = batchesRef.current.find(
-          (b) => b.batch.join_code.toUpperCase() === target.batchCode?.toUpperCase()
-        );
-        if (existing) {
-          setSelectedBatchId(existing.batch.id);
-          setActiveTab('exams');
-          setScreen('exams');
-        } else {
-          setPendingBatchCode(target.batchCode);
-          setBatchModalOpen(true);
-        }
-        return;
-      }
-
-      if (target.attemptId) {
-        const found = resultsRef.current.find((r) => r.attemptId === target.attemptId);
-        if (found) {
-          setSelectedResultId(found.attemptId);
-        }
-        setActiveTab('results');
-        setScreen('results');
-        return;
-      }
-
-      const searchParams = new URLSearchParams(window.location.search);
-      const tabParam = searchParams.get('tab') as NavigationTab | null;
-      const resolvedTab: NavigationTab =
-        tabParam && VALID_TABS.includes(tabParam) ? tabParam : 'home';
-      setActiveTab(resolvedTab);
-      setExamNotFoundCode(null);
-      setScreen(resolvedTab);
-      refreshSavedAttempts();
-    };
-
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, [refreshSavedAttempts]);
-
   const handleSelectTab = useCallback(
     (tab: NavigationTab) => {
       soundFx.click();
@@ -340,7 +286,7 @@ export default function App() {
       setExamNotFoundCode(null);
       setStartError(null);
       setScreen(tab);
-      pushUrlSilently(tab === 'home' ? homeBasePath : `${homeBasePath}?tab=${tab}`);
+      pushUrlSilently(homeBasePath);
       refreshSavedAttempts();
     },
     [homeBasePath, refreshSavedAttempts]
@@ -350,15 +296,26 @@ export default function App() {
     soundFx.click();
     setForceTelegramGate(false);
     setStartError(null);
-    const meta = await getExamMeta(publicCode);
-    if (meta) {
-      setSelectedExam(meta);
-      setExamNotFoundCode(null);
-      setScreen('exam-details');
-      pushUrlSilently(`/exam/${meta.public_code}`);
-    } else {
+    setOpenExamError(null);
+    try {
+      const meta = await getExamMeta(publicCode);
+      if (meta) {
+        setSelectedExam(meta);
+        setExamNotFoundCode(null);
+        setScreen('exam-details');
+        pushUrlSilently(`/exam/${meta.public_code}`);
+      } else {
+        setSelectedExam(null);
+        setExamNotFoundCode(publicCode);
+        setScreen('exam-details');
+      }
+    } catch (err) {
+      // Non-404 (offline/timeout/server): show retryable error, not "not found"
       setSelectedExam(null);
       setExamNotFoundCode(publicCode);
+      setOpenExamError(
+        err instanceof Error ? err.message : 'Could not load this exam. Check your connection.'
+      );
       setScreen('exam-details');
     }
     setSavedAttempts(listAllSavedAttempts());
@@ -389,9 +346,10 @@ export default function App() {
           rollNumber: params.rollNumber,
           isPractice: params.isPractice,
         });
-        // Only clear prior local draft AFTER the server confirms a new session started.
+        // Only discard the saved attempt once the fresh start succeeded
         clearSavedAttempt(selectedExam.public_code);
         setRestoredState(null);
+        setSubmitError(null);
         setActiveSession(session);
         setScreen('live-exam');
         soundFx.select();
@@ -426,16 +384,20 @@ export default function App() {
         resumeSessionToken: saved.sessionToken,
       });
 
-      // Keep server-issued attemptId/sessionToken/expiresAt in sync while restoring local answers
-      const syncedRestore: LocalAttemptState = {
-        ...saved,
-        attemptId: freshSession.attemptId,
-        sessionToken: freshSession.sessionToken,
-        expiresAt: freshSession.expiresAt,
-        windowEndsAt: freshSession.windowEndsAt ?? null,
-      };
+      // Restore local answers only if the server resumed the SAME attempt;
+      // a different attemptId means a fresh attempt — old answers must not leak in.
+      const syncedRestore: LocalAttemptState | null =
+        freshSession.attemptId === saved.attemptId
+          ? {
+              ...saved,
+              sessionToken: freshSession.sessionToken,
+              expiresAt: freshSession.expiresAt,
+              windowEndsAt: freshSession.windowEndsAt ?? null,
+            }
+          : null;
 
       setRestoredState(syncedRestore);
+      setSubmitError(null);
       setActiveSession(freshSession);
       setScreen('live-exam');
       soundFx.select();
@@ -458,80 +420,53 @@ export default function App() {
     refreshSavedAttempts();
   }, [selectedExam, refreshSavedAttempts]);
 
-  const pausedAtRef = useRef<number | null>(null);
-  const handleTogglePracticePause = useCallback(() => {
-    if (!activeSession || !activeSession.isPractice) return;
-    if (!attemptSync.isPaused) {
-      pausedAtRef.current = Date.now();
-      attemptSync.setIsPaused(true);
-      return;
+  // Server clock offset captured ONCE per attempt. Recomputing
+  // serverNow - Date.now() every tick freezes the countdown, because
+  // serverNow is fixed at exam start.
+  const clockOffsetRef = useRef<{ attemptId: string; offset: number } | null>(null);
+  const getClockOffset = useCallback(() => {
+    if (!activeSession) return 0;
+    if (clockOffsetRef.current?.attemptId !== activeSession.attemptId) {
+      clockOffsetRef.current = {
+        attemptId: activeSession.attemptId,
+        offset: activeSession.serverNow - Date.now(),
+      };
     }
-
-    const pauseDurationMs = pausedAtRef.current ? Date.now() - pausedAtRef.current : 0;
-    pausedAtRef.current = null;
-    attemptSync.setIsPaused(false);
-
-    if (pauseDurationMs > 500) {
-      const currentSession = activeSession;
-      void extendPracticeDeadline({
-        session: currentSession,
-        pauseDurationMs,
-      }).then((res) => {
-        if (res.ok && typeof res.expiresAt === 'number') {
-          const nextClockOffset =
-            typeof res.serverNow === 'number'
-              ? res.serverNow - Date.now()
-              : currentSession.clockOffsetMs;
-          setActiveSession((prev) =>
-            prev && prev.attemptId === currentSession.attemptId
-              ? {
-                  ...prev,
-                  expiresAt: res.expiresAt!,
-                  serverNow: res.serverNow ?? prev.serverNow,
-                  clockOffsetMs: nextClockOffset,
-                }
-              : prev
-          );
-        }
-      });
-    }
-  }, [activeSession, attemptSync]);
+    return clockOffsetRef.current.offset;
+  }, [activeSession]);
 
   const handleTickSecond = useCallback(() => {
     if (!activeSession) return;
     if (!activeSession.isPractice && activeSession.expiresAt) {
-      // Wall-clock deadline enforcement using the fixed server clock offset computed at session start
+      // Wall-clock deadline enforcement so background tabs cannot bypass scheduled cutoff
       const wallLeft = computeRemainingSecondsFromDeadline(
         activeSession.expiresAt,
-        activeSession.clockOffsetMs
+        getClockOffset()
       );
       attemptSync.setRemainingSeconds(wallLeft);
     } else {
       attemptSync.setRemainingSeconds((prev) => Math.max(0, prev - 1));
     }
-  }, [activeSession, attemptSync]);
+  }, [activeSession, attemptSync, getClockOffset]);
 
   const submittingRef = useRef(false);
+  const submitRetryRef = useRef<{ attempts: number; timer: number | null }>({
+    attempts: 0,
+    timer: null,
+  });
   const handleFinalizeSubmit = useCallback(
-    async (autoSubmitted = false) => {
-      if (!activeSession || submittingRef.current) return;
+    async (autoSubmitted = false): Promise<boolean> => {
+      if (!activeSession || submittingRef.current) return false;
       submittingRef.current = true;
       setIsSubmittingExam(true);
       try {
-        // If submitting directly from paused practice state, extend deadline first so answers aren't rejected as expired
-        if (activeSession.isPractice && pausedAtRef.current) {
-          const pauseDurationMs = Date.now() - pausedAtRef.current;
-          pausedAtRef.current = null;
-          await extendPracticeDeadline({ session: activeSession, pauseDurationMs });
-        }
-
         const timeTakenSeconds = Math.max(
           1,
           activeSession.durationSeconds - attemptSync.remainingSeconds
         );
         const kickoutReason: KickoutReason = autoSubmitted
           ? activeSession.windowEndsAt &&
-            Date.now() + activeSession.clockOffsetMs >= activeSession.windowEndsAt - 2000
+            Date.now() + getClockOffset() >= activeSession.windowEndsAt - 2000
             ? 'WINDOW_ENDED'
             : 'TIME_ENDED'
           : null;
@@ -544,6 +479,12 @@ export default function App() {
           kickoutReason,
         });
 
+        if (submitRetryRef.current.timer) {
+          window.clearTimeout(submitRetryRef.current.timer);
+          submitRetryRef.current.timer = null;
+        }
+        submitRetryRef.current.attempts = 0;
+        setSubmitError(null);
         clearSavedAttempt(activeSession.exam.public_code);
         soundFx.submit();
         setActiveSession(null);
@@ -553,13 +494,53 @@ export default function App() {
         setScreen('results');
         pushUrlSilently(`/?a=${result.attemptId}`);
         await refreshPortalFeeds();
+        return true;
+      } catch (err) {
+        // Never fail silently: keep the attempt (and local answers) alive,
+        // show the error, and retry auto-submit with backoff until acked.
+        const message =
+          err instanceof Error
+            ? err.message
+            : 'Submission failed. Your answers are saved on this device.';
+        setSubmitError(
+          autoSubmitted
+            ? `Auto-submit failed: ${message} Retrying automatically — keep this screen open.`
+            : `Submission failed: ${message} Your answers are saved — tap Submit to retry.`
+        );
+        if (autoSubmitted) {
+          submitRetryRef.current.attempts += 1;
+          const delay = Math.min(30000, 3000 * 2 ** (submitRetryRef.current.attempts - 1));
+          if (submitRetryRef.current.timer) {
+            window.clearTimeout(submitRetryRef.current.timer);
+          }
+          submitRetryRef.current.timer = window.setTimeout(() => {
+            void handleFinalizeSubmit(true);
+          }, delay);
+        }
+        return false;
       } finally {
         submittingRef.current = false;
         setIsSubmittingExam(false);
       }
     },
-    [activeSession, attemptSync.answers, attemptSync.remainingSeconds, refreshPortalFeeds]
+    [
+      activeSession,
+      attemptSync.answers,
+      attemptSync.remainingSeconds,
+      refreshPortalFeeds,
+      getClockOffset,
+    ]
   );
+
+  // Clear pending submit retry when session ends/changes
+  useEffect(() => {
+    return () => {
+      if (submitRetryRef.current.timer) {
+        window.clearTimeout(submitRetryRef.current.timer);
+        submitRetryRef.current.timer = null;
+      }
+    };
+  }, [activeSession?.attemptId]);
 
   // Also keep hard-cutoff countdown running while on ExamReviewScreen
   useEffect(() => {
@@ -582,6 +563,66 @@ export default function App() {
     handleTickSecond,
   ]);
 
+
+  // Telegram Mini App: BackButton navigation + protect live attempts from
+  // accidental swipe-close.
+  useEffect(() => {
+    const tg = (window as unknown as TelegramWebAppWindow).Telegram?.WebApp as
+      | (TelegramWebAppWindow['Telegram'] extends { WebApp?: infer W } ? W : never)
+      | undefined;
+    const webApp = tg as unknown as {
+      BackButton?: {
+        show: () => void;
+        hide: () => void;
+        onClick: (cb: () => void) => void;
+        offClick: (cb: () => void) => void;
+      };
+      enableClosingConfirmation?: () => void;
+      disableClosingConfirmation?: () => void;
+      disableVerticalSwipes?: () => void;
+      enableVerticalSwipes?: () => void;
+    } | undefined;
+    if (!webApp) return;
+
+    const inAttempt = screen === 'live-exam' || screen === 'exam-review';
+    if (inAttempt) {
+      try {
+        webApp.enableClosingConfirmation?.();
+        webApp.disableVerticalSwipes?.();
+      } catch {
+        // older Telegram clients
+      }
+    }
+
+    const onBack = () => {
+      if (screen === 'exam-review') setScreen('live-exam');
+      else if (screen === 'exam-details' || screen === 'answers') handleSelectTab('home');
+      else if (screen !== 'home' && !inAttempt) handleSelectTab('home');
+    };
+    const showBack = screen !== 'home';
+    try {
+      if (showBack && webApp.BackButton) {
+        webApp.BackButton.show();
+        webApp.BackButton.onClick(onBack);
+      } else {
+        webApp.BackButton?.hide();
+      }
+    } catch {
+      // ignore
+    }
+    return () => {
+      try {
+        webApp.BackButton?.offClick(onBack);
+        if (inAttempt) {
+          webApp.disableClosingConfirmation?.();
+          webApp.enableVerticalSwipes?.();
+        }
+      } catch {
+        // ignore
+      }
+    };
+  }, [screen, handleSelectTab]);
+
   const handleToggleSound = useCallback(() => {
     const nextMuted = soundFx.toggleMute();
     setSoundMuted(nextMuted);
@@ -602,6 +643,13 @@ export default function App() {
       localStorage.removeItem('qb_last_roll');
       for (const att of listAllSavedAttempts()) {
         clearSavedAttempt(att.examCode);
+      }
+      clearStudentClientId();
+      try {
+        const { clearScratchpadStrokes } = await import('./components/ScratchpadModal');
+        clearScratchpadStrokes();
+      } catch {
+        // scratchpad module unavailable — nothing to clear
       }
     } catch {
       // ignore
@@ -642,24 +690,29 @@ export default function App() {
   if (screen === 'live-exam' && activeSession) {
     return (
       <Suspense fallback={<ScreenFallback />}>
-        <LiveExamScreen
-          key={activeSession.attemptId}
-          session={activeSession}
-          answers={attemptSync.answers}
-          markedIds={attemptSync.markedIds}
-          visitedIds={attemptSync.visitedIds}
-          currentIndex={attemptSync.currentIndex}
-          remainingSeconds={attemptSync.remainingSeconds}
-          isPaused={attemptSync.isPaused}
-          onSelectAnswer={attemptSync.selectAnswer}
-          onClearAnswer={attemptSync.clearAnswer}
-          onToggleMark={attemptSync.toggleMark}
-          onGoToIndex={attemptSync.goToIndex}
-          onTogglePause={handleTogglePracticePause}
-          onOpenReview={() => setScreen('exam-review')}
-          onAutoSubmit={() => void handleFinalizeSubmit(true)}
-          onTickSecond={handleTickSecond}
-        />
+      <LiveExamScreen
+        key={activeSession.attemptId}
+        session={activeSession}
+        answers={attemptSync.answers}
+        markedIds={attemptSync.markedIds}
+        visitedIds={attemptSync.visitedIds}
+        currentIndex={attemptSync.currentIndex}
+        remainingSeconds={attemptSync.remainingSeconds}
+        isPaused={attemptSync.isPaused}
+        onSelectAnswer={attemptSync.selectAnswer}
+        onClearAnswer={attemptSync.clearAnswer}
+        onToggleMark={attemptSync.toggleMark}
+        onGoToIndex={attemptSync.goToIndex}
+        onTogglePause={() => attemptSync.setIsPaused((p) => !p)}
+        onOpenReview={() => setScreen('exam-review')}
+        onAutoSubmit={() => void handleFinalizeSubmit(true)}
+        onRetrySubmit={() => void handleFinalizeSubmit(true)}
+        submitError={submitError}
+        isSubmitting={isSubmittingExam}
+        syncStatus={attemptSync.syncStatus}
+        syncError={attemptSync.syncError}
+        onTickSecond={handleTickSecond}
+      />
       </Suspense>
     );
   }
@@ -667,19 +720,36 @@ export default function App() {
   if (screen === 'exam-review' && activeSession) {
     return (
       <Suspense fallback={<ScreenFallback />}>
-        <ExamReviewScreen
-          session={activeSession}
-          answers={attemptSync.answers}
-          markedIds={attemptSync.markedIds}
-          remainingSeconds={attemptSync.remainingSeconds}
-          isSubmitting={isSubmittingExam}
-          onJumpToQuestion={(idx) => {
-            attemptSync.goToIndex(idx);
-            setScreen('live-exam');
-          }}
-          onReturnToExam={() => setScreen('live-exam')}
-          onConfirmSubmit={() => void handleFinalizeSubmit(false)}
-        />
+      <>
+      {submitError && (
+        <div
+          role="alert"
+          className="fixed top-3 left-3 right-3 z-[230] rounded-xl border border-red-200 bg-red-50 text-red-800 text-xs font-medium px-4 py-3 shadow-lg flex items-center gap-3"
+        >
+          <span className="flex-1">{submitError}</span>
+          <button
+            type="button"
+            onClick={() => void handleFinalizeSubmit(false)}
+            className="shrink-0 min-h-10 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      )}
+      <ExamReviewScreen
+        session={activeSession}
+        answers={attemptSync.answers}
+        markedIds={attemptSync.markedIds}
+        remainingSeconds={attemptSync.remainingSeconds}
+        isSubmitting={isSubmittingExam}
+        onJumpToQuestion={(idx) => {
+          attemptSync.goToIndex(idx);
+          setScreen('live-exam');
+        }}
+        onReturnToExam={() => setScreen('live-exam')}
+        onConfirmSubmit={() => void handleFinalizeSubmit(false)}
+      />
+      </>
       </Suspense>
     );
   }
@@ -689,19 +759,40 @@ export default function App() {
       return (
         <div className="min-h-dvh bg-[#FAF9F6] flex items-center justify-center p-4">
           <div className="max-w-sm w-full exam-surface rounded-xl p-5 text-center space-y-3">
-            <h1 className="text-base font-bold text-stone-900">Exam Not Found</h1>
+            <h1 className="text-base font-bold text-stone-900">
+              {openExamError ? 'Couldn’t Load Exam' : 'Exam Not Found'}
+            </h1>
             <p className="text-xs text-stone-600 leading-relaxed">
-              We couldn’t find an assessment with code{' '}
-              <span className="font-mono font-semibold text-stone-900">{examNotFoundCode}</span>.
-              Check the direct link from your teacher or browse available exams.
+              {openExamError ? (
+                openExamError
+              ) : (
+                <>
+                  We couldn’t find an assessment with code{' '}
+                  <span className="font-mono font-semibold text-stone-900">
+                    {examNotFoundCode}
+                  </span>
+                  . Check the direct link from your teacher or browse available exams.
+                </>
+              )}
             </p>
-            <button
-              type="button"
-              onClick={() => handleSelectTab('exams')}
-              className="px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer"
-            >
-              Browse Available Exams
-            </button>
+            <div className="flex gap-2 justify-center">
+              {openExamError && examNotFoundCode && (
+                <button
+                  type="button"
+                  onClick={() => void handleOpenExam(examNotFoundCode)}
+                  className="min-h-10 px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer"
+                >
+                  Retry
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => handleSelectTab('exams')}
+                className="min-h-10 px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer"
+              >
+                Browse Available Exams
+              </button>
+            </div>
           </div>
         </div>
       );
@@ -709,7 +800,9 @@ export default function App() {
 
     const matchingSaved = loadSavedAttempt(selectedExam.public_code);
     return (
+      <Suspense fallback={<ScreenFallback />}>
       <ExamDetailsScreen
+        key={selectedExam.public_code}
         exam={selectedExam}
         telegramUser={telegramUser}
         savedAttempt={matchingSaved}
@@ -720,6 +813,7 @@ export default function App() {
         onDiscardSavedAttempt={handleDiscardSavedAttempt}
         onBack={() => handleSelectTab('home')}
       />
+      </Suspense>
     );
   }
 
@@ -729,15 +823,15 @@ export default function App() {
     if (targetResult) {
       return (
         <Suspense fallback={<ScreenFallback />}>
-          <AnswersScreen
-            result={targetResult}
-            bookmarkedIds={bookmarkedIds}
-            onToggleBookmark={handleToggleBookmark}
-            onBack={() => {
-              setActiveTab('results');
-              setScreen('results');
-            }}
-          />
+        <AnswersScreen
+          result={targetResult}
+          bookmarkedIds={bookmarkedIds}
+          onToggleBookmark={handleToggleBookmark}
+          onBack={() => {
+            setActiveTab('results');
+            setScreen('results');
+          }}
+        />
         </Suspense>
       );
     }
@@ -755,6 +849,23 @@ export default function App() {
           onToggleSound={handleToggleSound}
         />
 
+        {feedError && (
+          <div
+            role="alert"
+            className="mx-3 mt-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs font-medium px-4 py-3 flex items-center gap-3"
+          >
+            <span className="flex-1">
+              Couldn’t refresh your exams: {feedError} Showing last loaded data.
+            </span>
+            <button
+              type="button"
+              onClick={() => void refreshPortalFeeds()}
+              className="shrink-0 min-h-10 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer"
+            >
+              Retry
+            </button>
+          </div>
+        )}
         <main className="flex-1 pb-20 md:pb-8">
           <motion.div
             key={screen}
@@ -762,6 +873,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.18, ease: 'easeOut' }}
           >
+          <Suspense fallback={<ScreenFallback />}>
           {screen === 'home' && (
             <HomeScreen
               exams={exams}
@@ -796,7 +908,6 @@ export default function App() {
             />
           )}
 
-          <Suspense fallback={<ScreenFallback />}>
           {screen === 'exams' && (
             <ExamsScreen
               exams={exams}
@@ -849,6 +960,7 @@ export default function App() {
         </motion.div>
       </main>
 
+        <Suspense fallback={null}>
         <BatchEnrollModal
           open={batchModalOpen}
           initialCode={pendingBatchCode}
@@ -860,6 +972,7 @@ export default function App() {
             setPendingBatchCode(null);
           }}
         />
+        </Suspense>
       </div>
     </MotionConfig>
   );

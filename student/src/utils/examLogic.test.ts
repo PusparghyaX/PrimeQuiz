@@ -144,7 +144,7 @@ test('resolveMediaUrl prefixes relative Worker media paths across origins and pr
   );
   assert.equal(
     resolveMediaUrl('https://cdn.example.com/a.png', 'https://primequiz-api.workers.dev'),
-    'https://cdn.example.com/a.png'
+    null
   );
   assert.equal(
     resolveMediaUrl('data:image/svg+xml;utf8,<svg/>', 'https://primequiz-api.workers.dev'),
@@ -160,14 +160,6 @@ test('computeRemainingSecondsFromDeadline respects hard cutoff and server clock 
   assert.equal(computeRemainingSecondsFromDeadline(now + 120_000, 10_000, now), 110);
   // Clamps to 0 after deadline
   assert.equal(computeRemainingSecondsFromDeadline(now - 5_000, 0, now), 0);
-
-  // Fixed clockOffsetMs computed ONCE at session start decrements smoothly as local time advances
-  const serverNowAtStart = now + 5_000;
-  const fixedClockOffsetMs = serverNowAtStart - now;
-  const expiresAt = serverNowAtStart + 60_000;
-  assert.equal(computeRemainingSecondsFromDeadline(expiresAt, fixedClockOffsetMs, now), 60);
-  assert.equal(computeRemainingSecondsFromDeadline(expiresAt, fixedClockOffsetMs, now + 15_000), 45);
-  assert.equal(computeRemainingSecondsFromDeadline(expiresAt, fixedClockOffsetMs, now + 60_000), 0);
 });
 
 test('shouldBlockWithTelegramGate strictly locks Telegram-mode exams outside Telegram', () => {

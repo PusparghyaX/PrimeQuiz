@@ -10,11 +10,11 @@ import {
   validateExamSchedule,
 } from './schedule.ts';
 
-test('normalizeExamStatusInput accepts published, scheduled, closed and defaults to published', () => {
+test('normalizeExamStatusInput accepts published, scheduled, closed, draft and defaults to published', () => {
   assert.equal(normalizeExamStatusInput('published'), 'published');
   assert.equal(normalizeExamStatusInput('scheduled'), 'scheduled');
   assert.equal(normalizeExamStatusInput('closed'), 'closed');
-  assert.equal(normalizeExamStatusInput('draft'), 'published');
+  assert.equal(normalizeExamStatusInput('draft'), 'draft');
   assert.equal(normalizeExamStatusInput(undefined), 'published');
 });
 

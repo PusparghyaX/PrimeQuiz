@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Building2,
   Check,
@@ -8,10 +8,12 @@ import {
   AlertTriangle,
   X,
   Monitor,
+  KeyRound,
   Send,
   User,
 } from 'lucide-react';
-import { apiRequest } from '../api';
+import { apiChangePassword, apiRequest } from '../api';
+import { useModalA11y } from '../lib/useModalA11y';
 import { ThemeSegmentedControl } from '../components/ThemeToggle';
 import { SectionTitle } from '../components/ui/Primitives';
 import { toastError, toastSuccess } from '../lib/notify';
@@ -40,6 +42,18 @@ export function SettingsPage({
   const [deleteModalOpen, setDeleteModalOpen] = useState(false);
   const [deleteAgreed, setDeleteAgreed] = useState(false);
   const [deleteTyped, setDeleteTyped] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [changingPassword, setChangingPassword] = useState(false);
+  const deleteModalRef = useRef<HTMLDivElement | null>(null);
+  useModalA11y(
+    deleteModalOpen,
+    () => {
+      if (!deletingAccount) setDeleteModalOpen(false);
+    },
+    deleteModalRef
+  );
 
   useEffect(() => {
     setName(teacher.name);
@@ -64,6 +78,34 @@ export function SettingsPage({
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Failed to delete account');
       setDeletingAccount(false);
+    }
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!currentPassword) {
+      toastError('Enter your current password');
+      return;
+    }
+    if (newPassword.length < 6) {
+      toastError('New password must be at least 6 characters');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      toastError('New passwords do not match');
+      return;
+    }
+    setChangingPassword(true);
+    try {
+      await apiChangePassword({ currentPassword, newPassword });
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+      toastSuccess('Password changed');
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Failed to change password');
+    } finally {
+      setChangingPassword(false);
     }
   };
 
@@ -107,8 +149,9 @@ export function SettingsPage({
         <SectionTitle icon={<User className="w-3.5 h-3.5" />} title="Account & Institute" />
         <form onSubmit={handleSaveProfile} className={card + ' p-4 space-y-3'}>
           <div>
-            <label className={labelReq}>Email</label>
+            <label className={labelReq} htmlFor="settings-email">Email</label>
             <input
+              id="settings-email"
               className={
                 inp +
                 ' bg-zinc-50 dark:bg-zinc-900/60 text-zinc-500 dark:text-zinc-400 cursor-not-allowed'
@@ -118,8 +161,9 @@ export function SettingsPage({
             />
           </div>
           <div>
-            <label className={labelReq}>Teacher name</label>
+            <label className={labelReq} htmlFor="settings-name">Teacher name</label>
             <input
+              id="settings-name"
               className={inp}
               required
               value={name}
@@ -128,10 +172,11 @@ export function SettingsPage({
             />
           </div>
           <div>
-            <label className={labelReq}>Institute / Coaching name</label>
+            <label className={labelReq} htmlFor="settings-institute">Institute / Coaching name</label>
             <div className="relative">
               <Building2 className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
+                id="settings-institute"
                 className={inp + ' pl-9'}
                 value={institute}
                 onChange={(e) => setInstitute(e.target.value)}
@@ -142,6 +187,59 @@ export function SettingsPage({
           <button type="submit" disabled={saving} className={btnP + ' w-full py-2.5'}>
             <Check className="w-3.5 h-3.5" />
             {saving ? 'Saving…' : 'Save profile'}
+          </button>
+        </form>
+      </div>
+
+      {/* Change password */}
+      <div className="space-y-2">
+        <SectionTitle icon={<KeyRound className="w-3.5 h-3.5" />} title="Change password" />
+        <form onSubmit={handleChangePassword} className={card + ' p-4 space-y-3'}>
+          <div>
+            <label className={labelReq} htmlFor="settings-current-password">
+              Current password
+            </label>
+            <input
+              id="settings-current-password"
+              type="password"
+              autoComplete="current-password"
+              className={inp}
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              placeholder="••••••••"
+            />
+          </div>
+          <div>
+            <label className={labelReq} htmlFor="settings-new-password">
+              New password
+            </label>
+            <input
+              id="settings-new-password"
+              type="password"
+              autoComplete="new-password"
+              className={inp}
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="At least 6 characters"
+            />
+          </div>
+          <div>
+            <label className={labelReq} htmlFor="settings-confirm-password">
+              Confirm new password
+            </label>
+            <input
+              id="settings-confirm-password"
+              type="password"
+              autoComplete="new-password"
+              className={inp}
+              value={confirmNewPassword}
+              onChange={(e) => setConfirmNewPassword(e.target.value)}
+              placeholder="Repeat new password"
+            />
+          </div>
+          <button type="submit" disabled={changingPassword} className={btnP + ' w-full py-2.5'}>
+            <KeyRound className="w-3.5 h-3.5" />
+            {changingPassword ? 'Changing…' : 'Change password'}
           </button>
         </form>
       </div>
@@ -224,7 +322,7 @@ export function SettingsPage({
             className="absolute inset-0 bg-black/50 backdrop-blur-[1px]"
             onClick={() => !deletingAccount && setDeleteModalOpen(false)}
           />
-          <div className="relative w-full max-w-sm rounded-xl bg-white dark:bg-[#14171D] border border-zinc-200 dark:border-zinc-800 p-5 shadow-2xl space-y-4">
+          <div ref={deleteModalRef} className="relative w-full max-w-sm rounded-xl bg-white dark:bg-[#14171D] border border-zinc-200 dark:border-zinc-800 p-5 shadow-2xl space-y-4">
             <div className="flex items-start gap-3">
               <div className="w-9 h-9 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-4.5 h-4.5" />
@@ -270,10 +368,14 @@ export function SettingsPage({
             </label>
 
             <div className="space-y-1.5">
-              <label className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+              <label
+                htmlFor="delete-account-confirm"
+                className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300"
+              >
                 Type <span className="font-mono font-bold text-red-600 dark:text-red-400">DELETE</span> to confirm
               </label>
               <input
+                id="delete-account-confirm"
                 type="text"
                 value={deleteTyped}
                 onChange={(e) => setDeleteTyped(e.target.value)}

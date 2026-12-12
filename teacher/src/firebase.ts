@@ -1,20 +1,7 @@
-import { initializeApp, type FirebaseApp } from 'firebase/app';
-import {
-  GoogleAuthProvider,
-  browserLocalPersistence,
-  createUserWithEmailAndPassword,
-  getAuth,
-  onAuthStateChanged,
-  sendPasswordResetEmail,
-  setPersistence,
-  signInWithEmailAndPassword,
-  signInWithPopup,
-  signOut,
-  updateProfile,
-  type Auth,
-  type User,
-} from 'firebase/auth';
+import type { Auth, User } from 'firebase/auth';
 
+// Firebase is loaded dynamically (only when configured) so the SDK stays
+// out of the initial bundle for the default email/password deployment.
 const firebaseConfig = {
   apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || '').trim(),
   authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim(),
@@ -29,44 +16,60 @@ export const isFirebaseConfigured = Boolean(
   !isPlaceholder(firebaseConfig.apiKey) && !isPlaceholder(firebaseConfig.projectId)
 );
 
-let app: FirebaseApp | null = null;
-let auth: Auth | null = null;
+type FirebaseAuthModule = typeof import('firebase/auth');
 
-if (isFirebaseConfigured) {
-  app = initializeApp(firebaseConfig);
-  auth = getAuth(app);
-  void setPersistence(auth, browserLocalPersistence).catch(() => {
-    // Fallback to Firebase default persistence in restricted contexts
-  });
+let authPromise: Promise<{ auth: Auth; mod: FirebaseAuthModule } | null> | null = null;
+
+function loadAuth(): Promise<{ auth: Auth; mod: FirebaseAuthModule } | null> {
+  if (!isFirebaseConfigured) return Promise.resolve(null);
+  if (!authPromise) {
+    authPromise = (async () => {
+      const [{ initializeApp }, mod] = await Promise.all([
+        import('firebase/app'),
+        import('firebase/auth'),
+      ]);
+      const app = initializeApp(firebaseConfig);
+      const auth = mod.getAuth(app);
+      void mod.setPersistence(auth, mod.browserLocalPersistence).catch(() => {
+        // Fallback to Firebase default persistence in restricted contexts
+      });
+      return { auth, mod };
+    })().catch(() => null);
+  }
+  return authPromise;
 }
 
-export function getFirebaseAuth(): Auth | null {
-  return auth;
+export async function getFirebaseAuth(): Promise<Auth | null> {
+  const loaded = await loadAuth();
+  return loaded?.auth ?? null;
 }
 
 export async function getFirebaseIdToken(): Promise<string | null> {
-  if (!auth || !auth.currentUser) return null;
+  const loaded = await loadAuth();
+  if (!loaded || !loaded.auth.currentUser) return null;
   try {
-    return await auth.currentUser.getIdToken();
+    return await loaded.auth.currentUser.getIdToken();
   } catch {
     return null;
   }
 }
 
 export async function signInWithGoogle(): Promise<User> {
-  if (!auth) {
+  const loaded = await loadAuth();
+  if (!loaded) {
     throw new Error('Google Sign-In requires Firebase credentials in .env.');
   }
-  const provider = new GoogleAuthProvider();
-  const cred = await signInWithPopup(auth, provider);
+  const provider = new loaded.mod.GoogleAuthProvider();
+  const cred = await loaded.mod.signInWithPopup(loaded.auth, provider);
   return cred.user;
 }
 
 export async function signInWithEmail(email: string, password: string): Promise<User> {
-  if (!auth) {
+  const loaded = await loadAuth();
+  if (!loaded) {
     throw new Error('Firebase Auth is not configured');
   }
-  const cred = await signInWithEmailAndPassword(auth, email, password);
+  const cred = await loaded.mod.signInWithEmailAndPassword(loaded.auth, email, password);
   return cred.user;
 }
 
@@ -75,33 +78,49 @@ export async function registerWithEmail(
   email: string,
   password: string
 ): Promise<User> {
-  if (!auth) {
+  const loaded = await loadAuth();
+  if (!loaded) {
     throw new Error('Firebase Auth is not configured');
   }
-  const cred = await createUserWithEmailAndPassword(auth, email, password);
+  const cred = await loaded.mod.createUserWithEmailAndPassword(loaded.auth, email, password);
   if (name.trim()) {
-    await updateProfile(cred.user, { displayName: name.trim() });
+    await loaded.mod.updateProfile(cred.user, { displayName: name.trim() });
   }
   return cred.user;
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
-  if (!auth) {
+  const loaded = await loadAuth();
+  if (!loaded) {
     throw new Error('Configure Firebase Auth to enable automated password reset emails.');
   }
-  await sendPasswordResetEmail(auth, email);
+  await loaded.mod.sendPasswordResetEmail(loaded.auth, email);
 }
 
 export async function signOutFirebase(): Promise<void> {
-  if (auth && auth.currentUser) {
-    await signOut(auth);
+  const loaded = await loadAuth();
+  if (loaded && loaded.auth.currentUser) {
+    await loaded.mod.signOut(loaded.auth);
   }
 }
 
 export function subscribeFirebaseAuth(cb: (user: User | null) => void): () => void {
-  if (!auth) {
+  if (!isFirebaseConfigured) {
     cb(null);
     return () => {};
   }
-  return onAuthStateChanged(auth, cb);
+  let unsub: (() => void) | null = null;
+  let cancelled = false;
+  void loadAuth().then((loaded) => {
+    if (cancelled) return;
+    if (!loaded) {
+      cb(null);
+      return;
+    }
+    unsub = loaded.mod.onAuthStateChanged(loaded.auth, cb);
+  });
+  return () => {
+    cancelled = true;
+    unsub?.();
+  };
 }

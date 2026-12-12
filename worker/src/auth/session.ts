@@ -1,7 +1,7 @@
 import type { AuthenticatedTeacher, WorkerEnv } from '../types.ts';
 
-const PBKDF2_ITERATIONS = 100_000;
-const SESSION_TTL_SEC = 30 * 24 * 60 * 60;
+const PBKDF2_ITERATIONS = 210_000;
+export const SESSION_TTL_SEC = 7 * 24 * 60 * 60;
 
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes)
@@ -137,7 +137,8 @@ async function importHmacKey(secret: string): Promise<CryptoKey> {
 
 export async function signTeacherSessionJwt(
   teacher: AuthenticatedTeacher,
-  env: WorkerEnv
+  env: WorkerEnv,
+  tokenVersion = 0
 ): Promise<string> {
   const nowSec = Math.floor(Date.now() / 1000);
   const header = base64UrlEncodeJson({ alg: 'HS256', typ: 'JWT' });
@@ -146,9 +147,7 @@ export async function signTeacherSessionJwt(
     sub: teacher.uid,
     email: teacher.email,
     name: teacher.name,
-    tv: typeof teacher.tokenVersion === 'number' && Number.isFinite(teacher.tokenVersion)
-      ? teacher.tokenVersion
-      : 1,
+    tv: tokenVersion,
     iat: nowSec,
     exp: nowSec + SESSION_TTL_SEC,
   });
@@ -187,6 +186,7 @@ export async function verifyTeacherSessionJwt(
     email?: string;
     name?: string;
     tv?: number;
+    iat?: number;
     exp?: number;
   };
   const nowSec = Math.floor(Date.now() / 1000);
@@ -201,8 +201,10 @@ export async function verifyTeacherSessionJwt(
     uid: payload.sub,
     email: payload.email,
     name: payload.name || payload.email.split('@')[0] || 'Teacher',
-    tokenVersion: typeof payload.tv === 'number' && Number.isFinite(payload.tv) ? payload.tv : 1,
-    authMethod: 'worker_jwt',
+    authSource: 'session',
+    tokenVersion: typeof payload.tv === 'number' ? payload.tv : 0,
+    issuedAt: payload.iat,
+    expiresAt: payload.exp,
   };
 }
 
@@ -275,3 +277,9 @@ export async function verifyPasswordResetToken(
   };
 }
 
+
+// Precomputed-format dummy hash so login attempts for unknown emails spend
+// the same PBKDF2 time as real ones (prevents timing-based enumeration).
+export const DUMMY_PASSWORD_HASH =
+  'pbkdf2$210000$00112233445566778899aabbccddeeff$' +
+  '0000000000000000000000000000000000000000000000000000000000000000';

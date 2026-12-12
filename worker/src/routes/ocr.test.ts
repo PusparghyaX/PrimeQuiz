@@ -43,7 +43,7 @@ test('normalizeParsedQuestions cleans options and pads diagram boxes', () => {
     ],
   });
   assert.equal(qs.length, 1);
-  assert.equal(qs[0].correct_option, 'C');
+  assert.equal(qs[0].correct_option, 'B');
   assert.equal(qs[0].question_text, 'Compute $\\frac{a}{b}$');
   assert.deepEqual(qs[0].diagrams[0].box_2d, [70, 70, 330, 330]);
 });

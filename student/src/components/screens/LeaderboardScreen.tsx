@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Award, Check, ChevronDown, Clock, Medal, Search, Trophy } from 'lucide-react';
+import {
+  AlertCircle,
+  Award,
+  Check,
+  ChevronDown,
+  Clock,
+  Medal,
+  RotateCcw,
+  Search,
+  Trophy,
+} from 'lucide-react';
 import { getExamLeaderboard } from '../../api';
 import type { ExamMeta, LeaderboardEntry } from '../../types';
 import { formatDurationVerbose, normalizeCode } from '../../utils/examLogic';
@@ -9,13 +19,23 @@ interface LeaderboardScreenProps {
   initialExamCode: string | null;
 }
 
+const normalizeExamCode = (code: string) => code.trim().toUpperCase();
+
 export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenProps) {
   const [selectedCode, setSelectedCode] = useState<string>(
     initialExamCode || exams[0]?.public_code || ''
   );
   const [customCodeInput, setCustomCodeInput] = useState('');
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
-  const [loading, setLoading] = useState(false);
+  // Which code `entries`/`error` belong to, so a code change never shows
+  // the previous exam's rows (or a 'No entries' flash) for a frame.
+  const [loadedCode, setLoadedCode] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [retryNonce, setRetryNonce] = useState(0);
+  const [loading, setLoading] = useState<boolean>(
+    () => Boolean(initialExamCode || exams[0]?.public_code)
+  );
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -32,13 +52,33 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
   useEffect(() => {
     if (!selectedCode) {
       setEntries([]);
+      setLoadedCode(null);
+      setError(null);
+      setErrorCode(null);
+      setLoading(false);
       return;
     }
     let active = true;
     setLoading(true);
+    setEntries([]);
+    setError(null);
+    setErrorCode(null);
+    // getExamLeaderboard throws on error (no silent empty list).
     getExamLeaderboard(selectedCode)
       .then((list) => {
-        if (active) setEntries(list);
+        if (!active) return;
+        setEntries(list);
+        setLoadedCode(selectedCode);
+      })
+      .catch((err: unknown) => {
+        if (!active) return;
+        setEntries([]);
+        setError(
+          err instanceof Error && err.message
+            ? err.message
+            : 'Could not load the leaderboard. Check your connection and try again.'
+        );
+        setErrorCode(selectedCode);
       })
       .finally(() => {
         if (active) setLoading(false);
@@ -46,7 +86,7 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
     return () => {
       active = false;
     };
-  }, [selectedCode]);
+  }, [selectedCode, retryNonce]);
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -66,8 +106,14 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
     setCustomCodeInput('');
   };
 
-  const activeExam = exams.find((e) => e.public_code === selectedCode);
-  const topThree = entries.slice(0, 3);
+  const activeExam = exams.find(
+    (e) => normalizeExamCode(e.public_code) === normalizeExamCode(selectedCode)
+  );
+  const isCurrentLoad = loadedCode === selectedCode;
+  const showError = Boolean(selectedCode && error && errorCode === selectedCode);
+  const showLoading = Boolean(selectedCode) && !showError && (loading || !isCurrentLoad);
+  const visibleEntries = isCurrentLoad ? entries : [];
+  const topThree = visibleEntries.slice(0, 3);
 
   return (
     <div className="max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-4">
@@ -108,13 +154,15 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
                   className="absolute right-0 mt-1 w-full max-h-64 overflow-y-auto bg-white rounded-xl border border-stone-200 shadow-lg py-1 z-20"
                 >
                   {exams.map((ex) => {
-                    const isSelected = ex.public_code === selectedCode;
+                    const isSelected =
+                      normalizeExamCode(ex.public_code) === normalizeExamCode(selectedCode);
                     return (
                       <button
                         key={ex.public_code}
                         type="button"
                         role="option"
                         aria-selected={isSelected}
+                        aria-pressed={isSelected}
                         onClick={() => {
                           setSelectedCode(ex.public_code);
                           setDropdownOpen(false);
@@ -146,6 +194,7 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
               <Search className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
+                aria-label="Search leaderboard by exam code"
                 value={customCodeInput}
                 onChange={(e) => setCustomCodeInput(e.target.value.toUpperCase())}
                 placeholder="Exam code..."
@@ -170,11 +219,48 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
             Enroll in a batch or enter an exam code above to view its official leaderboard rankings.
           </p>
         </div>
-      ) : loading ? (
-        <div className="exam-surface rounded-xl p-6 text-center text-xs text-stone-500">
-          Loading official rankings for #{selectedCode}...
+      ) : showError ? (
+        <div
+          role="alert"
+          className="exam-surface rounded-xl p-6 text-center space-y-2.5"
+        >
+          <AlertCircle className="w-6 h-6 text-red-500 mx-auto" />
+          <div className="text-xs font-bold text-stone-800">
+            Couldn’t load rankings for #{selectedCode}
+          </div>
+          <p className="text-[11px] text-stone-500 max-w-md mx-auto">{error}</p>
+          <button
+            type="button"
+            onClick={() => setRetryNonce((n) => n + 1)}
+            aria-label="Retry loading leaderboard"
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer"
+          >
+            <RotateCcw className="w-3.5 h-3.5" />
+            <span>Retry</span>
+          </button>
         </div>
-      ) : entries.length === 0 ? (
+      ) : showLoading ? (
+        <div
+          role="status"
+          aria-busy="true"
+          aria-label={`Loading official rankings for ${selectedCode}`}
+          className="exam-surface rounded-xl p-4 space-y-2.5"
+        >
+          <div className="text-xs text-stone-500 text-center">
+            Loading official rankings for #{selectedCode}…
+          </div>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} aria-hidden="true" className="flex items-center gap-3 animate-pulse">
+              <div className="w-8 h-8 rounded-lg bg-stone-200 shrink-0" />
+              <div className="flex-1 space-y-1.5">
+                <div className="h-3 rounded bg-stone-200 w-2/5" />
+                <div className="h-2.5 rounded bg-stone-100 w-1/4" />
+              </div>
+              <div className="h-3 rounded bg-stone-200 w-12" />
+            </div>
+          ))}
+        </div>
+      ) : visibleEntries.length === 0 ? (
         <div className="exam-surface rounded-xl p-6 text-center space-y-1">
           <div className="text-xs font-bold text-stone-800">
             No ranked leaderboard entries for #{selectedCode} yet
@@ -264,7 +350,7 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-stone-100 text-xs">
-                  {entries.map((row) => (
+                  {visibleEntries.map((row) => (
                     <tr
                       key={row.attemptId}
                       className={row.isCurrentUser ? 'bg-teal-50/70 font-semibold' : 'bg-white'}

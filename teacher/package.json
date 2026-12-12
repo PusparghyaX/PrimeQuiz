@@ -8,10 +8,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "tsc --noEmit",
-    "test": "tsx --test src/lib/analytics.test.ts src/lib/schedule.test.ts src/lib/share.test.ts src/lib/theme.test.ts src/lib/whiteboardFilter.test.ts"
+    "test": "tsx --test src/lib/*.test.ts"
   },
   "dependencies": {
-    "@tanstack/react-query": "^5.108.7",
     "firebase": "^13.5.0",
     "katex": "^0.19.1",
     "lucide-react": "^0.546.0",

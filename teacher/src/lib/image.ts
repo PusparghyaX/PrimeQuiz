@@ -21,7 +21,14 @@ function readFileAsDataUrl(file: File): Promise<string> {
  * before sending to Gemini Vision OCR so uploads are crisp and fast.
  * Supports PDFs directly and falls back safely if browser canvas decode fails.
  */
+export const MAX_OCR_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
+
 export async function prepareImageForOcr(file: File): Promise<PreparedOcrImage> {
+  if (file.size > MAX_OCR_FILE_BYTES) {
+    throw new Error(
+      `"${file.name || 'File'}" is ${(file.size / (1024 * 1024)).toFixed(1)} MB — please use a file under 10 MB.`
+    );
+  }
   if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
     const dataUrl = await readFileAsDataUrl(file);
     return {

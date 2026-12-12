@@ -1,6 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { X } from 'lucide-react';
 import { motion } from 'motion/react';
+import { useModalA11y } from '../../lib/useModalA11y';
 
 type Props = {
   title: string;
@@ -16,6 +17,8 @@ type Props = {
  * Responsive GPU-accelerated modal sheet covering floating nav (z-[100] > z-40); supports `wide` mode for split-pane OCR workbench.
  */
 export function Sheet({ title, subtitle, icon, onClose, children, footer, wide }: Props) {
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  useModalA11y(true, onClose, panelRef);
   return (
     <div
       className="fixed inset-0 z-[100] flex items-end sm:items-center justify-center p-0 sm:p-3"
@@ -35,6 +38,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide }
         }}
       />
       <motion.div
+        ref={panelRef}
         initial={{ opacity: 0, y: 18, scale: 0.985 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}

@@ -26,8 +26,6 @@ const corsMiddleware = cors({
     if (!origin) return allowedRaw[0] || '';
     if (allowedRaw.includes(origin)) return origin;
     if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return origin;
-    if (/^https:\/\/([a-z0-9-]+\.)+pages\.dev$/i.test(origin)) return origin;
-    if (/^https:\/\/([a-z0-9-]+\.)+run\.app$/i.test(origin)) return origin;
     return '';
   },
   allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -51,8 +49,6 @@ app.get('/api/health', (c) =>
   c.json({
     ok: true,
     runtime: 'cloudflare-workers-hono',
-    botUsername: c.env.BOT_USERNAME || 'PrimeQuiz_Bot',
-    appShortName: c.env.APP_SHORT_NAME || 'app',
     timestamp: Date.now(),
   })
 );

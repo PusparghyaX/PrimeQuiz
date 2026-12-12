@@ -16,7 +16,7 @@ import {
   signInWithEmail,
   signInWithGoogle,
 } from '../firebase';
-import { toastError, toastSuccess } from '../lib/notify';
+import { toastSuccess } from '../lib/notify';
 import { inpBare, inpIconWrap } from '../styles/ui';
 import type { TeacherProfile } from '../types';
 import { ThemeToggleButton } from './ThemeToggle';
@@ -91,7 +91,6 @@ export function Login({ onAuthenticated }: LoginProps) {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Authentication failed';
       setErrorMsg(msg);
-      toastError(msg);
     } finally {
       setBusy(false);
     }
@@ -106,7 +105,6 @@ export function Login({ onAuthenticated }: LoginProps) {
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Google sign-in failed';
       setErrorMsg(msg);
-      toastError(msg);
     } finally {
       setBusy(false);
     }
@@ -193,12 +191,16 @@ export function Login({ onAuthenticated }: LoginProps) {
           {tab === 'register' && (
             <>
               <div>
-                <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                <label
+                  htmlFor="login-name"
+                  className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1"
+                >
                   Full name
                 </label>
                 <div className={inpIconWrap}>
                   <User className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
                   <input
+                    id="login-name"
                     type="text"
                     required
                     autoComplete="name"
@@ -211,12 +213,16 @@ export function Login({ onAuthenticated }: LoginProps) {
               </div>
 
               <div>
-                <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+                <label
+                  htmlFor="login-institute"
+                  className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1"
+                >
                   Institute / Coaching (optional)
                 </label>
                 <div className={inpIconWrap}>
                   <Building2 className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
                   <input
+                    id="login-institute"
                     type="text"
                     placeholder="e.g. Prime Physics Academy"
                     value={institute}
@@ -229,12 +235,16 @@ export function Login({ onAuthenticated }: LoginProps) {
           )}
 
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+            <label
+              htmlFor="login-email"
+              className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1"
+            >
               Email
             </label>
             <div className={inpIconWrap}>
               <Mail className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
               <input
+                id="login-email"
                 type="email"
                 required
                 autoComplete="email"
@@ -248,7 +258,10 @@ export function Login({ onAuthenticated }: LoginProps) {
 
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+              <label
+                htmlFor="login-password"
+                className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300"
+              >
                 Password
               </label>
               {tab === 'login' && (
@@ -263,6 +276,7 @@ export function Login({ onAuthenticated }: LoginProps) {
             <div className={inpIconWrap}>
               <Lock className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
               <input
+                id="login-password"
                 type={showPw ? 'text' : 'password'}
                 required
                 autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
@@ -284,12 +298,16 @@ export function Login({ onAuthenticated }: LoginProps) {
 
           {tab === 'register' && (
             <div>
-              <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+              <label
+                htmlFor="login-confirm-password"
+                className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1"
+              >
                 Confirm password
               </label>
               <div className={inpIconWrap}>
                 <Lock className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
                 <input
+                  id="login-confirm-password"
                   type={showPw ? 'text' : 'password'}
                   required
                   autoComplete="new-password"

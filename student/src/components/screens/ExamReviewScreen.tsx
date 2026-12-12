@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -39,6 +39,16 @@ export function ExamReviewScreen({
     [session.questions, answers, markedIds]
   );
 
+  // Escape closes the confirm overlay (unless a submit is in flight).
+  useEffect(() => {
+    if (!confirmModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSubmitting) setConfirmModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [confirmModalOpen, isSubmitting]);
+
   return (
     <div className="min-h-dvh bg-[#FAF9F6] pb-8">
       <header className="sticky top-0 z-20 bg-white border-b border-stone-200">
@@ -76,7 +86,7 @@ export function ExamReviewScreen({
             <div className="rounded-lg bg-emerald-50 border border-emerald-200 p-3">
               <div className="flex items-center gap-1 text-[11px] font-semibold text-emerald-800 mb-0.5">
                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                <span>Answered</span>
+                <span>Answered (incl. marked)</span>
               </div>
               <div className="text-lg font-bold font-mono text-emerald-900 tabular-nums">
                 {summary.answered}
@@ -86,7 +96,7 @@ export function ExamReviewScreen({
             <div className="rounded-lg bg-amber-50 border border-amber-200 p-3">
               <div className="flex items-center gap-1 text-[11px] font-semibold text-amber-800 mb-0.5">
                 <Flag className="w-3.5 h-3.5 shrink-0" />
-                <span>Marked</span>
+                <span>Marked for review</span>
               </div>
               <div className="text-lg font-bold font-mono text-amber-900 tabular-nums">
                 {summary.marked}
@@ -96,13 +106,24 @@ export function ExamReviewScreen({
             <div className="rounded-lg bg-stone-50 border border-stone-200 p-3">
               <div className="flex items-center gap-1 text-[11px] font-semibold text-stone-700 mb-0.5">
                 <HelpCircle className="w-3.5 h-3.5 shrink-0" />
-                <span>Pending</span>
+                <span>Not answered</span>
               </div>
               <div className="text-lg font-bold font-mono text-stone-900 tabular-nums">
                 {summary.unanswered}
               </div>
             </div>
           </div>
+
+          <p className="text-[11px] text-stone-500 leading-relaxed -mt-1">
+            “Answered” includes marked questions that have an answer
+            {summary.answeredAndMarked > 0
+              ? ` (${summary.answeredAndMarked} of your ${summary.marked} marked ${
+                  summary.marked === 1 ? 'question is' : 'questions are'
+                } already answered)`
+              : ''}
+            , so Answered + Marked + Not answered can exceed the {summary.total} total.
+            Only “Not answered” questions will score zero.
+          </p>
 
           {summary.unanswered > 0 && (
             <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 flex items-start gap-2 text-xs text-amber-900">
@@ -197,8 +218,10 @@ export function ExamReviewScreen({
               <h2 className="text-sm font-bold text-stone-900">Submit exam now?</h2>
               <p className="text-xs text-stone-600 leading-relaxed">
                 You have answered <strong>{summary.answered}</strong> of{' '}
-                <strong>{summary.total}</strong> questions. Once submitted, your score and answer
-                key will be generated immediately.
+                <strong>{summary.total}</strong> questions (including marked ones), marked{' '}
+                <strong>{summary.marked}</strong> for review, and left{' '}
+                <strong>{summary.unanswered}</strong> not answered. Once submitted, your score
+                and answer key will be generated immediately.
               </p>
             </div>
 

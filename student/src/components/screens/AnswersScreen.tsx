@@ -42,9 +42,14 @@ export function AnswersScreen({
 
   const scrollToQuestion = (questionId: string) => {
     setFilter('all');
+    // Double rAF: the first frame commits the filter reset (previously
+    // hidden cards re-enter the DOM), the second lets layout settle, so
+    // the target exists at its final position before we scroll to it.
     window.requestAnimationFrame(() => {
-      const el = document.getElementById(`solution-${questionId}`);
-      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      window.requestAnimationFrame(() => {
+        const el = document.getElementById(`solution-${questionId}`);
+        el?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      });
     });
   };
 
@@ -88,6 +93,7 @@ export function AnswersScreen({
                 <button
                   key={tab.id}
                   type="button"
+                  aria-pressed={filter === tab.id}
                   onClick={() => setFilter(tab.id)}
                   className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors whitespace-nowrap ${
                     filter === tab.id
@@ -112,6 +118,7 @@ export function AnswersScreen({
                 <button
                   key={item.question.id}
                   type="button"
+                  aria-label={`Jump to solution ${idx + 1}`}
                   onClick={() => scrollToQuestion(item.question.id)}
                   className={`w-7 h-7 rounded-md border font-mono text-[11px] font-bold tabular-nums transition-colors ${cls}`}
                 >
@@ -191,7 +198,7 @@ export function AnswersScreen({
                     </div>
                   </div>
 
-                  <p className="text-sm font-medium text-stone-900 leading-relaxed">
+                  <p className="text-sm font-medium text-stone-900 leading-relaxed whitespace-pre-line">
                     {question.question_text}
                   </p>
 
@@ -272,7 +279,7 @@ export function AnswersScreen({
                         <Lightbulb className="w-3.5 h-3.5 text-teal-700 shrink-0" />
                         <span>Explanation</span>
                       </div>
-                      <p className="text-xs text-stone-700 leading-relaxed">
+                      <p className="text-xs text-stone-700 leading-relaxed whitespace-pre-line">
                         {question.explanation}
                       </p>
                     </div>
