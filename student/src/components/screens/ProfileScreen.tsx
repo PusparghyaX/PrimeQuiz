@@ -325,7 +325,7 @@ export function ProfileScreen({
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/30">
                 <Code2 className="w-4.5 h-4.5" />
               </span>
-              <h3 className="text-[15px] font-bold tracking-tight text-white">
+              <h3 className="whitespace-nowrap text-[13px] min-[400px]:text-[15px] font-bold tracking-tight text-white">
                 Built &amp; Maintained by{' '}
                 <span className="underline decoration-amber-300 decoration-2 underline-offset-4">
                   Pusparghya Manna
