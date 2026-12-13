@@ -118,9 +118,6 @@ export interface TelegramWebAppWindow {
       };
       ready?: () => void;
       expand?: () => void;
-      platform?: string;
-      version?: string;
-      openTelegramLink?: (url: string) => void;
       BackButton?: {
         show: () => void;
         hide: () => void;
@@ -140,19 +137,16 @@ export function getTelegramContext(): {
   user: TelegramUser | null;
   startParam: string | null;
   isInsideTelegram: boolean;
-  platform: string | null;
 } {
   const tg = (window as unknown as TelegramWebAppWindow).Telegram?.WebApp;
   const initData = tg?.initData ?? '';
   const user = tg?.initDataUnsafe?.user ?? null;
   const startParam = tg?.initDataUnsafe?.start_param ?? null;
-  const platform = tg?.platform ?? null;
   return {
     initData,
     user,
     startParam,
     isInsideTelegram: Boolean(initData || user),
-    platform,
   };
 }
 
