@@ -115,11 +115,11 @@ export function DashboardLayout({
               className="w-7 h-7 rounded-lg shadow-xs shrink-0"
               draggable={false}
             />
-            <span className="leading-none min-w-0 hidden min-[400px]:block">
+            <span className="leading-none min-w-0 block">
               <span className="block text-[14px] font-extrabold tracking-tight text-stone-900 dark:text-stone-100 whitespace-nowrap">
                 Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
               </span>
-              <span className="block text-[9.5px] font-semibold text-stone-400 dark:text-stone-500 whitespace-nowrap mt-0.5 truncate max-w-[140px]">
+              <span className="hidden min-[400px]:block text-[9.5px] font-semibold text-stone-400 dark:text-stone-500 whitespace-nowrap mt-0.5 truncate max-w-[140px]">
                 {teacher.institute_name || teacher.name}
               </span>
             </span>

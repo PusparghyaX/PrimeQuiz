@@ -51,6 +51,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
   const [results, setResults] = useState<AttemptSummary[]>([]);
   const [analytics, setAnalytics] = useState<ExamAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadedExamId, setLoadedExamId] = useState('');
 
   const [detailOpen, setDetailOpen] = useState(false);
   const [detailLoading, setDetailLoading] = useState(false);
@@ -88,9 +89,9 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
     }
     const controller = new AbortController();
     loadAbortRef.current = controller;
-    // Clear previous exam's data so stale analytics never show under a new exam.
-    setResults([]);
-    setAnalytics(null);
+    // Keep previous data visible during a refetch of the same exam (no
+    // skeleton flash); when switching exams the stale data is hidden by
+    // the loadedExamId checks below until the new data arrives.
     setLoading(true);
     try {
       const [resData, anaData] = await Promise.all([
@@ -106,6 +107,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
       if (seq !== loadSeqRef.current) return;
       setResults(resData.results || []);
       setAnalytics(anaData);
+      setLoadedExamId(examId);
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
       if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -130,16 +132,17 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
     [results]
   );
 
+  const resultsStale = loadedExamId !== selectedExamId;
   const filteredResults = useMemo(
     () =>
-      results.filter((r) => {
+      (resultsStale ? [] : results).filter((r) => {
         if (channelFilter !== 'all' && r.student_type !== channelFilter) return false;
         const isPractice = r.attempt_mode === 'practice';
         if (modeFilter === 'ranked' && isPractice) return false;
         if (modeFilter === 'practice' && !isPractice) return false;
         return true;
       }),
-    [results, channelFilter, modeFilter]
+    [results, resultsStale, channelFilter, modeFilter]
   );
 
   const visualStats = useMemo(() => {
@@ -356,7 +359,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
           </h1>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
             {filteredResults.length} attempt{filteredResults.length === 1 ? '' : 's'}
-            {analytics && analytics.summary.totalSubmissions > 0
+            {!resultsStale && analytics && analytics.summary.totalSubmissions > 0
               ? ` · Avg ${analytics.summary.avgScore} · Top ${analytics.summary.highestScore}`
               : ''}
           </p>
@@ -388,7 +391,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
       </div>
 
       {/* Exam Analytics Visual Summary */}
-      {!loading && filteredResults.length > 0 && (
+      {filteredResults.length > 0 && (
         <div className={`${card} p-4`}>
           <div className="flex flex-col sm:flex-row items-center gap-4">
             <RadialGauge percentage={visualStats.avgPct} size={90} label="Avg score" />
@@ -477,7 +480,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
       </div>
 
       {/* Ranked / Practice Attempts List */}
-      {loading ? (
+      {loading && resultsStale ? (
         <ListRowsSkeleton rows={5} label="Loading submissions" />
       ) : filteredResults.length === 0 ? (
         <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>

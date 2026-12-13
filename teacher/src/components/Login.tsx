@@ -63,12 +63,13 @@ export function Login(_props: LoginProps) {
         await signInWithEmail(cleanEmail, password);
       }
       toastSuccess(tab === 'register' ? 'Account created' : 'Signed in');
-      // App-level Supabase auth subscription syncs the profile and enters
-      // the workspace.
+      // Stay in the busy state: the App-level Supabase subscription is
+      // still syncing the profile, and this screen unmounts when the
+      // workspace enters. Re-enabling the button here caused a visible
+      // "done but still on login" flash before the abrupt swap.
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Authentication failed';
       setErrorMsg(msg);
-    } finally {
       setBusy(false);
     }
   };
@@ -79,7 +80,7 @@ export function Login(_props: LoginProps) {
         <ThemeToggleButton />
       </div>
 
-      <div className="animate-rise-in w-full max-w-[376px] exam-surface-elevated rounded-2xl overflow-hidden">
+      <div className="w-full max-w-[376px] exam-surface-elevated rounded-2xl overflow-hidden">
         {/* Brand Header */}
         <div className="px-6 pt-6 pb-4 text-center">
           <img src="/icon.svg" alt="PrimeQuiz" className="mx-auto w-14 h-14 rounded-2xl mb-3 shadow-xs" draggable={false} />
@@ -277,13 +278,21 @@ export function Login(_props: LoginProps) {
             disabled={busy}
             className="w-full mt-1 min-h-10 rounded-lg bg-teal-700 hover:bg-teal-800 dark:hover:bg-teal-600 text-white font-semibold text-xs py-2.5 active:scale-[0.99] transition-colors disabled:opacity-50 disabled:pointer-events-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           >
-            {busy
-              ? tab === 'login'
-                ? 'Signing in…'
-                : 'Creating account…'
-              : tab === 'login'
-                ? 'Sign in'
-                : 'Create account'}
+            <span className="inline-flex items-center justify-center gap-2">
+              {busy && (
+                <span
+                  aria-hidden="true"
+                  className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin"
+                />
+              )}
+              {busy
+                ? tab === 'login'
+                  ? 'Signing in…'
+                  : 'Creating account…'
+                : tab === 'login'
+                  ? 'Sign in'
+                  : 'Create account'}
+            </span>
           </button>
 
         </form>

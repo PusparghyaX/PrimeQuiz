@@ -1,5 +1,4 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { PageSkeleton } from './components/ui/Skeletons';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import {
   apiRequest,
@@ -36,8 +35,32 @@ const ResultsPage = lazy(loadResultsPage);
 const SettingsPage = lazy(loadSettingsPage);
 const TelegramReviewPage = lazy(loadTelegramReviewPage);
 
+// Route chunks are prefetched on nav hover/idle, so this almost never
+// shows; when it does, a quiet delayed spinner beats a generic skeleton
+// that doesn't match the destination page (fake-skeleton flash).
 function PageFallback() {
-  return <PageSkeleton />;
+  return (
+    <div className="loading-delayed flex justify-center py-16" role="status" aria-label="Loading">
+      <span className="w-6 h-6 rounded-full border-2 border-teal-700/30 dark:border-teal-500/30 border-t-teal-700 dark:border-t-teal-500 animate-spin" />
+    </div>
+  );
+}
+
+// Session-restore screen: branded and calm instead of a shimmering
+// skeleton page. Only shown when there is no cached teacher to render.
+function BootScreen() {
+  return (
+    <div className="min-h-dvh flex flex-col items-center justify-center bg-[#FAF9F6] dark:bg-[#0B0D10] px-4">
+      <img src="/icon.svg" alt="" className="w-14 h-14 rounded-2xl shadow-xs" draggable={false} />
+      <p className="mt-3 text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100">
+        Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
+      </p>
+      <span
+        aria-hidden="true"
+        className="loading-delayed mt-5 w-5 h-5 rounded-full border-2 border-teal-700/30 dark:border-teal-500/30 border-t-teal-700 dark:border-t-teal-500 animate-spin"
+      />
+    </div>
+  );
 }
 import type { Batch, Exam, OverviewResponse, TeacherProfile } from './types';
 
@@ -197,11 +220,16 @@ function AuthenticatedWorkspace({
 
 export default function App() {
   const initialToken = getSessionToken();
-  const initialCache = initialToken ? getCachedTeacherSession() : null;
-
-  // Always validate an existing token before rendering the dashboard so a
-  // stale cached profile never flashes (e.g. another teacher on this device).
-  const [booting, setBooting] = useState(Boolean(initialToken) || isSupabaseConfigured);
+  // Cache is cleared on logout/401, so a cached teacher means "was signed
+  // in on this device": render the workspace immediately and validate in
+  // the background instead of flashing a skeleton/login on every refresh.
+  // (Supabase sessions have no legacy token, so gating this on the token
+  // forced the boot skeleton for every Supabase teacher.)
+  const initialCache = getCachedTeacherSession();
+  const [booting, setBooting] = useState(
+    !initialCache && (Boolean(initialToken) || isSupabaseConfigured)
+  );
+  const [leaving, setLeaving] = useState(false);
   const [teacher, setTeacher] = useState<TeacherProfile | null>(initialCache?.teacher ?? null);
   const [botUsername, setBotUsername] = useState(initialCache?.botUsername ?? 'PrimeQuiz_Bot');
   const [appShortName, setAppShortName] = useState(initialCache?.appShortName ?? 'app');
@@ -334,8 +362,15 @@ export default function App() {
   );
 
   const handleLogout = useCallback(async () => {
+    setLeaving(true);
+    const started = Date.now();
     await clearAllAuthSessions();
+    // Let the fade-out finish (180ms) before swapping screens so logout
+    // doesn't jump-cut; clearing is usually faster than the transition.
+    const wait = 180 - (Date.now() - started);
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
     setTeacher(null);
+    setLeaving(false);
   }, []);
 
   // Central 401 handling: any authenticated API call that returns 401
@@ -360,13 +395,12 @@ export default function App() {
           <Route
             path="/*"
             element={
-              booting ? (
-                <div className="min-h-dvh bg-[#FAF9F6] dark:bg-[#0B0D10] px-3 sm:px-5 py-6">
-                  <div className="max-w-4xl mx-auto">
-                    <PageSkeleton label="Loading PrimeQuiz Teacher Portal" />
-                  </div>
+              booting && !teacher ? (
+                <div key="boot" className="animate-auth-in">
+                  <BootScreen />
                 </div>
               ) : teacher ? (
+                <div key="app" className={`animate-fade-in ${leaving ? 'auth-leaving' : 'auth-present'}`}>
                 <AuthenticatedWorkspace
                   teacher={teacher}
                   botUsername={botUsername}
@@ -374,7 +408,9 @@ export default function App() {
                   onTeacherChange={handleTeacherChange}
                   onLogout={() => void handleLogout()}
                 />
+                </div>
               ) : (
+                <div key="login" className="animate-auth-in">
                 <Login
                   onAuthenticated={(t, bot, shortName) => {
                     const nextBot = bot || botUsername;
@@ -389,6 +425,7 @@ export default function App() {
                     });
                   }}
                 />
+                </div>
               )
             }
           />

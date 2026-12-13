@@ -183,6 +183,20 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   animation: notif-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
+/* Auth screen <-> workspace transition: short fade/settle, transform+opacity only */
+@keyframes auth-in {
+  from { opacity: 0; transform: translateY(6px) scale(0.995); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.animate-auth-in { animation: auth-in 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+/* Opacity-only for the app shell: a transform here would break the
+   sticky header / fixed mobile dock positioning. */
+.auth-leaving { opacity: 0; transition: opacity 180ms ease; }
+.auth-present { opacity: 1; transition: opacity 180ms ease; }
+/* Quiet loading indicator that only appears if a wait is actually long
+   (fast/prefetched loads show nothing instead of a skeleton flash) */
+.loading-delayed { opacity: 0; animation: fade-in 200ms ease 180ms both; }
+
 /* Skeleton shimmer (matches student portal) */
 .skeleton-bar {
   background: linear-gradient(100deg, #e7e5e4 40%, #f5f5f4 50%, #e7e5e4 60%);
