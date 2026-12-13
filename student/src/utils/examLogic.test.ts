@@ -344,16 +344,3 @@ test('isResultPending: only unpublished ranked results are pending', () => {
   assert.match(formatResultPublishTime(Date.UTC(2026, 11, 13, 13, 0)), /6:30 pm IST/);
   assert.equal(formatResultPublishTime(null), '');
 });
-
-import { BOOT_INTRO_MS, bootWaitMs } from './bootTiming.ts';
-
-test('bootWaitMs holds the opening screen until the intro completes', () => {
-  // Fast load: app ready almost immediately -> wait out the full intro.
-  assert.equal(bootWaitMs(0, false), BOOT_INTRO_MS);
-  assert.equal(bootWaitMs(400, false), BOOT_INTRO_MS - 400);
-  // Slow load: intro already finished -> reveal as soon as ready.
-  assert.equal(bootWaitMs(BOOT_INTRO_MS, false), 0);
-  assert.equal(bootWaitMs(BOOT_INTRO_MS + 5000, false), 0);
-  // Reduced motion: never hold the screen.
-  assert.equal(bootWaitMs(0, true), 0);
-});

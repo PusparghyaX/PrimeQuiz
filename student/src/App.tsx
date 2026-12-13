@@ -14,7 +14,7 @@ import {
   toggleBookmarkedQuestionId,
   type TelegramWebAppWindow,
 } from './api';
-import { BootOverlay } from './components/LoadingSkeleton';
+import { BootLoadingScreen } from './components/LoadingSkeleton';
 import { Navigation } from './components/Navigation';
 import { TabSkeleton, type SkeletonVariant } from './components/TabSkeleton';
 import { ConfirmModal } from './components/ConfirmModal';
@@ -97,7 +97,9 @@ function pushUrlSilently(path: string) {
   }
 }
 
-function AppInner({ onBootReady }: { onBootReady: () => void }) {
+export default function App() {
+  const [booting, setBooting] = useState(true);
+  const [bootStatus, setBootStatus] = useState('Preparing your assessments...');
   const [screen, setScreen] = useState<AppScreen>('home');
   const [activeTab, setActiveTab] = useState<NavigationTab>('home');
   const [telegramUser, setTelegramUser] = useState<TelegramUser | null>(null);
@@ -230,6 +232,13 @@ function AppInner({ onBootReady }: { onBootReady: () => void }) {
       search: window.location.search,
     });
     setForceTelegramGate(target.forceTelegramGate);
+    if (target.examCode) {
+      setBootStatus(`Loading exam ${target.examCode}...`);
+    } else if (target.batchCode) {
+      setBootStatus('Opening batch enrollment...');
+    } else if (tgCtx.user) {
+      setBootStatus(`Welcome back, ${tgCtx.user.first_name}...`);
+    }
 
     let mounted = true;
     (async () => {
@@ -295,7 +304,7 @@ function AppInner({ onBootReady }: { onBootReady: () => void }) {
           }
         }
       } finally {
-        if (mounted) onBootReady();
+        if (mounted) setBooting(false);
       }
     })();
 
@@ -710,6 +719,14 @@ function AppInner({ onBootReady }: { onBootReady: () => void }) {
     await refreshPortalFeeds();
   }, [refreshPortalFeeds]);
 
+  if (booting) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <BootLoadingScreen status={bootStatus} />
+      </MotionConfig>
+    );
+  }
+
   // Direct-Link Telegram-Only Gate check
   if (
     screen === 'exam-details' &&
@@ -1051,17 +1068,6 @@ function AppInner({ onBootReady }: { onBootReady: () => void }) {
           }}
         />
       </div>
-    </MotionConfig>
-  );
-}
-
-export default function App() {
-  const [bootReady, setBootReady] = useState(false);
-  const handleBootReady = useCallback(() => setBootReady(true), []);
-  return (
-    <MotionConfig reducedMotion="user">
-      <AppInner onBootReady={handleBootReady} />
-      <BootOverlay ready={bootReady} />
     </MotionConfig>
   );
 }

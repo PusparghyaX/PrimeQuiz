@@ -1,8 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { motion } from 'motion/react';
 import Aurora from './reactbits/Aurora';
 import BlurText from './reactbits/BlurText';
-import { BOOT_EXIT_MS, bootWaitMs } from '../utils/bootTiming';
 
 function usePrefersReducedMotion() {
   const [reduced, setReduced] = useState(
@@ -21,28 +20,22 @@ function usePrefersReducedMotion() {
 }
 
 /**
- * Opening screen — React Bits Aurora backdrop + BlurText wordmark.
- * Rendered as an overlay above the app (see BootOverlay).
+ * Opening screen — shown only while the app actually boots (no fake delay).
+ * React Bits Aurora backdrop + BlurText wordmark.
  */
 export function BootLoadingScreen({
   status = 'Preparing your assessments...',
-  exiting = false,
 }: {
   status?: string;
-  exiting?: boolean;
 }) {
   const reducedMotion = usePrefersReducedMotion();
 
   return (
     <div
-      className={`fixed inset-0 z-[300] overflow-hidden bg-[#03211c] select-none transition-opacity ease-out ${
-        exiting ? 'pointer-events-none opacity-0' : 'opacity-100'
-      }`}
-      style={{ transitionDuration: `${reducedMotion ? 0 : BOOT_EXIT_MS}ms` }}
+      className="relative min-h-dvh overflow-hidden bg-[#03211c] select-none"
       role="status"
       aria-live="polite"
-      aria-busy={!exiting}
-      aria-hidden={exiting}
+      aria-busy="true"
       aria-label={status}
     >
       <div
@@ -95,43 +88,4 @@ export function BootLoadingScreen({
       </div>
     </div>
   );
-}
-
-/**
- * Startup overlay: keeps the opening animation on screen until BOTH the
- * app has finished booting (`ready`) and the intro sequence has played
- * to completion, then fades out over the already-rendered app so there
- * is no flash or jump. On slow loads it simply stays until ready.
- * Reduced-motion users skip straight through.
- */
-export function BootOverlay({ ready }: { ready: boolean }) {
-  const reducedMotion = usePrefersReducedMotion();
-  const [phase, setPhase] = useState<'intro' | 'exiting' | 'done'>('intro');
-  const startedAtRef = useRef<number | null>(null);
-  if (startedAtRef.current === null) {
-    startedAtRef.current =
-      typeof performance !== 'undefined' ? performance.now() : Date.now();
-  }
-
-  useEffect(() => {
-    if (!ready || phase !== 'intro') return;
-    const now =
-      typeof performance !== 'undefined' ? performance.now() : Date.now();
-    const wait = bootWaitMs(now - (startedAtRef.current ?? now), reducedMotion);
-    const timers: number[] = [];
-    timers.push(
-      window.setTimeout(() => {
-        if (reducedMotion) {
-          setPhase('done');
-          return;
-        }
-        setPhase('exiting');
-        timers.push(window.setTimeout(() => setPhase('done'), BOOT_EXIT_MS));
-      }, wait),
-    );
-    return () => timers.forEach((t) => window.clearTimeout(t));
-  }, [ready, phase, reducedMotion]);
-
-  if (phase === 'done') return null;
-  return <BootLoadingScreen exiting={phase === 'exiting'} />;
 }
