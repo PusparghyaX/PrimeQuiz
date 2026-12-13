@@ -169,7 +169,7 @@ export function HomePage({
       {/* Header Row */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold tracking-tight text-stone-900 dark:text-stone-100">Home</h1>
+          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">Home</h1>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
             {activeBatchId
               ? `Filtered: ${batches.find((b) => b.id === activeBatchId)?.name || 'Batch'}`
@@ -193,7 +193,7 @@ export function HomePage({
               {st.label}
             </div>
             <div
-              className={`mt-1.5 text-2xl font-bold tracking-tight leading-none ${st.tone}`}
+              className={`mt-1.5 text-xl font-extrabold font-mono tracking-tight leading-none ${st.tone}`}
             >
               <AnimatedCounter value={st.value} />
             </div>
@@ -207,7 +207,7 @@ export function HomePage({
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <BarChart3 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500" />
-              <h2 className="font-semibold text-xs text-stone-900 dark:text-stone-100">
+              <h2 className="font-bold text-sm text-stone-900 dark:text-stone-100">
                 Performance &amp; channel insights
               </h2>
             </div>
@@ -233,9 +233,9 @@ export function HomePage({
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 pt-1">
           <div className="flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
-            <h2 className="font-semibold text-sm text-stone-900 dark:text-stone-100">Batches</h2>
-            <span className="text-xs text-stone-400 dark:text-stone-500 tabular-nums">
+            <Layers className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500" />
+            <h2 className="font-bold text-sm text-stone-900 dark:text-stone-100">Batches</h2>
+            <span className="text-[11px] font-mono text-stone-400 dark:text-stone-500 tabular-nums">
               ({batches.length})
             </span>
           </div>
@@ -344,7 +344,7 @@ export function HomePage({
 
         {students.length === 0 ? (
           <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
-            <div className="mx-auto w-9 h-9 rounded-lg bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-stone-500 dark:text-stone-400 mb-2">
+            <div className="mx-auto w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-100 dark:border-teal-900/60 flex items-center justify-center text-teal-700 dark:text-teal-500 mb-2">
               <Users className="w-4 h-4" />
             </div>
             No student attempts yet. Share an exam link to see ranked performance here.

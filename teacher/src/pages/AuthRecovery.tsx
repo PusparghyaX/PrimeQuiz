@@ -10,7 +10,7 @@ import {
   updatePassword,
 } from '../supabase';
 import { toastError, toastSuccess } from '../lib/notify';
-import { btnP, card, inpBare, inpIconWrap } from '../styles/ui';
+import { btnP, inpBare, inpIconWrap } from '../styles/ui';
 
 export function AuthRecoveryPage() {
   const [searchParams] = useSearchParams();
@@ -86,7 +86,7 @@ export function AuthRecoveryPage() {
         <ThemeToggleButton />
       </div>
 
-      <div className={`max-w-[376px] w-full ${card} p-6 space-y-4`}>
+      <div className="animate-rise-in max-w-[376px] w-full exam-surface-elevated rounded-2xl p-6 space-y-4">
         <Link
           to="/"
           className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-500 hover:underline"
@@ -97,7 +97,7 @@ export function AuthRecoveryPage() {
         {resetToken || recoverySession ? (
           <>
             <div>
-              <h1 className="text-base font-bold text-stone-900 dark:text-stone-100">
+              <h1 className="text-base font-extrabold tracking-tight text-stone-900 dark:text-stone-100">
                 Set a new password
               </h1>
               <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
@@ -114,7 +114,7 @@ export function AuthRecoveryPage() {
                 <button
                   type="button"
                   onClick={() => navigate('/')}
-                  className={btnP + ' w-full py-2.5'}
+                  className={btnP + ' w-full min-h-10 py-2.5'}
                 >
                   Go to sign in
                 </button>
@@ -155,7 +155,7 @@ export function AuthRecoveryPage() {
                     className={inpBare}
                   />
                 </div>
-                <button type="submit" disabled={loading} className={btnP + ' w-full py-2.5'}>
+                <button type="submit" disabled={loading} className={btnP + ' w-full min-h-10 py-2.5'}>
                   {loading ? 'Updating…' : 'Update password'}
                 </button>
               </form>
@@ -164,7 +164,7 @@ export function AuthRecoveryPage() {
         ) : (
           <>
             <div>
-              <h1 className="text-base font-bold text-stone-900 dark:text-stone-100">
+              <h1 className="text-base font-extrabold tracking-tight text-stone-900 dark:text-stone-100">
                 Reset password
               </h1>
               <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
@@ -194,7 +194,7 @@ export function AuthRecoveryPage() {
                     className={inpBare}
                   />
                 </div>
-                <button type="submit" disabled={loading} className={btnP + ' w-full py-2.5'}>
+                <button type="submit" disabled={loading} className={btnP + ' w-full min-h-10 py-2.5'}>
                   {loading ? 'Sending…' : 'Send reset link'}
                 </button>
               </form>

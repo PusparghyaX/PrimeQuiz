@@ -12,7 +12,6 @@ import {
   Trophy,
   XCircle,
 } from 'lucide-react';
-import { motion } from 'motion/react';
 import { apiRequest, resolveMediaUrl } from '../api';
 import { MathText } from '../components/MathText';
 import { AnimatedCheckIcon } from '../components/ui/AnimatedIcons';
@@ -289,7 +288,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
     return (
       <div className="space-y-3.5">
         <div>
-          <h1 className="text-lg font-bold tracking-tight text-stone-900 dark:text-stone-100">
+          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
             Results
           </h1>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
@@ -299,7 +298,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
 
         {visibleExams.length === 0 ? (
           <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
-            <div className="mx-auto w-9 h-9 rounded-lg bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-stone-500 dark:text-stone-400 mb-2">
+            <div className="mx-auto w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-100 dark:border-teal-900/60 flex items-center justify-center text-teal-700 dark:text-teal-500 mb-2">
               <Trophy className="w-4 h-4" />
             </div>
             No exams available yet. Create an exam first to view student results.
@@ -352,7 +351,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
           >
             <ArrowLeft className="w-3.5 h-3.5" /> All exams
           </button>
-          <h1 className="text-base font-bold tracking-tight text-stone-900 dark:text-stone-100 truncate">
+          <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-stone-900 dark:text-stone-100 truncate">
             {selectedExam.title}
           </h1>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
@@ -417,7 +416,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
 
       {/* Mode Filter: Leaderboard vs Practice vs All */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <div className="flex gap-1 bg-stone-100 dark:bg-[#14171D] border border-stone-200/80 dark:border-stone-800 p-1 rounded-xl">
+        <div className="flex gap-0.5 bg-stone-100/90 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 p-0.5 rounded-full">
           {(
             [
               { id: 'ranked', label: `Leaderboard (${rankedCount})` },
@@ -431,17 +430,15 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
                 key={m.id}
                 type="button"
                 onClick={() => setModeFilter(m.id)}
-                className={`relative flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                className={`relative flex-1 py-1.5 min-h-9 rounded-full text-[11px] font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 whitespace-nowrap ${
                   active
                     ? 'text-stone-900 dark:text-stone-100'
                     : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
                 }`}
               >
                 {active && (
-                  <motion.span
-                    layoutId="resultsModePill"
-                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                    className="absolute inset-0 rounded-lg bg-white dark:bg-[#1E232D] shadow-xs border border-stone-200/70 dark:border-stone-700/70"
+                  <span
+                    className="absolute inset-0 rounded-full bg-white dark:bg-[#1C2029] shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80"
                   />
                 )}
                 <span className="relative z-10">{m.label}</span>
@@ -450,8 +447,8 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
           })}
         </div>
 
-        {/* Channel Filter with Spring Indicator */}
-        <div className="flex gap-1 bg-stone-100 dark:bg-[#14171D] border border-stone-200/80 dark:border-stone-800 p-1 rounded-xl">
+        {/* Channel filter */}
+        <div className="flex gap-0.5 bg-stone-100/90 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 p-0.5 rounded-full">
           {(['all', 'telegram', 'website'] as const).map((ch) => {
             const active = channelFilter === ch;
             return (
@@ -459,17 +456,15 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
                 key={ch}
                 type="button"
                 onClick={() => setChannelFilter(ch)}
-                className={`relative flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                className={`relative flex-1 py-1.5 min-h-9 rounded-full text-[11px] font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                   active
                     ? 'text-stone-900 dark:text-stone-100'
                     : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
                 }`}
               >
                 {active && (
-                  <motion.span
-                    layoutId="resultsChannelPill"
-                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                    className="absolute inset-0 rounded-lg bg-white dark:bg-[#1E232D] shadow-xs border border-stone-200/70 dark:border-stone-700/70"
+                  <span
+                    className="absolute inset-0 rounded-full bg-white dark:bg-[#1C2029] shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80"
                   />
                 )}
                 <span className="relative z-10">

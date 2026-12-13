@@ -1,6 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, ChevronDown } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
 
 export interface CustomSelectOption {
   value: string;
@@ -114,8 +113,8 @@ export function CustomSelect({
 
   const triggerSizing =
     size === 'sm'
-      ? 'h-8 px-2.5 text-[11px] font-semibold rounded-xl gap-1.5'
-      : 'w-full px-3 py-2 text-[13px] rounded-lg gap-2';
+      ? 'h-9 px-3 text-[11px] font-semibold rounded-full gap-1.5'
+      : 'w-full px-2.5 py-1.5 text-xs rounded-lg gap-2';
 
   return (
     <div ref={rootRef} className={`relative ${size === 'md' ? 'w-full' : 'inline-block'} ${className}`}>
@@ -135,10 +134,10 @@ export function CustomSelect({
         onKeyDown={handleKeyDown}
         className={`flex items-center justify-between border transition-[border-color,background-color,box-shadow] duration-150 outline-none cursor-pointer disabled:opacity-50 disabled:pointer-events-none ${triggerSizing} ${
           open
-            ? 'border-teal-700 dark:border-teal-600 ring-2 ring-teal-600/15 bg-white dark:bg-[#101318]'
+            ? 'border-stone-300 dark:border-stone-700 ring-2 ring-teal-600 bg-white dark:bg-[#101318]'
             : size === 'sm'
-              ? 'border-stone-200/80 dark:border-stone-700/80 bg-white/80 dark:bg-[#1A1E26]/85 hover:bg-white dark:hover:bg-stone-800'
-              : 'border-stone-200 dark:border-stone-700/90 bg-white dark:bg-[#101318] hover:border-stone-300 dark:hover:border-stone-600'
+              ? 'border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-[#1A1E26] hover:bg-stone-100 dark:hover:bg-stone-800'
+              : 'border-stone-300 dark:border-stone-700 bg-white dark:bg-[#101318] hover:border-stone-400 dark:hover:border-stone-600'
         } text-stone-900 dark:text-stone-100 ${buttonClassName}`}
       >
         <span className="flex items-center gap-1.5 min-w-0 flex-1 text-left">
@@ -158,16 +157,11 @@ export function CustomSelect({
         />
       </button>
 
-      <AnimatePresence>
-        {open && (
-          <motion.ul
+      {open && (
+          <ul
             id={listId}
             role="listbox"
-            initial={{ opacity: 0, y: openUp ? 4 : -4, scale: 0.98 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            exit={{ opacity: 0, y: openUp ? 4 : -4, scale: 0.98 }}
-            transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
-            className={`absolute z-[90] min-w-full w-max max-w-[260px] rounded-xl border border-stone-200/95 dark:border-stone-700/90 bg-white dark:bg-[#14171D] shadow-[0_12px_30px_-8px_rgba(28,25,23,0.22)] dark:shadow-[0_14px_34px_-8px_rgba(0,0,0,0.75)] p-1 max-h-60 overflow-y-auto ${
+            className={`animate-pop-in absolute z-[90] min-w-full w-max max-w-[260px] rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)] p-1 max-h-60 overflow-y-auto ${
               openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
             } ${align === 'right' ? 'right-0' : 'left-0'} ${menuClassName}`}
           >
@@ -219,9 +213,8 @@ export function CustomSelect({
                 </li>
               );
             })}
-          </motion.ul>
-        )}
-      </AnimatePresence>
+          </ul>
+      )}
     </div>
   );
 }

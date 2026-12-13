@@ -7,7 +7,6 @@ import {
   Clock,
   Sparkles,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
 import {
   applySchedulePreset,
   buildCalendarMonthGrid,
@@ -124,10 +123,10 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
           <button
             type="button"
             onClick={() => setCalOpen((o) => !o)}
-            className={`w-full flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
+            className={`w-full flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-shadow cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
               calOpen
-                ? 'border-teal-700 dark:border-teal-600 ring-2 ring-teal-600/15 bg-white dark:bg-[#101318]'
-                : 'border-stone-200 dark:border-stone-700/90 bg-white dark:bg-[#101318] hover:border-stone-300 dark:hover:border-stone-600'
+                ? 'border-stone-300 dark:border-stone-700 ring-2 ring-teal-600 bg-white dark:bg-[#101318]'
+                : 'border-stone-300 dark:border-stone-700 bg-white dark:bg-[#101318] hover:border-stone-400 dark:hover:border-stone-600'
             } text-stone-900 dark:text-stone-100`}
             aria-label={`${label} date`}
           >
@@ -142,15 +141,8 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
             />
           </button>
 
-          <AnimatePresence>
-            {calOpen && (
-              <motion.div
-                initial={{ opacity: 0, y: -4, scale: 0.98 }}
-                animate={{ opacity: 1, y: 0, scale: 1 }}
-                exit={{ opacity: 0, y: -4, scale: 0.98 }}
-                transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
-                className="absolute left-0 top-full mt-1.5 z-[95] w-[264px] rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#14171D] shadow-[0_14px_34px_-8px_rgba(28,25,23,0.28)] dark:shadow-[0_16px_38px_-8px_rgba(0,0,0,0.8)] p-2.5"
-              >
+          {calOpen && (
+              <div className="animate-pop-in absolute left-0 top-full mt-1.5 z-[95] w-[264px] rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)] p-2.5">
                 <div className="flex items-center justify-between mb-2">
                   <button
                     type="button"
@@ -222,9 +214,8 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
                     );
                   })}
                 </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+              </div>
+          )}
         </div>
 
         {/* Custom Website Time Selector (Hour : Minute + AM/PM) */}
@@ -256,7 +247,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
               menuClassName="!min-w-[76px]"
             />
           </div>
-          <div className="inline-flex rounded-lg border border-stone-200 dark:border-stone-700/90 bg-stone-100 dark:bg-[#101318] p-0.5 shrink-0">
+          <div className="inline-flex rounded-full border border-stone-200/80 dark:border-stone-700/70 bg-stone-100/90 dark:bg-stone-800/80 p-0.5 shrink-0">
             {(['AM', 'PM'] as const).map((m) => {
               const active = parts.meridiem === m;
               return (
@@ -264,7 +255,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
                   key={m}
                   type="button"
                   onClick={() => onChange(combineLocalPartsToEpoch({ ...parts, meridiem: m }))}
-                  className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
+                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                     active
                       ? 'bg-teal-700 text-white shadow-xs'
                       : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'

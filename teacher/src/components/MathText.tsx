@@ -1,14 +1,15 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type katexType from 'katex';
 
-// KaTeX is heavy; load it lazily the first time math actually renders and
-// show the raw TeX until it arrives.
+// KaTeX is heavy; load it (and its stylesheet/fonts) lazily the first time
+// math actually renders and show the raw TeX until it arrives. Keeping the
+// KaTeX CSS out of the global stylesheet cuts ~70KB from first paint.
 let katexModule: typeof katexType | null = null;
 let katexPromise: Promise<typeof katexType> | null = null;
 
 function loadKatex(): Promise<typeof katexType> {
   if (!katexPromise) {
-    katexPromise = import('katex').then((m) => {
+    katexPromise = Promise.all([import('katex'), import('katex/dist/katex.min.css')]).then(([m]) => {
       katexModule = m.default;
       return m.default;
     });
@@ -53,7 +54,11 @@ interface MathTextProps {
   inline?: boolean;
 }
 
-export const MathText: React.FC<MathTextProps> = ({ text, className = '', inline }) => {
+export const MathText: React.FC<MathTextProps> = React.memo(function MathText({
+  text,
+  className = '',
+  inline,
+}) {
   const segments = useMemo(() => tokenizeMath(text || ''), [text]);
   const hasMath = segments.some((seg) => seg.kind !== 'text');
   const [katex, setKatex] = useState<typeof katexType | null>(katexModule);
@@ -107,4 +112,4 @@ export const MathText: React.FC<MathTextProps> = ({ text, className = '', inline
       })}
     </span>
   );
-};
+});

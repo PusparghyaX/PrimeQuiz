@@ -39,7 +39,7 @@ export function TelegramReviewPage() {
   if (loading) {
     return (
       <div className="min-h-dvh bg-[#FAF9F6] dark:bg-[#0B0D10] px-3 sm:px-5 py-6">
-        <div className="max-w-3xl mx-auto">
+        <div className="max-w-4xl mx-auto">
           <DetailSkeleton label="Loading review" />
         </div>
       </div>
@@ -71,7 +71,7 @@ export function TelegramReviewPage() {
 
   return (
     <div className="min-h-dvh bg-[#FAF9F6] dark:bg-[#0B0D10]">
-      <div className="max-w-3xl mx-auto p-4 space-y-3">
+      <div className="max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <Link
             to="/results"
@@ -84,13 +84,13 @@ export function TelegramReviewPage() {
 
         <div className={card + ' p-4 flex items-center justify-between gap-3'}>
           <div>
-            <h1 className="text-base font-bold text-stone-900 dark:text-stone-100">{exam.title}</h1>
+            <h1 className="text-base font-extrabold tracking-tight text-stone-900 dark:text-stone-100">{exam.title}</h1>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
               {attempt.student_name} · {formatDuration(attempt.time_taken_seconds)}
             </p>
           </div>
           <div className="text-right tabular-nums">
-            <div className="text-lg font-mono font-bold text-stone-900 dark:text-stone-100">
+            <div className="text-lg font-mono font-extrabold text-stone-900 dark:text-stone-100">
               {attempt.score}/{attempt.max_score}
             </div>
             <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">

@@ -1,6 +1,5 @@
 import React, { useRef } from 'react';
 import { X } from 'lucide-react';
-import { motion } from 'motion/react';
 import { useModalA11y } from '../../lib/useModalA11y';
 
 type Props = {
@@ -26,35 +25,28 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide }
       aria-modal="true"
       aria-label={title}
     >
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        transition={{ duration: 0.16 }}
-        className="absolute inset-0 bg-black/50"
+      <div
+        className="animate-fade-in absolute inset-0 bg-stone-950/60"
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
           onClose();
         }}
       />
-      <motion.div
+      <div
         ref={panelRef}
-        initial={{ opacity: 0, y: 18, scale: 0.985 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-        className={`relative w-full ${
+        className={`animate-sheet-in relative w-full ${
           wide ? 'sm:max-w-5xl' : 'sm:max-w-md md:max-w-lg'
-        } flex flex-col bg-white dark:bg-[#14171D] rounded-t-2xl sm:rounded-2xl shadow-2xl border border-stone-200/90 dark:border-stone-800`}
+        } flex flex-col bg-white dark:bg-[#14171D] rounded-t-2xl sm:rounded-2xl shadow-2xl border border-stone-200 dark:border-stone-800`}
         style={{
           maxHeight: 'min(95dvh, 95vh)',
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
-          willChange: 'transform, opacity',
-        }}
+          }}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center gap-2.5 border-b border-stone-200/80 dark:border-stone-800 px-4 py-3 rounded-t-2xl shrink-0">
           {icon ? (
-            <div className="w-8 h-8 rounded-xl bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-200 flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900/60 text-teal-700 dark:text-teal-500 flex items-center justify-center shrink-0">
               {icon}
             </div>
           ) : null}
@@ -75,7 +67,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide }
               e.stopPropagation();
               onClose();
             }}
-            className="w-8 h-8 rounded-xl border border-stone-200 dark:border-stone-700/90 bg-white dark:bg-[#1A1E26] flex items-center justify-center text-stone-500 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 shrink-0 cursor-pointer transition-colors"
+            className="w-8 h-8 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#1A1E26] flex items-center justify-center text-stone-500 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 shrink-0 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -91,7 +83,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide }
             {footer}
           </div>
         ) : null}
-      </motion.div>
+      </div>
     </div>
   );
 }

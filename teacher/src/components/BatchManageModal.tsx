@@ -330,7 +330,7 @@ export function BatchManageModal({
                   href={telegramHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-200 dark:border-teal-900/60 bg-sky-50/70 dark:bg-teal-950/35 hover:bg-sky-100/80 dark:hover:bg-teal-950/60 px-3 py-1.5 text-[11px] font-semibold text-teal-700 dark:text-sky-300 transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-teal-200 dark:border-teal-900/60 bg-teal-50/70 dark:bg-teal-950/35 hover:bg-teal-50 dark:hover:bg-teal-950/60 px-3 py-1.5 text-[11px] font-semibold text-teal-800 dark:text-teal-300 transition-colors"
                 >
                   <Send className="w-3 h-3" />
                   Telegram
@@ -464,7 +464,7 @@ export function BatchManageModal({
 
                 {groupedExams.scheduled.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-400">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-teal-700 dark:text-teal-400">
                       <CalendarClock className="w-3.5 h-3.5" />
                       Scheduled · Attemptable after start ({groupedExams.scheduled.length})
                     </div>

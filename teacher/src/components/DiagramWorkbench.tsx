@@ -54,7 +54,7 @@ const TARGET_META: Record<
   option_C: {
     label: 'Opt C',
     short: 'C',
-    border: 'border-teal-700 bg-violet-500/12',
+    border: 'border-teal-700 bg-teal-500/12',
     badge: 'bg-teal-700 text-white',
   },
   option_D: {

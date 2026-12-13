@@ -8,7 +8,6 @@ import {
   Mail,
   User,
 } from 'lucide-react';
-import { motion } from 'motion/react';
 import { registerWithEmail, signInWithEmail } from '../supabase';
 import { toastSuccess } from '../lib/notify';
 import { inpBare, inpIconWrap } from '../styles/ui';
@@ -80,70 +79,61 @@ export function Login(_props: LoginProps) {
         <ThemeToggleButton />
       </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 12, scale: 0.99 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-[376px] bg-white dark:bg-[#14171D] rounded-2xl border border-stone-200/90 dark:border-stone-800 shadow-[0_12px_36px_-16px_rgba(28,25,23,0.16)] dark:shadow-[0_18px_40px_-16px_rgba(0,0,0,0.7)] overflow-hidden"
-      >
+      <div className="animate-rise-in w-full max-w-[376px] exam-surface-elevated rounded-2xl overflow-hidden">
         {/* Brand Header */}
         <div className="px-6 pt-6 pb-4 text-center">
-          <img src="/icon.svg" alt="PrimeQuiz" className="mx-auto w-14 h-14 rounded-2xl mb-3 shadow-[0_4px_14px_-4px_rgba(15,118,110,0.65)]" />
-          <h1 className="text-lg font-bold tracking-tight text-stone-900 dark:text-stone-100">
-            PrimeQuiz
+          <img src="/icon.svg" alt="PrimeQuiz" className="mx-auto w-14 h-14 rounded-2xl mb-3 shadow-xs" draggable={false} />
+          <h1 className="text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100">
+            Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
           </h1>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
             Teacher Portal · Telegram &amp; Web Exams
           </p>
         </div>
 
-        {/* 2-Tab Header */}
-        <div className="grid grid-cols-2 border-b border-stone-200/80 dark:border-stone-800 px-6">
-          <button
-            type="button"
-            onClick={() => {
-              setTab('login');
-              setErrorMsg('');
-            }}
-            className={`pb-2.5 text-xs font-semibold transition-colors relative cursor-pointer ${
-              tab === 'login'
-                ? 'text-teal-700 dark:text-teal-500'
-                : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
-            }`}
+        {/* Pill tab switcher (student portal nav style) */}
+        <div className="px-6">
+          <div
+            role="tablist"
+            aria-label="Authentication"
+            className="relative grid grid-cols-2 gap-0.5 p-0.5 rounded-full bg-stone-100/90 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70"
           >
-            Sign in
-            {tab === 'login' && (
-              <motion.span
-                layoutId="loginTabUnderline"
-                transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                className="absolute bottom-0 inset-x-3 h-0.5 rounded-full bg-teal-700 dark:bg-teal-500"
-              />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setTab('register');
-              setErrorMsg('');
-            }}
-            className={`pb-2.5 text-xs font-semibold transition-colors relative cursor-pointer ${
-              tab === 'register'
-                ? 'text-teal-700 dark:text-teal-500'
-                : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
-            }`}
-          >
-            Register
-            {tab === 'register' && (
-              <motion.span
-                layoutId="loginTabUnderline"
-                transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                className="absolute bottom-0 inset-x-3 h-0.5 rounded-full bg-teal-700 dark:bg-teal-500"
-              />
-            )}
-          </button>
+            <span
+              aria-hidden="true"
+              className="absolute top-0.5 bottom-0.5 left-0.5 rounded-full bg-white dark:bg-[#1C2029] shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80 pointer-events-none transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
+              style={{
+                width: 'calc((100% - 4px) / 2)',
+                transform: `translateX(${tab === 'register' ? 100 : 0}%)`,
+              }}
+            />
+            {(
+              [
+                { id: 'login', label: 'Sign in' },
+                { id: 'register', label: 'Register' },
+              ] as const
+            ).map(({ id, label }) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                onClick={() => {
+                  setTab(id);
+                  setErrorMsg('');
+                }}
+                className={`relative z-10 min-h-9 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                  tab === id
+                    ? 'text-teal-800 dark:text-teal-400'
+                    : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 space-y-3.5">
+        <form onSubmit={handleSubmit} className="p-6 pt-4 space-y-3.5">
           {errorMsg && (
             <div className="rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300">
               {errorMsg}
@@ -285,7 +275,7 @@ export function Login(_props: LoginProps) {
           <button
             type="submit"
             disabled={busy}
-            className="w-full mt-1 rounded-lg bg-teal-700 hover:bg-teal-800 dark:hover:bg-teal-600 text-white font-semibold text-[13px] py-2.5 active:scale-[0.99] transition-colors disabled:opacity-50 cursor-pointer"
+            className="w-full mt-1 min-h-10 rounded-lg bg-teal-700 hover:bg-teal-800 dark:hover:bg-teal-600 text-white font-semibold text-xs py-2.5 active:scale-[0.99] transition-colors disabled:opacity-50 disabled:pointer-events-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           >
             {busy
               ? tab === 'login'
@@ -297,7 +287,7 @@ export function Login(_props: LoginProps) {
           </button>
 
         </form>
-      </motion.div>
+      </div>
 
       <div className="mt-5 flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
         <Link to="/privacy" className="hover:text-stone-800 dark:hover:text-stone-200">

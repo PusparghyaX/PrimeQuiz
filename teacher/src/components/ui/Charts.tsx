@@ -1,9 +1,9 @@
-import React, { useEffect, useRef, useState } from 'react';
-import { motion } from 'motion/react';
+import React from 'react';
 import type { ScoreBucket } from '../../lib/analytics';
 
 /**
- * Lightweight animated number counter — runs a brief 380ms RAF ease-out ONLY when `value` changes.
+ * Number display — instant (student portal shows static extrabold mono
+ * stats; counting animations made the dashboard feel slow to settle).
  */
 export function AnimatedCounter({
   value,
@@ -14,47 +14,7 @@ export function AnimatedCounter({
   suffix?: string;
   className?: string;
 }) {
-  const [display, setDisplay] = useState(value);
-  const prevRef = useRef(value);
-
-  useEffect(() => {
-    const start = prevRef.current;
-    const target = Number.isFinite(value) ? value : 0;
-    if (start === target) {
-      setDisplay(target);
-      return;
-    }
-
-    const prefersReduced =
-      typeof window !== 'undefined' &&
-      window.matchMedia &&
-      window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (prefersReduced) {
-      prevRef.current = target;
-      setDisplay(target);
-      return;
-    }
-
-    const duration = 380;
-    const t0 = performance.now();
-    let rafId = 0;
-
-    const tick = (now: number) => {
-      const progress = Math.min(1, (now - t0) / duration);
-      const eased = 1 - Math.pow(1 - progress, 3);
-      const current = Math.round(start + (target - start) * eased);
-      setDisplay(current);
-      if (progress < 1) {
-        rafId = requestAnimationFrame(tick);
-      } else {
-        prevRef.current = target;
-      }
-    };
-
-    rafId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(rafId);
-  }, [value]);
-
+  const display = Number.isFinite(value) ? value : 0;
   return (
     <span className={`tabular-nums ${className}`}>
       {display}
@@ -64,7 +24,7 @@ export function AnimatedCounter({
 }
 
 /**
- * Pure SVG Radial Progress Gauge with GPU-composited stroke-dashoffset animation.
+ * Pure SVG radial gauge; dash offset transitions only when data changes.
  */
 export function RadialGauge({
   percentage,
@@ -102,7 +62,7 @@ export function RadialGauge({
           strokeWidth={strokeWidth}
           className="stroke-stone-100 dark:stroke-stone-800/90"
         />
-        <motion.circle
+        <circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
@@ -110,14 +70,12 @@ export function RadialGauge({
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={circumference}
-          initial={{ strokeDashoffset: circumference }}
-          animate={{ strokeDashoffset: targetOffset }}
-          transition={{ duration: 0.65, ease: [0.16, 1, 0.3, 1] }}
-          className={strokeClass}
+          strokeDashoffset={targetOffset}
+          className={`${strokeClass} transition-[stroke-dashoffset] duration-300 ease-out`}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        <span className="text-base font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-none">
+        <span className="text-base font-extrabold font-mono tracking-tight text-stone-900 dark:text-stone-100 leading-none">
           <AnimatedCounter value={clamped} suffix="%" />
         </span>
         <span className="text-[9px] font-medium text-stone-500 dark:text-stone-400 mt-0.5">
@@ -131,13 +89,13 @@ export function RadialGauge({
 const BUCKET_BAR_CLASS: Record<ScoreBucket['tone'], string> = {
   rose: 'bg-rose-500/85 dark:bg-rose-500/80',
   amber: 'bg-amber-500/85 dark:bg-amber-400/85',
-  sky: 'bg-sky-500/85 dark:bg-sky-400/85',
+  sky: 'bg-stone-400/85 dark:bg-stone-500/85',
   blue: 'bg-teal-700 dark:bg-teal-600',
   emerald: 'bg-emerald-600 dark:bg-emerald-500',
 };
 
 /**
- * Compact 5-Band Score Distribution Histogram using GPU-composited scaleY bars.
+ * Compact 5-band score distribution histogram (static heights).
  */
 export function ScoreDistributionChart({
   buckets,
@@ -157,7 +115,7 @@ export function ScoreDistributionChart({
         </span>
       </div>
       <div className="grid grid-cols-5 gap-1.5 items-end h-[66px]">
-        {buckets.map((bucket, idx) => {
+        {buckets.map((bucket) => {
           const heightRatio = bucket.count > 0 ? Math.max(0.16, bucket.count / maxCount) : 0.06;
           return (
             <div
@@ -169,15 +127,8 @@ export function ScoreDistributionChart({
                 {bucket.count > 0 ? bucket.count : '\u00A0'}
               </span>
               <div className="w-full flex-1 flex items-end bg-stone-100/80 dark:bg-stone-800/70 rounded-md overflow-hidden">
-                <motion.div
-                  initial={{ scaleY: 0 }}
-                  animate={{ scaleY: heightRatio }}
-                  transition={{
-                    duration: 0.48,
-                    delay: idx * 0.045,
-                    ease: [0.16, 1, 0.3, 1],
-                  }}
-                  style={{ transformOrigin: 'bottom' }}
+                <div
+                  style={{ transform: `scaleY(${heightRatio})`, transformOrigin: 'bottom' }}
                   className={`w-full h-full rounded-t-md ${
                     bucket.count > 0
                       ? BUCKET_BAR_CLASS[bucket.tone]
@@ -225,19 +176,13 @@ export function ChannelSplitBar({
       <div className="h-2 w-full rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden flex">
         {total > 0 ? (
           <>
-            <motion.div
-              initial={{ scaleX: 0 }}
-              animate={{ scaleX: 1 }}
-              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-              style={{ width: `${tgPct}%`, transformOrigin: 'left' }}
-              className="h-full bg-teal-700 dark:bg-teal-600"
+            <div
+              style={{ width: `${tgPct}%` }}
+              className="h-full bg-teal-700 dark:bg-teal-600 transition-[width] duration-300 ease-out"
             />
-            <motion.div
-              initial={{ scaleX: 0 }}
-              animate={{ scaleX: 1 }}
-              transition={{ duration: 0.45, delay: 0.08, ease: [0.16, 1, 0.3, 1] }}
-              style={{ width: `${webPct}%`, transformOrigin: 'left' }}
-              className="h-full bg-emerald-500 dark:bg-emerald-400"
+            <div
+              style={{ width: `${webPct}%` }}
+              className="h-full bg-emerald-500 dark:bg-emerald-400 transition-[width] duration-300 ease-out"
             />
           </>
         ) : null}
@@ -247,9 +192,9 @@ export function ChannelSplitBar({
 }
 
 /**
- * Animated horizontal accuracy bar for per-question breakdown.
+ * Horizontal accuracy bar for per-question breakdown.
  */
-export function AccuracyBar({ percentage, delay = 0 }: { percentage: number; delay?: number }) {
+export function AccuracyBar({ percentage }: { percentage: number; delay?: number }) {
   const clamped = Math.max(0, Math.min(100, Math.round(percentage)));
   const toneClass =
     clamped >= 70
@@ -260,12 +205,9 @@ export function AccuracyBar({ percentage, delay = 0 }: { percentage: number; del
 
   return (
     <div className="h-1.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
-      <motion.div
-        initial={{ scaleX: 0 }}
-        animate={{ scaleX: clamped / 100 }}
-        transition={{ duration: 0.5, delay, ease: [0.16, 1, 0.3, 1] }}
-        style={{ transformOrigin: 'left' }}
-        className={`h-full w-full rounded-full ${toneClass}`}
+      <div
+        style={{ transform: `scaleX(${clamped / 100})`, transformOrigin: 'left' }}
+        className={`h-full w-full rounded-full transition-transform duration-300 ease-out ${toneClass}`}
       />
     </div>
   );

@@ -1,7 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { PageSkeleton } from './components/ui/Skeletons';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
-import { MotionConfig } from 'motion/react';
 import {
   apiRequest,
   clearAllAuthSessions,
@@ -17,25 +16,25 @@ import { NotifyHost } from './components/NotifyHost';
 import { isSupabaseConfigured, subscribeSupabaseAuth } from './supabase';
 import { toastError } from './lib/notify';
 import { initTheme } from './lib/theme';
+import {
+  loadAuthRecoveryPage,
+  loadExamsPage,
+  loadHomePage,
+  loadPublicInfoPage,
+  loadResultsPage,
+  loadSettingsPage,
+  loadTelegramReviewPage,
+  prefetchAllRoutesOnIdle,
+} from './lib/preload';
 // Route-level code splitting: each page (and its heavy deps like KaTeX via
-// MathText) loads on demand instead of in the initial bundle.
-const AuthRecoveryPage = lazy(() =>
-  import('./pages/AuthRecovery').then((m) => ({ default: m.AuthRecoveryPage }))
-);
-const ExamsPage = lazy(() => import('./pages/Exams').then((m) => ({ default: m.ExamsPage })));
-const HomePage = lazy(() => import('./pages/Home').then((m) => ({ default: m.HomePage })));
-const PublicInfoPage = lazy(() =>
-  import('./pages/PublicInfo').then((m) => ({ default: m.PublicInfoPage }))
-);
-const ResultsPage = lazy(() =>
-  import('./pages/Results').then((m) => ({ default: m.ResultsPage }))
-);
-const SettingsPage = lazy(() =>
-  import('./pages/Settings').then((m) => ({ default: m.SettingsPage }))
-);
-const TelegramReviewPage = lazy(() =>
-  import('./pages/TelegramReview').then((m) => ({ default: m.TelegramReviewPage }))
-);
+// MathText) loads on demand; nav prefetches chunks so switches are instant.
+const AuthRecoveryPage = lazy(loadAuthRecoveryPage);
+const ExamsPage = lazy(loadExamsPage);
+const HomePage = lazy(loadHomePage);
+const PublicInfoPage = lazy(loadPublicInfoPage);
+const ResultsPage = lazy(loadResultsPage);
+const SettingsPage = lazy(loadSettingsPage);
+const TelegramReviewPage = lazy(loadTelegramReviewPage);
 
 function PageFallback() {
   return <PageSkeleton />;
@@ -64,14 +63,27 @@ function AuthenticatedWorkspace({
   const loadSeqRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
 
-  const loadWorkspace = useCallback(async () => {
+  const hasLoadedRef = useRef(false);
+  const loadWorkspace = useCallback(async (overviewOnly = false) => {
     const seq = ++loadSeqRef.current;
     loadAbortRef.current?.abort();
     const controller = new AbortController();
     loadAbortRef.current = controller;
-    setLoading(true);
+    // Skeleton only on the very first load; refreshes/batch switches keep
+    // the current screen visible and swap data in place (no flash/jank).
+    if (!hasLoadedRef.current) setLoading(true);
     try {
       const qs = activeBatchId ? `?batchId=${encodeURIComponent(activeBatchId)}` : '';
+      if (overviewOnly) {
+        // Only the overview is batch-scoped; batches/exams don't change.
+        const overviewRes = await apiRequest<OverviewResponse>(`/api/teacher/overview${qs}`, {
+          signal: controller.signal,
+        });
+        if (seq !== loadSeqRef.current) return;
+        setOverview(overviewRes);
+        hasLoadedRef.current = true;
+        return;
+      }
       const [batchesRes, examsRes, overviewRes] = await Promise.all([
         apiRequest<{ batches: Batch[] }>('/api/teacher/batches', {
           signal: controller.signal,
@@ -85,6 +97,7 @@ function AuthenticatedWorkspace({
       setBatches(batchesRes.batches || []);
       setExams(examsRes.exams || []);
       setOverview(overviewRes);
+      hasLoadedRef.current = true;
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
       if (err instanceof DOMException && err.name === 'AbortError') return;
@@ -100,7 +113,17 @@ function AuthenticatedWorkspace({
   }, [activeBatchId, onLogout]);
 
   useEffect(() => {
-    void loadWorkspace();
+    prefetchAllRoutesOnIdle();
+  }, []);
+
+  const firstLoadRef = useRef(true);
+  useEffect(() => {
+    if (firstLoadRef.current) {
+      firstLoadRef.current = false;
+      void loadWorkspace();
+    } else {
+      void loadWorkspace(true);
+    }
   }, [loadWorkspace]);
 
   return (
@@ -325,8 +348,7 @@ export default function App() {
   }, [handleLogout]);
 
   return (
-    <MotionConfig reducedMotion="user">
-      <BrowserRouter>
+    <BrowserRouter>
         <NotifyHost />
         <Suspense fallback={<PageFallback />}>
         <Routes>
@@ -340,7 +362,7 @@ export default function App() {
             element={
               booting ? (
                 <div className="min-h-dvh bg-[#FAF9F6] dark:bg-[#0B0D10] px-3 sm:px-5 py-6">
-                  <div className="max-w-3xl mx-auto">
+                  <div className="max-w-4xl mx-auto">
                     <PageSkeleton label="Loading PrimeQuiz Teacher Portal" />
                   </div>
                 </div>
@@ -372,7 +394,6 @@ export default function App() {
           />
         </Routes>
         </Suspense>
-      </BrowserRouter>
-    </MotionConfig>
+    </BrowserRouter>
   );
 }

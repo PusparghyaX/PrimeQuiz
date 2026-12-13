@@ -26,7 +26,7 @@ export function PublicInfoPage({ kind }: { kind: 'privacy' | 'terms' | 'contact'
         </div>
 
         <div className={card + ' p-5 space-y-3 text-xs text-stone-600 dark:text-stone-400 leading-relaxed'}>
-          <h1 className="text-base font-bold text-stone-900 dark:text-stone-100">{title}</h1>
+          <h1 className="text-base font-extrabold tracking-tight text-stone-900 dark:text-stone-100">{title}</h1>
           {kind === 'privacy' && (
             <>
               <p>

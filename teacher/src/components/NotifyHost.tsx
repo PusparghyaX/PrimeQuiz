@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import {
   dismissToast,
   pauseToast,
@@ -55,7 +55,7 @@ export const NotifyHost: React.FC = () => {
                 onMouseLeave={() => resumeToast(item.id)}
                 onFocus={() => pauseToast(item.id)}
                 onBlur={() => resumeToast(item.id)}
-                className="animate-notif-in flex items-start gap-2.5 bg-white dark:bg-[#14171D] border border-stone-200 dark:border-stone-800 rounded-xl px-3.5 py-2.5 shadow-lg"
+                className="animate-notif-in flex items-start gap-2.5 bg-white dark:bg-[#14171D] border border-stone-200 dark:border-stone-800 rounded-xl px-3.5 py-2.5 shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)]"
               >
                 <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${iconColor}`} />
                 <div className="min-w-0 flex-1">
@@ -89,31 +89,44 @@ export const NotifyHost: React.FC = () => {
           aria-modal="true"
         >
           <div
-            className="absolute inset-0 bg-black/50 backdrop-blur-[1px]"
+            className="animate-fade-in absolute inset-0 bg-stone-950/60"
             onClick={() => resolveConfirm(false)}
           />
-          <div ref={confirmRef} className="relative w-full max-w-xs rounded-xl bg-white dark:bg-[#14171D] border border-stone-200 dark:border-stone-800 p-4 shadow-2xl space-y-3">
-            <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">
-              {confirmReq.title}
-            </h3>
-            <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
-              {confirmReq.message}
-            </p>
-            <div className="flex gap-2 pt-1">
+          <div ref={confirmRef} className="animate-sheet-in relative w-full max-w-sm rounded-2xl bg-white dark:bg-[#14171D] border border-stone-200 dark:border-stone-800 p-5 shadow-2xl space-y-4">
+            <div className="flex items-start gap-3">
+              <div
+                className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                  confirmReq.danger
+                    ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400'
+                    : 'bg-teal-50 dark:bg-teal-950/40 border-teal-200 dark:border-teal-900/60 text-teal-700 dark:text-teal-500'
+                }`}
+              >
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+              <div className="min-w-0 space-y-1">
+                <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                  {confirmReq.title}
+                </h3>
+                <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+                  {confirmReq.message}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
                 onClick={() => resolveConfirm(false)}
-                className="flex-1 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-stone-50 dark:hover:bg-stone-800 py-2 text-xs font-semibold text-stone-700 dark:text-stone-200 cursor-pointer"
+                className="min-h-10 px-4 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-stone-50 dark:hover:bg-stone-800 text-xs sm:text-sm font-semibold text-stone-700 dark:text-stone-200 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               >
                 {confirmReq.cancelText || 'Cancel'}
               </button>
               <button
                 type="button"
                 onClick={() => resolveConfirm(true)}
-                className={`flex-1 rounded-lg py-2 text-xs font-semibold text-white cursor-pointer ${
+                className={`min-h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                   confirmReq.danger
                     ? 'bg-red-600 hover:bg-red-700'
-                    : 'bg-teal-700 hover:bg-teal-800'
+                    : 'bg-teal-700 hover:bg-teal-800 dark:hover:bg-teal-600'
                 }`}
               >
                 {confirmReq.confirmText || 'Confirm'}

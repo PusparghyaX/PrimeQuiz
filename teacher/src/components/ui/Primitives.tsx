@@ -44,8 +44,8 @@ export function SectionTitle({
   return (
     <div className="flex items-end justify-between gap-2 pt-1">
       <div className="flex items-center gap-1.5 min-w-0">
-        {icon && <span className="text-stone-500 dark:text-stone-400 shrink-0">{icon}</span>}
-        <h2 className="font-semibold text-sm text-stone-900 dark:text-stone-100 truncate">{title}</h2>
+        {icon && <span className="text-teal-700 dark:text-teal-500 shrink-0">{icon}</span>}
+        <h2 className="font-bold text-sm text-stone-900 dark:text-stone-100 truncate">{title}</h2>
       </div>
       {sub && (
         <span className="text-[11px] text-stone-500 dark:text-stone-400 shrink-0 tabular-nums">
@@ -75,13 +75,13 @@ export function ActionOverlay({
   if (!show) return null;
   return (
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/45 backdrop-blur-[1px]"
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-stone-950/60"
       role="status"
       aria-live="polite"
       aria-busy="true"
       aria-label={label}
     >
-      <div className="mx-4 w-full max-w-xs rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] px-6 py-5 shadow-xl">
+      <div className="animate-sheet-in mx-4 w-full max-w-xs rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] px-6 py-5 shadow-2xl">
         <div className="mx-auto w-7 h-7 border-2 border-teal-700 dark:border-teal-600 border-t-transparent rounded-full animate-spin" />
         <p className="mt-3.5 text-center text-xs font-semibold text-stone-700 dark:text-stone-200">
           {label}

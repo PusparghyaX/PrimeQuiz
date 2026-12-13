@@ -136,7 +136,7 @@ export function SettingsPage({
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-bold tracking-tight text-stone-900 dark:text-stone-100">
+        <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
           Settings
         </h1>
         <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
@@ -319,7 +319,7 @@ export function SettingsPage({
           aria-label="Delete account confirmation"
         >
           <div
-            className="absolute inset-0 bg-black/50 backdrop-blur-[1px]"
+            className="animate-fade-in absolute inset-0 bg-stone-950/60"
             onClick={() => !deletingAccount && setDeleteModalOpen(false)}
           />
           <div ref={deleteModalRef} className="relative w-full max-w-sm rounded-xl bg-white dark:bg-[#14171D] border border-stone-200 dark:border-stone-800 p-5 shadow-2xl space-y-4">

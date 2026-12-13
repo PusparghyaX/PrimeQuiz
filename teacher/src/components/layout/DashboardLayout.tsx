@@ -1,8 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Layers, LogOut } from 'lucide-react';
-import { motion } from 'motion/react';
 import type { AttemptSummary, Batch, TeacherProfile } from '../../types';
+import { prefetchRoute } from '../../lib/preload';
 import { NotifPanel } from '../NotifPanel';
 import { ThemeToggleButton } from '../ThemeToggle';
 import { CustomSelect } from '../ui/CustomSelect';
@@ -31,6 +31,14 @@ const NAV_ITEMS = [
   { to: '/settings', label: 'Settings', Icon: AnimatedSettingsIcon },
 ];
 
+/**
+ * Shell mirrors the student portal: floating pill header (brand left,
+ * pill tab switcher on desktop, utility actions right) and a floating
+ * pill dock on mobile with a solid teal active indicator. Surfaces are
+ * solid (no backdrop blur) so scrolling stays jank-free; the active
+ * indicator slides with a cheap CSS transform. Page content swaps
+ * instantly — no transition wrapper, no remount flash.
+ */
 export function DashboardLayout({
   teacher,
   batches,
@@ -55,143 +63,209 @@ export function DashboardLayout({
     if (to === '/') return pathname === '/';
     return pathname.startsWith(to);
   };
+  const activeIndex = Math.max(
+    0,
+    NAV_ITEMS.findIndex((item) => isActive(item.to))
+  );
+
+  // Measure the active desktop tab so one indicator glides via transform
+  // (same technique as the student portal; no layout animation library).
+  const desktopNavRef = useRef<HTMLElement | null>(null);
+  const desktopItemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
+  const [pill, setPill] = useState<{ x: number; width: number; ready: boolean }>({
+    x: 0,
+    width: 0,
+    ready: false,
+  });
+  const activeTo = NAV_ITEMS[activeIndex].to;
+  const measurePill = useCallback(() => {
+    const el = desktopItemRefs.current[activeTo];
+    if (!el) return;
+    setPill({ x: el.offsetLeft, width: el.offsetWidth, ready: true });
+  }, [activeTo]);
+  useLayoutEffect(() => {
+    measurePill();
+    const nav = desktopNavRef.current;
+    if (!nav || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => measurePill());
+    ro.observe(nav);
+    return () => ro.disconnect();
+  }, [measurePill]);
+
+  const prefetchProps = (to: string) => ({
+    onMouseEnter: () => prefetchRoute(to),
+    onFocus: () => prefetchRoute(to),
+    onTouchStart: () => prefetchRoute(to),
+  });
 
   return (
     <div className="min-h-dvh flex flex-col bg-[#FAF9F6] dark:bg-[#0B0D10] text-stone-900 dark:text-stone-100">
-      {/* Floating Liquid-Glass Top Header */}
-      <div className="sticky top-2.5 z-30 px-3 pt-2.5 pointer-events-none">
-        <header className="pointer-events-auto max-w-3xl mx-auto rounded-2xl liquid-glass">
-          <div className="px-3.5 h-13 flex items-center justify-between gap-2">
-            <Link to="/" className="flex items-center gap-2.5 min-w-0 group">
-              <img src="/icon.svg" alt="PrimeQuiz" className="w-8 h-8 rounded-xl shrink-0 shadow-[0_2px_8px_-2px_rgba(15,118,110,0.55)]" />
-              <div className="min-w-0">
-                <div className="font-bold text-[14px] tracking-tight text-stone-900 dark:text-stone-100 leading-tight truncate">
-                  PrimeQuiz
-                </div>
-                <div className="text-[11px] text-stone-500 dark:text-stone-400 leading-tight truncate">
-                  {teacher.institute_name || teacher.name}
-                </div>
-              </div>
-            </Link>
+      {/* Floating pill header (student portal style) */}
+      <header className="sticky top-0 z-30 px-2.5 sm:px-5 pt-2 pb-1 pointer-events-none">
+        <div className="pointer-events-auto max-w-4xl mx-auto rounded-full bg-white dark:bg-[#14171D] border border-stone-200/90 dark:border-stone-800 shadow-[0_6px_18px_-10px_rgba(28,25,23,0.12)] dark:shadow-[0_10px_24px_-12px_rgba(0,0,0,0.7)] px-2.5 sm:px-3 h-12 flex items-center justify-between gap-2">
+          <Link
+            to="/"
+            {...prefetchProps('/')}
+            aria-label="PrimeQuiz Teacher — go to Home"
+            className="flex items-center gap-2 shrink-0 min-w-0 rounded-full pl-0.5 min-h-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+          >
+            <img
+              src="/icon.svg"
+              alt=""
+              className="w-7 h-7 rounded-lg shadow-xs shrink-0"
+              draggable={false}
+            />
+            <span className="leading-none min-w-0 hidden min-[400px]:block">
+              <span className="block text-[14px] font-extrabold tracking-tight text-stone-900 dark:text-stone-100 whitespace-nowrap">
+                Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
+              </span>
+              <span className="block text-[9.5px] font-semibold text-stone-400 dark:text-stone-500 whitespace-nowrap mt-0.5 truncate max-w-[140px]">
+                {teacher.institute_name || teacher.name}
+              </span>
+            </span>
+          </Link>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              {batches.length > 0 && (
-                <div className="hidden sm:block">
-                  <CustomSelect
-                    size="sm"
-                    align="right"
-                    ariaLabel="Filter by batch"
-                    icon={<Layers className="w-3.5 h-3.5" />}
-                    value={activeBatchId}
-                    onChange={onSelectBatch}
-                    buttonClassName="max-w-[165px]"
-                    options={[
-                      { value: '', label: 'All Batches' },
-                      ...batches.map((b) => ({
-                        value: b.id,
-                        label: b.name,
-                        description:
-                          b.exam_count !== undefined
-                            ? `${b.exam_count} exam${b.exam_count === 1 ? '' : 's'}`
-                            : undefined,
-                      })),
-                    ]}
-                  />
-                </div>
-              )}
-
-              <ThemeToggleButton />
-
-              <div className="relative">
-                <button
-                  type="button"
-                  onClick={() => setNotifOpen((o) => !o)}
-                  className="group relative w-8 h-8 rounded-xl border border-stone-200/80 dark:border-stone-700/80 bg-white/75 dark:bg-[#1A1E26]/80 hover:bg-white dark:hover:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/40"
-                  aria-label="Notifications"
+          {/* Desktop pill tab switcher */}
+          <nav
+            ref={desktopNavRef}
+            aria-label="Primary"
+            className="hidden md:flex relative items-center gap-0.5 bg-stone-100/90 dark:bg-stone-800/80 p-0.5 rounded-full border border-stone-200/80 dark:border-stone-700/70"
+          >
+            {pill.ready && (
+              <span
+                aria-hidden="true"
+                className="absolute top-0.5 bottom-0.5 left-0 rounded-full bg-white dark:bg-[#1C2029] shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80 pointer-events-none transition-[transform,width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                style={{ width: pill.width, transform: `translateX(${pill.x}px)` }}
+              />
+            )}
+            {NAV_ITEMS.map(({ to, label, Icon }) => {
+              const active = isActive(to);
+              return (
+                <Link
+                  key={to}
+                  ref={(el) => {
+                    desktopItemRefs.current[to] = el;
+                  }}
+                  to={to}
+                  {...prefetchProps(to)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative z-10 inline-flex items-center justify-center gap-1.5 px-3 py-1 min-h-9 min-w-10 rounded-full text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                    active
+                      ? 'text-teal-800 dark:text-teal-400'
+                      : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                  }`}
                 >
-                  <AnimatedBellIcon hasUnread={unreadCount > 0} className="w-4 h-4" />
-                  {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-teal-700 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#14171D] tabular-nums">
-                      {unreadCount > 9 ? '9+' : unreadCount}
-                    </span>
-                  )}
-                </button>
-                {notifOpen && (
-                  <NotifPanel
-                    attempts={recentAttempts}
-                    seenIds={seenIds}
-                    onMarkAllRead={() => setSeenIds(recentAttempts.map((a) => a.id))}
-                    onClose={() => setNotifOpen(false)}
-                    onOpenResults={(examId) => {
-                      setNotifOpen(false);
-                      navigate(`/results${examId ? `?examId=${encodeURIComponent(examId)}` : ''}`);
-                    }}
-                  />
-                )}
-              </div>
+                  <Icon active={active} className="w-3.5 h-3.5 shrink-0" />
+                  <span>{label}</span>
+                </Link>
+              );
+            })}
+          </nav>
 
+          {/* Utility actions */}
+          <div className="flex items-center gap-1.5 shrink-0">
+            {batches.length > 0 && (
+              <div className="hidden lg:block">
+                <CustomSelect
+                  size="sm"
+                  align="right"
+                  ariaLabel="Filter by batch"
+                  icon={<Layers className="w-3.5 h-3.5" />}
+                  value={activeBatchId}
+                  onChange={onSelectBatch}
+                  buttonClassName="max-w-[165px]"
+                  options={[
+                    { value: '', label: 'All Batches' },
+                    ...batches.map((b) => ({
+                      value: b.id,
+                      label: b.name,
+                      description:
+                        b.exam_count !== undefined
+                          ? `${b.exam_count} exam${b.exam_count === 1 ? '' : 's'}`
+                          : undefined,
+                    })),
+                  ]}
+                />
+              </div>
+            )}
+
+            <ThemeToggleButton />
+
+            <div className="relative">
               <button
                 type="button"
-                onClick={onLogout}
-                className="w-8 h-8 rounded-xl border border-stone-200/80 dark:border-stone-700/80 bg-white/75 dark:bg-[#1A1E26]/80 hover:bg-red-50 dark:hover:bg-red-950/50 hover:text-red-600 dark:hover:text-red-400 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-stone-500 dark:text-stone-400 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/40"
-                aria-label="Sign out"
-                title="Sign out"
+                onClick={() => setNotifOpen((o) => !o)}
+                className="relative w-9 h-9 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-[#1A1E26] hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-700 dark:text-stone-300 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                aria-label="Notifications"
+                aria-expanded={notifOpen}
               >
-                <LogOut className="w-3.5 h-3.5" />
+                <AnimatedBellIcon hasUnread={unreadCount > 0} className="w-4 h-4" />
+                {unreadCount > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-teal-700 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#14171D] tabular-nums">
+                    {unreadCount > 9 ? '9+' : unreadCount}
+                  </span>
+                )}
               </button>
+              {notifOpen && (
+                <NotifPanel
+                  attempts={recentAttempts}
+                  seenIds={seenIds}
+                  onMarkAllRead={() => setSeenIds(recentAttempts.map((a) => a.id))}
+                  onClose={() => setNotifOpen(false)}
+                  onOpenResults={(examId) => {
+                    setNotifOpen(false);
+                    navigate(`/results${examId ? `?examId=${encodeURIComponent(examId)}` : ''}`);
+                  }}
+                />
+              )}
             </div>
-          </div>
-        </header>
-      </div>
 
-      {/* Main Centered Single-Column Content with lightweight GPU transition */}
-      <main className="flex-1 w-full max-w-3xl mx-auto px-4 pt-4 pb-32">
-        <motion.div
-          key={pathname}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-        >
-          {children}
-        </motion.div>
+            <button
+              type="button"
+              onClick={onLogout}
+              className="w-9 h-9 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-[#1A1E26] hover:bg-red-50 dark:hover:bg-red-950/50 hover:text-red-600 dark:hover:text-red-400 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-stone-500 dark:text-stone-400 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+              aria-label="Sign out"
+              title="Sign out"
+            >
+              <LogOut className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+      </header>
+
+      {/* Content — student container width/rhythm; instant swaps */}
+      <main className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 pb-24 md:pb-8">
+        {children}
       </main>
 
-      {/* Floating Liquid-Glass Bottom Navigation Dock */}
-      <div className="fixed bottom-3.5 inset-x-0 z-40 px-3 pointer-events-none safe-pb">
+      {/* Mobile floating pill dock (student portal style) */}
+      <div className="md:hidden fixed bottom-2 inset-x-2.5 z-30 flex justify-center pointer-events-none safe-pb">
         <nav
-          aria-label="Primary navigation"
-          className="pointer-events-auto mx-auto w-full max-w-[420px] rounded-2xl liquid-glass-dock p-1.5"
+          aria-label="Mobile navigation"
+          className="pointer-events-auto w-full max-w-sm rounded-full bg-white dark:bg-[#14171D] border border-stone-200/90 dark:border-stone-800 shadow-[0_10px_24px_-8px_rgba(28,25,23,0.16)] dark:shadow-[0_14px_30px_-10px_rgba(0,0,0,0.75)] p-1"
         >
-          <div className="grid grid-cols-4 gap-1 relative">
+          <div className="relative grid grid-cols-4">
+            <span
+              aria-hidden="true"
+              className="absolute inset-y-0 left-0 w-1/4 rounded-full bg-teal-700 shadow-xs pointer-events-none transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
+              style={{ transform: `translateX(${activeIndex * 100}%)` }}
+            />
             {NAV_ITEMS.map(({ to, label, Icon }) => {
               const active = isActive(to);
               return (
                 <Link
                   key={to}
                   to={to}
-                  className={`group relative flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-colors select-none ${
+                  {...prefetchProps(to)}
+                  aria-current={active ? 'page' : undefined}
+                  className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-10 min-w-10 rounded-full transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                     active
-                      ? 'text-teal-700 dark:text-teal-500'
-                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                      ? 'text-white'
+                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
                   }`}
                 >
-                  {active && (
-                    <motion.span
-                      layoutId="floatingNavIndicator"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-xl bg-teal-700/[0.09] dark:bg-teal-600/[0.16] border border-teal-700/15 dark:border-teal-500/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
-                    />
-                  )}
-                  <span className="relative z-10 flex items-center justify-center h-5">
-                    <Icon active={active} className="w-[18px] h-[18px]" />
-                  </span>
-                  <span
-                    className={`relative z-10 text-[11px] leading-tight mt-0.5 ${
-                      active ? 'font-bold' : 'font-medium'
-                    }`}
-                  >
-                    {label}
-                  </span>
+                  <Icon active={active} className="w-4 h-4" />
+                  <span className="text-[9.5px] font-semibold leading-none">{label}</span>
                 </Link>
               );
             })}
