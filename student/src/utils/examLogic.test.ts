@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {
   buildTelegramBatchLink,
   buildTelegramDirectLink,
+  buildTelegramTabDirectLink,
   computeExamSummaryCounts,
   computeRemainingSecondsFromDeadline,
   formatClock,
@@ -16,6 +17,7 @@ import {
   resolveMediaUrl,
   scoreAttempt,
   shouldBlockWithTelegramGate,
+  shouldRelaunchForTelegramIdentity,
   validateCandidateIdentity,
 } from './examLogic.ts';
 import type { ExamQuestion } from '../types.ts';
@@ -199,6 +201,64 @@ test('buildTelegramDirectLink and buildTelegramBatchLink format BotFather deep l
   assert.equal(
     buildTelegramBatchLink('blpu9p', '@PrimeQuiz_Bot', '/app/'),
     'https://t.me/PrimeQuiz_Bot/app?startapp=batch_BLPU9P'
+  );
+  assert.equal(
+    buildTelegramTabDirectLink('exams', '@PrimeQuiz_Bot', '/app/'),
+    'https://t.me/PrimeQuiz_Bot/app?startapp=tab_exams'
+  );
+});
+
+test('shouldRelaunchForTelegramIdentity only for keyboard launches inside Telegram', () => {
+  const now = 1_000_000;
+  // Reply-keyboard launch: inside Telegram client, empty initData.
+  assert.equal(
+    shouldRelaunchForTelegramIdentity({
+      platform: 'android',
+      initData: '',
+      lastRelaunchAt: null,
+      now,
+    }),
+    true
+  );
+  // Menu/inline/direct-link launch: identity present.
+  assert.equal(
+    shouldRelaunchForTelegramIdentity({
+      platform: 'android',
+      initData: 'user=%7B%7D&hash=abc',
+      lastRelaunchAt: null,
+      now,
+    }),
+    false
+  );
+  // Normal browser: telegram-web-app.js reports platform unknown.
+  assert.equal(
+    shouldRelaunchForTelegramIdentity({
+      platform: 'unknown',
+      initData: '',
+      lastRelaunchAt: null,
+      now,
+    }),
+    false
+  );
+  // Loop guard: just relaunched.
+  assert.equal(
+    shouldRelaunchForTelegramIdentity({
+      platform: 'ios',
+      initData: '',
+      lastRelaunchAt: now - 5_000,
+      now,
+    }),
+    false
+  );
+  // Later manual retry allowed.
+  assert.equal(
+    shouldRelaunchForTelegramIdentity({
+      platform: 'ios',
+      initData: '',
+      lastRelaunchAt: now - 60_000,
+      now,
+    }),
+    true
   );
 });
 

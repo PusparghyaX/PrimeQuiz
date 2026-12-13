@@ -145,6 +145,41 @@ export function buildTelegramBatchLink(
   return `https://t.me/${cleanBot}/${cleanApp}?startapp=batch_${cleanCode}`;
 }
 
+export function buildTelegramTabDirectLink(
+  tab: NavigationTab,
+  botUsername: string,
+  appShortName: string
+): string {
+  const cleanBot = (botUsername || 'PrimeQuiz_Bot').replace(/^@/, '').trim();
+  const cleanApp = (appShortName || 'app').replace(/^\/+|\/+$/g, '').trim();
+  return `https://t.me/${cleanBot}/${cleanApp}?startapp=tab_${tab}`;
+}
+
+/**
+ * Telegram gives EMPTY initData when a Mini App is launched from a reply
+ * keyboard web_app button (by design — that launch mode only supports
+ * sendData). Inline buttons, the menu button and direct links do carry the
+ * signed user identity. So when we are inside a Telegram client (known
+ * platform) but have no initData, relaunch once via the direct Mini App
+ * link to get the profile/initData. The timestamp guard prevents a loop if
+ * the relaunch still returns without identity, while allowing a later
+ * manual retry.
+ */
+export function shouldRelaunchForTelegramIdentity(params: {
+  platform: string | null | undefined;
+  initData: string | null | undefined;
+  lastRelaunchAt: number | null | undefined;
+  now: number;
+}): boolean {
+  const platform = (params.platform || '').trim().toLowerCase();
+  if (!platform || platform === 'unknown') return false; // normal browser
+  if (params.initData) return false; // identity already present
+  if (params.lastRelaunchAt && params.now - params.lastRelaunchAt < 30_000) {
+    return false;
+  }
+  return true;
+}
+
 /**
  * Resolves Worker media URLs against apiBaseUrl so diagrams load properly when
  * the Student Portal is hosted on a separate Cloudflare Pages origin.

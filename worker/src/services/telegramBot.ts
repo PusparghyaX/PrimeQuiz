@@ -29,6 +29,10 @@ export function studentAppUrl(env: Pick<WorkerEnv, 'STUDENT_APP_URL'>): string {
 /**
  * Main menu as a persistent reply keyboard (buttons below the message
  * input, always visible), not inline buttons under a message.
+ * NOTE: Telegram launches reply-keyboard web_app buttons with EMPTY
+ * initData (no user/profile) by design. The student app detects that
+ * launch mode and relaunches itself via the direct Mini App link
+ * (t.me/<bot>/app?startapp=tab_...) which carries signed identity.
  */
 export function buildMainKeyboard(baseUrl: string): ReplyKeyboardMarkup {
   const base = baseUrl.replace(/\/+$/, '');

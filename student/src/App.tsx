@@ -1,6 +1,7 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { motion, MotionConfig } from 'motion/react';
 import {
+  APP_CONFIG,
   ApiError,
   clearStudentClientId,
   getBookmarkedQuestionIds,
@@ -82,9 +83,11 @@ import type {
   TelegramUser,
 } from './types';
 import {
+  buildTelegramTabDirectLink,
   computeRemainingSecondsFromDeadline,
   parseDirectLinkTarget,
   shouldBlockWithTelegramGate,
+  shouldRelaunchForTelegramIdentity,
 } from './utils/examLogic';
 
 function pushUrlSilently(path: string) {
@@ -231,6 +234,47 @@ export default function App() {
       pathname: window.location.pathname,
       search: window.location.search,
     });
+
+    // Reply-keyboard web_app launches carry no initData/profile (Telegram
+    // design). Relaunch once via the direct Mini App link, which does, so
+    // the profile and Telegram features work from the keyboard buttons too.
+    if (!target.examCode && !target.batchCode && !target.attemptId) {
+      let lastRelaunchAt: number | null = null;
+      try {
+        const raw = sessionStorage.getItem('pq_tg_identity_relaunch_at');
+        lastRelaunchAt = raw ? Number(raw) || null : null;
+      } catch {
+        // storage unavailable; timestamp guard just won't persist
+      }
+      if (
+        tgWin?.openTelegramLink &&
+        shouldRelaunchForTelegramIdentity({
+          platform: tgCtx.platform,
+          initData: tgCtx.initData,
+          lastRelaunchAt,
+          now: Date.now(),
+        })
+      ) {
+        try {
+          sessionStorage.setItem(
+            'pq_tg_identity_relaunch_at',
+            String(Date.now())
+          );
+        } catch {
+          // ignore
+        }
+        setBootStatus('Opening PrimeQuiz...');
+        tgWin.openTelegramLink(
+          buildTelegramTabDirectLink(
+            target.tab ?? 'home',
+            APP_CONFIG.tgBotUsername,
+            APP_CONFIG.tgAppName
+          )
+        );
+        return;
+      }
+    }
+
     setForceTelegramGate(target.forceTelegramGate);
     if (target.examCode) {
       setBootStatus(`Loading exam ${target.examCode}...`);
