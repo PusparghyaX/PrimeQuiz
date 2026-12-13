@@ -20,19 +20,19 @@ class ErrorBoundary extends React.Component<
   render() {
     if (this.state.error) {
       return (
-        <div className="min-h-dvh flex items-center justify-center px-4 bg-[#F5F6F8] dark:bg-[#0B0D10]">
-          <div className="w-full max-w-sm rounded-2xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14171D] p-6 text-center space-y-3">
-            <h1 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+        <div className="min-h-dvh flex items-center justify-center px-4 bg-[#FAF9F6] dark:bg-[#0B0D10]">
+          <div className="w-full max-w-sm rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] p-6 text-center space-y-3">
+            <h1 className="text-base font-bold text-stone-900 dark:text-stone-100">
               Something went wrong
             </h1>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 leading-relaxed">
+            <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
               The Teacher Portal hit an unexpected error. Reloading usually fixes it —
               your saved exams and results are safe on the server.
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="w-full rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-semibold text-[13px] py-2.5 cursor-pointer"
+              className="w-full rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-[13px] py-2.5 cursor-pointer"
             >
               Reload
             </button>

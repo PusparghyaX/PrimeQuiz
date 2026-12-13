@@ -135,25 +135,25 @@ export function CustomSelect({
         onKeyDown={handleKeyDown}
         className={`flex items-center justify-between border transition-[border-color,background-color,box-shadow] duration-150 outline-none cursor-pointer disabled:opacity-50 disabled:pointer-events-none ${triggerSizing} ${
           open
-            ? 'border-blue-600 dark:border-blue-500 ring-2 ring-blue-500/15 bg-white dark:bg-[#101318]'
+            ? 'border-teal-700 dark:border-teal-600 ring-2 ring-teal-600/15 bg-white dark:bg-[#101318]'
             : size === 'sm'
-              ? 'border-zinc-200/80 dark:border-zinc-700/80 bg-white/80 dark:bg-[#1A1E26]/85 hover:bg-white dark:hover:bg-zinc-800'
-              : 'border-zinc-200 dark:border-zinc-700/90 bg-white dark:bg-[#101318] hover:border-zinc-300 dark:hover:border-zinc-600'
-        } text-zinc-900 dark:text-zinc-100 ${buttonClassName}`}
+              ? 'border-stone-200/80 dark:border-stone-700/80 bg-white/80 dark:bg-[#1A1E26]/85 hover:bg-white dark:hover:bg-stone-800'
+              : 'border-stone-200 dark:border-stone-700/90 bg-white dark:bg-[#101318] hover:border-stone-300 dark:hover:border-stone-600'
+        } text-stone-900 dark:text-stone-100 ${buttonClassName}`}
       >
         <span className="flex items-center gap-1.5 min-w-0 flex-1 text-left">
-          {icon && <span className="text-zinc-500 dark:text-zinc-400 shrink-0">{icon}</span>}
+          {icon && <span className="text-stone-500 dark:text-stone-400 shrink-0">{icon}</span>}
           {selected?.dotClassName && (
             <span className={`w-2 h-2 rounded-full shrink-0 ${selected.dotClassName}`} />
           )}
           {selected?.icon && <span className="shrink-0">{selected.icon}</span>}
           <span className="truncate">
-            {selected ? selected.label : <span className="text-zinc-400">{placeholder}</span>}
+            {selected ? selected.label : <span className="text-stone-400">{placeholder}</span>}
           </span>
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 shrink-0 transition-transform duration-150 ${
-            open ? 'rotate-180 text-blue-600 dark:text-blue-400' : ''
+          className={`w-3.5 h-3.5 text-stone-400 dark:text-stone-500 shrink-0 transition-transform duration-150 ${
+            open ? 'rotate-180 text-teal-700 dark:text-teal-500' : ''
           }`}
         />
       </button>
@@ -167,7 +167,7 @@ export function CustomSelect({
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: openUp ? 4 : -4, scale: 0.98 }}
             transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
-            className={`absolute z-[90] min-w-full w-max max-w-[260px] rounded-xl border border-zinc-200/95 dark:border-zinc-700/90 bg-white dark:bg-[#14171D] shadow-[0_12px_30px_-8px_rgba(15,23,42,0.22)] dark:shadow-[0_14px_34px_-8px_rgba(0,0,0,0.75)] p-1 max-h-60 overflow-y-auto ${
+            className={`absolute z-[90] min-w-full w-max max-w-[260px] rounded-xl border border-stone-200/95 dark:border-stone-700/90 bg-white dark:bg-[#14171D] shadow-[0_12px_30px_-8px_rgba(28,25,23,0.22)] dark:shadow-[0_14px_34px_-8px_rgba(0,0,0,0.75)] p-1 max-h-60 overflow-y-auto ${
               openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
             } ${align === 'right' ? 'right-0' : 'left-0'} ${menuClassName}`}
           >
@@ -189,10 +189,10 @@ export function CustomSelect({
                   }}
                   className={`flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-left cursor-pointer transition-colors ${
                     isSelected
-                      ? 'bg-blue-50/90 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300'
+                      ? 'bg-teal-50/90 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300'
                       : isFocused
-                        ? 'bg-zinc-100 dark:bg-zinc-800/80 text-zinc-900 dark:text-zinc-100'
-                        : 'text-zinc-700 dark:text-zinc-200 hover:bg-zinc-50 dark:hover:bg-zinc-800/60'
+                        ? 'bg-stone-100 dark:bg-stone-800/80 text-stone-900 dark:text-stone-100'
+                        : 'text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800/60'
                   }`}
                 >
                   <div className="flex items-start gap-2 min-w-0 flex-1">
@@ -207,14 +207,14 @@ export function CustomSelect({
                         {opt.label}
                       </div>
                       {opt.description && (
-                        <div className="text-[10px] text-zinc-500 dark:text-zinc-400 leading-tight mt-0.5">
+                        <div className="text-[10px] text-stone-500 dark:text-stone-400 leading-tight mt-0.5">
                           {opt.description}
                         </div>
                       )}
                     </div>
                   </div>
                   {isSelected && (
-                    <Check className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+                    <Check className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500 shrink-0" />
                   )}
                 </li>
               );

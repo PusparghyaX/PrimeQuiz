@@ -145,7 +145,7 @@ export function HomePage({
     {
       label: 'Exams',
       value: metrics?.totalExams ?? 0,
-      tone: 'text-zinc-900 dark:text-zinc-100',
+      tone: 'text-stone-900 dark:text-stone-100',
     },
     {
       label: 'Live',
@@ -155,12 +155,12 @@ export function HomePage({
     {
       label: 'Submissions',
       value: metrics?.totalSubmissions ?? 0,
-      tone: 'text-zinc-900 dark:text-zinc-100',
+      tone: 'text-stone-900 dark:text-stone-100',
     },
     {
       label: 'Students',
       value: metrics?.totalStudents ?? students.length,
-      tone: 'text-zinc-900 dark:text-zinc-100',
+      tone: 'text-stone-900 dark:text-stone-100',
     },
   ];
 
@@ -169,8 +169,8 @@ export function HomePage({
       {/* Header Row */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100">Home</h1>
-          <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+          <h1 className="text-lg font-bold tracking-tight text-stone-900 dark:text-stone-100">Home</h1>
+          <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
             {activeBatchId
               ? `Filtered: ${batches.find((b) => b.id === activeBatchId)?.name || 'Batch'}`
               : 'Overview of your exams and student performance'}
@@ -189,7 +189,7 @@ export function HomePage({
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         {stats.map((st) => (
           <div key={st.label} className={`${card} px-3.5 py-3`}>
-            <div className="text-[11px] font-medium text-zinc-500 dark:text-zinc-400">
+            <div className="text-[11px] font-medium text-stone-500 dark:text-stone-400">
               {st.label}
             </div>
             <div
@@ -206,12 +206,12 @@ export function HomePage({
         <div className={`${card} p-4 space-y-3.5`}>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
-              <BarChart3 className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />
-              <h2 className="font-semibold text-xs text-zinc-900 dark:text-zinc-100">
+              <BarChart3 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500" />
+              <h2 className="font-semibold text-xs text-stone-900 dark:text-stone-100">
                 Performance &amp; channel insights
               </h2>
             </div>
-            <span className="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+            <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
               {metrics.totalSubmissions} submission{metrics.totalSubmissions === 1 ? '' : 's'}
             </span>
           </div>
@@ -233,9 +233,9 @@ export function HomePage({
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2 pt-1">
           <div className="flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
-            <h2 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">Batches</h2>
-            <span className="text-xs text-zinc-400 dark:text-zinc-500 tabular-nums">
+            <Layers className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
+            <h2 className="font-semibold text-sm text-stone-900 dark:text-stone-100">Batches</h2>
+            <span className="text-xs text-stone-400 dark:text-stone-500 tabular-nums">
               ({batches.length})
             </span>
           </div>
@@ -250,7 +250,7 @@ export function HomePage({
 
         {batches.length === 0 ? (
           <div className={card + ' p-4 flex items-center justify-between gap-3'}>
-            <div className="text-xs text-zinc-500 dark:text-zinc-400">
+            <div className="text-xs text-stone-500 dark:text-stone-400">
               Group exams by class or batch (e.g. Class 12 Physics, NEET 2026).
             </div>
             <button
@@ -271,22 +271,22 @@ export function HomePage({
                   onClick={() => onSelectBatch(selected ? '' : batch.id)}
                   className={`${cardInteractive} p-3 flex items-center justify-between gap-2 cursor-pointer ${
                     selected
-                      ? 'border-blue-600 dark:border-blue-500 bg-blue-50/40 dark:bg-blue-950/25'
+                      ? 'border-teal-700 dark:border-teal-600 bg-teal-50/40 dark:bg-teal-950/25'
                       : ''
                   }`}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                      <span className="text-[13px] font-semibold text-stone-900 dark:text-stone-100 truncate">
                         {batch.name}
                       </span>
                       {batch.join_code && (
-                        <span className="font-mono text-[10px] font-semibold text-zinc-500 dark:text-zinc-400 shrink-0">
+                        <span className="font-mono text-[10px] font-semibold text-stone-500 dark:text-stone-400 shrink-0">
                           #{batch.join_code}
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5 tabular-nums">
+                    <div className="text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5 tabular-nums">
                       {batch.exam_count ?? 0} exam{(batch.exam_count ?? 0) === 1 ? '' : 's'}
                       {' · '}
                       {batch.student_count ?? 0} student{(batch.student_count ?? 0) === 1 ? '' : 's'}
@@ -300,7 +300,7 @@ export function HomePage({
                     <button
                       type="button"
                       onClick={() => setManagingBatchId(batch.id)}
-                      className="h-7 px-2 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#1A1E26] hover:bg-blue-50 dark:hover:bg-blue-950/40 hover:border-blue-200 dark:hover:border-blue-800 flex items-center justify-center gap-1 text-[11px] font-semibold text-blue-700 dark:text-blue-400 cursor-pointer"
+                      className="h-7 px-2 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-teal-50 dark:hover:bg-teal-950/40 hover:border-teal-200 dark:hover:border-teal-900 flex items-center justify-center gap-1 text-[11px] font-semibold text-teal-800 dark:text-teal-500 cursor-pointer"
                       aria-label={`Manage students and invite for ${batch.name}`}
                     >
                       <Users className="w-3 h-3" />
@@ -309,7 +309,7 @@ export function HomePage({
                     <button
                       type="button"
                       onClick={() => openEditBatch(batch)}
-                      className="w-7 h-7 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#1A1E26] hover:bg-zinc-50 dark:hover:bg-zinc-800 flex items-center justify-center text-zinc-500 dark:text-zinc-400 cursor-pointer"
+                      className="w-7 h-7 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-stone-50 dark:hover:bg-stone-800 flex items-center justify-center text-stone-500 dark:text-stone-400 cursor-pointer"
                       aria-label={`Edit ${batch.name}`}
                     >
                       <Edit3 className="w-3 h-3" />
@@ -317,7 +317,7 @@ export function HomePage({
                     <button
                       type="button"
                       onClick={() => void handleDeleteBatch(batch)}
-                      className="w-7 h-7 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#1A1E26] hover:bg-red-50 dark:hover:bg-red-950/40 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-red-600 dark:text-red-400 cursor-pointer"
+                      className="w-7 h-7 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-red-50 dark:hover:bg-red-950/40 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-red-600 dark:text-red-400 cursor-pointer"
                       aria-label={`Delete ${batch.name}`}
                     >
                       <Trash2 className="w-3 h-3" />
@@ -343,14 +343,14 @@ export function HomePage({
         />
 
         {students.length === 0 ? (
-          <div className={card + ' p-6 text-center text-xs text-zinc-500 dark:text-zinc-400'}>
-            <div className="mx-auto w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 dark:text-zinc-400 mb-2">
+          <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
+            <div className="mx-auto w-9 h-9 rounded-lg bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-stone-500 dark:text-stone-400 mb-2">
               <Users className="w-4 h-4" />
             </div>
             No student attempts yet. Share an exam link to see ranked performance here.
           </div>
         ) : (
-          <div className={card + ' divide-y divide-zinc-100 dark:divide-zinc-800 overflow-hidden'}>
+          <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800 overflow-hidden'}>
             {students.map((st, idx) => {
               const rank = idx + 1;
               const pctTone =
@@ -365,16 +365,16 @@ export function HomePage({
                   key={st.key}
                   type="button"
                   onClick={() => setSelectedStudent(st)}
-                  className="w-full text-left px-3.5 py-2.5 flex items-center gap-3 hover:bg-zinc-50 dark:hover:bg-zinc-800/50 transition-colors cursor-pointer"
+                  className="w-full text-left px-3.5 py-2.5 flex items-center gap-3 hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors cursor-pointer"
                 >
-                  <span className="w-6 text-xs font-mono font-semibold text-zinc-400 dark:text-zinc-500 text-center shrink-0 tabular-nums">
+                  <span className="w-6 text-xs font-mono font-semibold text-stone-400 dark:text-stone-500 text-center shrink-0 tabular-nums">
                     {rank}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[13px] font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    <div className="text-[13px] font-semibold text-stone-900 dark:text-stone-100 truncate">
                       {st.student_name}
                     </div>
-                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 truncate mt-0.5 tabular-nums">
+                    <div className="text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5 tabular-nums">
                       {st.student_type === 'telegram' ? 'Telegram' : 'Website'}
                       {' · '}
                       {st.examsCount} exam{st.examsCount === 1 ? '' : 's'}
@@ -385,7 +385,7 @@ export function HomePage({
                   <span className={`text-xs font-mono font-bold tabular-nums shrink-0 ${pctTone}`}>
                     {st.avgPct}%
                   </span>
-                  <ChevronRight className="w-4 h-4 text-zinc-300 dark:text-zinc-600 shrink-0" />
+                  <ChevronRight className="w-4 h-4 text-stone-300 dark:text-stone-600 shrink-0" />
                 </button>
               );
             })}
@@ -449,45 +449,45 @@ export function HomePage({
         >
           <div className="space-y-3">
             <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#101318] p-2.5 text-center">
-                <div className="text-base font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] p-2.5 text-center">
+                <div className="text-base font-bold text-stone-900 dark:text-stone-100 tabular-nums">
                   {selectedStudent.avgPct}%
                 </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Average</div>
+                <div className="text-[11px] text-stone-500 dark:text-stone-400">Average</div>
               </div>
-              <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#101318] p-2.5 text-center">
-                <div className="text-base font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] p-2.5 text-center">
+                <div className="text-base font-bold text-stone-900 dark:text-stone-100 tabular-nums">
                   {selectedStudent.examsCount}
                 </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400">Exams</div>
+                <div className="text-[11px] text-stone-500 dark:text-stone-400">Exams</div>
               </div>
-              <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#101318] p-2.5 text-center">
-                <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 truncate mt-1">
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] p-2.5 text-center">
+                <div className="text-xs font-semibold text-stone-800 dark:text-stone-200 truncate mt-1">
                   {selectedStudent.student_roll ||
                     (selectedStudent.student_username
                       ? `@${selectedStudent.student_username}`
                       : selectedStudent.student_type)}
                 </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">Identifier</div>
+                <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">Identifier</div>
               </div>
             </div>
 
-            <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 divide-y divide-zinc-100 dark:divide-zinc-800">
+            <div className="rounded-lg border border-stone-200 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800">
               {selectedStudent.attempts.map((a) => (
                 <div
                   key={a.id}
                   className="p-2.5 flex items-center justify-between gap-2"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100 truncate">
+                    <div className="text-xs font-semibold text-stone-900 dark:text-stone-100 truncate">
                       {a.exam_title}
                     </div>
-                    <div className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                    <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
                       {formatIST(a.submitted_at)}
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-xs font-mono font-bold text-zinc-900 dark:text-zinc-100 tabular-nums">
+                    <div className="text-xs font-mono font-bold text-stone-900 dark:text-stone-100 tabular-nums">
                       {a.score} / {a.max_score}
                     </div>
                     <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">

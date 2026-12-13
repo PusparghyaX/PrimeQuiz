@@ -44,11 +44,11 @@ export function SectionTitle({
   return (
     <div className="flex items-end justify-between gap-2 pt-1">
       <div className="flex items-center gap-1.5 min-w-0">
-        {icon && <span className="text-zinc-500 dark:text-zinc-400 shrink-0">{icon}</span>}
-        <h2 className="font-semibold text-sm text-zinc-900 dark:text-zinc-100 truncate">{title}</h2>
+        {icon && <span className="text-stone-500 dark:text-stone-400 shrink-0">{icon}</span>}
+        <h2 className="font-semibold text-sm text-stone-900 dark:text-stone-100 truncate">{title}</h2>
       </div>
       {sub && (
-        <span className="text-[11px] text-zinc-500 dark:text-zinc-400 shrink-0 tabular-nums">
+        <span className="text-[11px] text-stone-500 dark:text-stone-400 shrink-0 tabular-nums">
           {sub}
         </span>
       )}
@@ -59,7 +59,7 @@ export function SectionTitle({
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block space-y-1">
-      <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">{label}</span>
+      <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">{label}</span>
       {children}
     </label>
   );
@@ -81,9 +81,9 @@ export function ActionOverlay({
       aria-busy="true"
       aria-label={label}
     >
-      <div className="mx-4 w-full max-w-xs rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14171D] px-6 py-5 shadow-xl">
-        <div className="mx-auto w-7 h-7 border-2 border-blue-600 dark:border-blue-500 border-t-transparent rounded-full animate-spin" />
-        <p className="mt-3.5 text-center text-xs font-semibold text-zinc-700 dark:text-zinc-200">
+      <div className="mx-4 w-full max-w-xs rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] px-6 py-5 shadow-xl">
+        <div className="mx-auto w-7 h-7 border-2 border-teal-700 dark:border-teal-600 border-t-transparent rounded-full animate-spin" />
+        <p className="mt-3.5 text-center text-xs font-semibold text-stone-700 dark:text-stone-200">
           {label}
         </p>
       </div>
@@ -93,15 +93,15 @@ export function ActionOverlay({
 
 export function HomeSkeleton() {
   return (
-    <div className="space-y-4 animate-pulse" aria-busy="true" aria-label="Loading dashboard">
+    <div className="space-y-4" aria-busy="true" aria-label="Loading dashboard">
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
         {[1, 2, 3, 4].map((i) => (
           <div
             key={i}
-            className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14171D] p-3.5"
+            className="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] p-3.5"
           >
-            <div className="h-2.5 w-14 bg-zinc-200 dark:bg-zinc-800 rounded mb-2.5" />
-            <div className="h-6 w-12 bg-zinc-200 dark:bg-zinc-800 rounded" />
+            <div className="h-2.5 w-14 skeleton-bar rounded mb-2.5" />
+            <div className="h-6 w-12 skeleton-bar rounded" />
           </div>
         ))}
       </div>
@@ -109,14 +109,14 @@ export function HomeSkeleton() {
         {[1, 2, 3, 4].map((i) => (
           <div
             key={i}
-            className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#14171D] p-3 flex items-center gap-3"
+            className="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] p-3 flex items-center gap-3"
           >
-            <div className="w-7 h-7 rounded-md bg-zinc-200 dark:bg-zinc-800 shrink-0" />
+            <div className="w-7 h-7 rounded-md skeleton-bar shrink-0" />
             <div className="min-w-0 flex-1 space-y-1.5">
-              <div className="h-3 w-32 bg-zinc-200 dark:bg-zinc-800 rounded" />
-              <div className="h-2.5 w-44 bg-zinc-100 dark:bg-zinc-800/70 rounded" />
+              <div className="h-3 w-32 skeleton-bar rounded" />
+              <div className="h-2.5 w-44 skeleton-bar rounded" />
             </div>
-            <div className="h-5 w-10 bg-zinc-100 dark:bg-zinc-800 rounded shrink-0" />
+            <div className="h-5 w-10 skeleton-bar rounded shrink-0" />
           </div>
         ))}
       </div>

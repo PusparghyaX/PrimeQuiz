@@ -8,7 +8,6 @@ import { ThemeToggleButton } from '../ThemeToggle';
 import { CustomSelect } from '../ui/CustomSelect';
 import {
   AnimatedBellIcon,
-  AnimatedBrandLogo,
   AnimatedExamsIcon,
   AnimatedHomeIcon,
   AnimatedSettingsIcon,
@@ -58,20 +57,18 @@ export function DashboardLayout({
   };
 
   return (
-    <div className="min-h-dvh flex flex-col bg-[#F5F6F8] dark:bg-[#0B0D10] text-zinc-900 dark:text-zinc-100">
+    <div className="min-h-dvh flex flex-col bg-[#FAF9F6] dark:bg-[#0B0D10] text-stone-900 dark:text-stone-100">
       {/* Floating Liquid-Glass Top Header */}
       <div className="sticky top-2.5 z-30 px-3 pt-2.5 pointer-events-none">
         <header className="pointer-events-auto max-w-3xl mx-auto rounded-2xl liquid-glass">
           <div className="px-3.5 h-13 flex items-center justify-between gap-2">
             <Link to="/" className="flex items-center gap-2.5 min-w-0 group">
-              <div className="w-8 h-8 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-[0_2px_8px_-2px_rgba(37,99,235,0.55)]">
-                <AnimatedBrandLogo className="w-4.5 h-4.5" />
-              </div>
+              <img src="/icon.svg" alt="PrimeQuiz" className="w-8 h-8 rounded-xl shrink-0 shadow-[0_2px_8px_-2px_rgba(15,118,110,0.55)]" />
               <div className="min-w-0">
-                <div className="font-bold text-[14px] tracking-tight text-zinc-900 dark:text-zinc-100 leading-tight truncate">
+                <div className="font-bold text-[14px] tracking-tight text-stone-900 dark:text-stone-100 leading-tight truncate">
                   PrimeQuiz
                 </div>
-                <div className="text-[11px] text-zinc-500 dark:text-zinc-400 leading-tight truncate">
+                <div className="text-[11px] text-stone-500 dark:text-stone-400 leading-tight truncate">
                   {teacher.institute_name || teacher.name}
                 </div>
               </div>
@@ -109,12 +106,12 @@ export function DashboardLayout({
                 <button
                   type="button"
                   onClick={() => setNotifOpen((o) => !o)}
-                  className="group relative w-8 h-8 rounded-xl border border-zinc-200/80 dark:border-zinc-700/80 bg-white/75 dark:bg-[#1A1E26]/80 hover:bg-white dark:hover:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                  className="group relative w-8 h-8 rounded-xl border border-stone-200/80 dark:border-stone-700/80 bg-white/75 dark:bg-[#1A1E26]/80 hover:bg-white dark:hover:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/40"
                   aria-label="Notifications"
                 >
                   <AnimatedBellIcon hasUnread={unreadCount > 0} className="w-4 h-4" />
                   {unreadCount > 0 && (
-                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-blue-600 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#14171D] tabular-nums">
+                    <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-teal-700 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#14171D] tabular-nums">
                       {unreadCount > 9 ? '9+' : unreadCount}
                     </span>
                   )}
@@ -136,7 +133,7 @@ export function DashboardLayout({
               <button
                 type="button"
                 onClick={onLogout}
-                className="w-8 h-8 rounded-xl border border-zinc-200/80 dark:border-zinc-700/80 bg-white/75 dark:bg-[#1A1E26]/80 hover:bg-red-50 dark:hover:bg-red-950/50 hover:text-red-600 dark:hover:text-red-400 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-zinc-500 dark:text-zinc-400 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-500/40"
+                className="w-8 h-8 rounded-xl border border-stone-200/80 dark:border-stone-700/80 bg-white/75 dark:bg-[#1A1E26]/80 hover:bg-red-50 dark:hover:bg-red-950/50 hover:text-red-600 dark:hover:text-red-400 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-stone-500 dark:text-stone-400 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/40"
                 aria-label="Sign out"
                 title="Sign out"
               >
@@ -174,22 +171,22 @@ export function DashboardLayout({
                   to={to}
                   className={`group relative flex flex-col items-center justify-center py-1.5 px-2 rounded-xl transition-colors select-none ${
                     active
-                      ? 'text-blue-600 dark:text-blue-400'
-                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      ? 'text-teal-700 dark:text-teal-500'
+                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
                   }`}
                 >
                   {active && (
                     <motion.span
                       layoutId="floatingNavIndicator"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-xl bg-blue-600/[0.09] dark:bg-blue-500/[0.16] border border-blue-600/15 dark:border-blue-400/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
+                      className="absolute inset-0 rounded-xl bg-teal-700/[0.09] dark:bg-teal-600/[0.16] border border-teal-700/15 dark:border-teal-500/20 shadow-[inset_0_1px_0_rgba(255,255,255,0.55)] dark:shadow-[inset_0_1px_0_rgba(255,255,255,0.08)]"
                     />
                   )}
                   <span className="relative z-10 flex items-center justify-center h-5">
                     <Icon active={active} className="w-[18px] h-[18px]" />
                   </span>
                   <span
-                    className={`relative z-10 text-[10px] leading-tight mt-0.5 ${
+                    className={`relative z-10 text-[11px] leading-tight mt-0.5 ${
                       active ? 'font-bold' : 'font-medium'
                     }`}
                   >

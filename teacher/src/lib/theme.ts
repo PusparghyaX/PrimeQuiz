@@ -52,7 +52,7 @@ export function applyThemeToDocument(mode: ThemeMode): ResolvedTheme {
 
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta) {
-      meta.setAttribute('content', resolved === 'dark' ? '#0B0D10' : '#F5F6F8');
+      meta.setAttribute('content', resolved === 'dark' ? '#0B0D10' : '#FAF9F6');
     }
   }
   return resolved;

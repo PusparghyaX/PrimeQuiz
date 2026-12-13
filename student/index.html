@@ -3,8 +3,11 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#0f766e" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='20' fill='%230f766e'/%3E%3Ctext x='50' y='68' font-size='56' font-family='sans-serif' font-weight='800' fill='white' text-anchor='middle'%3EQ%3C/text%3E%3C/svg%3E" />
+    <meta name="theme-color" content="#020630" />
+    <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
+    <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://telegram.org" />
     <title>PrimeQuiz — Student Exam App</title>
     <meta
@@ -17,6 +20,7 @@
       content="Unified Student Exam Portal and Telegram Mini App for live assessments, interactive diagrams, instant results, and leaderboards."
     />
     <meta property="og:type" content="website" />
+    <meta property="og:image" content="/icon-512.png" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -28,8 +32,8 @@
   </head>
   <body class="bg-[#FAF9F6] text-stone-900 antialiased selection:bg-teal-100 selection:text-teal-900">
     <div id="root">
-      <div style="min-height:100dvh;display:flex;align-items:center;justify-content:center;font-family:sans-serif;color:#44403c;font-size:14px">
-        Loading PrimeQuiz…
+      <div style="min-height:100dvh;display:flex;align-items:center;justify-content:center;background:#03211c">
+        <img src="/icon.svg" alt="PrimeQuiz" width="80" height="80" style="border-radius:22px" />
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

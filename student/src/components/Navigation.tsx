@@ -38,30 +38,7 @@ export function BrandLogo() {
       transition={{ type: 'spring', stiffness: 420, damping: 24 }}
       className="flex items-center gap-2 shrink-0"
     >
-      <div className="w-7 h-7 rounded-lg bg-teal-700 text-white flex items-center justify-center shadow-xs">
-        <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" aria-hidden="true">
-          <path
-            d="M7 5.5h5.2a4.3 4.3 0 0 1 0 8.6H7V5.5Z"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M7 14.1V19"
-            stroke="currentColor"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-          />
-          <path
-            d="m14.5 16.5 1.8 1.8 3.4-3.6"
-            stroke="#99f6e4"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </svg>
-      </div>
+      <img src="/icon.svg" alt="" className="w-7 h-7 rounded-lg shadow-xs shrink-0" draggable={false} />
       <div className="leading-none">
         <div className="text-[14px] font-extrabold tracking-tight text-stone-900 whitespace-nowrap">
           Prime<span className="text-teal-700">Quiz</span>

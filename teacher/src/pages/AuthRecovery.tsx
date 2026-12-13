@@ -61,7 +61,7 @@ export function AuthRecoveryPage() {
   }
 
   return (
-    <div className="min-h-dvh flex items-center justify-center p-4 relative bg-[#F5F6F8] dark:bg-[#0B0D10]">
+    <div className="min-h-dvh flex items-center justify-center p-4 relative bg-[#FAF9F6] dark:bg-[#0B0D10]">
       <div className="absolute top-4 right-4">
         <ThemeToggleButton />
       </div>
@@ -69,7 +69,7 @@ export function AuthRecoveryPage() {
       <div className={`max-w-[376px] w-full ${card} p-6 space-y-4`}>
         <Link
           to="/"
-          className="inline-flex items-center gap-1 text-xs font-semibold text-blue-600 dark:text-blue-400 hover:underline"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-500 hover:underline"
         >
           <ArrowLeft className="w-3.5 h-3.5" /> Back to sign in
         </Link>
@@ -77,10 +77,10 @@ export function AuthRecoveryPage() {
         {resetToken ? (
           <>
             <div>
-              <h1 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+              <h1 className="text-base font-bold text-stone-900 dark:text-stone-100">
                 Set a new password
               </h1>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
                 Choose a strong password for your Teacher Portal account.
               </p>
             </div>
@@ -102,7 +102,7 @@ export function AuthRecoveryPage() {
             ) : (
               <form onSubmit={handleCompleteReset} className="space-y-3">
                 <div className={inpIconWrap}>
-                  <Lock className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
+                  <Lock className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
                   <label htmlFor="recovery-new-password" className="sr-only">
                     New password
                   </label>
@@ -119,7 +119,7 @@ export function AuthRecoveryPage() {
                   />
                 </div>
                 <div className={inpIconWrap}>
-                  <Lock className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
+                  <Lock className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
                   <label htmlFor="recovery-confirm-password" className="sr-only">
                     Confirm new password
                   </label>
@@ -144,10 +144,10 @@ export function AuthRecoveryPage() {
         ) : (
           <>
             <div>
-              <h1 className="text-base font-bold text-zinc-900 dark:text-zinc-100">
+              <h1 className="text-base font-bold text-stone-900 dark:text-stone-100">
                 Reset password
               </h1>
-              <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+              <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
                 Enter your email address to receive a password recovery link.
               </p>
             </div>
@@ -159,7 +159,7 @@ export function AuthRecoveryPage() {
             ) : (
               <form onSubmit={handleRequestReset} className="space-y-3">
                 <div className={inpIconWrap}>
-                  <Mail className="w-4 h-4 text-zinc-400 dark:text-zinc-500 shrink-0" />
+                  <Mail className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
                   <label htmlFor="recovery-email" className="sr-only">
                     Email
                   </label>

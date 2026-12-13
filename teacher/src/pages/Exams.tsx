@@ -854,10 +854,10 @@ export function ExamsPage({
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 className="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+            <h1 className="text-lg font-bold tracking-tight text-stone-900 dark:text-stone-100">
               Exams
             </h1>
-            <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5 tabular-nums">
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
               {filtered.length} total
             </p>
           </div>
@@ -872,7 +872,7 @@ export function ExamsPage({
 
         {/* Search bar with `/` shortcut */}
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             ref={searchInputRef}
             className={inp + ' pl-9 pr-10'}
@@ -884,13 +884,13 @@ export function ExamsPage({
             <button
               type="button"
               onClick={() => setSearch('')}
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
               aria-label="Clear search"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           ) : (
-            <kbd className="hidden sm:inline-flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 h-5 rounded border border-zinc-200 dark:border-zinc-700 bg-zinc-50 dark:bg-zinc-800/80 text-[10px] font-mono text-zinc-400 dark:text-zinc-500 pointer-events-none">
+            <kbd className="hidden sm:inline-flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 h-5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/80 text-[10px] font-mono text-stone-400 dark:text-stone-500 pointer-events-none">
               /
             </kbd>
           )}
@@ -899,12 +899,12 @@ export function ExamsPage({
         {/* Exam Cards List */}
         <div className="space-y-2">
           {filtered.length === 0 && (
-            <div className={card + ' p-6 text-center text-xs text-zinc-500 dark:text-zinc-400'}>
-              <div className="mx-auto w-9 h-9 rounded-lg bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-zinc-500 dark:text-zinc-400 mb-2">
+            <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
+              <div className="mx-auto w-9 h-9 rounded-lg bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-stone-500 dark:text-stone-400 mb-2">
                 <FileText className="w-4 h-4" />
               </div>
               No exams {search ? 'match your search' : 'yet'}. Tap{' '}
-              <strong className="text-zinc-800 dark:text-zinc-200">New exam</strong> to create one.
+              <strong className="text-stone-800 dark:text-stone-200">New exam</strong> to create one.
             </div>
           )}
 
@@ -919,10 +919,10 @@ export function ExamsPage({
               <div key={exam.id} className={cardInteractive + ' p-3.5'}>
                 <div className="flex items-start gap-3">
                   <div className="flex-1 min-w-0">
-                    <div className="font-semibold text-[13px] text-zinc-900 dark:text-zinc-100 leading-snug">
+                    <div className="font-semibold text-[13px] text-stone-900 dark:text-stone-100 leading-snug">
                       {exam.title}
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-stone-500 dark:text-stone-400 mt-1 tabular-nums">
                       {exam.batch_name ? (
                         <>
                           <span className="inline-flex items-center gap-1">
@@ -952,7 +952,7 @@ export function ExamsPage({
                         <Calendar className="w-3 h-3 shrink-0" />
                         <span>Starts {formatScheduleCompact(exam.starts_at)}</span>
                         {exam.ends_at && (
-                          <span className="text-zinc-400 dark:text-zinc-500">
+                          <span className="text-stone-400 dark:text-stone-500">
                             · Closes {formatScheduleCompact(exam.ends_at)}
                           </span>
                         )}
@@ -964,7 +964,7 @@ export function ExamsPage({
                       </div>
                     )}
 
-                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500 dark:text-stone-400">
                       <button
                         type="button"
                         disabled={togglingId === exam.id}
@@ -983,13 +983,13 @@ export function ExamsPage({
                       {effectiveStatus === 'ENDED' && exam.allow_practice_after_close !== 0 && (
                         <>
                           <span aria-hidden="true">·</span>
-                          <span className="text-blue-600 dark:text-blue-400 font-medium">
+                          <span className="text-teal-700 dark:text-teal-500 font-medium">
                             Practice open
                           </span>
                         </>
                       )}
                       <span aria-hidden="true">·</span>
-                      <span className="inline-flex items-center gap-1 font-medium text-zinc-600 dark:text-zinc-300">
+                      <span className="inline-flex items-center gap-1 font-medium text-stone-600 dark:text-stone-300">
                         {exam.delivery_mode === 'telegram' ? (
                           <Send className="w-2.5 h-2.5" />
                         ) : (
@@ -998,7 +998,7 @@ export function ExamsPage({
                         {exam.delivery_mode === 'telegram' ? 'Telegram' : 'Website'}
                       </span>
                       <span aria-hidden="true">·</span>
-                      <span className="font-mono text-[11px] text-zinc-400 dark:text-zinc-500">
+                      <span className="font-mono text-[11px] text-stone-400 dark:text-stone-500">
                         #{exam.public_code}
                       </span>
                     </div>
@@ -1007,7 +1007,7 @@ export function ExamsPage({
                   <div className="flex flex-col gap-1.5 shrink-0">
                     <button
                       type="button"
-                      className="inline-flex items-center justify-center gap-1 px-2.5 h-8 rounded-lg border border-blue-200 dark:border-blue-900/70 bg-blue-50/60 dark:bg-blue-950/35 text-blue-700 dark:text-blue-400 hover:bg-blue-100/70 dark:hover:bg-blue-950/60 text-[11px] font-semibold cursor-pointer transition-colors"
+                      className="inline-flex items-center justify-center gap-1 px-2.5 h-8 rounded-lg border border-teal-200 dark:border-teal-950/70 bg-teal-50/60 dark:bg-teal-950/35 text-teal-800 dark:text-teal-500 hover:bg-teal-100/70 dark:hover:bg-teal-950/60 text-[11px] font-semibold cursor-pointer transition-colors"
                       onClick={() => void handleCardShare(exam)}
                       aria-label={`Share ${exam.title}`}
                     >
@@ -1016,7 +1016,7 @@ export function ExamsPage({
                     <div className="flex gap-1">
                       <button
                         type="button"
-                        className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#1A1E26] flex items-center justify-center text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-800 cursor-pointer transition-colors"
+                        className="w-8 h-8 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] flex items-center justify-center text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 cursor-pointer transition-colors"
                         onClick={() => void startEdit(exam)}
                         aria-label={`Edit ${exam.title}`}
                       >
@@ -1024,7 +1024,7 @@ export function ExamsPage({
                       </button>
                       <button
                         type="button"
-                        className="w-8 h-8 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#1A1E26] flex items-center justify-center text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 hover:border-red-200 dark:hover:border-red-900/60 cursor-pointer transition-colors"
+                        className="w-8 h-8 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] flex items-center justify-center text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 hover:border-red-200 dark:hover:border-red-900/60 cursor-pointer transition-colors"
                         onClick={() => void deleteExam(exam)}
                         aria-label={`Delete ${exam.title}`}
                       >
@@ -1085,10 +1085,10 @@ export function ExamsPage({
                         <span
                           className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors ${
                             active
-                              ? 'bg-white dark:bg-[#14171D] border-blue-600 dark:border-blue-500 text-blue-600 dark:text-blue-400'
+                              ? 'bg-white dark:bg-[#14171D] border-teal-700 dark:border-teal-600 text-teal-700 dark:text-teal-500'
                               : done
-                                ? 'bg-blue-600 border-blue-600 text-white'
-                                : 'bg-white dark:bg-[#14171D] border-zinc-200 dark:border-zinc-700 text-zinc-400 dark:text-zinc-500'
+                                ? 'bg-teal-700 border-teal-700 text-white'
+                                : 'bg-white dark:bg-[#14171D] border-stone-200 dark:border-stone-700 text-stone-400 dark:text-stone-500'
                           }`}
                         >
                           {done && !active ? <Check className="w-4 h-4" /> : s.n}
@@ -1096,22 +1096,22 @@ export function ExamsPage({
                         <span
                           className={`mt-1 text-[11px] font-semibold truncate w-full ${
                             active
-                              ? 'text-blue-600 dark:text-blue-400'
-                              : 'text-zinc-600 dark:text-zinc-400'
+                              ? 'text-teal-700 dark:text-teal-500'
+                              : 'text-stone-600 dark:text-stone-400'
                           }`}
                         >
                           {s.label}
                         </span>
-                        <span className="text-[10px] text-zinc-400 dark:text-zinc-500 truncate w-full hidden sm:block">
+                        <span className="text-[10px] text-stone-400 dark:text-stone-500 truncate w-full hidden sm:block">
                           {s.sub}
                         </span>
                       </button>
                     );
                   })}
                 </div>
-                <div className="mt-2 h-0.5 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                <div className="mt-2 h-0.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
                   <div
-                    className="h-full bg-blue-600 dark:bg-blue-500 rounded-full transition-all duration-300"
+                    className="h-full bg-teal-700 dark:bg-teal-600 rounded-full transition-all duration-300"
                     style={{
                       width: step === 'info' ? '33%' : step === 'questions' ? '66%' : '100%',
                     }}
@@ -1123,7 +1123,7 @@ export function ExamsPage({
               {step === 'info' && (
                 <div className="space-y-3">
                   {/* Details vs Schedule Time Selection Tab Switcher */}
-                  <div className="flex gap-1 bg-zinc-100 dark:bg-[#101318] border border-zinc-200/70 dark:border-zinc-800 p-1 rounded-xl">
+                  <div className="flex gap-1 bg-stone-100 dark:bg-[#101318] border border-stone-200/70 dark:border-stone-800 p-1 rounded-xl">
                     {(
                       [
                         { id: 'details' as const, label: 'Exam Details' },
@@ -1138,15 +1138,15 @@ export function ExamsPage({
                           onClick={() => setInfoTab(t.id)}
                           className={`relative flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 ${
                             active
-                              ? 'text-zinc-900 dark:text-zinc-100'
-                              : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                              ? 'text-stone-900 dark:text-stone-100'
+                              : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
                           }`}
                         >
                           {active && (
                             <motion.span
                               layoutId="examInfoSubTabPill"
                               transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                              className="absolute inset-0 rounded-lg bg-white dark:bg-[#1C2029] shadow-xs border border-zinc-200/70 dark:border-zinc-700/70"
+                              className="absolute inset-0 rounded-lg bg-white dark:bg-[#1C2029] shadow-xs border border-stone-200/70 dark:border-stone-700/70"
                             />
                           )}
                           <span className="relative z-10 inline-flex items-center gap-1.5">
@@ -1232,13 +1232,13 @@ export function ExamsPage({
                                 value: 'draft',
                                 label: 'Draft',
                                 description: 'Not visible to students yet',
-                                dotClassName: 'bg-zinc-400',
+                                dotClassName: 'bg-stone-400',
                               },
                               {
                                 value: 'closed',
                                 label: 'Ended',
                                 description: 'Closed to new attempts',
-                                dotClassName: 'bg-zinc-400',
+                                dotClassName: 'bg-stone-400',
                               },
                             ]}
                           />
@@ -1258,7 +1258,7 @@ export function ExamsPage({
                               {form.ends_at ? ` – ${formatScheduleCompact(form.ends_at)}` : ''}
                             </span>
                           </span>
-                          <span className="text-[11px] font-semibold text-blue-600 dark:text-blue-400 shrink-0">
+                          <span className="text-[11px] font-semibold text-teal-700 dark:text-teal-500 shrink-0">
                             Edit time →
                           </span>
                         </button>
@@ -1273,15 +1273,15 @@ export function ExamsPage({
                             onClick={() => setForm({ ...form, delivery_mode: 'telegram' })}
                             className={`rounded-lg border p-2.5 text-left transition-colors cursor-pointer ${
                               form.delivery_mode === 'telegram'
-                                ? 'border-blue-600 dark:border-blue-500 bg-blue-50/60 dark:bg-blue-950/35'
-                                : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#101318] hover:bg-zinc-50 dark:hover:bg-zinc-800/70'
+                                ? 'border-teal-700 dark:border-teal-600 bg-teal-50/60 dark:bg-teal-950/35'
+                                : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-[#101318] hover:bg-stone-50 dark:hover:bg-stone-800/70'
                             }`}
                           >
-                            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                              <Send className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />{' '}
+                            <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-900 dark:text-stone-100">
+                              <Send className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500" />{' '}
                               Telegram Mini App
                             </div>
-                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                            <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
                               Opens inside @{botUsername}
                             </p>
                           </button>
@@ -1291,15 +1291,15 @@ export function ExamsPage({
                             onClick={() => setForm({ ...form, delivery_mode: 'website' })}
                             className={`rounded-lg border p-2.5 text-left transition-colors cursor-pointer ${
                               form.delivery_mode === 'website'
-                                ? 'border-blue-600 dark:border-blue-500 bg-blue-50/60 dark:bg-blue-950/35'
-                                : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#101318] hover:bg-zinc-50 dark:hover:bg-zinc-800/70'
+                                ? 'border-teal-700 dark:border-teal-600 bg-teal-50/60 dark:bg-teal-950/35'
+                                : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-[#101318] hover:bg-stone-50 dark:hover:bg-stone-800/70'
                             }`}
                           >
-                            <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
-                              <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />{' '}
+                            <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-900 dark:text-stone-100">
+                              <Globe className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500" />{' '}
                               Website Link
                             </div>
-                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                            <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
                               Open in any browser
                             </p>
                           </button>
@@ -1347,70 +1347,70 @@ export function ExamsPage({
 
                       {/* Toggles */}
                       <div className="space-y-1.5">
-                        <label className="flex items-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 px-3 py-2 cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                        <label className="flex items-center gap-2 rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50">
                           <input
                             type="checkbox"
                             checked={form.show_solutions_after}
                             onChange={(e) =>
                               setForm({ ...form, show_solutions_after: e.target.checked })
                             }
-                            className="accent-blue-600"
+                            className="accent-teal-700"
                           />
-                          <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                          <span className="text-xs font-medium text-stone-700 dark:text-stone-200">
                             Show solutions after submission
                           </span>
                         </label>
-                        <label className="flex items-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 px-3 py-2 cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                        <label className="flex items-center gap-2 rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50">
                           <input
                             type="checkbox"
                             checked={form.allow_multiple_attempts}
                             onChange={(e) =>
                               setForm({ ...form, allow_multiple_attempts: e.target.checked })
                             }
-                            className="accent-blue-600"
+                            className="accent-teal-700"
                           />
-                          <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                          <span className="text-xs font-medium text-stone-700 dark:text-stone-200">
                             Allow multiple attempts
                           </span>
                         </label>
-                        <label className="flex items-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 px-3 py-2 cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                        <label className="flex items-center gap-2 rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50">
                           <input
                             type="checkbox"
                             checked={form.allow_practice_after_close}
                             onChange={(e) =>
                               setForm({ ...form, allow_practice_after_close: e.target.checked })
                             }
-                            className="accent-blue-600"
+                            className="accent-teal-700"
                           />
-                          <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                          <span className="text-xs font-medium text-stone-700 dark:text-stone-200">
                             Allow practice after exam closes (unranked)
                           </span>
                         </label>
                         {form.delivery_mode === 'telegram' ? (
-                          <label className="flex items-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 px-3 py-2 cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                          <label className="flex items-center gap-2 rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50">
                             <input
                               type="checkbox"
                               checked={form.send_tg_receipt}
                               onChange={(e) =>
                                 setForm({ ...form, send_tg_receipt: e.target.checked })
                               }
-                              className="accent-blue-600"
+                              className="accent-teal-700"
                             />
-                            <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                            <span className="text-xs font-medium text-stone-700 dark:text-stone-200">
                               Send Telegram score receipt via @{botUsername}
                             </span>
                           </label>
                         ) : (
-                          <label className="flex items-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 px-3 py-2 cursor-pointer hover:bg-zinc-50 dark:hover:bg-zinc-800/50">
+                          <label className="flex items-center gap-2 rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50">
                             <input
                               type="checkbox"
                               checked={form.require_roll_in_web}
                               onChange={(e) =>
                                 setForm({ ...form, require_roll_in_web: e.target.checked })
                               }
-                              className="accent-blue-600"
+                              className="accent-teal-700"
                             />
-                            <span className="text-xs font-medium text-zinc-700 dark:text-zinc-200">
+                            <span className="text-xs font-medium text-stone-700 dark:text-stone-200">
                               Require student Roll Number on website entry
                             </span>
                           </label>
@@ -1439,13 +1439,13 @@ export function ExamsPage({
                               id: 'draft' as const,
                               label: 'Draft',
                               sub: 'Not visible yet',
-                              dot: 'bg-zinc-400',
+                              dot: 'bg-stone-400',
                             },
                             {
                               id: 'closed' as const,
                               label: 'Ended',
                               sub: 'Close access',
-                              dot: 'bg-zinc-400',
+                              dot: 'bg-stone-400',
                             },
                           ] as const
                         ).map((opt) => {
@@ -1472,15 +1472,15 @@ export function ExamsPage({
                               }}
                               className={`rounded-xl border p-2.5 text-left transition-colors cursor-pointer ${
                                 active
-                                  ? 'border-blue-600 dark:border-blue-500 bg-blue-50/60 dark:bg-blue-950/35'
-                                  : 'border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#101318] hover:bg-zinc-50 dark:hover:bg-zinc-800/70'
+                                  ? 'border-teal-700 dark:border-teal-600 bg-teal-50/60 dark:bg-teal-950/35'
+                                  : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-[#101318] hover:bg-stone-50 dark:hover:bg-stone-800/70'
                               }`}
                             >
-                              <div className="flex items-center gap-1.5 text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+                              <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-900 dark:text-stone-100">
                                 <span className={`w-2 h-2 rounded-full shrink-0 ${opt.dot}`} />
                                 {opt.label}
                               </div>
-                              <div className="text-[10px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                              <div className="text-[10px] text-stone-500 dark:text-stone-400 mt-0.5">
                                 {opt.sub}
                               </div>
                             </button>
@@ -1502,18 +1502,18 @@ export function ExamsPage({
                           }
                         />
                       ) : (
-                        <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-[#101318] p-4 text-center space-y-2.5">
-                          <div className="mx-auto w-9 h-9 rounded-xl bg-white dark:bg-[#181C24] border border-zinc-200 dark:border-zinc-700 flex items-center justify-center text-zinc-500 dark:text-zinc-400">
+                        <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-[#101318] p-4 text-center space-y-2.5">
+                          <div className="mx-auto w-9 h-9 rounded-xl bg-white dark:bg-[#181C24] border border-stone-200 dark:border-stone-700 flex items-center justify-center text-stone-500 dark:text-stone-400">
                             <Clock className="w-4 h-4" />
                           </div>
-                          <div className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                          <div className="text-xs font-semibold text-stone-800 dark:text-stone-200">
                             {form.status === 'published'
                               ? 'This exam will be Live immediately after saving'
                               : form.status === 'draft'
                                 ? 'This exam will be saved as a Draft (not visible to students)'
                                 : 'This exam is marked as Ended (closed to students)'}
                           </div>
-                          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 max-w-xs mx-auto">
+                          <p className="text-[11px] text-stone-500 dark:text-stone-400 max-w-xs mx-auto">
                             Switch to Schedule to set an exact start date, time, and optional
                             auto-closing window.
                           </p>
@@ -1550,7 +1550,7 @@ export function ExamsPage({
               {step === 'questions' && (
                 <div className="space-y-3">
                   {/* 4-tab mode bar with spring indicator */}
-                  <div className="flex gap-1 bg-zinc-100 dark:bg-[#101318] border border-zinc-200/70 dark:border-zinc-800 p-1 rounded-xl">
+                  <div className="flex gap-1 bg-stone-100 dark:bg-[#101318] border border-stone-200/70 dark:border-stone-800 p-1 rounded-xl">
                     {(
                       [
                         { id: 'list', label: `List (${qs.length})` },
@@ -1570,15 +1570,15 @@ export function ExamsPage({
                           }}
                           className={`relative flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                             active
-                              ? 'text-zinc-900 dark:text-zinc-100'
-                              : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                              ? 'text-stone-900 dark:text-stone-100'
+                              : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
                           }`}
                         >
                           {active && (
                             <motion.span
                               layoutId="examQuestionModePill"
                               transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                              className="absolute inset-0 rounded-lg bg-white dark:bg-[#1C2029] shadow-xs border border-zinc-200/70 dark:border-zinc-700/70"
+                              className="absolute inset-0 rounded-lg bg-white dark:bg-[#1C2029] shadow-xs border border-stone-200/70 dark:border-stone-700/70"
                             />
                           )}
                           <span className="relative z-10">{m.label}</span>
@@ -1591,8 +1591,8 @@ export function ExamsPage({
                   {qMode === 'list' && (
                     <>
                       <div className="flex items-center justify-between">
-                        <span className="text-[13px] font-semibold text-zinc-800 dark:text-zinc-200 inline-flex items-center gap-1.5 tabular-nums">
-                          <FileText className="w-3.5 h-3.5 text-zinc-500 dark:text-zinc-400" />
+                        <span className="text-[13px] font-semibold text-stone-800 dark:text-stone-200 inline-flex items-center gap-1.5 tabular-nums">
+                          <FileText className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400" />
                           {qs.length} question{qs.length === 1 ? '' : 's'}
                         </span>
                         <div className="flex gap-1.5">
@@ -1601,7 +1601,7 @@ export function ExamsPage({
                             className={btnS + ' !py-1.5 !px-2.5 text-[11px]'}
                             onClick={() => setQMode('ocr')}
                           >
-                            <AnimatedScanIcon className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400" />{' '}
+                            <AnimatedScanIcon className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500" />{' '}
                             Scan Photo
                           </button>
                           <button
@@ -1615,20 +1615,20 @@ export function ExamsPage({
                       </div>
 
                       {qs.length === 0 ? (
-                        <p className="text-xs text-zinc-500 dark:text-zinc-400 text-center py-6">
+                        <p className="text-xs text-stone-500 dark:text-stone-400 text-center py-6">
                           No questions yet. Use{' '}
-                          <strong className="text-zinc-800 dark:text-zinc-200">Photo OCR</strong>,{' '}
-                          <strong className="text-zinc-800 dark:text-zinc-200">Manual</strong>, or{' '}
-                          <strong className="text-zinc-800 dark:text-zinc-200">JSON</strong>.
+                          <strong className="text-stone-800 dark:text-stone-200">Photo OCR</strong>,{' '}
+                          <strong className="text-stone-800 dark:text-stone-200">Manual</strong>, or{' '}
+                          <strong className="text-stone-800 dark:text-stone-200">JSON</strong>.
                         </p>
                       ) : (
                         <div className="space-y-1.5 max-h-[42vh] overflow-y-auto pr-0.5">
                           {qs.map((q, i) => (
                             <div
                               key={q.id}
-                              className="border border-zinc-200 dark:border-zinc-800 rounded-lg p-2.5 hover:border-zinc-300 dark:hover:border-zinc-700 transition-colors"
+                              className="border border-stone-200 dark:border-stone-800 rounded-lg p-2.5 hover:border-stone-300 dark:hover:border-stone-700 transition-colors"
                             >
-                              <div className="text-[11px] font-mono text-zinc-500 dark:text-zinc-400 font-semibold mb-1">
+                              <div className="text-[11px] font-mono text-stone-500 dark:text-stone-400 font-semibold mb-1">
                                 Q{i + 1} · Ans {q.correct_option}
                                 {q.question_diagram_url ? ' · Stem Diagram' : ''}
                               </div>
@@ -1637,12 +1637,12 @@ export function ExamsPage({
                                   <img
                                     src={resolveMediaUrl(q.question_diagram_url)}
                                     alt={`Q${i + 1} diagram`}
-                                    className="w-16 h-16 object-contain rounded-md border border-zinc-200 dark:border-zinc-700 bg-white shrink-0"
+                                    className="w-16 h-16 object-contain rounded-md border border-stone-200 dark:border-stone-700 bg-white shrink-0"
                                   />
                                 ) : null}
                                 <MathText
                                   text={q.question_text}
-                                  className="text-xs font-medium text-zinc-900 dark:text-zinc-100 line-clamp-3 min-w-0 flex-1"
+                                  className="text-xs font-medium text-stone-900 dark:text-stone-100 line-clamp-3 min-w-0 flex-1"
                                 />
                               </div>
                               <div className="flex gap-1.5 mt-2">
@@ -1705,21 +1705,21 @@ export function ExamsPage({
                         }}
                         className={`rounded-xl border border-dashed p-4 text-center transition-colors ${
                           dragOverOcr
-                            ? 'border-blue-500 bg-blue-50/70 dark:bg-blue-950/35'
-                            : 'border-zinc-300 dark:border-zinc-700 bg-zinc-50 dark:bg-[#101318]'
+                            ? 'border-teal-600 bg-teal-50/70 dark:bg-teal-950/35'
+                            : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-[#101318]'
                         }`}
                       >
-                        <div className="mx-auto w-10 h-10 rounded-xl bg-white dark:bg-zinc-800/90 border border-zinc-200/80 dark:border-zinc-700 flex items-center justify-center text-blue-600 dark:text-blue-400 mb-2 shadow-xs">
+                        <div className="mx-auto w-10 h-10 rounded-xl bg-white dark:bg-stone-800/90 border border-stone-200/80 dark:border-stone-700 flex items-center justify-center text-teal-700 dark:text-teal-500 mb-2 shadow-xs">
                           <AnimatedScanIcon scanning={ocrBusy} className="w-5 h-5" />
                         </div>
                         {ocrBusy ? (
                           <div className="space-y-1.5">
-                            <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200 tabular-nums">
+                            <p className="text-xs font-semibold text-stone-800 dark:text-stone-200 tabular-nums">
                               Scanning exam pages ({ocrDoneCount}/{ocrQueue.length})…
                             </p>
-                            <div className="h-1.5 w-full max-w-[220px] mx-auto rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                            <div className="h-1.5 w-full max-w-[220px] mx-auto rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
                               <div
-                                className="h-full rounded-full bg-blue-600 dark:bg-blue-500 transition-all duration-300"
+                                className="h-full rounded-full bg-teal-700 dark:bg-teal-600 transition-all duration-300"
                                 style={{
                                   width: ocrQueue.length
                                     ? `${Math.max(15, Math.round((ocrDoneCount / ocrQueue.length) * 100))}%`
@@ -1727,16 +1727,16 @@ export function ExamsPage({
                                 }}
                               />
                             </div>
-                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                            <p className="text-[11px] text-stone-500 dark:text-stone-400">
                               Extracting LaTeX formulas, options, answer keys, and diagram boxes.
                             </p>
                           </div>
                         ) : (
                           <>
-                            <p className="text-xs font-semibold text-zinc-800 dark:text-zinc-200">
+                            <p className="text-xs font-semibold text-stone-800 dark:text-stone-200">
                               Drop photos or PDFs here, or paste screenshot (Ctrl+V)
                             </p>
-                            <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5">
+                            <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
                               Supports PNG, JPG, WebP &amp; PDF · extracts LaTeX math and diagram crops.
                             </p>
                           </>
@@ -1748,16 +1748,16 @@ export function ExamsPage({
                           {ocrQueue.map((item) => (
                             <li
                               key={item.id}
-                              className="flex items-center gap-2 rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#101318] px-2.5 py-2 text-[11px]"
+                              className="flex items-center gap-2 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#101318] px-2.5 py-2 text-[11px]"
                             >
-                              <span className="truncate flex-1 font-medium text-zinc-700 dark:text-zinc-200">
+                              <span className="truncate flex-1 font-medium text-stone-700 dark:text-stone-200">
                                 {item.name}
                               </span>
                               {item.status === 'pending' && (
-                                <span className="text-zinc-400 dark:text-zinc-500">Queued</span>
+                                <span className="text-stone-400 dark:text-stone-500">Queued</span>
                               )}
                               {item.status === 'running' && (
-                                <span className="text-blue-600 dark:text-blue-400 font-semibold">
+                                <span className="text-teal-700 dark:text-teal-500 font-semibold">
                                   Scanning…
                                 </span>
                               )}
@@ -1779,7 +1779,7 @@ export function ExamsPage({
                                         <button
                                           type="button"
                                           onClick={() => setWorkbenchItem(item)}
-                                          className="px-2 py-0.5 rounded-md bg-blue-600 text-white font-semibold text-[10px] hover:bg-blue-700 cursor-pointer"
+                                          className="px-2 py-0.5 rounded-md bg-teal-700 text-white font-semibold text-[10px] hover:bg-teal-800 cursor-pointer"
                                         >
                                           Review &amp; Crop
                                         </button>
@@ -1795,7 +1795,7 @@ export function ExamsPage({
                                   </span>
                                   <button
                                     type="button"
-                                    className="underline text-blue-600 dark:text-blue-400 cursor-pointer"
+                                    className="underline text-teal-700 dark:text-teal-500 cursor-pointer"
                                     onClick={() => void processOcrItem(item, ocrGenerationRef.current)}
                                   >
                                     Retry
@@ -1837,10 +1837,10 @@ export function ExamsPage({
                     <div className="space-y-2.5">
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+                          <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">
                             Question (supports $LaTeX$)
                           </span>
-                          <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-blue-600 dark:text-blue-400 hover:underline cursor-pointer">
+                          <label className="inline-flex items-center gap-1 text-[11px] font-semibold text-teal-700 dark:text-teal-500 hover:underline cursor-pointer">
                             <ImageIcon className="w-3 h-3" />
                             {uploadingImg
                               ? 'Uploading…'
@@ -1863,7 +1863,7 @@ export function ExamsPage({
                         </div>
 
                         {editQ.question_diagram_url && (
-                          <div className="mb-2 relative rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white p-2 flex items-center justify-center">
+                          <div className="mb-2 relative rounded-lg border border-stone-200 dark:border-stone-700 bg-white p-2 flex items-center justify-center">
                             <img
                               src={resolveMediaUrl(editQ.question_diagram_url)}
                               alt="Question diagram"
@@ -1872,7 +1872,7 @@ export function ExamsPage({
                             <button
                               type="button"
                               onClick={() => setEditQ({ ...editQ, question_diagram_url: null })}
-                              className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-white border border-zinc-200 flex items-center justify-center text-red-600 cursor-pointer"
+                              className="absolute top-1.5 right-1.5 w-6 h-6 rounded-full bg-white border border-stone-200 flex items-center justify-center text-red-600 cursor-pointer"
                               aria-label="Remove diagram"
                             >
                               <X className="w-3 h-3" />
@@ -1889,10 +1889,10 @@ export function ExamsPage({
                           }
                         />
                         {editQ.question_text.includes('$') && (
-                          <div className="mt-1 rounded-lg bg-zinc-50 dark:bg-[#101318] border border-zinc-200 dark:border-zinc-800 px-2.5 py-1.5">
+                          <div className="mt-1 rounded-lg bg-stone-50 dark:bg-[#101318] border border-stone-200 dark:border-stone-800 px-2.5 py-1.5">
                             <MathText
                               text={editQ.question_text}
-                              className="text-xs text-zinc-900 dark:text-zinc-100"
+                              className="text-xs text-stone-900 dark:text-stone-100"
                             />
                           </div>
                         )}
@@ -1900,10 +1900,10 @@ export function ExamsPage({
 
                       <div>
                         <div className="flex items-center justify-between mb-1">
-                          <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+                          <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">
                             Options
                           </span>
-                          <span className="text-[10px] text-zinc-400 dark:text-zinc-500">
+                          <span className="text-[10px] text-stone-400 dark:text-stone-500">
                             Tap row to select correct answer
                           </span>
                         </div>
@@ -1930,20 +1930,20 @@ export function ExamsPage({
                                 className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-1.5 cursor-pointer transition-colors ${
                                   selected
                                     ? 'border-emerald-500 dark:border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/35'
-                                    : 'border-zinc-200 dark:border-zinc-700/90 bg-white dark:bg-[#101318]'
+                                    : 'border-stone-200 dark:border-stone-700/90 bg-white dark:bg-[#101318]'
                                 }`}
                               >
                                 <span
                                   className={`shrink-0 w-6 h-6 rounded-md text-[11px] font-mono font-bold flex items-center justify-center ${
                                     selected
                                       ? 'bg-emerald-600 text-white'
-                                      : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400'
+                                      : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400'
                                   }`}
                                 >
                                   {L}
                                 </span>
                                 <input
-                                  className="flex-1 min-w-0 bg-transparent border-0 outline-none text-xs text-zinc-900 dark:text-zinc-100 placeholder:text-zinc-400 dark:placeholder:text-zinc-500"
+                                  className="flex-1 min-w-0 bg-transparent border-0 outline-none text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500"
                                   value={editQ[field]}
                                   placeholder={`Option ${L}`}
                                   onClick={(e) => e.stopPropagation()}
@@ -1955,7 +1955,7 @@ export function ExamsPage({
                                   className={`shrink-0 w-4 h-4 rounded-full border-2 flex items-center justify-center ${
                                     selected
                                       ? 'border-emerald-600 dark:border-emerald-500'
-                                      : 'border-zinc-300 dark:border-zinc-600'
+                                      : 'border-stone-300 dark:border-stone-600'
                                   }`}
                                 >
                                   {selected ? (
@@ -2005,7 +2005,7 @@ export function ExamsPage({
                   {/* JSON MODE */}
                   {qMode === 'json' && (
                     <div className="space-y-2.5">
-                      <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+                      <p className="text-[11px] text-stone-500 dark:text-stone-400">
                         Paste a JSON array with <code className="font-mono">question_text</code>,{' '}
                         <code className="font-mono">option_a..d</code> (or{' '}
                         <code className="font-mono">options[]</code>), and{' '}
@@ -2042,14 +2042,14 @@ export function ExamsPage({
               {step === 'review' && (
                 <div className="space-y-3">
                   <div className={card + ' p-3.5 space-y-1 text-xs'}>
-                    <div className="font-bold text-sm text-zinc-900 dark:text-zinc-100">
+                    <div className="font-bold text-sm text-stone-900 dark:text-stone-100">
                       {form.title || '(Untitled)'}
                     </div>
-                    <div className="text-zinc-500 dark:text-zinc-400 tabular-nums">
+                    <div className="text-stone-500 dark:text-stone-400 tabular-nums">
                       {form.delivery_mode === 'telegram' ? 'Telegram Mini App' : 'Website Link'} ·{' '}
                       {form.duration_minutes} min · +{form.positive_marks} / -{form.negative_marks}
                     </div>
-                    <div className="pt-1 flex flex-wrap items-center gap-2 text-zinc-600 dark:text-zinc-300 tabular-nums">
+                    <div className="pt-1 flex flex-wrap items-center gap-2 text-stone-600 dark:text-stone-300 tabular-nums">
                       <Badge s={form.status} />
                       <span aria-hidden="true">·</span>
                       <span className="font-semibold">
@@ -2065,9 +2065,9 @@ export function ExamsPage({
                         </span>
                       </div>
                     )}
-                    <div className="pt-0.5 text-[11px] text-zinc-500 dark:text-zinc-400">
+                    <div className="pt-0.5 text-[11px] text-stone-500 dark:text-stone-400">
                       After close:{' '}
-                      <span className="font-semibold text-zinc-700 dark:text-zinc-200">
+                      <span className="font-semibold text-stone-700 dark:text-stone-200">
                         {form.allow_practice_after_close
                           ? 'Open for unranked practice'
                           : 'Strictly closed'}
@@ -2079,23 +2079,23 @@ export function ExamsPage({
                     {qs.map((q, i) => (
                       <div
                         key={q.id}
-                        className="border border-zinc-200 dark:border-zinc-800 rounded-lg p-2.5 text-xs"
+                        className="border border-stone-200 dark:border-stone-800 rounded-lg p-2.5 text-xs"
                       >
-                        <div className="font-mono font-semibold text-zinc-400 dark:text-zinc-500 text-[10px] mb-1">
+                        <div className="font-mono font-semibold text-stone-400 dark:text-stone-500 text-[10px] mb-1">
                           Q{i + 1}
                         </div>
                         {q.question_diagram_url && (
                           <img
                             src={resolveMediaUrl(q.question_diagram_url)}
                             alt={`Q${i + 1} diagram`}
-                            className="max-h-24 object-contain rounded border border-zinc-200 dark:border-zinc-700 mb-1.5 bg-white p-1"
+                            className="max-h-24 object-contain rounded border border-stone-200 dark:border-stone-700 mb-1.5 bg-white p-1"
                           />
                         )}
                         <MathText
                           text={q.question_text}
-                          className="font-medium text-zinc-900 dark:text-zinc-100"
+                          className="font-medium text-stone-900 dark:text-stone-100"
                         />
-                        <div className="mt-1.5 space-y-0.5 text-[11px] text-zinc-600 dark:text-zinc-400">
+                        <div className="mt-1.5 space-y-0.5 text-[11px] text-stone-600 dark:text-stone-400">
                           {(['A', 'B', 'C', 'D'] as OptionLetter[]).map((L) => {
                             const text = q[
                               `option_${L.toLowerCase()}` as
@@ -2114,7 +2114,7 @@ export function ExamsPage({
                                     : ''
                                 }`}
                               >
-                                <span className="w-4 h-4 rounded bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-[10px] font-mono font-bold shrink-0">
+                                <span className="w-4 h-4 rounded bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-[10px] font-mono font-bold shrink-0">
                                   {L}
                                 </span>
                                 <MathText text={text || '—'} inline />

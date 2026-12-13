@@ -86,7 +86,7 @@ export function RadialGauge({
     clamped >= 75
       ? 'stroke-emerald-600 dark:stroke-emerald-400'
       : clamped >= 50
-        ? 'stroke-blue-600 dark:stroke-blue-400'
+        ? 'stroke-teal-700 dark:stroke-teal-500'
         : clamped >= 35
           ? 'stroke-amber-500 dark:stroke-amber-400'
           : 'stroke-rose-500 dark:stroke-rose-400';
@@ -100,7 +100,7 @@ export function RadialGauge({
           r={radius}
           fill="none"
           strokeWidth={strokeWidth}
-          className="stroke-zinc-100 dark:stroke-zinc-800/90"
+          className="stroke-stone-100 dark:stroke-stone-800/90"
         />
         <motion.circle
           cx={size / 2}
@@ -117,10 +117,10 @@ export function RadialGauge({
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        <span className="text-base font-bold tracking-tight text-zinc-900 dark:text-zinc-100 leading-none">
+        <span className="text-base font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-none">
           <AnimatedCounter value={clamped} suffix="%" />
         </span>
-        <span className="text-[9px] font-medium text-zinc-500 dark:text-zinc-400 mt-0.5">
+        <span className="text-[9px] font-medium text-stone-500 dark:text-stone-400 mt-0.5">
           {label}
         </span>
       </div>
@@ -132,7 +132,7 @@ const BUCKET_BAR_CLASS: Record<ScoreBucket['tone'], string> = {
   rose: 'bg-rose-500/85 dark:bg-rose-500/80',
   amber: 'bg-amber-500/85 dark:bg-amber-400/85',
   sky: 'bg-sky-500/85 dark:bg-sky-400/85',
-  blue: 'bg-blue-600 dark:bg-blue-500',
+  blue: 'bg-teal-700 dark:bg-teal-600',
   emerald: 'bg-emerald-600 dark:bg-emerald-500',
 };
 
@@ -151,8 +151,8 @@ export function ScoreDistributionChart({
   return (
     <div className="flex-1 min-w-0">
       <div className="flex items-center justify-between mb-2">
-        <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">{title}</span>
-        <span className="text-[10px] text-zinc-400 dark:text-zinc-500 tabular-nums">
+        <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">{title}</span>
+        <span className="text-[10px] text-stone-400 dark:text-stone-500 tabular-nums">
           % bands
         </span>
       </div>
@@ -165,10 +165,10 @@ export function ScoreDistributionChart({
               className="flex flex-col items-center justify-end h-full group"
               title={`${bucket.range}: ${bucket.count} (${bucket.pct}%)`}
             >
-              <span className="h-3.5 text-[9px] font-mono font-semibold text-zinc-500 dark:text-zinc-400 mb-0.5 tabular-nums leading-none flex items-center">
+              <span className="h-3.5 text-[9px] font-mono font-semibold text-stone-500 dark:text-stone-400 mb-0.5 tabular-nums leading-none flex items-center">
                 {bucket.count > 0 ? bucket.count : '\u00A0'}
               </span>
-              <div className="w-full flex-1 flex items-end bg-zinc-100/80 dark:bg-zinc-800/70 rounded-md overflow-hidden">
+              <div className="w-full flex-1 flex items-end bg-stone-100/80 dark:bg-stone-800/70 rounded-md overflow-hidden">
                 <motion.div
                   initial={{ scaleY: 0 }}
                   animate={{ scaleY: heightRatio }}
@@ -181,11 +181,11 @@ export function ScoreDistributionChart({
                   className={`w-full h-full rounded-t-md ${
                     bucket.count > 0
                       ? BUCKET_BAR_CLASS[bucket.tone]
-                      : 'bg-zinc-200/70 dark:bg-zinc-700/40'
+                      : 'bg-stone-200/70 dark:bg-stone-700/40'
                   }`}
                 />
               </div>
-              <span className="text-[9px] font-mono text-zinc-500 dark:text-zinc-400 mt-1 tabular-nums leading-none">
+              <span className="text-[9px] font-mono text-stone-500 dark:text-stone-400 mt-1 tabular-nums leading-none">
                 {bucket.label}
               </span>
             </div>
@@ -213,16 +213,16 @@ export function ChannelSplitBar({
   return (
     <div className="space-y-1.5">
       <div className="flex items-center justify-between text-[11px] tabular-nums">
-        <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-300">
-          <span className="w-2 h-2 rounded-full bg-blue-600 dark:bg-blue-500" />
-          Telegram <span className="font-mono text-zinc-500 dark:text-zinc-400">{telegram}</span>
+        <span className="inline-flex items-center gap-1.5 font-medium text-stone-700 dark:text-stone-300">
+          <span className="w-2 h-2 rounded-full bg-teal-700 dark:bg-teal-600" />
+          Telegram <span className="font-mono text-stone-500 dark:text-stone-400">{telegram}</span>
         </span>
-        <span className="inline-flex items-center gap-1.5 font-medium text-zinc-700 dark:text-zinc-300">
-          Website <span className="font-mono text-zinc-500 dark:text-zinc-400">{website}</span>
+        <span className="inline-flex items-center gap-1.5 font-medium text-stone-700 dark:text-stone-300">
+          Website <span className="font-mono text-stone-500 dark:text-stone-400">{website}</span>
           <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
         </span>
       </div>
-      <div className="h-2 w-full rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden flex">
+      <div className="h-2 w-full rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden flex">
         {total > 0 ? (
           <>
             <motion.div
@@ -230,7 +230,7 @@ export function ChannelSplitBar({
               animate={{ scaleX: 1 }}
               transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
               style={{ width: `${tgPct}%`, transformOrigin: 'left' }}
-              className="h-full bg-blue-600 dark:bg-blue-500"
+              className="h-full bg-teal-700 dark:bg-teal-600"
             />
             <motion.div
               initial={{ scaleX: 0 }}
@@ -259,7 +259,7 @@ export function AccuracyBar({ percentage, delay = 0 }: { percentage: number; del
         : 'bg-rose-500 dark:bg-rose-500';
 
   return (
-    <div className="h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+    <div className="h-1.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
       <motion.div
         initial={{ scaleX: 0 }}
         animate={{ scaleX: clamped / 100 }}

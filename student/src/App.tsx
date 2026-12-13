@@ -16,7 +16,7 @@ import {
 } from './api';
 import { BootLoadingScreen } from './components/LoadingSkeleton';
 import { Navigation } from './components/Navigation';
-import { TabSkeleton } from './components/TabSkeleton';
+import { TabSkeleton, type SkeletonVariant } from './components/TabSkeleton';
 import { ConfirmModal } from './components/ConfirmModal';
 import { TelegramOnlyGate } from './components/TelegramOnlyGate';
 
@@ -57,10 +57,10 @@ const ResultsScreen = lazy(() =>
   import('./components/screens/ResultsScreen').then((m) => ({ default: m.ResultsScreen }))
 );
 
-function ScreenFallback() {
+function ScreenFallback({ variant = 'home' }: { variant?: SkeletonVariant }) {
   return (
     <div role="status" aria-label="Loading">
-      <TabSkeleton />
+      <TabSkeleton variant={variant} />
     </div>
   );
 }
@@ -717,7 +717,7 @@ export default function App() {
   // Focused Fullscreen Exam Flows (no bottom nav clutter)
   if (screen === 'live-exam' && activeSession) {
     return (
-      <Suspense fallback={<ScreenFallback />}>
+      <Suspense fallback={<ScreenFallback variant="live-exam" />}>
       <LiveExamScreen
         key={activeSession.attemptId}
         session={activeSession}
@@ -747,7 +747,7 @@ export default function App() {
 
   if (screen === 'exam-review' && activeSession) {
     return (
-      <Suspense fallback={<ScreenFallback />}>
+      <Suspense fallback={<ScreenFallback variant="exam-review" />}>
       <>
       {submitError && (
         <div
@@ -828,7 +828,7 @@ export default function App() {
 
     const matchingSaved = loadSavedAttempt(selectedExam.public_code);
     return (
-      <Suspense fallback={<ScreenFallback />}>
+      <Suspense fallback={<ScreenFallback variant="exam-details" />}>
       <ExamDetailsScreen
         key={selectedExam.public_code}
         exam={selectedExam}
@@ -850,7 +850,7 @@ export default function App() {
       results.find((r) => r.attemptId === selectedResultId) || results[0];
     if (targetResult) {
       return (
-        <Suspense fallback={<ScreenFallback />}>
+        <Suspense fallback={<ScreenFallback variant="answers" />}>
         <AnswersScreen
           result={targetResult}
           bookmarkedIds={bookmarkedIds}
@@ -899,7 +899,7 @@ export default function App() {
             animate={{ opacity: 1, y: 0 }}
             transition={{ duration: 0.18, ease: 'easeOut' }}
           >
-          <Suspense fallback={<ScreenFallback />}>
+          <Suspense fallback={<ScreenFallback variant={screen as SkeletonVariant} />}>
           {screen === 'home' && (
             <HomeScreen
               exams={exams}

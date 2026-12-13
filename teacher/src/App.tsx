@@ -1,4 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { PageSkeleton } from './components/ui/Skeletons';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import {
@@ -37,11 +38,7 @@ const TelegramReviewPage = lazy(() =>
 );
 
 function PageFallback() {
-  return (
-    <div className="flex items-center justify-center py-16">
-      <div className="w-6 h-6 border-2 border-blue-600 dark:border-blue-500 border-t-transparent rounded-full animate-spin" />
-    </div>
-  );
+  return <PageSkeleton />;
 }
 import type { Batch, Exam, OverviewResponse, TeacherProfile } from './types';
 
@@ -331,8 +328,10 @@ export default function App() {
             path="/*"
             element={
               booting ? (
-                <div className="min-h-dvh flex items-center justify-center bg-[#F5F6F8] dark:bg-[#0B0D10]">
-                  <div className="w-7 h-7 border-2 border-blue-600 dark:border-blue-500 border-t-transparent rounded-full animate-spin" />
+                <div className="min-h-dvh bg-[#FAF9F6] dark:bg-[#0B0D10] px-3 sm:px-5 py-6">
+                  <div className="max-w-3xl mx-auto">
+                    <PageSkeleton label="Loading PrimeQuiz Teacher Portal" />
+                  </div>
                 </div>
               ) : teacher ? (
                 <AuthenticatedWorkspace

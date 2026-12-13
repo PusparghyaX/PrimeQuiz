@@ -235,7 +235,7 @@ export function AnimatedScanIcon({
         y1="12"
         x2="18"
         y2="12"
-        className={scanning ? 'animate-scan-line stroke-blue-600 dark:stroke-blue-400' : ''}
+        className={scanning ? 'animate-scan-line stroke-teal-700 dark:stroke-teal-500' : ''}
       />
     </svg>
   );

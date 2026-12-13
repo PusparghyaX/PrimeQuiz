@@ -61,26 +61,10 @@ export function BootLoadingScreen({
           initial={reducedMotion ? false : { opacity: 0, scale: 0.7, y: 14 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ type: 'spring', stiffness: 260, damping: 19 }}
-          className="mb-6 flex h-20 w-20 items-center justify-center rounded-[22px] bg-teal-600/90 shadow-[0_18px_45px_-12px_rgba(45,212,191,0.55)] ring-1 ring-white/25 backdrop-blur-sm"
+          className="mb-6 h-20 w-20 overflow-hidden rounded-[22px] shadow-[0_18px_45px_-12px_rgba(99,102,241,0.65)] ring-1 ring-white/25"
           aria-hidden="true"
         >
-          <svg viewBox="0 0 24 24" className="h-11 w-11 text-white" fill="none">
-            <path
-              d="M7 5.5h5.2a4.3 4.3 0 0 1 0 8.6H7V5.5Z"
-              stroke="currentColor"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-            <path d="M7 14.1V19" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" />
-            <path
-              d="m14.5 16.5 1.8 1.8 3.4-3.6"
-              stroke="#99f6e4"
-              strokeWidth="2.1"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-            />
-          </svg>
+          <img src="/icon.svg" alt="" className="h-full w-full object-cover" draggable={false} />
         </motion.div>
 
         {reducedMotion ? (

@@ -136,10 +136,10 @@ export function SettingsPage({
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-bold tracking-tight text-zinc-900 dark:text-zinc-100">
+        <h1 className="text-lg font-bold tracking-tight text-stone-900 dark:text-stone-100">
           Settings
         </h1>
-        <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
+        <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
           Teacher profile, appearance &amp; student delivery channels
         </p>
       </div>
@@ -154,7 +154,7 @@ export function SettingsPage({
               id="settings-email"
               className={
                 inp +
-                ' bg-zinc-50 dark:bg-zinc-900/60 text-zinc-500 dark:text-zinc-400 cursor-not-allowed'
+                ' bg-stone-50 dark:bg-stone-900/60 text-stone-500 dark:text-stone-400 cursor-not-allowed'
               }
               value={teacher.email}
               disabled
@@ -174,7 +174,7 @@ export function SettingsPage({
           <div>
             <label className={labelReq} htmlFor="settings-institute">Institute / Coaching name</label>
             <div className="relative">
-              <Building2 className="w-3.5 h-3.5 text-zinc-400 dark:text-zinc-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Building2 className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="settings-institute"
                 className={inp + ' pl-9'}
@@ -255,30 +255,30 @@ export function SettingsPage({
       {/* Delivery Channels */}
       <div className="space-y-2">
         <SectionTitle icon={<Send className="w-3.5 h-3.5" />} title="Delivery Channels" />
-        <div className={card + ' divide-y divide-zinc-100 dark:divide-zinc-800 text-xs'}>
+        <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800 text-xs'}>
           <div className="p-4 flex items-start gap-3">
-            <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 flex items-center justify-center shrink-0 mt-0.5">
+            <div className="w-8 h-8 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 flex items-center justify-center shrink-0 mt-0.5">
               <Send className="w-3.5 h-3.5" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="font-semibold text-zinc-900 dark:text-zinc-100">
+              <div className="font-semibold text-stone-900 dark:text-stone-100">
                 Telegram Mini App
               </div>
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono mt-0.5 break-all">
+              <div className="text-[11px] text-stone-500 dark:text-stone-400 font-mono mt-0.5 break-all">
                 https://t.me/{botUsername}/{appShortName}?startapp=exam_&lt;code&gt;
               </div>
             </div>
           </div>
 
           <div className="p-4 flex items-start gap-3">
-            <div className="w-8 h-8 rounded-lg bg-zinc-100 dark:bg-zinc-800 text-zinc-700 dark:text-zinc-300 flex items-center justify-center shrink-0 mt-0.5">
+            <div className="w-8 h-8 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 flex items-center justify-center shrink-0 mt-0.5">
               <Globe className="w-3.5 h-3.5" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="font-semibold text-zinc-900 dark:text-zinc-100">
+              <div className="font-semibold text-stone-900 dark:text-stone-100">
                 Open Website Exam Link
               </div>
-              <div className="text-[11px] text-zinc-500 dark:text-zinc-400 font-mono mt-0.5 break-all">
+              <div className="text-[11px] text-stone-500 dark:text-stone-400 font-mono mt-0.5 break-all">
                 {window.location.origin}/exam/&lt;code&gt;
               </div>
             </div>
@@ -322,30 +322,30 @@ export function SettingsPage({
             className="absolute inset-0 bg-black/50 backdrop-blur-[1px]"
             onClick={() => !deletingAccount && setDeleteModalOpen(false)}
           />
-          <div ref={deleteModalRef} className="relative w-full max-w-sm rounded-xl bg-white dark:bg-[#14171D] border border-zinc-200 dark:border-zinc-800 p-5 shadow-2xl space-y-4">
+          <div ref={deleteModalRef} className="relative w-full max-w-sm rounded-xl bg-white dark:bg-[#14171D] border border-stone-200 dark:border-stone-800 p-5 shadow-2xl space-y-4">
             <div className="flex items-start gap-3">
               <div className="w-9 h-9 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-4.5 h-4.5" />
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-zinc-100">
+                <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">
                   Delete your account?
                 </h3>
-                <p className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed mt-1">
+                <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed mt-1">
                   This permanently deletes your account and everything in it:
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => !deletingAccount && setDeleteModalOpen(false)}
-                className="text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 p-0.5 cursor-pointer"
+                className="text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 p-0.5 cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <ul className="text-xs text-zinc-600 dark:text-zinc-400 leading-relaxed list-disc pl-5 space-y-0.5">
+            <ul className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed list-disc pl-5 space-y-0.5">
               <li>All batches and enrolled students</li>
               <li>All exams, questions and diagram images</li>
               <li>All results and student attempts</li>
@@ -361,7 +361,7 @@ export function SettingsPage({
                 onChange={(e) => setDeleteAgreed(e.target.checked)}
                 className="mt-0.5 w-4 h-4 rounded accent-red-600 cursor-pointer"
               />
-              <span className="text-xs text-zinc-700 dark:text-zinc-300 leading-relaxed">
+              <span className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
                 I understand that my account and all its data will be permanently
                 deleted, and I agree to continue.
               </span>
@@ -370,7 +370,7 @@ export function SettingsPage({
             <div className="space-y-1.5">
               <label
                 htmlFor="delete-account-confirm"
-                className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300"
+                className="text-[11px] font-semibold text-stone-700 dark:text-stone-300"
               >
                 Type <span className="font-mono font-bold text-red-600 dark:text-red-400">DELETE</span> to confirm
               </label>
@@ -390,7 +390,7 @@ export function SettingsPage({
                 type="button"
                 onClick={() => setDeleteModalOpen(false)}
                 disabled={deletingAccount}
-                className="flex-1 rounded-lg border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#1A1E26] hover:bg-zinc-50 dark:hover:bg-zinc-800 py-2 text-xs font-semibold text-zinc-700 dark:text-zinc-200 cursor-pointer disabled:opacity-60"
+                className="flex-1 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-stone-50 dark:hover:bg-stone-800 py-2 text-xs font-semibold text-stone-700 dark:text-stone-200 cursor-pointer disabled:opacity-60"
               >
                 Cancel
               </button>

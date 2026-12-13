@@ -1,0 +1,289 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1000" height="1000">
+  <defs>
+    <!-- Background Gradient -->
+    <radialGradient id="bgGrad" cx="48%" cy="42%" r="65%" fx="48%" fy="42%">
+      <stop offset="0%" stop-color="#050b3d"/>
+      <stop offset="55%" stop-color="#020630"/>
+      <stop offset="100%" stop-color="#010324"/>
+    </radialGradient>
+
+    <!-- Subtle Glow behind the P & Swoosh -->
+    <radialGradient id="centerGlow" cx="55%" cy="55%" r="45%">
+      <stop offset="0%" stop-color="#1c278f" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="#020630" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Outer Icon Border Gradient -->
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#3b2bff"/>
+      <stop offset="35%" stop-color="#1d28d8"/>
+      <stop offset="70%" stop-color="#2b1ef5"/>
+      <stop offset="100%" stop-color="#1e22ff"/>
+    </linearGradient>
+
+    <!-- Faint Background Orbital Arcs -->
+    <linearGradient id="topArcGrad" x1="15%" y1="80%" x2="85%" y2="15%">
+      <stop offset="0%" stop-color="#091d78" stop-opacity="0.1"/>
+      <stop offset="45%" stop-color="#1338b8" stop-opacity="0.75"/>
+      <stop offset="100%" stop-color="#081a66" stop-opacity="0"/>
+    </linearGradient>
+
+    <linearGradient id="bottomArcGrad" x1="10%" y1="90%" x2="90%" y2="10%">
+      <stop offset="0%" stop-color="#081a66" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#1036b8" stop-opacity="0.8"/>
+      <stop offset="100%" stop-color="#091d78" stop-opacity="0.1"/>
+    </linearGradient>
+
+    <!-- Checklist Card Gradient -->
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="65%" stop-color="#ece8ff"/>
+      <stop offset="100%" stop-color="#cfc6fb"/>
+    </linearGradient>
+
+    <!-- Main Letter P Gradient (continuous across upper body and lower tail) -->
+    <linearGradient id="pGrad" gradientUnits="userSpaceOnUse" x1="420" y1="205" x2="540" y2="835">
+      <stop offset="0%" stop-color="#ffffff"/>
+      <stop offset="42%" stop-color="#f7f5ff"/>
+      <stop offset="75%" stop-color="#ded7fe"/>
+      <stop offset="100%" stop-color="#c6bbfc"/>
+    </linearGradient>
+
+    <!-- Main Checkmark Gradient -->
+    <linearGradient id="checkGrad" x1="0%" y1="20%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#c94bff"/>
+      <stop offset="45%" stop-color="#8b28ff"/>
+      <stop offset="100%" stop-color="#7c1eff"/>
+    </linearGradient>
+
+    <!-- Spark Rays Gradient -->
+    <linearGradient id="sparkGrad" x1="0%" y1="100%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7c28ff"/>
+      <stop offset="60%" stop-color="#b43eff"/>
+      <stop offset="100%" stop-color="#df58ff"/>
+    </linearGradient>
+
+    <!-- Sweeping Swoosh Gradient -->
+    <linearGradient id="swooshGrad" x1="8%" y1="75%" x2="92%" y2="38%">
+      <stop offset="0%" stop-color="#d940ff"/>
+      <stop offset="18%" stop-color="#a224ff"/>
+      <stop offset="45%" stop-color="#4e63ff"/>
+      <stop offset="72%" stop-color="#1ab2ff"/>
+      <stop offset="100%" stop-color="#16e7ff"/>
+    </linearGradient>
+
+    <!-- Bar Chart Gradient -->
+    <linearGradient id="barGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1ce6ff"/>
+      <stop offset="55%" stop-color="#129eff"/>
+      <stop offset="100%" stop-color="#0f53ff"/>
+    </linearGradient>
+
+    <!-- Bar Chart Underline Gradient -->
+    <linearGradient id="barLineGrad" x1="0%" y1="50%" x2="100%" y2="50%">
+      <stop offset="0%" stop-color="#0f53ff" stop-opacity="0"/>
+      <stop offset="45%" stop-color="#16a2ff" stop-opacity="0.95"/>
+      <stop offset="85%" stop-color="#1ee6ff" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#16a2ff" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Clip Path for Rounded App Icon -->
+    <clipPath id="iconClip">
+      <rect x="4" y="4" width="992" height="992" rx="278" ry="278"/>
+    </clipPath>
+
+    <!-- Clip Path so Checklist Card tucks cleanly behind the P stem -->
+    <clipPath id="cardClip">
+      <polygon points="0,0 325,0 294,690 0,690"/>
+    </clipPath>
+  </defs>
+
+  <!-- 1. ICON BACKGROUND -->
+  <g id="background" clip-path="url(#iconClip)">
+    <rect x="0" y="0" width="1000" height="1000" fill="url(#bgGrad)"/>
+    <rect x="0" y="0" width="1000" height="1000" fill="url(#centerGlow)"/>
+  </g>
+
+  <!-- 2. FAINT BACKGROUND ORBITAL ARCS -->
+  <g id="background-arcs" clip-path="url(#iconClip)">
+    <!-- Top-left arc -->
+    <path d="M 85 370
+             C 110 185, 295 55, 515 68
+             C 575 72, 625 88, 668 112
+             C 618 93, 560 83, 498 85
+             C 305 90, 145 205, 92 370 Z"
+          fill="url(#topArcGrad)"/>
+    <!-- Bottom-right arc -->
+    <path d="M 936 530
+             C 942 740, 775 918, 520 920
+             C 455 920, 395 908, 355 894
+             C 405 903, 465 906, 528 900
+             C 752 878, 912 720, 936 530 Z"
+          fill="url(#bottomArcGrad)"/>
+  </g>
+
+  <!-- 3. CHECKLIST CARD (LEFT, TILTED BEHIND THE P) -->
+  <g id="checklist-card" clip-path="url(#cardClip)">
+    <g transform="translate(230, 445) rotate(-17.8)">
+      <!-- Card Body -->
+      <rect x="-78" y="-128" width="225" height="270" rx="20" ry="20" fill="url(#cardGrad)"/>
+
+      <!-- Item 1: Checked Purple Circle + White Checkmark -->
+      <circle cx="-12" cy="-58" r="29" fill="#6f14f7"/>
+      <path d="M -25 -58 L -15 -48 L 2 -68"
+            fill="none" stroke="#ffffff" stroke-width="8.5" stroke-linecap="round" stroke-linejoin="round"/>
+      <!-- Line 1 -->
+      <rect x="30" y="-66" width="110" height="15" rx="7.5" fill="#2c2b68"/>
+
+      <!-- Item 2: Outlined Circle -->
+      <circle cx="-12" cy="11" r="21.5" fill="none" stroke="#5b5998" stroke-width="7"/>
+      <!-- Line 2 -->
+      <rect x="30" y="3" width="110" height="15" rx="7.5" fill="#2c2b68"/>
+
+      <!-- Item 3: Outlined Circle -->
+      <circle cx="-12" cy="76" r="21.5" fill="none" stroke="#5b5998" stroke-width="7"/>
+      <!-- Line 3 -->
+      <rect x="30" y="68" width="110" height="15" rx="7.5" fill="#2c2b68"/>
+    </g>
+  </g>
+
+  <!-- 4. MAIN LETTER "P" -->
+  <g id="letter-P">
+    <!-- Upper Body & Bowl of P (evenodd rule creates the clean inner counter) -->
+    <path fill="url(#pGrad)" fill-rule="evenodd" d="
+      M 339.5 205
+      L 622 205
+      C 748 205, 819 282, 819 384
+      C 819 494, 738 573, 616 573
+      L 469 573
+      L 432 671
+      C 386 680, 344 684, 307.5 685
+      Z
+
+      M 448.5 301
+      L 431.5 548
+      L 463 483
+      L 605 483
+      C 672 483, 712 440, 712 386
+      C 712 332, 672 301, 606 301
+      Z
+    "/>
+
+    <!-- Lower Tail of P (below the swoosh) -->
+    <path fill="url(#pGrad)" d="
+      M 300.5 755
+      C 340 749, 379 742, 415 733
+      L 402 773
+      C 392 801, 368 815, 336 824
+      L 292.5 835
+      Z
+    "/>
+  </g>
+
+  <!-- 5. PURPLE CHECKMARK (CUTTING ACROSS THE RIGHT BOWL OF P) -->
+  <g id="main-checkmark">
+    <!-- Dark navy outer stroke to cleanly carve the checkmark across the P's right bowl -->
+    <path d="M 477 394
+             C 496 376, 511 367, 522 374
+             L 560 408
+             C 618 358, 686 314, 754 289
+             C 758 288, 761 292, 757 296
+             C 695 344, 622 411, 560 472
+             C 557 475, 554 474, 551 471
+             Z"
+          fill="#030732" stroke="#030732" stroke-width="14" stroke-linejoin="round"/>
+
+    <!-- Vibrant Purple Checkmark -->
+    <path d="M 478 394
+             C 497 377, 511 368, 521 375
+             L 560 409
+             C 618 359, 685 315, 751 291
+             C 754 290, 756 293, 753 296
+             C 692 343, 620 410, 560 471
+             C 558 473, 555 473, 553 471
+             Z"
+          fill="url(#checkGrad)"/>
+  </g>
+
+  <!-- 6. TOP-RIGHT SPARK RAYS -->
+  <g id="spark-rays">
+    <!-- Left-upper ray -->
+    <path d="M 789 142
+             C 792 136, 799 135, 806 139
+             L 819 147
+             C 824 150, 825 156, 821 162
+             L 785 210
+             C 781 215, 774 215, 770 211
+             C 766 208, 766 203, 768 198
+             Z"
+          fill="url(#sparkGrad)"/>
+    <!-- Right-lower ray -->
+    <path d="M 869 191
+             C 875 188, 881 190, 883 196
+             L 888 211
+             C 890 217, 887 222, 881 224
+             L 819 245
+             C 813 247, 808 243, 807 237
+             C 806 233, 808 229, 813 226
+             Z"
+          fill="url(#sparkGrad)"/>
+  </g>
+
+  <!-- 7. SWEEPING ORBITAL SWOOSH (MAGENTA TO CYAN) -->
+  <g id="swoosh">
+    <path d="M 152 487
+             C 78 558, 54 652, 102 708
+             C 155 768, 305 760, 498 698
+             C 685 638, 862 536, 916 432
+             C 942 382, 922 328, 833 325
+             C 896 340, 910 385, 875 438
+             C 822 518, 672 608, 488 666
+             C 305 724, 165 712, 122 652
+             C 92 610, 105 542, 152 487 Z"
+          fill="url(#swooshGrad)"/>
+  </g>
+
+  <!-- 8. ASCENDING BAR CHART + GLOWING UNDERLINE -->
+  <g id="bar-chart">
+    <!-- Bar 1 (Short) -->
+    <path d="M 628 701
+             C 628 695, 632 691, 638 689
+             L 682 677
+             C 688 675, 692 679, 692 685
+             L 692 758
+             L 628 766 Z"
+          fill="url(#barGrad)"/>
+
+    <!-- Bar 2 (Medium) -->
+    <path d="M 713 657
+             C 713 651, 717 647, 723 645
+             L 767 631
+             C 773 629, 777 633, 777 639
+             L 777 748
+             L 713 756 Z"
+          fill="url(#barGrad)"/>
+
+    <!-- Bar 3 (Tall) -->
+    <path d="M 797 603
+             C 797 597, 801 593, 807 591
+             L 851 577
+             C 857 575, 861 579, 861 585
+             L 861 720
+             C 861 726, 857 731, 851 733
+             L 797 744 Z"
+          fill="url(#barGrad)"/>
+
+    <!-- Subtle Glowing Underline beneath Bars -->
+    <path d="M 435 820
+             Q 620 778, 805 765
+             Q 625 788, 435 820 Z"
+          fill="url(#barLineGrad)"/>
+  </g>
+
+  <!-- 9. OUTER GLOWING SQUIRCLE BORDER -->
+  <g id="icon-border">
+    <rect x="4" y="4" width="992" height="992" rx="278" ry="278"
+          fill="none" stroke="url(#borderGrad)" stroke-width="8"/>
+  </g>
+</svg>

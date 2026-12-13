@@ -117,7 +117,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
 
   return (
     <div className="space-y-1.5">
-      <div className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">{label}</div>
+      <div className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">{label}</div>
       <div className="grid grid-cols-1 sm:grid-cols-[1.25fr_1fr] gap-2">
         {/* Custom Website Calendar Date Selector */}
         <div ref={calRef} className="relative">
@@ -126,18 +126,18 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
             onClick={() => setCalOpen((o) => !o)}
             className={`w-full flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs font-medium transition-colors cursor-pointer ${
               calOpen
-                ? 'border-blue-600 dark:border-blue-500 ring-2 ring-blue-500/15 bg-white dark:bg-[#101318]'
-                : 'border-zinc-200 dark:border-zinc-700/90 bg-white dark:bg-[#101318] hover:border-zinc-300 dark:hover:border-zinc-600'
-            } text-zinc-900 dark:text-zinc-100`}
+                ? 'border-teal-700 dark:border-teal-600 ring-2 ring-teal-600/15 bg-white dark:bg-[#101318]'
+                : 'border-stone-200 dark:border-stone-700/90 bg-white dark:bg-[#101318] hover:border-stone-300 dark:hover:border-stone-600'
+            } text-stone-900 dark:text-stone-100`}
             aria-label={`${label} date`}
           >
             <span className="inline-flex items-center gap-2 truncate">
-              <Calendar className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+              <Calendar className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500 shrink-0" />
               <span className="truncate">{formatScheduleDateLabel(value)}</span>
             </span>
             <ChevronRight
-              className={`w-3.5 h-3.5 text-zinc-400 shrink-0 transition-transform duration-150 ${
-                calOpen ? 'rotate-90 text-blue-600 dark:text-blue-400' : ''
+              className={`w-3.5 h-3.5 text-stone-400 shrink-0 transition-transform duration-150 ${
+                calOpen ? 'rotate-90 text-teal-700 dark:text-teal-500' : ''
               }`}
             />
           </button>
@@ -149,24 +149,24 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
                 animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0, y: -4, scale: 0.98 }}
                 transition={{ duration: 0.12, ease: [0.16, 1, 0.3, 1] }}
-                className="absolute left-0 top-full mt-1.5 z-[95] w-[264px] rounded-xl border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#14171D] shadow-[0_14px_34px_-8px_rgba(15,23,42,0.28)] dark:shadow-[0_16px_38px_-8px_rgba(0,0,0,0.8)] p-2.5"
+                className="absolute left-0 top-full mt-1.5 z-[95] w-[264px] rounded-xl border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#14171D] shadow-[0_14px_34px_-8px_rgba(28,25,23,0.28)] dark:shadow-[0_16px_38px_-8px_rgba(0,0,0,0.8)] p-2.5"
               >
                 <div className="flex items-center justify-between mb-2">
                   <button
                     type="button"
                     onClick={() => shiftMonth(-1)}
-                    className="w-7 h-7 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 cursor-pointer"
+                    className="w-7 h-7 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-300 cursor-pointer"
                     aria-label="Previous month"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
-                  <div className="text-xs font-bold text-zinc-900 dark:text-zinc-100">
+                  <div className="text-xs font-bold text-stone-900 dark:text-stone-100">
                     {MONTH_NAMES[viewMonth]} {viewYear}
                   </div>
                   <button
                     type="button"
                     onClick={() => shiftMonth(1)}
-                    className="w-7 h-7 rounded-lg hover:bg-zinc-100 dark:hover:bg-zinc-800 flex items-center justify-center text-zinc-600 dark:text-zinc-300 cursor-pointer"
+                    className="w-7 h-7 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-300 cursor-pointer"
                     aria-label="Next month"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -177,7 +177,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
                   {WEEKDAYS.map((wd) => (
                     <div
                       key={wd}
-                      className="text-[10px] font-semibold text-zinc-400 dark:text-zinc-500 py-0.5"
+                      className="text-[10px] font-semibold text-stone-400 dark:text-stone-500 py-0.5"
                     >
                       {wd}
                     </div>
@@ -209,12 +209,12 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
                         }}
                         className={`h-7 rounded-lg text-[11px] font-semibold tabular-nums transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-blue-600 text-white shadow-xs'
+                            ? 'bg-teal-700 text-white shadow-xs'
                             : isToday
-                              ? 'bg-blue-50 dark:bg-blue-950/50 text-blue-700 dark:text-blue-300 ring-1 ring-blue-500/30'
+                              ? 'bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 ring-1 ring-teal-600/30'
                               : cell.inCurrentMonth
-                                ? 'text-zinc-800 dark:text-zinc-200 hover:bg-zinc-100 dark:hover:bg-zinc-800'
-                                : 'text-zinc-300 dark:text-zinc-600 hover:bg-zinc-50 dark:hover:bg-zinc-800/40'
+                                ? 'text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
+                                : 'text-stone-300 dark:text-stone-600 hover:bg-stone-50 dark:hover:bg-stone-800/40'
                         }`}
                       >
                         {cell.day}
@@ -242,7 +242,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
               menuClassName="!min-w-[76px]"
             />
           </div>
-          <span className="text-xs font-bold text-zinc-400 select-none">:</span>
+          <span className="text-xs font-bold text-stone-400 select-none">:</span>
           <div className="flex-1 min-w-0">
             <CustomSelect
               value={String(parts.minute)}
@@ -256,7 +256,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
               menuClassName="!min-w-[76px]"
             />
           </div>
-          <div className="inline-flex rounded-lg border border-zinc-200 dark:border-zinc-700/90 bg-zinc-100 dark:bg-[#101318] p-0.5 shrink-0">
+          <div className="inline-flex rounded-lg border border-stone-200 dark:border-stone-700/90 bg-stone-100 dark:bg-[#101318] p-0.5 shrink-0">
             {(['AM', 'PM'] as const).map((m) => {
               const active = parts.meridiem === m;
               return (
@@ -266,8 +266,8 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
                   onClick={() => onChange(combineLocalPartsToEpoch({ ...parts, meridiem: m }))}
                   className={`px-2 py-1 rounded-md text-[11px] font-bold transition-colors cursor-pointer ${
                     active
-                      ? 'bg-blue-600 text-white shadow-xs'
-                      : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-zinc-200'
+                      ? 'bg-teal-700 text-white shadow-xs'
+                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
                   }`}
                 >
                   {m}
@@ -365,7 +365,7 @@ export function SchedulePicker({
       {/* Header & Quick Presets */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-zinc-900 dark:text-zinc-100">
+          <div className="flex items-center gap-1.5 text-xs font-bold text-stone-900 dark:text-stone-100">
             <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
             Exam Schedule Window
           </div>
@@ -383,7 +383,7 @@ export function SchedulePicker({
               key={p.id}
               type="button"
               onClick={() => handleStartChange(applySchedulePreset(p.id))}
-              className="px-2.5 py-1 rounded-lg border border-zinc-200/90 dark:border-zinc-700/80 bg-white dark:bg-[#14171D] hover:border-blue-500/60 hover:text-blue-600 dark:hover:text-blue-400 text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 transition-colors cursor-pointer"
+              className="px-2.5 py-1 rounded-lg border border-stone-200/90 dark:border-stone-700/80 bg-white dark:bg-[#14171D] hover:border-teal-600/60 hover:text-teal-700 dark:hover:text-teal-500 text-[11px] font-semibold text-stone-700 dark:text-stone-300 transition-colors cursor-pointer"
             >
               {p.label}
             </button>
@@ -400,7 +400,7 @@ export function SchedulePicker({
 
       {/* End Window Mode Selector */}
       <div className="space-y-2">
-        <div className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+        <div className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">
           Closing window
         </div>
         <CustomSelect
@@ -426,15 +426,15 @@ export function SchedulePicker({
           Close time must be later than the start time.
         </div>
       ) : (
-        <div className="rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-white/90 dark:bg-[#14171D]/90 px-3 py-2 text-[11px] text-zinc-600 dark:text-zinc-300 flex flex-wrap items-center justify-between gap-1.5 tabular-nums">
+        <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-[#14171D]/90 px-3 py-2 text-[11px] text-stone-600 dark:text-stone-300 flex flex-wrap items-center justify-between gap-1.5 tabular-nums">
           <span>
-            <strong className="text-zinc-900 dark:text-zinc-100">Opens:</strong>{' '}
+            <strong className="text-stone-900 dark:text-stone-100">Opens:</strong>{' '}
             {formatScheduleCompact(effectiveStart)}
           </span>
-          <span className="text-zinc-400">
+          <span className="text-stone-400">
             {endsAt ? (
               <>
-                <strong className="text-zinc-700 dark:text-zinc-200">Auto-submits at:</strong>{' '}
+                <strong className="text-stone-700 dark:text-stone-200">Auto-submits at:</strong>{' '}
                 {formatScheduleCompact(endsAt)}
               </>
             ) : (
@@ -445,18 +445,18 @@ export function SchedulePicker({
       )}
 
       {/* Default-ON Practice After Close Setting */}
-      <label className="flex items-start gap-2.5 rounded-lg border border-zinc-200/80 dark:border-zinc-800 bg-white/90 dark:bg-[#14171D]/90 px-3 py-2.5 cursor-pointer hover:border-blue-500/40 transition-colors">
+      <label className="flex items-start gap-2.5 rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-[#14171D]/90 px-3 py-2.5 cursor-pointer hover:border-teal-600/40 transition-colors">
         <input
           type="checkbox"
           checked={allowPracticeAfterClose}
           onChange={(e) => onTogglePracticeAfterClose(e.target.checked)}
-          className="accent-blue-600 mt-0.5 shrink-0"
+          className="accent-teal-700 mt-0.5 shrink-0"
         />
         <div className="min-w-0">
-          <div className="text-xs font-semibold text-zinc-900 dark:text-zinc-100">
+          <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
             Allow practice after window closes (unranked)
           </div>
-          <p className="text-[11px] text-zinc-500 dark:text-zinc-400 mt-0.5 leading-snug">
+          <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5 leading-snug">
             Students attempting during the open window appear on the leaderboard and are
             auto-submitted when time ends. After close, anyone can take the exam as practice
             without appearing on the leaderboard.

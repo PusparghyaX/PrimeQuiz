@@ -93,23 +93,23 @@ export function ShareExamModal({
       onClose={onClose}
     >
       <div className="space-y-3.5">
-        <div className="flex items-center gap-2 text-xs text-zinc-600 dark:text-zinc-300">
+        <div className="flex items-center gap-2 text-xs text-stone-600 dark:text-stone-300">
           {exam.delivery_mode === 'telegram' ? (
-            <Send className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+            <Send className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500 shrink-0" />
           ) : (
-            <Globe className="w-3.5 h-3.5 text-blue-600 dark:text-blue-400 shrink-0" />
+            <Globe className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500 shrink-0" />
           )}
-          <span className="truncate font-semibold text-zinc-900 dark:text-zinc-100">
+          <span className="truncate font-semibold text-stone-900 dark:text-stone-100">
             {exam.title}
           </span>
         </div>
 
         {/* Full Message Preview */}
-        <div className="rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#101318] p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-zinc-400 dark:text-zinc-500 mb-1.5">
+        <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] p-3">
+          <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500 mb-1.5">
             Full student invitation message
           </div>
-          <pre className="whitespace-pre-wrap break-words font-sans text-xs text-zinc-800 dark:text-zinc-200 leading-relaxed select-all">
+          <pre className="whitespace-pre-wrap break-words font-sans text-xs text-stone-800 dark:text-stone-200 leading-relaxed select-all">
             {fullMessage}
           </pre>
         </div>
@@ -144,8 +144,8 @@ export function ShareExamModal({
         </div>
 
         {/* One-tap Direct Full-Message Send Channels */}
-        <div className="pt-1 border-t border-zinc-100 dark:border-zinc-800 space-y-2">
-          <div className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400">
+        <div className="pt-1 border-t border-stone-100 dark:border-stone-800 space-y-2">
+          <div className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">
             Send full message directly
           </div>
           <div className="grid grid-cols-2 gap-2">
@@ -153,7 +153,7 @@ export function ShareExamModal({
               href={telegramHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-200 dark:border-sky-900/60 bg-sky-50/70 dark:bg-sky-950/35 hover:bg-sky-100/80 dark:hover:bg-sky-950/60 px-3 py-2 text-xs font-semibold text-sky-700 dark:text-sky-300 transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-200 dark:border-teal-900/60 bg-sky-50/70 dark:bg-teal-950/35 hover:bg-sky-100/80 dark:hover:bg-teal-950/60 px-3 py-2 text-xs font-semibold text-teal-700 dark:text-sky-300 transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
               Telegram

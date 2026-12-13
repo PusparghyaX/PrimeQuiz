@@ -36,8 +36,8 @@ const TARGET_META: Record<
   question: {
     label: 'Stem',
     short: 'Stem',
-    border: 'border-blue-600 bg-blue-500/12',
-    badge: 'bg-blue-600 text-white',
+    border: 'border-teal-700 bg-teal-600/12',
+    badge: 'bg-teal-700 text-white',
   },
   option_A: {
     label: 'Opt A',
@@ -54,8 +54,8 @@ const TARGET_META: Record<
   option_C: {
     label: 'Opt C',
     short: 'C',
-    border: 'border-violet-600 bg-violet-500/12',
-    badge: 'bg-violet-600 text-white',
+    border: 'border-teal-700 bg-violet-500/12',
+    badge: 'bg-teal-700 text-white',
   },
   option_D: {
     label: 'Opt D',
@@ -308,7 +308,7 @@ export function DiagramWorkbench({
 
   if (!activeQ) {
     return (
-      <div className="p-6 text-center text-xs text-zinc-500 dark:text-zinc-400">
+      <div className="p-6 text-center text-xs text-stone-500 dark:text-stone-400">
         No questions extracted from this page.
       </div>
     );
@@ -317,7 +317,7 @@ export function DiagramWorkbench({
   return (
     <div className="space-y-3">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-zinc-50 dark:bg-[#101318] border border-zinc-200 dark:border-zinc-800 rounded-xl p-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-stone-50 dark:bg-[#101318] border border-stone-200 dark:border-stone-800 rounded-xl p-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {questions.map((_, i) => (
             <button
@@ -329,8 +329,8 @@ export function DiagramWorkbench({
               }}
               className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer tabular-nums ${
                 activeQIdx === i
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-white dark:bg-[#1A1E26] border border-zinc-200 dark:border-zinc-700 text-zinc-700 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                  ? 'bg-teal-700 text-white'
+                  : 'bg-white dark:bg-[#1A1E26] border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
               }`}
             >
               Q{i + 1}
@@ -345,8 +345,8 @@ export function DiagramWorkbench({
             onClick={() => setDrawMode((d) => !d)}
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
               drawMode
-                ? 'bg-blue-600 text-white border-blue-600'
-                : 'bg-white dark:bg-[#1A1E26] text-zinc-700 dark:text-zinc-200 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-100 dark:hover:bg-zinc-800'
+                ? 'bg-teal-700 text-white border-teal-700'
+                : 'bg-white dark:bg-[#1A1E26] text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800'
             }`}
           >
             <PlusSquare className="w-3.5 h-3.5" />
@@ -359,7 +359,7 @@ export function DiagramWorkbench({
             className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
               cleanWhiteboard
                 ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
-                : 'bg-white dark:bg-[#1A1E26] text-zinc-600 dark:text-zinc-400 border-zinc-200 dark:border-zinc-700'
+                : 'bg-white dark:bg-[#1A1E26] text-stone-600 dark:text-stone-400 border-stone-200 dark:border-stone-700'
             }`}
             title="Convert scanned shadows into crisp pure-white diagram backgrounds"
           >
@@ -367,22 +367,22 @@ export function DiagramWorkbench({
             Whiteboard {cleanWhiteboard ? 'On' : 'Off'}
           </button>
 
-          <div className="flex items-center border border-zinc-200 dark:border-zinc-700 bg-white dark:bg-[#1A1E26] rounded-md overflow-hidden">
+          <div className="flex items-center border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] rounded-md overflow-hidden">
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(1)))}
-              className="p-1 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              className="p-1 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
               aria-label="Zoom out"
             >
               <ZoomOut className="w-3.5 h-3.5" />
             </button>
-            <span className="px-1.5 text-[10px] font-mono font-semibold text-zinc-600 dark:text-zinc-300 tabular-nums">
+            <span className="px-1.5 text-[10px] font-mono font-semibold text-stone-600 dark:text-stone-300 tabular-nums">
               {Math.round(zoom * 100)}%
             </span>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(1)))}
-              className="p-1 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-100 dark:hover:bg-zinc-800 cursor-pointer"
+              className="p-1 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
               aria-label="Zoom in"
             >
               <ZoomIn className="w-3.5 h-3.5" />
@@ -394,7 +394,7 @@ export function DiagramWorkbench({
       {/* Split-Pane Workbench */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
         {/* Left Pane: Interactive Page Canvas */}
-        <div className="lg:col-span-6 rounded-xl border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-[#0B0D10] overflow-auto max-h-[58vh] p-2">
+        <div className="lg:col-span-6 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-100 dark:bg-[#0B0D10] overflow-auto max-h-[58vh] p-2">
           <div
             ref={canvasOverlayRef}
             onPointerDown={handleOverlayPointerDown}
@@ -442,7 +442,7 @@ export function DiagramWorkbench({
                     <span
                       key={corner}
                       onPointerDown={(e) => handleBoxPointerDown(e, box, corner)}
-                      className={`absolute w-3 h-3 bg-white border-2 border-blue-600 rounded-full ${
+                      className={`absolute w-3 h-3 bg-white border-2 border-teal-700 rounded-full ${
                         corner === 'nw'
                           ? '-top-1.5 -left-1.5 cursor-nwse-resize'
                           : corner === 'ne'
@@ -462,18 +462,18 @@ export function DiagramWorkbench({
         {/* Right Pane: Structured LaTeX + Diagrams Editor */}
         <div className="lg:col-span-6 space-y-3 max-h-[58vh] overflow-y-auto pr-0.5">
           {/* Live KaTeX Preview Card */}
-          <div className="rounded-lg border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-[#101318] p-2.5">
-            <div className="text-[11px] font-semibold text-zinc-500 dark:text-zinc-400 mb-1 flex items-center gap-1">
+          <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] p-2.5">
+            <div className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 mb-1 flex items-center gap-1">
               <Eye className="w-3 h-3" /> Live KaTeX Preview
             </div>
             <MathText
               text={activeQ.question_text}
-              className="text-xs text-zinc-900 dark:text-zinc-100 leading-relaxed"
+              className="text-xs text-stone-900 dark:text-stone-100 leading-relaxed"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+            <label className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1">
               Question text (supports $LaTeX$)
             </label>
             <textarea
@@ -488,10 +488,10 @@ export function DiagramWorkbench({
           {/* Options A-D */}
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300">
+              <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">
                 Options
               </span>
-              <span className="text-[10px] text-zinc-400 dark:text-zinc-500">
+              <span className="text-[10px] text-stone-400 dark:text-stone-500">
                 Tap letter to mark correct
               </span>
             </div>
@@ -508,7 +508,7 @@ export function DiagramWorkbench({
                   className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 ${
                     isCorrect
                       ? 'border-emerald-500 dark:border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/35'
-                      : 'border-zinc-200 dark:border-zinc-700/90 bg-white dark:bg-[#101318]'
+                      : 'border-stone-200 dark:border-stone-700/90 bg-white dark:bg-[#101318]'
                   }`}
                 >
                   <button
@@ -519,13 +519,13 @@ export function DiagramWorkbench({
                     className={`w-6 h-6 rounded-md text-[11px] font-mono font-bold flex items-center justify-center shrink-0 cursor-pointer ${
                       isCorrect
                         ? 'bg-emerald-600 text-white'
-                        : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-600 dark:text-zinc-400 hover:bg-zinc-200 dark:hover:bg-zinc-700'
+                        : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700'
                     }`}
                   >
                     {letter}
                   </button>
                   <input
-                    className="flex-1 min-w-0 bg-transparent text-xs text-zinc-900 dark:text-zinc-100 outline-none"
+                    className="flex-1 min-w-0 bg-transparent text-xs text-stone-900 dark:text-stone-100 outline-none"
                     value={activeQ[field]}
                     onChange={(e) =>
                       updateActiveQuestion((q) => ({ ...q, [field]: e.target.value }))
@@ -540,7 +540,7 @@ export function DiagramWorkbench({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 mb-1">
+            <label className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1">
               Solution / Explanation
             </label>
             <textarea
@@ -554,11 +554,11 @@ export function DiagramWorkbench({
 
           {/* Cropped Diagram Slots + One-Click Re-Assign */}
           <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold text-zinc-700 dark:text-zinc-300 tabular-nums">
+            <div className="text-[11px] font-semibold text-stone-700 dark:text-stone-300 tabular-nums">
               Detected diagrams ({activeQ.diagrams.length})
             </div>
             {activeQ.diagrams.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-zinc-200 dark:border-zinc-800 p-3 text-[11px] text-zinc-500 dark:text-zinc-400 text-center">
+              <div className="rounded-lg border border-dashed border-stone-200 dark:border-stone-800 p-3 text-[11px] text-stone-500 dark:text-stone-400 text-center">
                 No diagrams on this question. Use <strong>Draw box</strong> to capture one.
               </div>
             ) : (
@@ -568,11 +568,11 @@ export function DiagramWorkbench({
                   onClick={() => setSelectedBoxId(box.id)}
                   className={`rounded-lg border p-2 flex items-start gap-2.5 ${
                     selectedBoxId === box.id
-                      ? 'border-blue-500 bg-blue-50/30 dark:bg-blue-950/25'
-                      : 'border-zinc-200 dark:border-zinc-800 bg-white dark:bg-[#101318]'
+                      ? 'border-teal-600 bg-teal-50/30 dark:bg-teal-950/25'
+                      : 'border-stone-200 dark:border-stone-800 bg-white dark:bg-[#101318]'
                   }`}
                 >
-                  <div className="w-16 h-16 rounded-md border border-zinc-200 dark:border-zinc-700 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                  <div className="w-16 h-16 rounded-md border border-stone-200 dark:border-stone-700 bg-white flex items-center justify-center overflow-hidden shrink-0">
                     {cropPreviews[box.id] ? (
                       <img
                         src={cropPreviews[box.id]}
@@ -580,12 +580,12 @@ export function DiagramWorkbench({
                         className="w-full h-full object-contain"
                       />
                     ) : (
-                      <span className="text-[9px] text-zinc-400">Crop</span>
+                      <span className="text-[9px] text-stone-400">Crop</span>
                     )}
                   </div>
                   <div className="flex-1 min-w-0 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-zinc-800 dark:text-zinc-200">
+                      <span className="text-[11px] font-semibold text-stone-800 dark:text-stone-200">
                         Assigned: {TARGET_META[box.target].label}
                       </span>
                       <button
@@ -611,8 +611,8 @@ export function DiagramWorkbench({
                           }}
                           className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer ${
                             box.target === t
-                              ? 'bg-blue-600 text-white border-blue-600'
-                              : 'bg-white dark:bg-[#1A1E26] text-zinc-600 dark:text-zinc-300 border-zinc-200 dark:border-zinc-700 hover:bg-zinc-50 dark:hover:bg-zinc-800'
+                              ? 'bg-teal-700 text-white border-teal-700'
+                              : 'bg-white dark:bg-[#1A1E26] text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800'
                           }`}
                         >
                           {TARGET_META[t].label}
@@ -628,7 +628,7 @@ export function DiagramWorkbench({
       </div>
 
       {/* Footer Actions */}
-      <div className="flex items-center justify-end gap-2 pt-2 border-t border-zinc-200 dark:border-zinc-800">
+      <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-200 dark:border-stone-800">
         <button type="button" className={btnS} onClick={onClose} disabled={committing}>
           Cancel
         </button>
