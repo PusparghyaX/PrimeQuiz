@@ -300,3 +300,35 @@ test('validateCandidateIdentity checks name and optional/required roll number', 
   });
   assert.equal(telegramAuto.valid, true);
 });
+
+
+test('parseDirectLinkTarget resolves bot tab deep links', () => {
+  assert.equal(
+    parseDirectLinkTarget({ startParam: null, pathname: '/', search: '?tab=exams' }).tab,
+    'exams'
+  );
+  assert.equal(
+    parseDirectLinkTarget({ startParam: null, pathname: '/', search: '?tab=results' }).tab,
+    'results'
+  );
+  assert.equal(
+    parseDirectLinkTarget({ startParam: null, pathname: '/', search: '?tab=leaderboard' }).tab,
+    'leaderboard'
+  );
+  assert.equal(
+    parseDirectLinkTarget({ startParam: 'tab_results', pathname: '/', search: '' }).tab,
+    'results'
+  );
+  assert.equal(
+    parseDirectLinkTarget({ startParam: null, pathname: '/', search: '?tab=bogus' }).tab,
+    null
+  );
+  // Exam links still win over tab params
+  const exam = parseDirectLinkTarget({
+    startParam: null,
+    pathname: '/',
+    search: '?tab=exams&exam=phy-01',
+  });
+  assert.equal(exam.examCode, 'phy-01');
+  assert.equal(exam.tab, null);
+});

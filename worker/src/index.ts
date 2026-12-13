@@ -6,7 +6,9 @@ import { publicMediaRoutes, teacherMediaRoutes } from './routes/media.ts';
 import { ocrRoutes } from './routes/ocr.ts';
 import { studentRoutes } from './routes/student.ts';
 import { teacherRoutes } from './routes/teacher.ts';
-import type { WorkerEnv, WorkerVariables } from './types.ts';
+import { telegramRoutes } from './routes/telegram.ts';
+import { notifyLiveExams } from './services/examLiveNotify.ts';
+import type { ExecutionContext, ScheduledEvent, WorkerEnv, WorkerVariables } from './types.ts';
 
 export const app = new Hono<{
   Bindings: WorkerEnv;
@@ -54,6 +56,7 @@ app.get('/api/health', (c) =>
 );
 
 app.route('/api/auth', authRoutes);
+app.route('/api/telegram', telegramRoutes);
 app.route('/api/teacher/ocr', ocrRoutes);
 app.route('/api/teacher/media', teacherMediaRoutes);
 app.route('/api/teacher', teacherRoutes);
@@ -75,4 +78,19 @@ app.onError((err, c) => {
   return c.json({ error: 'Internal server error' }, 500);
 });
 
-export default app;
+export default {
+  fetch: (request: Request, env: WorkerEnv, ctx: ExecutionContext) =>
+    app.fetch(request, env, ctx),
+  // Cron (every 5 min): message enrolled students when a batch exam goes live.
+  scheduled: async (
+    _event: ScheduledEvent,
+    env: WorkerEnv,
+    ctx: ExecutionContext
+  ): Promise<void> => {
+    ctx.waitUntil(
+      notifyLiveExams(env).catch((err) => {
+        console.error('[PrimeQuiz Worker] Exam-live notification failed:', err);
+      })
+    );
+  },
+};

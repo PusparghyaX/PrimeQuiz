@@ -222,6 +222,7 @@ export interface LeaderboardEntry {
 }
 
 export interface DirectLinkTarget {
+  tab: NavigationTab | null;
   examCode: string | null;
   batchCode: string | null;
   attemptId: string | null;

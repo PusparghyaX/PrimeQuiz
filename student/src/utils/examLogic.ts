@@ -5,6 +5,7 @@ import type {
   ExamMeta,
   ExamQuestion,
   ExamStatus,
+  NavigationTab,
   OptionKey,
   PaletteStatus,
   QuestionReviewItem,
@@ -20,6 +21,21 @@ export interface ParseLinkInput {
  * Resolves direct exam or batch routing targets from Telegram start_param,
  * /exam/:public_code, /batch/:join_code pathnames, or ?exam= / ?batch= query parameters.
  */
+const TAB_ALIASES: Record<string, NavigationTab> = {
+  home: 'home',
+  exams: 'exams',
+  'all-exams': 'exams',
+  results: 'results',
+  leaderboard: 'leaderboard',
+  ranks: 'leaderboard',
+  profile: 'profile',
+};
+
+export function parseTabTarget(raw: string | null | undefined): NavigationTab | null {
+  if (!raw) return null;
+  return TAB_ALIASES[raw.trim().toLowerCase().replace(/^tab[_-]/, '')] ?? null;
+}
+
 export function parseDirectLinkTarget({
   startParam,
   pathname,
@@ -36,13 +52,17 @@ export function parseDirectLinkTarget({
     if (/^batch_/i.test(trimmed)) {
       const batchCode = normalizeBatchCode(trimmed.replace(/^batch_/i, ''));
       if (batchCode) {
-        return { examCode: null, batchCode, attemptId, forceTelegramGate };
+        return { tab: null, examCode: null, batchCode, attemptId, forceTelegramGate };
       }
+    }
+    const startTab = parseTabTarget(trimmed);
+    if (startTab) {
+      return { tab: startTab, examCode: null, batchCode: null, attemptId, forceTelegramGate };
     }
     const cleaned = trimmed.replace(/^exam_/i, '');
     const code = normalizeCode(cleaned);
     if (code) {
-      return { examCode: code, batchCode: null, attemptId, forceTelegramGate };
+      return { tab: null, examCode: code, batchCode: null, attemptId, forceTelegramGate };
     }
   }
 
@@ -51,7 +71,7 @@ export function parseDirectLinkTarget({
   if (batchPathMatch && batchPathMatch[1]) {
     const batchCode = normalizeBatchCode(decodeURIComponent(batchPathMatch[1]));
     if (batchCode) {
-      return { examCode: null, batchCode, attemptId, forceTelegramGate };
+      return { tab: null, examCode: null, batchCode, attemptId, forceTelegramGate };
     }
   }
 
@@ -60,22 +80,24 @@ export function parseDirectLinkTarget({
   if (examPathMatch && examPathMatch[1]) {
     const code = normalizeCode(decodeURIComponent(examPathMatch[1]));
     if (code) {
-      return { examCode: code, batchCode: null, attemptId, forceTelegramGate };
+      return { tab: null, examCode: code, batchCode: null, attemptId, forceTelegramGate };
     }
   }
 
   // 4. Query param ?batch=:join_code or ?exam=:public_code
   const queryBatch = normalizeBatchCode(params.get('batch'));
   if (queryBatch) {
-    return { examCode: null, batchCode: queryBatch, attemptId, forceTelegramGate };
+    return { tab: null, examCode: null, batchCode: queryBatch, attemptId, forceTelegramGate };
   }
+
+  const tab = parseTabTarget(params.get('tab'));
 
   const queryCode = normalizeCode(params.get('exam'));
   if (queryCode) {
-    return { examCode: queryCode, batchCode: null, attemptId, forceTelegramGate };
+    return { tab: null, examCode: queryCode, batchCode: null, attemptId, forceTelegramGate };
   }
 
-  return { examCode: null, batchCode: null, attemptId, forceTelegramGate };
+  return { tab, examCode: null, batchCode: null, attemptId, forceTelegramGate };
 }
 
 export function normalizeCode(raw: string | null | undefined): string | null {

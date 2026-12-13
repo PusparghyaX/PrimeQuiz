@@ -14,6 +14,7 @@ import {
   toggleBookmarkedQuestionId,
   type TelegramWebAppWindow,
 } from './api';
+import { BootLoadingScreen } from './components/LoadingSkeleton';
 import { Navigation } from './components/Navigation';
 import { TabSkeleton, type SkeletonVariant } from './components/TabSkeleton';
 import { ConfirmModal } from './components/ConfirmModal';
@@ -98,22 +99,9 @@ function pushUrlSilently(path: string) {
 
 export default function App() {
   const [booting, setBooting] = useState(true);
-  const [bootTarget] = useState<SkeletonVariant>(() => {
-    if (typeof window === 'undefined') return 'home';
-    const target = parseDirectLinkTarget({
-      startParam: getTelegramContext().startParam,
-      pathname: window.location.pathname,
-      search: window.location.search,
-    });
-    if (target.examCode) return 'exam-details';
-    if (target.batchCode) return 'exams';
-    if (target.attemptId) return 'results';
-    return 'home';
-  });
+  const [bootStatus, setBootStatus] = useState('Preparing your assessments...');
   const [screen, setScreen] = useState<AppScreen>('home');
-  const [activeTab, setActiveTab] = useState<NavigationTab>(() =>
-    bootTarget === 'exams' || bootTarget === 'results' ? bootTarget : 'home'
-  );
+  const [activeTab, setActiveTab] = useState<NavigationTab>('home');
   const [telegramUser, setTelegramUser] = useState<TelegramUser | null>(null);
   const [hasTelegramInitData, setHasTelegramInitData] = useState(false);
   const [forceTelegramGate, setForceTelegramGate] = useState(false);
@@ -129,7 +117,6 @@ export default function App() {
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => getBookmarkedQuestionIds());
 
   const [selectedExam, setSelectedExam] = useState<ExamMeta | null>(null);
-  const [loadingExamCode, setLoadingExamCode] = useState<string | null>(null);
   const [examNotFoundCode, setExamNotFoundCode] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [isStartingExam, setIsStartingExam] = useState(false);
@@ -177,6 +164,8 @@ export default function App() {
     async (result: AttemptResultRecord, _reason: KickoutReason) => {
       setActiveSession(null);
       setRestoredState(null);
+      // Show the result immediately; don't wait for the feed refresh.
+      setResults((prev) => [result, ...prev.filter((r) => r.attemptId !== result.attemptId)]);
       setSelectedResultId(result.attemptId);
       setActiveTab('results');
       setScreen('results');
@@ -220,6 +209,13 @@ export default function App() {
       search: window.location.search,
     });
     setForceTelegramGate(target.forceTelegramGate);
+    if (target.examCode) {
+      setBootStatus(`Loading exam ${target.examCode}...`);
+    } else if (target.batchCode) {
+      setBootStatus('Opening batch enrollment...');
+    } else if (tgCtx.user) {
+      setBootStatus(`Welcome back, ${tgCtx.user.first_name}...`);
+    }
 
     let mounted = true;
     (async () => {
@@ -273,6 +269,9 @@ export default function App() {
             setExamNotFoundCode(target.examCode);
             setScreen('exam-details');
           }
+        } else if (target.tab) {
+          setActiveTab(target.tab);
+          setScreen(target.tab);
         } else if (target.attemptId) {
           const found = allResults.find((r) => r.attemptId === target.attemptId);
           if (found) {
@@ -309,40 +308,30 @@ export default function App() {
     [homeBasePath, refreshSavedAttempts]
   );
 
-  const openExamReqIdRef = useRef(0);
-
   const handleOpenExam = useCallback(async (publicCode: string) => {
-    const reqId = ++openExamReqIdRef.current;
     setForceTelegramGate(false);
     setStartError(null);
     setOpenExamError(null);
-    setExamNotFoundCode(null);
-    setSelectedExam(null);
-    setLoadingExamCode(publicCode);
-    setScreen('exam-details');
     try {
       const meta = await getExamMeta(publicCode);
-      if (reqId !== openExamReqIdRef.current) return;
       if (meta) {
         setSelectedExam(meta);
         setExamNotFoundCode(null);
+        setScreen('exam-details');
         pushUrlSilently(`/exam/${meta.public_code}`);
       } else {
         setSelectedExam(null);
         setExamNotFoundCode(publicCode);
+        setScreen('exam-details');
       }
     } catch (err) {
-      if (reqId !== openExamReqIdRef.current) return;
       // Non-404 (offline/timeout/server): show retryable error, not "not found"
       setSelectedExam(null);
       setExamNotFoundCode(publicCode);
       setOpenExamError(
         err instanceof Error ? err.message : 'Could not load this exam. Check your connection.'
       );
-    } finally {
-      if (reqId === openExamReqIdRef.current) {
-        setLoadingExamCode(null);
-      }
+      setScreen('exam-details');
     }
     setSavedAttempts(listAllSavedAttempts());
   }, []);
@@ -512,6 +501,9 @@ export default function App() {
         clearSavedAttempt(activeSession.exam.public_code);
         setActiveSession(null);
         setRestoredState(null);
+        // Result is graded instantly on submit: show it right away,
+        // without waiting for the exam window to end or feeds to refresh.
+        setResults((prev) => [result, ...prev.filter((r) => r.attemptId !== result.attemptId)]);
         setSelectedResultId(result.attemptId);
         setActiveTab('results');
         setScreen('results');
@@ -705,32 +697,9 @@ export default function App() {
   }, [refreshPortalFeeds]);
 
   if (booting) {
-    if (bootTarget === 'exam-details') {
-      return (
-        <MotionConfig reducedMotion="user">
-          <div role="status" aria-busy="true" aria-label="Loading exam">
-            <TabSkeleton variant="exam-details" />
-          </div>
-        </MotionConfig>
-      );
-    }
     return (
       <MotionConfig reducedMotion="user">
-        <div className="min-h-dvh bg-[#FAF9F6] flex flex-col">
-          <Navigation
-            activeTab={activeTab}
-            onSelectTab={handleSelectTab}
-            telegramUser={telegramUser}
-          />
-          <main
-            role="status"
-            aria-busy="true"
-            aria-label="Loading portal"
-            className="flex-1 pb-20 md:pb-8"
-          >
-            <TabSkeleton variant={bootTarget} />
-          </main>
-        </div>
+        <BootLoadingScreen status={bootStatus} />
       </MotionConfig>
     );
   }
@@ -822,13 +791,6 @@ export default function App() {
   }
 
   if (screen === 'exam-details') {
-    if (loadingExamCode) {
-      return (
-        <div role="status" aria-busy="true" aria-label={`Loading exam ${loadingExamCode}`}>
-          <TabSkeleton variant="exam-details" />
-        </div>
-      );
-    }
     if (examNotFoundCode || !selectedExam) {
       return (
         <div className="min-h-dvh bg-[#FAF9F6] flex items-center justify-center p-4">
@@ -922,22 +884,20 @@ export default function App() {
         />
 
         {feedError && (
-          <div className="w-full max-w-4xl mx-auto px-3 sm:px-5 mt-3">
-            <div
-              role="alert"
-              className="rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs font-medium px-4 py-2.5 flex items-center gap-3"
+          <div
+            role="alert"
+            className="mx-3 mt-3 rounded-xl border border-amber-200 bg-amber-50 text-amber-900 text-xs font-medium px-4 py-3 flex items-center gap-3"
+          >
+            <span className="flex-1">
+              Couldn’t refresh your exams: {feedError} Showing last loaded data.
+            </span>
+            <button
+              type="button"
+              onClick={() => void refreshPortalFeeds()}
+              className="shrink-0 min-h-10 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer"
             >
-              <span className="flex-1">
-                Couldn’t refresh your exams: {feedError} Showing last loaded data.
-              </span>
-              <button
-                type="button"
-                onClick={() => void refreshPortalFeeds()}
-                className="shrink-0 min-h-9 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer"
-              >
-                Retry
-              </button>
-            </div>
+              Retry
+            </button>
           </div>
         )}
         <main className="flex-1 pb-20 md:pb-8">

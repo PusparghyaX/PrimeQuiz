@@ -16,6 +16,7 @@ import {
 } from '../services/scoring.ts';
 import { chunkArray, isUniqueConstraintError, readJsonBody } from '../services/http.ts';
 import { getMediaStore } from '../services/mediaStore.ts';
+import { notifyLiveExams } from '../services/examLiveNotify.ts';
 import type {
   AttemptRow,
   AuthenticatedTeacher,
@@ -27,6 +28,7 @@ import type {
   OptionLetter,
   QuestionRow,
   TeacherRow,
+  ExecutionContext,
   WorkerEnv,
   WorkerVariables,
 } from '../types.ts';
@@ -37,6 +39,19 @@ export const teacherRoutes = new Hono<{
 }>();
 
 teacherRoutes.use('*', requireTeacherAuth);
+
+/** Fire-and-forget: message enrolled students if this exam is already live. */
+function notifyIfExamLive(c: { env: WorkerEnv; executionCtx?: ExecutionContext }, examId: string) {
+  const promise = notifyLiveExams(c.env, { examId }).catch((err) => {
+    console.error('[PrimeQuiz Worker] Exam-live notification failed:', err);
+  });
+  try {
+    c.executionCtx?.waitUntil(promise);
+  } catch {
+    void promise;
+  }
+}
+
 
 const DIAGRAM_URL_COLUMNS = [
   'question_diagram_url',
@@ -971,6 +986,7 @@ teacherRoutes.post('/exams', async (c) => {
     }
   }
 
+  notifyIfExamLive(c, exam.id);
   return c.json(
     {
       exam: {
@@ -1131,6 +1147,7 @@ teacherRoutes.put('/exams/:id', async (c) => {
     )
     .run();
 
+  notifyIfExamLive(c, updated.id);
   return c.json({
     exam: {
       ...updated,
@@ -1370,6 +1387,7 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
     oldMediaKeys.filter((key) => !keptKeys.has(key))
   );
 
+  notifyIfExamLive(c, examId);
   return c.json({ questions: normalized, count: normalized.length });
 });
 

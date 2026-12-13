@@ -54,6 +54,17 @@ export interface R2Bucket {
   delete(key: string | string[]): Promise<void>;
 }
 
+export interface ExecutionContext {
+  waitUntil(promise: Promise<unknown>): void;
+  passThroughOnException(): void;
+  props: Record<string, unknown>;
+}
+
+export interface ScheduledEvent {
+  scheduledTime: number;
+  cron: string;
+}
+
 export interface WorkerEnv {
   DB: D1Database;
   MEDIA_BUCKET?: R2Bucket;
@@ -63,6 +74,8 @@ export interface WorkerEnv {
   TIGRIS_SECRET_ACCESS_KEY?: string;
   BOT_TOKEN?: string;
   BOT_USERNAME?: string;
+  STUDENT_APP_URL?: string;
+  TELEGRAM_WEBHOOK_SECRET?: string;
   APP_SHORT_NAME?: string;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
@@ -146,6 +159,7 @@ export interface ExamRow {
   require_roll_in_web: number;
   allow_practice_after_close?: number;
   status: ExamStatus;
+  live_notified_at?: number | null;
   created_at: number;
   updated_at: number;
 }

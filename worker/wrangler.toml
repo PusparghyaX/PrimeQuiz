@@ -13,6 +13,7 @@ migrations_dir = "migrations"
 # access keys as secrets (see bottom of this file).
 [vars]
 BOT_USERNAME = "PrimeQuiz_Bot"
+STUDENT_APP_URL = "https://primequiz-student.pages.dev"
 APP_SHORT_NAME = "app"
 GEMINI_MODEL = "gemini-4-hydrogen"
 TIGRIS_BUCKET = "primequiz-media"
@@ -30,3 +31,7 @@ RESET_FROM_EMAIL = "PrimeQuiz <noreply@primequiz.app>"
 # npx wrangler secret put TIGRIS_ACCESS_KEY_ID
 # npx wrangler secret put TIGRIS_SECRET_ACCESS_KEY
 # (Optional) npx wrangler secret put RESEND_API_KEY
+
+# Exam-live bot notifications: check every 5 minutes for newly-live batch exams.
+[triggers]
+crons = ["*/5 * * * *"]

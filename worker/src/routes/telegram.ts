@@ -1,0 +1,131 @@
+import { Hono } from 'hono';
+import { sha256Hex } from '../auth/telegram.ts';
+import { buildBotReply, sendTelegramMessage, type TelegramUpdate } from '../services/telegramBot.ts';
+import type { WorkerEnv, WorkerVariables } from '../types.ts';
+
+export const telegramRoutes = new Hono<{
+  Bindings: WorkerEnv;
+  Variables: WorkerVariables;
+}>();
+
+/**
+ * Secret Telegram echoes back in X-Telegram-Bot-Api-Secret-Token.
+ * Derived from SESSION_SECRET so no extra secret needs to be provisioned;
+ * TELEGRAM_WEBHOOK_SECRET overrides it when set.
+ */
+export async function resolveWebhookSecret(env: WorkerEnv): Promise<string | null> {
+  if (env.TELEGRAM_WEBHOOK_SECRET) return env.TELEGRAM_WEBHOOK_SECRET;
+  if (!env.SESSION_SECRET) return null;
+  return sha256Hex(`${env.SESSION_SECRET}:primequiz-telegram-webhook`);
+}
+
+async function secretsMatch(provided: string, expected: string): Promise<boolean> {
+  if (!provided || !expected) return false;
+  const [a, b] = await Promise.all([sha256Hex(provided), sha256Hex(expected)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+// Telegram webhook: handles /start, /help and any other message.
+// (Previously no webhook existed at all, so the bot never replied.)
+telegramRoutes.post('/webhook', async (c) => {
+  const expectedSecret = await resolveWebhookSecret(c.env);
+  if (expectedSecret) {
+    const provided = c.req.header('x-telegram-bot-api-secret-token') || '';
+    if (!(await secretsMatch(provided, expectedSecret))) {
+      return c.json({ error: 'Invalid webhook secret' }, 401);
+    }
+  }
+
+  let update: TelegramUpdate;
+  try {
+    update = (await c.req.json()) as TelegramUpdate;
+  } catch {
+    return c.json({ ok: true }); // ack malformed updates so Telegram stops retrying
+  }
+
+  const reply = buildBotReply(update, c.env);
+  if (reply && c.env.BOT_TOKEN) {
+    // Reply in waitUntil so Telegram gets a fast 200 either way.
+    const send = sendTelegramMessage({
+      botToken: c.env.BOT_TOKEN,
+      chatId: reply.chatId,
+      text: reply.text,
+      keyboard: reply.keyboard,
+    });
+    try {
+      c.executionCtx.waitUntil(send);
+    } catch {
+      await send;
+    }
+  }
+  return c.json({ ok: true });
+});
+
+/**
+ * One-time (idempotent) webhook registration. Guarded by SESSION_SECRET so
+ * only the owner can trigger it; the bot token never leaves the Worker.
+ *
+ *   curl -X POST https://primequiz-api.pusparghyamanna26.workers.dev/api/telegram/setup-webhook \
+ *     -H "X-Setup-Secret: <SESSION_SECRET>"
+ */
+telegramRoutes.post('/setup-webhook', async (c) => {
+  if (!c.env.SESSION_SECRET) {
+    return c.json({ error: 'SESSION_SECRET is not configured' }, 503);
+  }
+  if (!c.env.BOT_TOKEN) {
+    return c.json({ error: 'BOT_TOKEN is not configured' }, 503);
+  }
+  const provided =
+    c.req.header('x-setup-secret') ||
+    (c.req.header('authorization') || '').replace(/^Bearer\s+/i, '');
+  if (!(await secretsMatch(provided, c.env.SESSION_SECRET))) {
+    return c.json({ error: 'Invalid setup secret' }, 401);
+  }
+
+  const origin = new URL(c.req.url).origin;
+  const webhookUrl = `${origin}/api/telegram/webhook`;
+  const secretToken = await resolveWebhookSecret(c.env);
+
+  const setWebhook = await fetch(`https://api.telegram.org/bot${c.env.BOT_TOKEN}/setWebhook`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      url: webhookUrl,
+      secret_token: secretToken,
+      allowed_updates: ['message'],
+      drop_pending_updates: true,
+    }),
+  });
+  const setWebhookBody = (await setWebhook.json().catch(() => ({}))) as {
+    ok?: boolean;
+    description?: string;
+  };
+  if (!setWebhook.ok || !setWebhookBody.ok) {
+    return c.json(
+      { error: 'Telegram setWebhook failed', description: setWebhookBody.description || null },
+      502
+    );
+  }
+
+  const setCommands = await fetch(
+    `https://api.telegram.org/bot${c.env.BOT_TOKEN}/setMyCommands`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        commands: [
+          { command: 'start', description: 'Open PrimeQuiz' },
+          { command: 'help', description: 'Show help' },
+        ],
+      }),
+    }
+  );
+
+  return c.json({
+    ok: true,
+    webhookUrl,
+    commandsSet: setCommands.ok,
+  });
+});
