@@ -25,6 +25,7 @@ import { Badge, SectionTitle } from '../components/ui/Primitives';
 import { Sheet } from '../components/ui/Sheet';
 import { computePassRate, computeScoreBuckets } from '../lib/analytics';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
+import { resolveEffectiveStatus } from '../lib/schedule';
 import { formatDuration } from '../lib/time';
 import { btnD, btnS, card } from '../styles/ui';
 import type {
@@ -38,10 +39,16 @@ import type {
 interface ResultsPageProps {
   exams: Exam[];
   activeBatchId: string;
+  workspaceLoading?: boolean;
   onRefresh: () => void;
 }
 
-export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProps) {
+export function ResultsPage({
+  exams,
+  activeBatchId,
+  workspaceLoading = false,
+  onRefresh,
+}: ResultsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedExamId, setSelectedExamId] = useState<string>(
     () => searchParams.get('examId') || ''
@@ -51,6 +58,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
   const [results, setResults] = useState<AttemptSummary[]>([]);
   const [analytics, setAnalytics] = useState<ExamAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [loadedExamId, setLoadedExamId] = useState('');
 
   const [detailOpen, setDetailOpen] = useState(false);
@@ -84,6 +92,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
     if (!examId) {
       setResults([]);
       setAnalytics(null);
+      setLoadError(null);
       setLoading(false);
       return;
     }
@@ -93,6 +102,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
     // skeleton flash); when switching exams the stale data is hidden by
     // the loadedExamId checks below until the new data arrives.
     setLoading(true);
+    setLoadError(null);
     try {
       const [resData, anaData] = await Promise.all([
         apiRequest<{ results: AttemptSummary[] }>(
@@ -111,7 +121,9 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
       if (err instanceof DOMException && err.name === 'AbortError') return;
-      toastError(err instanceof Error ? err.message : 'Failed to load results');
+      const message = err instanceof Error ? err.message : 'Failed to load results';
+      setLoadError(message);
+      toastError(message);
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
     }
@@ -121,6 +133,9 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
     if (selectedExamId) {
       void loadExamResults(selectedExamId);
     }
+    return () => {
+      loadAbortRef.current?.abort();
+    };
   }, [selectedExamId]);
 
   const rankedCount = useMemo(
@@ -205,7 +220,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
       ...source.map((r, i) =>
         r.attempt_mode === 'practice'
           ? `• ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} [Practice] — ${r.score}/${r.max_score} (${r.percentage}%)`
-          : `${i + 1}. ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} — ${r.score}/${r.max_score} (${r.percentage}%)`
+          : `${r.rank ?? i + 1}. ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} — ${r.score}/${r.max_score} (${r.percentage}%)`
       ),
     ];
     try {
@@ -252,7 +267,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
       const isPractice = r.attempt_mode === 'practice';
       lines.push(
         [
-          isPractice ? '' : i + 1,
+          isPractice ? '' : (r.rank ?? i + 1),
           isPractice ? 'Practice' : 'Ranked',
           r.student_name,
           r.student_roll || '',
@@ -299,7 +314,9 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
           </p>
         </div>
 
-        {visibleExams.length === 0 ? (
+        {workspaceLoading && visibleExams.length === 0 ? (
+          <ListRowsSkeleton rows={4} label="Loading exams" />
+        ) : visibleExams.length === 0 ? (
           <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
             <div className="mx-auto w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-100 dark:border-teal-900/60 flex items-center justify-center text-teal-700 dark:text-teal-500 mb-2">
               <Trophy className="w-4 h-4" />
@@ -323,7 +340,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
                     {exam.title}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
-                    <Badge s={exam.status} />
+                    <Badge s={resolveEffectiveStatus(exam)} />
                     <span aria-hidden="true">·</span>
                     <span>{exam.attempt_count ?? 0} submissions</span>
                     <span aria-hidden="true">·</span>
@@ -482,6 +499,19 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
       {/* Ranked / Practice Attempts List */}
       {loading && resultsStale ? (
         <ListRowsSkeleton rows={5} label="Loading submissions" />
+      ) : loadError && resultsStale ? (
+        <div className={card + ' p-6 text-center space-y-2.5'}>
+          <p className="text-xs font-medium text-red-600 dark:text-red-400">
+            Could not load results: {loadError}
+          </p>
+          <button
+            type="button"
+            onClick={() => void loadExamResults(selectedExamId)}
+            className={btnS + ' !py-1.5 !px-3 text-xs'}
+          >
+            Retry
+          </button>
+        </div>
       ) : filteredResults.length === 0 ? (
         <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
           {modeFilter === 'practice'

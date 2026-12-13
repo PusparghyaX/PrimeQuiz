@@ -18,14 +18,25 @@ export type SchedulePreset =
   | 'tomorrow_9am'
   | 'tomorrow_6pm';
 
-export type EndWindowPreset = 'none' | 'duration' | '2h' | '24h' | 'custom';
+export type EndWindowPreset = 'duration' | '2h' | '24h' | 'custom';
+
+export function resolveEffectiveEndTime(
+  exam: Pick<Exam, 'starts_at' | 'ends_at'> & { duration_minutes?: number | null }
+): number | null {
+  if (exam.ends_at != null && exam.ends_at > 0) return exam.ends_at;
+  if (exam.starts_at != null && exam.starts_at > 0 && exam.duration_minutes != null && exam.duration_minutes > 0) {
+    return exam.starts_at + Math.max(1, exam.duration_minutes) * 60_000;
+  }
+  return null;
+}
 
 export function resolveEffectiveStatus(
-  exam: Pick<Exam, 'status' | 'starts_at' | 'ends_at'>,
+  exam: Pick<Exam, 'status' | 'starts_at' | 'ends_at'> & { duration_minutes?: number | null },
   now: number = Date.now()
 ): EffectiveExamStatus {
   if (exam.status === 'closed') return 'ENDED';
-  if (exam.ends_at && now > exam.ends_at) return 'ENDED';
+  const effectiveEnd = resolveEffectiveEndTime(exam);
+  if (effectiveEnd != null && now >= effectiveEnd) return 'ENDED';
   if (exam.status === 'scheduled') {
     if (exam.starts_at && now < exam.starts_at) return 'SCHEDULED';
     return 'LIVE';
@@ -96,12 +107,13 @@ export function computeEndTimeFromPreset(
   preset: EndWindowPreset,
   durationMinutes: number,
   customEndsAt: number | null
-): number | null {
-  if (preset === 'none') return null;
+): number {
   if (preset === 'duration') return startsAt + Math.max(1, durationMinutes) * 60 * 1000;
   if (preset === '2h') return startsAt + 2 * 60 * 60 * 1000;
   if (preset === '24h') return startsAt + 24 * 60 * 60 * 1000;
-  return customEndsAt ?? startsAt + Math.max(15, durationMinutes) * 60 * 1000;
+  return customEndsAt && customEndsAt > startsAt
+    ? customEndsAt
+    : startsAt + Math.max(15, durationMinutes) * 60 * 1000;
 }
 
 export function inferEndWindowPreset(
@@ -109,7 +121,7 @@ export function inferEndWindowPreset(
   endsAt: number | null,
   durationMinutes: number
 ): EndWindowPreset {
-  if (!startsAt || !endsAt) return 'none';
+  if (!startsAt || !endsAt) return 'duration';
   const diff = endsAt - startsAt;
   if (Math.abs(diff - Math.max(1, durationMinutes) * 60 * 1000) < 60_000) return 'duration';
   if (Math.abs(diff - 2 * 60 * 60 * 1000) < 60_000) return '2h';

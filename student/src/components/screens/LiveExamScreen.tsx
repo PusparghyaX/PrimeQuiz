@@ -84,7 +84,6 @@ export function LiveExamScreen({
   const [lightboxOpenCount, setLightboxOpenCount] = useState(0);
   const handleLightboxChange = (open: boolean) =>
     setLightboxOpenCount((c) => Math.max(0, c + (open ? 1 : -1)));
-  const [retryNonce, setRetryNonce] = useState(0);
 
   const currentQuestion = session.questions[currentIndex];
   const selectedOption = currentQuestion ? answers[currentQuestion.id] : undefined;
@@ -108,65 +107,32 @@ export function LiveExamScreen({
     autoSubmitFiredRef.current = false;
   }, [session.attemptId]);
 
-  // Latest submit callbacks in a ref so the backoff timer is not reset by
-  // parent re-renders handing us new function identities.
-  const submitCallbacksRef = useRef({ onAutoSubmit, onRetrySubmit });
-  submitCallbacksRef.current = { onAutoSubmit, onRetrySubmit };
-  const retryAttemptRef = useRef(0);
+  const submitCallbacksRef = useRef({ onAutoSubmit, onRetrySubmit, onTickSecond });
+  submitCallbacksRef.current = { onAutoSubmit, onRetrySubmit, onTickSecond };
 
-  const fireSubmit = () => {
-    autoSubmitFiredRef.current = true;
+  const handleRetrySubmit = () => {
     const { onAutoSubmit: auto, onRetrySubmit: retry } = submitCallbacksRef.current;
     (retry ?? auto)();
   };
 
-  // A failed submit must not permanently latch auto-submit: clear the fired
-  // flag and retry with backoff (5s, 10s, 20s, then 20s) while time is out.
-  useEffect(() => {
-    if (!submitError) {
-      retryAttemptRef.current = 0;
-      return;
-    }
-    autoSubmitFiredRef.current = false;
-    if (remainingSeconds > 0 || isSubmitting) return;
-    const delaysMs = [5_000, 10_000, 20_000];
-    const delay = delaysMs[Math.min(retryAttemptRef.current, delaysMs.length - 1)];
-    retryAttemptRef.current += 1;
-    const id = window.setTimeout(() => {
-      if (!autoSubmitFiredRef.current) fireSubmit();
-    }, delay);
-    return () => window.clearTimeout(id);
-    // fireSubmit reads refs only; retryNonce re-arms after a manual retry
-    // whose failure reuses the same error string.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submitError, remainingSeconds, isSubmitting, retryNonce]);
-
-  const handleRetrySubmit = () => {
-    setRetryNonce((n) => n + 1);
-    fireSubmit();
-  };
-
-  // Countdown tick (hard cutoff auto-submit fires once at 0)
+  // Stable 1-second countdown interval (never torn down per tick)
   useEffect(() => {
     if (isPaused && session.isPractice) return;
-    if (remainingSeconds <= 0) {
-      if (!autoSubmitFiredRef.current) {
-        autoSubmitFiredRef.current = true;
-        onAutoSubmit();
-      }
-      return;
-    }
     const id = window.setInterval(() => {
-      onTickSecond();
+      submitCallbacksRef.current.onTickSecond();
     }, 1000);
     return () => window.clearInterval(id);
-  }, [isPaused, session.isPractice, remainingSeconds, onAutoSubmit, onTickSecond]);
+  }, [isPaused, session.isPractice, session.attemptId]);
 
-  // Low-time chime at 60 seconds
+  // Trigger hard-cutoff auto-submit once when time hits 0
+  // (App.tsx owns exponential backoff retries if submission fails.)
   useEffect(() => {
-    if (remainingSeconds === 60 && !isPaused) {
+    if (isPaused && session.isPractice) return;
+    if (remainingSeconds <= 0 && !autoSubmitFiredRef.current) {
+      autoSubmitFiredRef.current = true;
+      submitCallbacksRef.current.onAutoSubmit();
     }
-  }, [remainingSeconds, isPaused]);
+  }, [isPaused, session.isPractice, remainingSeconds]);
 
   // Keyboard shortcuts
   useEffect(() => {

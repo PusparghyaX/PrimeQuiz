@@ -103,8 +103,11 @@ function friendlyAuthError(err: unknown, fallback: string): Error {
   const code = (err as { code?: string })?.code || '';
   switch (code) {
     case 'auth/user-not-found':
-    case 'auth/invalid-credential':
       return new Error(NO_ACCOUNT_MESSAGE);
+    case 'auth/invalid-credential':
+      return new Error(
+        'Incorrect email or password. Used PrimeQuiz before? Try Forgot password or register with the same email to restore your data.'
+      );
     case 'auth/wrong-password':
       return new Error('Incorrect password. Please try again or use Forgot password.');
     case 'auth/email-already-in-use':
@@ -128,12 +131,12 @@ function friendlyAuthError(err: unknown, fallback: string): Error {
   }
 }
 
-export async function getFirebaseIdToken(): Promise<string | null> {
+export async function getFirebaseIdToken(forceRefresh = false): Promise<string | null> {
   const auth = await loadAuth();
   if (!auth) return null;
   try {
     await auth.authStateReady();
-    return (await auth.currentUser?.getIdToken()) ?? null;
+    return (await auth.currentUser?.getIdToken(forceRefresh)) ?? null;
   } catch {
     return null;
   }

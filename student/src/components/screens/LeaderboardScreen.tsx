@@ -98,18 +98,26 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
   }, [selectedCode, retryNonce]);
 
   // Refetch once the exam ends so rankings appear without a manual reload.
+  // Clamp minimum delay so client clock skew never causes a tight poll loop.
   useEffect(() => {
-    if (!rankPending || !rankPublishAt) return;
-    const delay = rankPublishAt - Date.now() + 1000;
-    if (delay <= 0) {
-      setRetryNonce((n) => n + 1);
-      return;
+    if (!rankPending) return;
+    const timers: number[] = [];
+    if (rankPublishAt) {
+      const delay = Math.max(2000, rankPublishAt - Date.now() + 1000);
+      timers.push(
+        window.setTimeout(
+          () => setRetryNonce((n) => n + 1),
+          Math.min(delay, 2_147_483_647)
+        )
+      );
     }
-    const id = window.setTimeout(
-      () => setRetryNonce((n) => n + 1),
-      Math.min(delay, 2_147_483_647)
-    );
-    return () => window.clearTimeout(id);
+    const interval = window.setInterval(() => {
+      setRetryNonce((n) => n + 1);
+    }, 30_000);
+    return () => {
+      timers.forEach((id) => window.clearTimeout(id));
+      window.clearInterval(interval);
+    };
   }, [rankPending, rankPublishAt]);
 
   useEffect(() => {

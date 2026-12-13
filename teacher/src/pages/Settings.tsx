@@ -17,6 +17,7 @@ import { useModalA11y } from '../lib/useModalA11y';
 import { ThemeSegmentedControl } from '../components/ThemeToggle';
 import { SectionTitle } from '../components/ui/Primitives';
 import { toastError, toastSuccess } from '../lib/notify';
+import { getStudentAppOrigin } from '../lib/share';
 import { btnD, btnP, card, inp, labelReq } from '../styles/ui';
 import type { TeacherProfile } from '../types';
 
@@ -279,7 +280,7 @@ export function SettingsPage({
                 Open Website Exam Link
               </div>
               <div className="text-[11px] text-stone-500 dark:text-stone-400 font-mono mt-0.5 break-all">
-                {window.location.origin}/exam/&lt;code&gt;
+                {getStudentAppOrigin(window.location.origin)}/exam/&lt;code&gt;
               </div>
             </div>
           </div>

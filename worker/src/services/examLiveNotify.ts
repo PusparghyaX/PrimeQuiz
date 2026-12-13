@@ -1,4 +1,5 @@
 import type { ExamRow, WorkerEnv } from '../types.ts';
+import { resolveEffectiveEndTime } from './schedule.ts';
 import {
   buildOpenExamKeyboard,
   sendTelegramMessage,
@@ -9,7 +10,11 @@ import {
 export type LiveExamCandidate = Pick<
   ExamRow,
   'id' | 'batch_id' | 'public_code' | 'title' | 'status' | 'starts_at' | 'ends_at'
-> & { live_notified_at?: number | null; batch_name?: string | null };
+> & {
+  duration_minutes?: number | null;
+  live_notified_at?: number | null;
+  batch_name?: string | null;
+};
 
 /**
  * An exam should trigger a "exam is live" bot message when it belongs to a
@@ -24,7 +29,8 @@ export function isExamLiveForNotification(
   if (exam.status !== 'published' && exam.status !== 'scheduled') return false;
   if (exam.live_notified_at) return false;
   if (exam.starts_at && now < exam.starts_at) return false;
-  if (exam.ends_at && now >= exam.ends_at) return false;
+  const effectiveEnd = resolveEffectiveEndTime(exam);
+  if (effectiveEnd && now >= effectiveEnd) return false;
   return true;
 }
 
@@ -42,7 +48,8 @@ export function formatExamEndTime(endsAt: number): string {
 export function buildExamLiveMessage(exam: LiveExamCandidate): string {
   const lines = ['🔴 Exam is live!', '', exam.title];
   if (exam.batch_name) lines.push(`Batch: ${exam.batch_name}`);
-  if (exam.ends_at) lines.push(`Ends: ${formatExamEndTime(exam.ends_at)}`);
+  const effectiveEnd = resolveEffectiveEndTime(exam);
+  if (effectiveEnd) lines.push(`Ends: ${formatExamEndTime(effectiveEnd)}`);
   lines.push('', 'Tap below to start your exam. All the best!');
   return lines.join('\n');
 }
@@ -132,7 +139,7 @@ export async function notifyLiveExams(
 
   const candidatesRes = await env.DB.prepare(
     `SELECT e.id, e.batch_id, e.public_code, e.title, e.status, e.starts_at, e.ends_at,
-            e.live_notified_at, b.name AS batch_name
+            e.duration_minutes, e.live_notified_at, b.name AS batch_name
      FROM exams e
      LEFT JOIN batches b ON b.id = e.batch_id
      WHERE e.batch_id IS NOT NULL

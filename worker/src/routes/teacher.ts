@@ -1,11 +1,17 @@
 import { Hono } from 'hono';
 import { requireTeacherAuth } from '../auth/firebase.ts';
 import {
+  isExamCompleted,
   isPracticeAfterCloseEnabled,
   normalizeExamStatusInput,
+  resolveEffectiveEndTime,
   resolveExamLifecycleStatus,
   validateExamSchedule,
 } from '../services/schedule.ts';
+import {
+  finalizeExpiredAttemptsForExam,
+  finalizeExpiredAttemptsForTeacher,
+} from '../services/attemptFinalize.ts';
 import {
   buildTelegramBatchLink,
   buildTelegramExamLink,
@@ -353,8 +359,14 @@ teacherRoutes.get('/overview', async (c) => {
         .bind(auth.uid)
         .all<ExamRow>();
 
+  await finalizeExpiredAttemptsForTeacher(c.env.DB, auth.uid, examsRes.results);
+
   const attemptsRes = await c.env.DB.prepare(
-    'SELECT * FROM attempts WHERE teacher_id = ? ORDER BY started_at DESC LIMIT 1000'
+    `SELECT id, exam_id, teacher_id, student_type, student_tg_id, student_client_id,
+            student_name, student_roll, student_username, status, attempt_mode,
+            auto_submitted, score, max_score, correct_count, wrong_count,
+            skipped_count, started_at, expires_at, submitted_at, time_taken_seconds
+     FROM attempts WHERE teacher_id = ? ORDER BY started_at DESC LIMIT 1000`
   )
     .bind(auth.uid)
     .all<AttemptRow>();
@@ -798,6 +810,8 @@ teacherRoutes.get('/exams', async (c) => {
     .bind(auth.uid)
     .all<ExamRow>();
 
+  await finalizeExpiredAttemptsForTeacher(c.env.DB, auth.uid, examsRes.results);
+
   const batchesRes = await c.env.DB.prepare(
     'SELECT id, name FROM batches WHERE teacher_id = ?'
   )
@@ -821,6 +835,7 @@ teacherRoutes.get('/exams', async (c) => {
     .all<{ exam_id: string; n: number }>();
   const aCountMap = new Map(aCountsRes.results.map((r) => [r.exam_id, r.n]));
 
+  const nowMs = Date.now();
   const filtered = examsRes.results
     .filter((exam) => {
       if (batchId && exam.batch_id !== batchId) return false;
@@ -837,6 +852,8 @@ teacherRoutes.get('/exams', async (c) => {
     })
     .map((exam) => ({
       ...exam,
+      ends_at: resolveEffectiveEndTime(exam),
+      effective_status: resolveExamLifecycleStatus(exam, nowMs),
       batch_name: exam.batch_id ? batchMap.get(exam.batch_id) || null : null,
       question_count: qCountMap.get(exam.id) || 0,
       attempt_count: aCountMap.get(exam.id) || 0,
@@ -911,15 +928,19 @@ teacherRoutes.post('/exams', async (c) => {
   if (endsAt === undefined && body.ends_at !== undefined && body.ends_at !== null) {
     return c.json({ error: 'ends_at must be a valid timestamp' }, 400);
   }
-  const scheduleCheck = validateExamSchedule(status, startsAt ?? null, endsAt ?? null);
-  if (!scheduleCheck.valid) {
-    return c.json({ error: scheduleCheck.error }, 400);
-  }
   const durationMinutes = clampFinite(body.duration_minutes, 30, 1, 360);
   const positiveMarks = clampFinite(body.positive_marks, 4, 0.25, 100);
   const negativeMarks = clampFinite(body.negative_marks, 1, 0, 100);
   if (durationMinutes === null || positiveMarks === null || negativeMarks === null) {
     return c.json({ error: 'duration_minutes and marks must be valid numbers' }, 400);
+  }
+  // When a start time is set without an explicit end time, close automatically
+  // at starts_at + duration_minutes so live attempts end and the leaderboard publishes.
+  const effectiveEndsAt =
+    endsAt ?? (startsAt ? startsAt + Math.max(1, durationMinutes) * 60 * 1000 : null);
+  const scheduleCheck = validateExamSchedule(status, startsAt ?? null, effectiveEndsAt);
+  if (!scheduleCheck.valid) {
+    return c.json({ error: scheduleCheck.error }, 400);
   }
 
   let batchId: string | null = null;
@@ -951,7 +972,7 @@ teacherRoutes.post('/exams', async (c) => {
     positive_marks: positiveMarks,
     negative_marks: negativeMarks,
     starts_at: startsAt ?? null,
-    ends_at: endsAt ?? null,
+    ends_at: effectiveEndsAt,
     allow_multiple_attempts: toFlag(body.allow_multiple_attempts, 0),
     show_solutions_after: toFlag(body.show_solutions_after, 1),
     send_tg_receipt: toFlag(body.send_tg_receipt, 1),
@@ -1128,6 +1149,9 @@ teacherRoutes.put('/exams/:id', async (c) => {
   ) {
     return c.json({ error: 'duration_minutes, marks and schedule must be valid numbers' }, 400);
   }
+  if (updated.starts_at && updated.ends_at === null) {
+    updated.ends_at = updated.starts_at + Math.max(1, updated.duration_minutes) * 60 * 1000;
+  }
   const scheduleCheck = validateExamSchedule(updated.status, updated.starts_at, updated.ends_at);
   if (!scheduleCheck.valid) {
     return c.json({ error: scheduleCheck.error }, 400);
@@ -1164,8 +1188,13 @@ teacherRoutes.put('/exams/:id', async (c) => {
     )
     .run();
 
+  const now = Date.now();
+  const becameCompleted = isExamCompleted(updated, now) && !isExamCompleted(existing, now);
+  if (updated.status === 'closed' || becameCompleted) {
+    await finalizeExpiredAttemptsForExam(c.env.DB, updated, now);
+  }
   notifyIfExamLive(c, updated.id);
-  if (updated.status === 'closed' && existing.status !== 'closed') {
+  if ((updated.status === 'closed' && existing.status !== 'closed') || becameCompleted) {
     notifyIfRanksPublished(c, updated.id);
   }
   return c.json({
@@ -1421,11 +1450,34 @@ teacherRoutes.get('/results', async (c) => {
   const search = (c.req.query('search') || '').trim().toLowerCase();
 
   const examsRes = await c.env.DB.prepare(
-    'SELECT id, title, public_code, batch_id, delivery_mode FROM exams WHERE teacher_id = ?'
+    'SELECT id, title, public_code, batch_id, delivery_mode, status, starts_at, ends_at, duration_minutes, positive_marks, negative_marks FROM exams WHERE teacher_id = ?'
   )
     .bind(auth.uid)
-    .all<Pick<ExamRow, 'id' | 'title' | 'public_code' | 'batch_id' | 'delivery_mode'>>();
+    .all<
+      Pick<
+        ExamRow,
+        | 'id'
+        | 'title'
+        | 'public_code'
+        | 'batch_id'
+        | 'delivery_mode'
+        | 'status'
+        | 'starts_at'
+        | 'ends_at'
+        | 'duration_minutes'
+        | 'positive_marks'
+        | 'negative_marks'
+      >
+    >();
   const examMap = new Map(examsRes.results.map((e) => [e.id, e]));
+
+  // When viewing a specific exam's results, finalize any expired in-progress ranked attempts first
+  if (examId) {
+    const targetExam = examMap.get(examId);
+    if (targetExam) {
+      await finalizeExpiredAttemptsForExam(c.env.DB, targetExam, Date.now());
+    }
+  }
 
   const batchesRes = await c.env.DB.prepare(
     'SELECT id, name FROM batches WHERE teacher_id = ?'
@@ -1434,11 +1486,43 @@ teacherRoutes.get('/results', async (c) => {
     .all<{ id: string; name: string }>();
   const batchMap = new Map(batchesRes.results.map((b) => [b.id, b.name]));
 
-  const attemptsRes = await c.env.DB.prepare(
-    'SELECT * FROM attempts WHERE teacher_id = ? ORDER BY submitted_at DESC, started_at DESC LIMIT 1000'
-  )
-    .bind(auth.uid)
-    .all<AttemptRow>();
+  const attemptsRes = examId
+    ? await c.env.DB.prepare(
+        `SELECT id, exam_id, teacher_id, student_type, student_tg_id, student_client_id,
+                student_name, student_roll, student_username, status, attempt_mode,
+                auto_submitted, score, max_score, correct_count, wrong_count,
+                skipped_count, started_at, expires_at, submitted_at, time_taken_seconds
+         FROM attempts WHERE teacher_id = ? AND exam_id = ?
+         ORDER BY submitted_at DESC, started_at DESC LIMIT 1000`
+      )
+        .bind(auth.uid, examId)
+        .all<AttemptRow>()
+    : await c.env.DB.prepare(
+        `SELECT id, exam_id, teacher_id, student_type, student_tg_id, student_client_id,
+                student_name, student_roll, student_username, status, attempt_mode,
+                auto_submitted, score, max_score, correct_count, wrong_count,
+                skipped_count, started_at, expires_at, submitted_at, time_taken_seconds
+         FROM attempts WHERE teacher_id = ?
+         ORDER BY submitted_at DESC, started_at DESC LIMIT 1000`
+      )
+        .bind(auth.uid)
+        .all<AttemptRow>();
+
+  // Compute true leaderboard rank within each exam BEFORE search/channel filtering
+  const byExam = new Map<string, AttemptRow[]>();
+  for (const a of attemptsRes.results) {
+    if (a.status === 'submitted') {
+      const list = byExam.get(a.exam_id) || [];
+      list.push(a);
+      byExam.set(a.exam_id, list);
+    }
+  }
+  const rankLookup = new Map<string, number>();
+  for (const list of byExam.values()) {
+    for (const ranked of rankSubmittedAttempts(list)) {
+      rankLookup.set(ranked.id, ranked.rank);
+    }
+  }
 
   const filtered = attemptsRes.results.filter((a) => {
     const exam = examMap.get(a.exam_id);
@@ -1452,22 +1536,6 @@ teacherRoutes.get('/results', async (c) => {
     }
     return true;
   });
-
-  // Compute rank within each exam
-  const byExam = new Map<string, AttemptRow[]>();
-  for (const a of filtered) {
-    if (a.status === 'submitted') {
-      const list = byExam.get(a.exam_id) || [];
-      list.push(a);
-      byExam.set(a.exam_id, list);
-    }
-  }
-  const rankLookup = new Map<string, number>();
-  for (const list of byExam.values()) {
-    for (const ranked of rankSubmittedAttempts(list)) {
-      rankLookup.set(ranked.id, ranked.rank);
-    }
-  }
 
   const rows = filtered.map((a) => {
     const exam = examMap.get(a.exam_id)!;
@@ -1672,6 +1740,8 @@ teacherRoutes.get('/exams/:id/analytics', async (c) => {
     return c.json({ error: 'Exam not found' }, 404);
   }
 
+  await finalizeExpiredAttemptsForExam(c.env.DB, exam, Date.now());
+
   const questionsRes = await c.env.DB.prepare(
     'SELECT * FROM questions WHERE exam_id = ? ORDER BY order_index ASC'
   )
@@ -1679,25 +1749,29 @@ teacherRoutes.get('/exams/:id/analytics', async (c) => {
     .all<QuestionRow>();
 
   const attemptsRes = await c.env.DB.prepare(
-    "SELECT * FROM attempts WHERE exam_id = ? AND teacher_id = ? AND status = ? AND attempt_mode != 'practice' LIMIT 5000"
+    "SELECT id, answers_json, score FROM attempts WHERE exam_id = ? AND teacher_id = ? AND status = ? AND attempt_mode != 'practice' LIMIT 5000"
   )
     .bind(examId, auth.uid, 'submitted')
-    .all<AttemptRow>();
+    .all<Pick<AttemptRow, 'id' | 'answers_json' | 'score'>>();
 
   const attempts = attemptsRes.results;
   const total = attempts.length;
+
+  // Parse answers_json once per attempt (O(A) instead of O(Q * A))
+  const parsedAnswers: Array<Record<string, string>> = attempts.map((a) => {
+    try {
+      const parsed = JSON.parse(a.answers_json || '{}');
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+    } catch {
+      return {};
+    }
+  });
 
   const questionStats = questionsRes.results.map((q) => {
     const counts = { A: 0, B: 0, C: 0, D: 0, skipped: 0 };
     let correct = 0;
 
-    for (const a of attempts) {
-      let ans: Record<string, string> = {};
-      try {
-        ans = JSON.parse(a.answers_json || '{}') as Record<string, string>;
-      } catch {
-        ans = {};
-      }
+    for (const ans of parsedAnswers) {
       const chosen = (ans[q.id] || '').toUpperCase();
       if (chosen === 'A' || chosen === 'B' || chosen === 'C' || chosen === 'D') {
         counts[chosen] += 1;

@@ -8,6 +8,7 @@ import {
   formatRelativeCountdown,
   getDefaultScheduleStart,
   inferEndWindowPreset,
+  resolveEffectiveEndTime,
   resolveEffectiveStatus,
   splitEpochToLocalParts,
 } from './schedule.ts';
@@ -68,7 +69,7 @@ test('schedule presets and end window calculations produce valid future timestam
 
   const end2h = computeEndTimeFromPreset(tomorrow9, '2h', 45, null);
   assert.equal(inferEndWindowPreset(tomorrow9, end2h, 45), '2h');
-  assert.equal(inferEndWindowPreset(tomorrow9, null, 45), 'none');
+  assert.equal(inferEndWindowPreset(tomorrow9, null, 45), 'duration');
 });
 
 test('resolveEffectiveStatus and formatRelativeCountdown handle lifecycle transitions', () => {
@@ -78,8 +79,22 @@ test('resolveEffectiveStatus and formatRelativeCountdown handle lifecycle transi
     'SCHEDULED'
   );
   assert.equal(
-    resolveEffectiveStatus({ status: 'scheduled', starts_at: now - 10_000, ends_at: null }, now),
+    resolveEffectiveStatus(
+      { status: 'scheduled', starts_at: now - 10_000, ends_at: null, duration_minutes: 30 },
+      now
+    ),
     'LIVE'
+  );
+  assert.equal(
+    resolveEffectiveEndTime({ starts_at: now - 30 * 60_000, ends_at: null, duration_minutes: 30 }),
+    now
+  );
+  assert.equal(
+    resolveEffectiveStatus(
+      { status: 'scheduled', starts_at: now - 30 * 60_000, ends_at: null, duration_minutes: 30 },
+      now
+    ),
+    'ENDED'
   );
   assert.equal(
     resolveEffectiveStatus(

@@ -169,7 +169,7 @@ export default function App() {
       .filter((t): t is number => typeof t === 'number' && t > Date.now());
     const timers: number[] = [];
     if (publishTimes.length > 0) {
-      const delay = Math.min(...publishTimes) - Date.now() + 1000;
+      const delay = Math.max(1500, Math.min(...publishTimes) - Date.now() + 1000);
       timers.push(
         window.setTimeout(() => void refreshPortalFeeds(), Math.min(delay, 2_147_483_647))
       );
@@ -310,6 +310,8 @@ export default function App() {
 
     return () => {
       mounted = false;
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', refreshTelegramUser);
     };
   }, []);
 
@@ -471,6 +473,7 @@ export default function App() {
     return clockOffsetRef.current.offset;
   }, [activeSession]);
 
+  const setRemainingSeconds = attemptSync.setRemainingSeconds;
   const handleTickSecond = useCallback(() => {
     if (!activeSession) return;
     if (!activeSession.isPractice && activeSession.expiresAt) {
@@ -479,17 +482,25 @@ export default function App() {
         activeSession.expiresAt,
         getClockOffset()
       );
-      attemptSync.setRemainingSeconds(wallLeft);
+      setRemainingSeconds(wallLeft);
     } else {
-      attemptSync.setRemainingSeconds((prev) => Math.max(0, prev - 1));
+      setRemainingSeconds((prev) => Math.max(0, prev - 1));
     }
-  }, [activeSession, attemptSync, getClockOffset]);
+  }, [activeSession, setRemainingSeconds, getClockOffset]);
 
+  const latestAnswersRef = useRef(attemptSync.answers);
+  latestAnswersRef.current = attemptSync.answers;
+  const latestRemainingRef = useRef(attemptSync.remainingSeconds);
+  latestRemainingRef.current = attemptSync.remainingSeconds;
   const submittingRef = useRef(false);
   const submitRetryRef = useRef<{ attempts: number; timer: number | null }>({
     attempts: 0,
     timer: null,
   });
+  const handleFinalizeSubmitRef = useRef<(autoSubmitted?: boolean) => Promise<boolean>>(
+    async () => false
+  );
+
   const handleFinalizeSubmit = useCallback(
     async (autoSubmitted = false): Promise<boolean> => {
       if (!activeSession || submittingRef.current) return false;
@@ -498,7 +509,7 @@ export default function App() {
       try {
         const timeTakenSeconds = Math.max(
           1,
-          activeSession.durationSeconds - attemptSync.remainingSeconds
+          activeSession.durationSeconds - latestRemainingRef.current
         );
         const kickoutReason: KickoutReason = autoSubmitted
           ? activeSession.windowEndsAt &&
@@ -509,7 +520,7 @@ export default function App() {
 
         const result = await submitExamAttempt({
           session: activeSession,
-          answers: attemptSync.answers,
+          answers: latestAnswersRef.current,
           timeTakenSeconds,
           autoSubmitted,
           kickoutReason,
@@ -552,7 +563,7 @@ export default function App() {
             window.clearTimeout(submitRetryRef.current.timer);
           }
           submitRetryRef.current.timer = window.setTimeout(() => {
-            void handleFinalizeSubmit(true);
+            void handleFinalizeSubmitRef.current(true);
           }, delay);
         }
         return false;
@@ -561,14 +572,9 @@ export default function App() {
         setIsSubmittingExam(false);
       }
     },
-    [
-      activeSession,
-      attemptSync.answers,
-      attemptSync.remainingSeconds,
-      refreshPortalFeeds,
-      getClockOffset,
-    ]
+    [activeSession, refreshPortalFeeds, getClockOffset]
   );
+  handleFinalizeSubmitRef.current = handleFinalizeSubmit;
 
   // Clear pending submit retry when session ends/changes
   useEffect(() => {
@@ -577,29 +583,37 @@ export default function App() {
         window.clearTimeout(submitRetryRef.current.timer);
         submitRetryRef.current.timer = null;
       }
+      submitRetryRef.current.attempts = 0;
     };
   }, [activeSession?.attemptId]);
 
-  // Also keep hard-cutoff countdown running while on ExamReviewScreen
+  // Keep hard-cutoff countdown running smoothly while on ExamReviewScreen
+  // without recreating the interval every second.
+  const reviewTickRef = useRef(handleTickSecond);
+  reviewTickRef.current = handleTickSecond;
+
   useEffect(() => {
     if (screen !== 'exam-review' || !activeSession) return;
     if (attemptSync.isPaused && activeSession.isPractice) return;
-    if (attemptSync.remainingSeconds <= 0) {
-      void handleFinalizeSubmit(true);
-      return;
-    }
     const id = window.setInterval(() => {
-      handleTickSecond();
+      reviewTickRef.current();
     }, 1000);
     return () => window.clearInterval(id);
-  }, [
-    screen,
-    activeSession,
-    attemptSync.isPaused,
-    attemptSync.remainingSeconds,
-    handleFinalizeSubmit,
-    handleTickSecond,
-  ]);
+  }, [screen, activeSession, attemptSync.isPaused]);
+
+  const reviewAutoSubmitFiredRef = useRef(false);
+  useEffect(() => {
+    reviewAutoSubmitFiredRef.current = false;
+  }, [activeSession?.attemptId, screen]);
+
+  useEffect(() => {
+    if (screen !== 'exam-review' || !activeSession) return;
+    if (attemptSync.isPaused && activeSession.isPractice) return;
+    if (attemptSync.remainingSeconds <= 0 && !reviewAutoSubmitFiredRef.current) {
+      reviewAutoSubmitFiredRef.current = true;
+      void handleFinalizeSubmit(true);
+    }
+  }, [screen, activeSession, attemptSync.isPaused, attemptSync.remainingSeconds, handleFinalizeSubmit]);
 
 
 

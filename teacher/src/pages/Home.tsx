@@ -268,14 +268,18 @@ export function HomePage({
               return (
                 <div
                   key={batch.id}
-                  onClick={() => onSelectBatch(selected ? '' : batch.id)}
-                  className={`${cardInteractive} p-3 flex items-center justify-between gap-2 cursor-pointer ${
+                  className={`${cardInteractive} p-3 flex items-center justify-between gap-2 ${
                     selected
                       ? 'border-teal-700 dark:border-teal-600 bg-teal-50/40 dark:bg-teal-950/25'
                       : ''
                   }`}
                 >
-                  <div className="min-w-0 flex-1">
+                  <button
+                    type="button"
+                    onClick={() => onSelectBatch(selected ? '' : batch.id)}
+                    aria-pressed={selected}
+                    className="min-w-0 flex-1 text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded-md"
+                  >
                     <div className="flex items-center gap-1.5 min-w-0">
                       <span className="text-[13px] font-semibold text-stone-900 dark:text-stone-100 truncate">
                         {batch.name}
@@ -292,11 +296,8 @@ export function HomePage({
                       {batch.student_count ?? 0} student{(batch.student_count ?? 0) === 1 ? '' : 's'}
                       {batch.description ? ` · ${batch.description}` : ''}
                     </div>
-                  </div>
-                  <div
-                    className="flex items-center gap-1 shrink-0"
-                    onClick={(e) => e.stopPropagation()}
-                  >
+                  </button>
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
                       type="button"
                       onClick={() => setManagingBatchId(batch.id)}

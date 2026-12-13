@@ -303,19 +303,14 @@ export function SchedulePicker({
   const endWindowOptions: CustomSelectOption[] = useMemo(
     () => [
       {
-        value: 'none',
-        label: 'No auto-close (open after start)',
-        description: 'Students can join anytime after the start time',
-      },
-      {
         value: 'duration',
-        label: `Exam duration window (+${durationMinutes}m)`,
-        description: 'Auto-closes when the duration finishes',
+        label: `Start time + Duration (+${durationMinutes}m)`,
+        description: 'Auto-ends, submits live attempts & publishes leaderboard',
       },
       {
         value: '2h',
         label: '2-hour join window',
-        description: 'Closes 2 hours after start time',
+        description: 'Closes 2 hours after start time & publishes leaderboard',
       },
       {
         value: '24h',
@@ -330,6 +325,9 @@ export function SchedulePicker({
     ],
     [durationMinutes]
   );
+
+  const effectiveEnd =
+    endsAt ?? computeEndTimeFromPreset(effectiveStart, endMode, durationMinutes, null);
 
   const handleStartChange = (nextStart: number) => {
     const nextEnd =
@@ -348,7 +346,7 @@ export function SchedulePicker({
     onChange({ starts_at: effectiveStart, ends_at: nextEnd });
   };
 
-  const invalidEnd = endsAt !== null && endsAt <= effectiveStart;
+  const invalidEnd = effectiveEnd <= effectiveStart;
   const countdown = formatRelativeCountdown(effectiveStart);
 
   return (
@@ -404,7 +402,7 @@ export function SchedulePicker({
         {endMode === 'custom' && (
           <CustomDateTimeField
             label="Close date & time"
-            value={endsAt ?? effectiveStart + Math.max(15, durationMinutes) * 60 * 1000}
+            value={effectiveEnd}
             onChange={(nextEnd) => onChange({ starts_at: effectiveStart, ends_at: nextEnd })}
           />
         )}
@@ -422,15 +420,9 @@ export function SchedulePicker({
             <strong className="text-stone-900 dark:text-stone-100">Opens:</strong>{' '}
             {formatScheduleCompact(effectiveStart)}
           </span>
-          <span className="text-stone-400">
-            {endsAt ? (
-              <>
-                <strong className="text-stone-700 dark:text-stone-200">Auto-submits at:</strong>{' '}
-                {formatScheduleCompact(endsAt)}
-              </>
-            ) : (
-              'Auto-goes Live at start time'
-            )}
+          <span className="text-stone-500 dark:text-stone-400">
+            <strong className="text-stone-700 dark:text-stone-200">Ends &amp; publishes ranks:</strong>{' '}
+            {formatScheduleCompact(effectiveEnd)}
           </span>
         </div>
       )}

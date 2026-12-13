@@ -6,7 +6,37 @@ export type BatchExamBucket = 'live' | 'scheduled' | 'past';
 export type ScheduleLike = Pick<
   ExamRow,
   'status' | 'starts_at' | 'ends_at' | 'allow_practice_after_close'
->;
+> & { duration_minutes?: number | null };
+
+export type EndTimeLike = {
+  starts_at?: number | null;
+  ends_at?: number | null;
+  duration_minutes?: number | null;
+};
+
+/**
+ * Resolves the effective closing timestamp of an exam.
+ * - Uses explicit `ends_at` when set.
+ * - Otherwise, if `starts_at` and `duration_minutes` are set, the exam ends
+ *   automatically at `starts_at + duration_minutes * 60_000`.
+ * - Returns `null` only for open-ended exams with neither `starts_at` nor `ends_at`.
+ */
+export function resolveEffectiveEndTime(exam: EndTimeLike): number | null {
+  if (typeof exam.ends_at === 'number' && Number.isFinite(exam.ends_at) && exam.ends_at > 0) {
+    return exam.ends_at;
+  }
+  if (
+    typeof exam.starts_at === 'number' &&
+    Number.isFinite(exam.starts_at) &&
+    exam.starts_at > 0 &&
+    typeof exam.duration_minutes === 'number' &&
+    Number.isFinite(exam.duration_minutes) &&
+    exam.duration_minutes > 0
+  ) {
+    return exam.starts_at + Math.max(1, exam.duration_minutes) * 60 * 1000;
+  }
+  return null;
+}
 
 export function isPracticeAfterCloseEnabled(
   exam: Pick<ExamRow, 'allow_practice_after_close'>
@@ -50,11 +80,12 @@ export function validateExamSchedule(
 }
 
 export function resolveExamLifecycleStatus(
-  exam: Pick<ExamRow, 'status' | 'starts_at' | 'ends_at'>,
+  exam: Pick<ExamRow, 'status' | 'starts_at' | 'ends_at'> & { duration_minutes?: number | null },
   now: number = Date.now()
 ): EffectiveExamStatus {
   if (exam.status === 'closed') return 'ENDED';
-  if (exam.ends_at && now > exam.ends_at) return 'ENDED';
+  const effectiveEnd = resolveEffectiveEndTime(exam);
+  if (effectiveEnd && now >= effectiveEnd) return 'ENDED';
   if (exam.status === 'scheduled') {
     if (exam.starts_at && now < exam.starts_at) return 'SCHEDULED';
     return 'LIVE';
@@ -69,16 +100,21 @@ export function resolveExamLifecycleStatus(
 }
 
 /**
- * An exam is complete once its window has ended (ends_at passed) or the
- * teacher has manually closed/ended it. A published exam with no end time
- * completes only when the teacher closes it.
+ * An exam is complete once its effective window has ended (`ends_at`, or
+ * `starts_at + duration_minutes` when `ends_at` is unset) or the teacher has
+ * manually closed/ended it. A published exam with no start/end time completes
+ * only when the teacher closes it.
  */
 export function isExamCompleted(
-  exam: Pick<ExamRow, 'status' | 'ends_at'>,
+  exam: Pick<ExamRow, 'status' | 'ends_at'> & {
+    starts_at?: number | null;
+    duration_minutes?: number | null;
+  },
   now: number = Date.now()
 ): boolean {
   if (exam.status === 'closed') return true;
-  return Boolean(exam.ends_at && now >= exam.ends_at);
+  const effectiveEnd = resolveEffectiveEndTime(exam);
+  return Boolean(effectiveEnd && now >= effectiveEnd);
 }
 
 /**
@@ -88,7 +124,10 @@ export function isExamCompleted(
  * Practice attempts are unranked, so nothing is held back for them.
  */
 export function isRankPublished(
-  exam: Pick<ExamRow, 'status' | 'ends_at'>,
+  exam: Pick<ExamRow, 'status' | 'ends_at'> & {
+    starts_at?: number | null;
+    duration_minutes?: number | null;
+  },
   attemptMode: AttemptMode,
   now: number = Date.now()
 ): boolean {
@@ -98,12 +137,15 @@ export function isRankPublished(
 
 /** When a pending rank will publish (null = when teacher closes the exam). */
 export function rankPublishAt(
-  exam: Pick<ExamRow, 'status' | 'ends_at'>,
+  exam: Pick<ExamRow, 'status' | 'ends_at'> & {
+    starts_at?: number | null;
+    duration_minutes?: number | null;
+  },
   attemptMode: AttemptMode,
   now: number = Date.now()
 ): number | null {
   if (isRankPublished(exam, attemptMode, now)) return null;
-  return exam.ends_at ?? null;
+  return resolveEffectiveEndTime(exam);
 }
 
 export function canStudentStartExam(
@@ -136,8 +178,9 @@ export function canStudentStartExam(
     };
   }
 
-  // Exam closed manually OR scheduled window ended
-  const windowEnded = Boolean(exam.ends_at && now > exam.ends_at);
+  // Exam closed manually OR effective window ended (ends_at or starts_at + duration)
+  const effectiveEnd = resolveEffectiveEndTime(exam);
+  const windowEnded = Boolean(effectiveEnd && now >= effectiveEnd);
   if (exam.status === 'closed' || windowEnded) {
     if (isPracticeAfterCloseEnabled(exam)) {
       return { ok: true, mode: 'practice' };
@@ -147,7 +190,7 @@ export function canStudentStartExam(
         ok: false,
         code: 'ENDED',
         message: 'This exam window has closed.',
-        ends_at: exam.ends_at,
+        ends_at: effectiveEnd,
       };
     }
     return {
@@ -163,18 +206,20 @@ export function canStudentStartExam(
 
 /**
  * Computes hard attempt expiration timestamp.
- * During a scheduled ranked window with ends_at, the attempt MUST auto-submit
- * at Math.min(now + duration, exam.ends_at) so late starters are cut off when the window closes.
+ * During a scheduled ranked window, the attempt MUST auto-submit at
+ * `Math.min(now + duration, effectiveEnd)` so late starters are cut off when
+ * the window closes (`ends_at` or `starts_at + duration_minutes`).
  * In practice mode (after window close), the student gets the full exam duration.
  */
 export function computeAttemptExpiresAt(
-  exam: Pick<ExamRow, 'duration_minutes' | 'ends_at'>,
+  exam: Pick<ExamRow, 'duration_minutes' | 'ends_at'> & { starts_at?: number | null },
   mode: AttemptMode,
   now: number = Date.now()
 ): number {
   const durationDeadline = now + Math.max(1, exam.duration_minutes) * 60 * 1000;
-  if (mode === 'ranked' && exam.ends_at && exam.ends_at > now) {
-    return Math.min(durationDeadline, exam.ends_at);
+  const effectiveEnd = resolveEffectiveEndTime(exam);
+  if (mode === 'ranked' && effectiveEnd && effectiveEnd > now) {
+    return Math.min(durationDeadline, effectiveEnd);
   }
   return durationDeadline;
 }

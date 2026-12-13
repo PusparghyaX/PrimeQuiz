@@ -4,7 +4,7 @@ import { sendTelegramMessage, type FetchFn } from './telegramBot.ts';
 
 export type RankExamCandidate = Pick<
   ExamRow,
-  'id' | 'public_code' | 'title' | 'status' | 'ends_at'
+  'id' | 'public_code' | 'title' | 'status' | 'starts_at' | 'ends_at' | 'duration_minutes'
 > & { results_notified_at?: number | null };
 
 /**
@@ -115,11 +115,15 @@ export async function notifyPublishedRanks(
   const now = options.now ?? Date.now();
 
   const candidatesRes = await env.DB.prepare(
-    `SELECT e.id, e.public_code, e.title, e.status, e.ends_at, e.results_notified_at
+    `SELECT e.id, e.public_code, e.title, e.status, e.starts_at, e.ends_at, e.duration_minutes, e.results_notified_at
      FROM exams e
      WHERE e.status != 'draft'
        AND e.results_notified_at IS NULL
-       AND (e.status = 'closed' OR (e.ends_at IS NOT NULL AND e.ends_at <= ?))
+       AND (
+         e.status = 'closed'
+         OR (e.ends_at IS NOT NULL AND e.ends_at <= ?)
+         OR (e.ends_at IS NULL AND e.starts_at IS NOT NULL AND (e.starts_at + (e.duration_minutes * 60000)) <= ?)
+       )
        AND EXISTS (
          SELECT 1 FROM attempts a
          WHERE a.exam_id = e.id AND a.status = 'submitted'
@@ -130,7 +134,7 @@ export async function notifyPublishedRanks(
      ORDER BY COALESCE(e.ends_at, e.updated_at) ASC
      LIMIT 50`
   )
-    .bind(...(options.examId ? [now, options.examId] : [now]))
+    .bind(...(options.examId ? [now, now, options.examId] : [now, now]))
     .all<RankExamCandidate>();
 
   for (const exam of candidatesRes.results) {

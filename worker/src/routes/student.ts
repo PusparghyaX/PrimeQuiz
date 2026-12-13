@@ -7,9 +7,12 @@ import {
   isExamCompleted,
   isPracticeAfterCloseEnabled,
   isRankPublished,
+  resolveEffectiveEndTime,
   resolveExamLifecycleStatus,
   rankPublishAt,
 } from '../services/schedule.ts';
+import { finalizeExpiredAttemptsForExam } from '../services/attemptFinalize.ts';
+import { notifyPublishedRanks } from '../services/resultPublishNotify.ts';
 import {
   buildTelegramBatchLink,
   buildTelegramExamLink,
@@ -159,7 +162,7 @@ function parseSavedAnswers(attempt: AttemptRow): Record<string, string> {
  */
 async function publishedRankFields(
   db: WorkerEnv['DB'],
-  exam: Pick<ExamRow, 'id' | 'status' | 'ends_at'>,
+  exam: Pick<ExamRow, 'id' | 'status' | 'starts_at' | 'ends_at' | 'duration_minutes'>,
   attemptId: string,
   attemptMode: AttemptMode,
   now: number = Date.now()
@@ -181,7 +184,7 @@ async function publishedRankFields(
 }
 
 function gatedRankFields(
-  exam: Pick<ExamRow, 'status' | 'ends_at'>,
+  exam: Pick<ExamRow, 'status' | 'starts_at' | 'ends_at' | 'duration_minutes'>,
   attemptMode: AttemptMode,
   now: number = Date.now()
 ) {
@@ -397,6 +400,12 @@ studentRoutes.get('/exam/:public_code/meta', async (c) => {
     .bind(exam.id)
     .all<{ id: string }>();
 
+  const now = Date.now();
+  const effectiveEnd = resolveEffectiveEndTime(exam);
+  const completed = isExamCompleted(exam, now);
+  if (completed) {
+    await finalizeExpiredAttemptsForExam(c.env.DB, exam, now);
+  }
   const attemptsRes = await c.env.DB.prepare(
     'SELECT id, attempt_mode FROM attempts WHERE exam_id = ? AND status = ?'
   )
@@ -412,7 +421,6 @@ studentRoutes.get('/exam/:public_code/meta', async (c) => {
     batchName = batch?.name || null;
   }
 
-  const now = Date.now();
   const studentMeta = categorizeBatchExamForStudent(exam, now);
 
   return c.json({
@@ -427,11 +435,11 @@ studentRoutes.get('/exam/:public_code/meta', async (c) => {
       positive_marks: exam.positive_marks,
       negative_marks: exam.negative_marks,
       starts_at: exam.starts_at,
-      ends_at: exam.ends_at,
+      ends_at: effectiveEnd,
       allow_multiple_attempts: Boolean(exam.allow_multiple_attempts),
       show_solutions_after: Boolean(exam.show_solutions_after),
-      rank_published: isExamCompleted(exam, now),
-      rank_publish_at: isExamCompleted(exam, now) ? null : exam.ends_at,
+      rank_published: completed,
+      rank_publish_at: completed ? null : effectiveEnd,
       require_roll_in_web: Boolean(exam.require_roll_in_web),
       allow_practice_after_close: isPracticeAfterCloseEnabled(exam),
       status: exam.status,
@@ -590,12 +598,15 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
   ).trim();
   const resumeTokenHash = resumeToken ? await sha256Hex(resumeToken) : null;
 
+  const effectiveEnd = resolveEffectiveEndTime(exam);
+
   // Auto-finalize any expired in-progress attempts, and block concurrent active attempts
   for (const prior of priorAttempts) {
     if (prior.status !== 'in_progress') continue;
     const priorMode: AttemptMode = prior.attempt_mode === 'practice' ? 'practice' : 'ranked';
     const priorWindowClosed =
-      priorMode === 'ranked' && Boolean(exam.ends_at && now >= exam.ends_at);
+      priorMode === 'ranked' &&
+      (exam.status === 'closed' || Boolean(effectiveEnd && now >= effectiveEnd));
     // Practice attempts have no hard deadline: never auto-finalize them
     // just because expires_at passed (pause/resume must keep working).
     const priorExpired = priorMode === 'ranked' && (now >= prior.expires_at || priorWindowClosed);
@@ -640,8 +651,11 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
           countsForLeaderboard: priorMode === 'ranked',
           serverNow: now,
           startedAt: prior.started_at,
-          expiresAt: prior.expires_at,
-          windowEndsAt: exam.ends_at,
+          expiresAt:
+            priorMode === 'ranked' && effectiveEnd
+              ? Math.min(prior.expires_at, effectiveEnd)
+              : prior.expires_at,
+          windowEndsAt: effectiveEnd,
           exam: {
             id: exam.id,
             public_code: exam.public_code,
@@ -651,7 +665,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
             positive_marks: exam.positive_marks,
             negative_marks: exam.negative_marks,
             starts_at: exam.starts_at,
-            ends_at: exam.ends_at,
+            ends_at: effectiveEnd,
             show_solutions_after: Boolean(exam.show_solutions_after),
             allow_practice_after_close: isPracticeAfterCloseEnabled(exam),
           },
@@ -769,7 +783,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       serverNow: now,
       startedAt: now,
       expiresAt,
-      windowEndsAt: exam.ends_at,
+      windowEndsAt: effectiveEnd,
       exam: {
         id: exam.id,
         public_code: exam.public_code,
@@ -779,7 +793,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
         positive_marks: exam.positive_marks,
         negative_marks: exam.negative_marks,
         starts_at: exam.starts_at,
-        ends_at: exam.ends_at,
+        ends_at: effectiveEnd,
         show_solutions_after: Boolean(exam.show_solutions_after),
         allow_practice_after_close: isPracticeAfterCloseEnabled(exam),
       },
@@ -861,8 +875,17 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
         totalSubmitted: rankFields.totalSubmitted,
         timeTakenSeconds: attempt.time_taken_seconds,
       },
-      solutions:
-        exam.show_solutions_after ? questionsRes.results : null,
+      solutions: exam.show_solutions_after
+        ? questionsRes.results.map((q) => {
+            const item = existingCalc.breakdown.find((b) => b.questionId === q.id);
+            return {
+              ...q,
+              selected_option: item?.selectedOption ?? null,
+              result_status: item?.status ?? 'skipped',
+              marks_awarded: item?.marksAwarded ?? 0,
+            };
+          })
+        : null,
     });
   }
 
@@ -878,11 +901,17 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
     : mergeClientAnswers(savedAnswers, body.answers, body.clearedQuestionIds, questionIds);
   const cleanAnswers = normalizeAnswersMap(mergedAnswers, questionIds);
   const now = Date.now();
+  const effectiveEnd = resolveEffectiveEndTime(exam);
+  const effectiveExpiresAt =
+    attemptMode === 'ranked' && effectiveEnd
+      ? Math.min(attempt.expires_at, effectiveEnd)
+      : attempt.expires_at;
   const hardWindowClosed =
-    attemptMode === 'ranked' && Boolean(exam.ends_at && now >= exam.ends_at);
+    attemptMode === 'ranked' &&
+    (exam.status === 'closed' || Boolean(effectiveEnd && now >= effectiveEnd));
   // Practice has no hard cutoff: autosave keeps working past expires_at so
   // a paused practice attempt can resume later.
-  const timeExpired = attemptMode === 'ranked' && (now >= attempt.expires_at || hardWindowClosed);
+  const timeExpired = attemptMode === 'ranked' && (now >= effectiveExpiresAt || hardWindowClosed);
 
   if (timeExpired) {
     // Past the deadline only the last autosaved answers count; answers in
@@ -927,11 +956,8 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
     kickedOut: false,
     attemptMode,
     serverNow: now,
-    expiresAt: attempt.expires_at,
-    remainingSeconds:
-      attemptMode === 'practice'
-        ? Math.max(0, Math.ceil((attempt.expires_at - now) / 1000))
-        : Math.max(0, Math.ceil((attempt.expires_at - now) / 1000)),
+    expiresAt: effectiveExpiresAt,
+    remainingSeconds: Math.max(0, Math.ceil((effectiveExpiresAt - now) / 1000)),
   });
 });
 
@@ -1005,16 +1031,31 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
         totalSubmitted: rankFields.totalSubmitted,
         timeTakenSeconds: attempt.time_taken_seconds,
       },
-      solutions:
-        exam.show_solutions_after ? questionsRes.results : null,
+      solutions: exam.show_solutions_after
+        ? questionsRes.results.map((q) => {
+            const item = existingCalc.breakdown.find((b) => b.questionId === q.id);
+            return {
+              ...q,
+              selected_option: item?.selectedOption ?? null,
+              result_status: item?.status ?? 'skipped',
+              marks_awarded: item?.marksAwarded ?? 0,
+            };
+          })
+        : null,
     });
   }
 
   const now = Date.now();
+  const effectiveEnd = resolveEffectiveEndTime(exam);
+  const effectiveExpiresAt =
+    attemptMode === 'ranked' && effectiveEnd
+      ? Math.min(attempt.expires_at, effectiveEnd)
+      : attempt.expires_at;
   const hardWindowClosed =
-    attemptMode === 'ranked' && Boolean(exam.ends_at && now >= exam.ends_at);
+    attemptMode === 'ranked' &&
+    (exam.status === 'closed' || Boolean(effectiveEnd && now >= effectiveEnd));
   const pastDeadline =
-    attemptMode === 'ranked' && (now >= attempt.expires_at || hardWindowClosed);
+    attemptMode === 'ranked' && (now >= effectiveExpiresAt || hardWindowClosed);
   const isAuto = Boolean(body.autoSubmitted) || pastDeadline;
   const savedAnswers = parseSavedAnswers(attempt);
   const storedSeq = attempt.answers_seq ?? 0;
@@ -1066,24 +1107,49 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
   if (limited) return limited;
   const code = c.req.param('public_code').trim().toUpperCase();
   const exam = await c.env.DB.prepare(
-    'SELECT id, title, public_code, status, ends_at FROM exams WHERE public_code = ?'
+    'SELECT id, title, public_code, status, starts_at, ends_at, duration_minutes, positive_marks, negative_marks FROM exams WHERE public_code = ?'
   )
     .bind(code)
-    .first<Pick<ExamRow, 'id' | 'title' | 'public_code' | 'status' | 'ends_at'>>();
+    .first<
+      Pick<
+        ExamRow,
+        | 'id'
+        | 'title'
+        | 'public_code'
+        | 'status'
+        | 'starts_at'
+        | 'ends_at'
+        | 'duration_minutes'
+        | 'positive_marks'
+        | 'negative_marks'
+      >
+    >();
 
   if (!exam || exam.status === 'draft') {
     return c.json({ error: 'Exam not found' }, 404);
   }
 
+  const now = Date.now();
+  const effectiveEnd = resolveEffectiveEndTime(exam);
   // Leaderboard publishes only after the exam completes.
-  if (!isExamCompleted(exam)) {
-    const { status: _s, ends_at: _e, ...pendingExam } = exam;
+  if (!isExamCompleted(exam, now)) {
     return c.json({
-      exam: pendingExam,
+      exam: { id: exam.id, title: exam.title, public_code: exam.public_code },
       rankPublished: false,
-      rankPublishAt: exam.ends_at,
+      rankPublishAt: effectiveEnd,
       leaderboard: [],
     });
+  }
+
+  // Auto-submit any lingering in-progress ranked attempts before publishing the leaderboard.
+  await finalizeExpiredAttemptsForExam(c.env.DB, exam, now);
+  const waitUntil = getSafeWaitUntil(c);
+  if (c.env.BOT_TOKEN) {
+    const notifyPromise = notifyPublishedRanks(c.env, { examId: exam.id, now }).catch((err) => {
+      console.error('[PrimeQuiz Worker] Rank-published notification failed:', err);
+    });
+    if (waitUntil) waitUntil(notifyPromise);
+    else void notifyPromise;
   }
 
   const initData = c.req.header('x-telegram-init-data') || '';
@@ -1102,9 +1168,8 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
 
   // rankSubmittedAttempts automatically excludes attempt_mode === 'practice'
   const ranked = rankSubmittedAttempts(attemptsRes.results).slice(0, 50);
-  const { status: _status, ends_at: _endsAt, ...publicExam } = exam;
   return c.json({
-    exam: publicExam,
+    exam: { id: exam.id, title: exam.title, public_code: exam.public_code },
     rankPublished: true,
     rankPublishAt: null,
     leaderboard: ranked.map((r) => {
@@ -1201,9 +1266,15 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
   } catch {
     answers = {};
   }
+  const now = Date.now();
+  const effectiveEnd = resolveEffectiveEndTime(exam);
+  if (isExamCompleted(exam, now)) {
+    await finalizeExpiredAttemptsForExam(c.env.DB, exam, now);
+  }
+
   const calc = calculateExamScore(exam, questionsRes.results, answers);
   const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
-  const gate = gatedRankFields(exam, attemptMode);
+  const gate = gatedRankFields(exam, attemptMode, now);
 
   // Score/solutions are always available after submission; rank only
   // once the exam has completed.
@@ -1211,7 +1282,8 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
     c.env.DB,
     exam,
     attempt.id,
-    attemptMode
+    attemptMode,
+    now
   );
 
   return c.json({
@@ -1235,7 +1307,7 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
       id: exam.id,
       title: exam.title,
       public_code: exam.public_code,
-      ends_at: exam.ends_at,
+      ends_at: effectiveEnd,
       show_solutions_after: Boolean(exam.show_solutions_after),
     },
     scorecard: {
@@ -1302,6 +1374,8 @@ async function buildStudentBatchExamFeed(
     .filter((e) => e.status !== 'draft')
     .map((exam) => {
       const cat = categorizeBatchExamForStudent(exam, now);
+      const effectiveEnd = resolveEffectiveEndTime(exam);
+      const completed = isExamCompleted(exam, now);
       return {
         id: exam.id,
         public_code: exam.public_code,
@@ -1312,7 +1386,7 @@ async function buildStudentBatchExamFeed(
         positive_marks: exam.positive_marks,
         negative_marks: exam.negative_marks,
         starts_at: exam.starts_at,
-        ends_at: exam.ends_at,
+        ends_at: effectiveEnd,
         status: exam.status,
         effective_status: cat.effective_status,
         bucket: cat.bucket,
@@ -1321,8 +1395,8 @@ async function buildStudentBatchExamFeed(
         allow_practice_after_close: cat.allow_practice_after_close,
         allow_multiple_attempts: Boolean(exam.allow_multiple_attempts),
         show_solutions_after: Boolean(exam.show_solutions_after),
-        rank_published: isExamCompleted(exam, now),
-        rank_publish_at: isExamCompleted(exam, now) ? null : exam.ends_at,
+        rank_published: completed,
+        rank_publish_at: completed ? null : effectiveEnd,
         require_roll_in_web: Boolean(exam.require_roll_in_web),
         question_count: qCountMap.get(exam.id) || 0,
         attempt_count: aCountMap.get(exam.id) || 0,
@@ -1728,14 +1802,17 @@ studentRoutes.post('/student/results/validate', async (c) => {
     const found = rows.results ?? [];
     if (found.length === 0) continue;
     const examIds = [...new Set(found.map((r) => r.exam_id))];
-    const examById = new Map<string, Pick<ExamRow, 'id' | 'status' | 'ends_at'>>();
+    const examById = new Map<
+      string,
+      Pick<ExamRow, 'id' | 'status' | 'starts_at' | 'ends_at' | 'duration_minutes'>
+    >();
     for (const examChunk of chunkArray(examIds)) {
       const examPlaceholders = examChunk.map(() => '?').join(', ');
       const examRows = await c.env.DB.prepare(
-        `SELECT id, status, ends_at FROM exams WHERE id IN (${examPlaceholders})`
+        `SELECT id, status, starts_at, ends_at, duration_minutes FROM exams WHERE id IN (${examPlaceholders})`
       )
         .bind(...examChunk)
-        .all<Pick<ExamRow, 'id' | 'status' | 'ends_at'>>();
+        .all<Pick<ExamRow, 'id' | 'status' | 'starts_at' | 'ends_at' | 'duration_minutes'>>();
       for (const r of examRows.results ?? []) examById.set(r.id, r);
     }
     for (const r of found) {

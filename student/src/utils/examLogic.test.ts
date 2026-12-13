@@ -13,6 +13,7 @@ import {
   getQuestionPaletteStatus,
   isRankPending,
   parseDirectLinkTarget,
+  resolveEffectiveEndTime,
   resolveMediaUrl,
   scoreAttempt,
   shouldBlockWithTelegramGate,
@@ -137,6 +138,26 @@ test('getExamAvailabilityState transitions scheduled -> live -> practice open / 
   assert.equal(closed.status, 'ended');
   assert.equal(closed.canStart, false);
   assert.equal(closed.startMode, null);
+
+  // Scheduled exam without explicit ends_at ends at starts_at + duration_minutes -> practice open
+  const implicitStart = now - 30 * 60_000;
+  assert.equal(
+    resolveEffectiveEndTime({ starts_at: implicitStart, ends_at: null, duration_minutes: 30 }),
+    now
+  );
+  const implicitEnded = getExamAvailabilityState(
+    {
+      status: 'live',
+      starts_at: implicitStart,
+      ends_at: null,
+      duration_minutes: 30,
+      allow_practice_after_close: true,
+    },
+    now
+  );
+  assert.equal(implicitEnded.status, 'ended');
+  assert.equal(implicitEnded.canStart, true);
+  assert.equal(implicitEnded.startMode, 'practice');
 });
 
 test('resolveMediaUrl prefixes relative Worker media paths across origins and preserves absolute/data URLs', () => {

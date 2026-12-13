@@ -6,6 +6,30 @@ import type katexType from 'katex';
 // KaTeX CSS out of the global stylesheet cuts ~70KB from first paint.
 let katexModule: typeof katexType | null = null;
 let katexPromise: Promise<typeof katexType> | null = null;
+const KATEX_CACHE_LIMIT = 500;
+const katexHtmlCache = new Map<string, string>();
+
+function renderKatexCached(
+  katex: typeof katexType,
+  content: string,
+  displayMode: boolean
+): string {
+  const key = `${displayMode ? '1' : '0'}:${content}`;
+  const hit = katexHtmlCache.get(key);
+  if (hit !== undefined) return hit;
+  const html = katex.renderToString(content, {
+    displayMode,
+    throwOnError: false,
+    strict: false,
+    trust: false,
+  });
+  if (katexHtmlCache.size >= KATEX_CACHE_LIMIT) {
+    const oldestKey = katexHtmlCache.keys().next().value;
+    if (oldestKey !== undefined) katexHtmlCache.delete(oldestKey);
+  }
+  katexHtmlCache.set(key, html);
+  return html;
+}
 
 function loadKatex(): Promise<typeof katexType> {
   if (!katexPromise) {
@@ -87,12 +111,7 @@ export const MathText: React.FC<MathTextProps> = React.memo(function MathText({
             </span>
           );
         }
-        const html = katex.renderToString(seg.content, {
-          displayMode: seg.kind === 'block',
-          throwOnError: false,
-          strict: false,
-          trust: false,
-        });
+        const html = renderKatexCached(katex, seg.content, seg.kind === 'block');
         if (seg.kind === 'block') {
           return (
             <span

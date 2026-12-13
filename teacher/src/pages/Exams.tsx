@@ -26,12 +26,14 @@ import { CustomSelect } from '../components/ui/CustomSelect';
 import { ActionOverlay, Badge } from '../components/ui/Primitives';
 import { SchedulePicker } from '../components/ui/SchedulePicker';
 import { Sheet } from '../components/ui/Sheet';
+import { ListRowsSkeleton } from '../components/ui/Skeletons';
 import { MAX_OCR_FILE_BYTES, prepareImageForOcr } from '../lib/image';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import {
   formatRelativeCountdown,
   formatScheduleCompact,
   getDefaultScheduleStart,
+  resolveEffectiveEndTime,
   resolveEffectiveStatus,
 } from '../lib/schedule';
 import {
@@ -65,6 +67,7 @@ interface ExamsPageProps {
   activeBatchId: string;
   botUsername: string;
   appShortName: string;
+  loading?: boolean;
   onRefresh: () => void;
 }
 
@@ -205,6 +208,7 @@ export function ExamsPage({
   activeBatchId,
   botUsername,
   appShortName,
+  loading = false,
   onRefresh,
 }: ExamsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -232,8 +236,9 @@ export function ExamsPage({
   const [uploadingImg, setUploadingImg] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  // Snapshot of form+questions when the wizard opened, for dirty checking.
-  const initialSnapshotRef = useRef<string>('');
+  // Split snapshots so typing in exam details never stringifies the whole question list.
+  const initialFormSnapshotRef = useRef<string>('');
+  const initialQsSnapshotRef = useRef<string>('');
   // OCR cancellation: bumping the generation invalidates in-flight work.
   const ocrGenerationRef = useRef(0);
   const ocrAbortRef = useRef<Set<AbortController>>(new Set());
@@ -247,7 +252,8 @@ export function ExamsPage({
   const startCreate = () => {
     cancelOcr();
     const initialForm = emptyForm(activeBatchId);
-    initialSnapshotRef.current = JSON.stringify({ form: initialForm, qs: [] });
+    initialFormSnapshotRef.current = JSON.stringify(initialForm);
+    initialQsSnapshotRef.current = '[]';
     setEditId(null);
     setForm(initialForm);
     setQs([]);
@@ -325,6 +331,15 @@ export function ExamsPage({
       cancelOcr();
       const normalizedStatus: ExamStatus = data.exam.status;
       setEditId(data.exam.id);
+      const loadedStartsAt =
+        normalizedStatus === 'scheduled'
+          ? data.exam.starts_at ?? getDefaultScheduleStart()
+          : data.exam.starts_at ?? null;
+      const loadedEndsAt =
+        normalizedStatus === 'scheduled' && loadedStartsAt
+          ? data.exam.ends_at ??
+            loadedStartsAt + Math.max(1, data.exam.duration_minutes) * 60_000
+          : data.exam.ends_at ?? null;
       const loadedForm: ExamFormState = {
         title: data.exam.title,
         description: data.exam.description || '',
@@ -333,11 +348,8 @@ export function ExamsPage({
         duration_minutes: data.exam.duration_minutes,
         positive_marks: data.exam.positive_marks,
         negative_marks: data.exam.negative_marks,
-        starts_at:
-          normalizedStatus === 'scheduled'
-            ? data.exam.starts_at ?? getDefaultScheduleStart()
-            : data.exam.starts_at ?? null,
-        ends_at: data.exam.ends_at ?? null,
+        starts_at: loadedStartsAt,
+        ends_at: loadedEndsAt,
         allow_multiple_attempts: Boolean(data.exam.allow_multiple_attempts),
         show_solutions_after: Boolean(data.exam.show_solutions_after),
         send_tg_receipt: Boolean(data.exam.send_tg_receipt),
@@ -345,12 +357,11 @@ export function ExamsPage({
         allow_practice_after_close: data.exam.allow_practice_after_close !== 0,
         status: normalizedStatus,
       };
-      initialSnapshotRef.current = JSON.stringify({
-        form: loadedForm,
-        qs: data.questions || [],
-      });
+      const loadedQs = data.questions || [];
+      initialFormSnapshotRef.current = JSON.stringify(loadedForm);
+      initialQsSnapshotRef.current = JSON.stringify(loadedQs);
       setForm(loadedForm);
-      setQs(data.questions || []);
+      setQs(loadedQs);
       setStep('info');
       setInfoTab(initialTab);
       setQMode('list');
@@ -422,18 +433,27 @@ export function ExamsPage({
     });
   }, [exams, activeBatchId, deferredSearch]);
 
+  const formDirty = useMemo(
+    () => open && JSON.stringify(form) !== initialFormSnapshotRef.current,
+    [open, form]
+  );
+  const qsDirty = useMemo(
+    () => open && JSON.stringify(qs) !== initialQsSnapshotRef.current,
+    [open, qs]
+  );
+  const editQDirty = useMemo(() => {
+    if (!open || !editQ) return false;
+    const existing = qs.find((q) => q.id === editQ.id) ?? null;
+    if (JSON.stringify(editQ) === JSON.stringify(existing)) return false;
+    return Boolean(editQ.question_text.trim() || editQ.option_a.trim() || existing);
+  }, [open, editQ, qs]);
+
   const isDirty =
     open &&
-    (JSON.stringify({ form, qs }) !== initialSnapshotRef.current ||
-      ocrQueue.some((i) => i.status === 'pending' || i.status === 'running' || i.status === 'done') ||
-      Boolean(
-        editQ &&
-          JSON.stringify(editQ) !==
-            JSON.stringify(qs.find((q) => q.id === editQ.id) ?? null) &&
-          (editQ.question_text.trim() ||
-            editQ.option_a.trim() ||
-            qs.some((q) => q.id === editQ.id))
-      ));
+    (formDirty ||
+      qsDirty ||
+      editQDirty ||
+      ocrQueue.some((i) => i.status === 'pending' || i.status === 'running' || i.status === 'done'));
 
   const closeSheet = async () => {
     if (isDirty) {
@@ -792,11 +812,15 @@ export function ExamsPage({
     setSaving(true);
     let createdThisAttempt = false;
     try {
+      const effectiveEndsAt =
+        form.status === 'scheduled' && form.starts_at
+          ? form.ends_at ?? form.starts_at + Math.max(1, form.duration_minutes) * 60_000
+          : null;
       const payload = {
         ...form,
         batch_id: form.batch_id || null,
         starts_at: form.status === 'scheduled' ? form.starts_at : null,
-        ends_at: form.status === 'scheduled' ? form.ends_at : null,
+        ends_at: effectiveEndsAt,
       };
       let examId = editId;
       let savedExam: Exam;
@@ -826,7 +850,8 @@ export function ExamsPage({
       });
 
       toastSuccess(createdThisAttempt ? 'Exam created' : 'Exam updated');
-      initialSnapshotRef.current = JSON.stringify({ form, qs });
+      initialFormSnapshotRef.current = JSON.stringify(form);
+      initialQsSnapshotRef.current = JSON.stringify(qs);
       cancelOcr();
       setOpen(false);
       setShareExam(savedExam);
@@ -898,7 +923,11 @@ export function ExamsPage({
 
         {/* Exam Cards List */}
         <div className="space-y-2">
-          {filtered.length === 0 && (
+          {loading && exams.length === 0 && (
+            <ListRowsSkeleton rows={4} label="Loading exams" />
+          )}
+
+          {!(loading && exams.length === 0) && filtered.length === 0 && (
             <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
               <div className="mx-auto w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-100 dark:border-teal-900/60 flex items-center justify-center text-teal-700 dark:text-teal-500 mb-2">
                 <FileText className="w-4 h-4" />
@@ -910,6 +939,7 @@ export function ExamsPage({
 
           {filtered.map((exam) => {
             const effectiveStatus = resolveEffectiveStatus(exam);
+            const effectiveEnd = resolveEffectiveEndTime(exam);
             const scheduleCountdown =
               effectiveStatus === 'SCHEDULED' && exam.starts_at
                 ? formatRelativeCountdown(exam.starts_at)
@@ -951,9 +981,9 @@ export function ExamsPage({
                       <div className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 text-[11px] text-amber-700 dark:text-amber-400 font-medium tabular-nums">
                         <Calendar className="w-3 h-3 shrink-0" />
                         <span>Starts {formatScheduleCompact(exam.starts_at)}</span>
-                        {exam.ends_at && (
+                        {effectiveEnd && (
                           <span className="text-stone-400 dark:text-stone-500">
-                            · Closes {formatScheduleCompact(exam.ends_at)}
+                            · Ends {formatScheduleCompact(effectiveEnd)}
                           </span>
                         )}
                         {scheduleCountdown && (
@@ -961,6 +991,13 @@ export function ExamsPage({
                             ({scheduleCountdown})
                           </span>
                         )}
+                      </div>
+                    )}
+
+                    {effectiveStatus === 'LIVE' && effectiveEnd && (
+                      <div className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
+                        <Clock className="w-3 h-3 shrink-0" />
+                        <span>Ends &amp; publishes ranks {formatScheduleCompact(effectiveEnd)}</span>
                       </div>
                     )}
 
@@ -1198,11 +1235,19 @@ export function ExamsPage({
                             onChange={(val) => {
                               const next = val as ExamStatus;
                               if (next === 'scheduled') {
-                                setForm((prev) => ({
-                                  ...prev,
-                                  status: 'scheduled',
-                                  starts_at: prev.starts_at ?? getDefaultScheduleStart(),
-                                }));
+                                setForm((prev) => {
+                                  const nextStart = prev.starts_at ?? getDefaultScheduleStart();
+                                  const nextEnd =
+                                    prev.ends_at && prev.ends_at > nextStart
+                                      ? prev.ends_at
+                                      : nextStart + Math.max(1, prev.duration_minutes) * 60_000;
+                                  return {
+                                    ...prev,
+                                    status: 'scheduled',
+                                    starts_at: nextStart,
+                                    ends_at: nextEnd,
+                                  };
+                                });
                                 setInfoTab('schedule');
                               } else {
                                 setForm((prev) => ({
@@ -1311,9 +1356,27 @@ export function ExamsPage({
                             ariaLabel="Duration in minutes"
                             value={form.duration_minutes}
                             min={1}
-                            max={600}
+                            max={360}
                             onCommit={(next) =>
-                              setForm((prev) => ({ ...prev, duration_minutes: next }))
+                              setForm((prev) => {
+                                const prevEndMatchedDuration =
+                                  prev.status === 'scheduled' &&
+                                  prev.starts_at != null &&
+                                  (prev.ends_at == null ||
+                                    Math.abs(
+                                      prev.ends_at -
+                                        prev.starts_at -
+                                        Math.max(1, prev.duration_minutes) * 60_000
+                                    ) < 60_000);
+                                return {
+                                  ...prev,
+                                  duration_minutes: next,
+                                  ends_at:
+                                    prevEndMatchedDuration && prev.starts_at != null
+                                      ? prev.starts_at + Math.max(1, next) * 60_000
+                                      : prev.ends_at,
+                                };
+                              })
                             }
                           />
                         </div>
@@ -1454,11 +1517,19 @@ export function ExamsPage({
                               type="button"
                               onClick={() => {
                                 if (opt.id === 'scheduled') {
-                                  setForm((prev) => ({
-                                    ...prev,
-                                    status: 'scheduled',
-                                    starts_at: prev.starts_at ?? getDefaultScheduleStart(),
-                                  }));
+                                  setForm((prev) => {
+                                    const nextStart = prev.starts_at ?? getDefaultScheduleStart();
+                                    const nextEnd =
+                                      prev.ends_at && prev.ends_at > nextStart
+                                        ? prev.ends_at
+                                        : nextStart + Math.max(1, prev.duration_minutes) * 60_000;
+                                    return {
+                                      ...prev,
+                                      status: 'scheduled',
+                                      starts_at: nextStart,
+                                      ends_at: nextEnd,
+                                    };
+                                  });
                                 } else {
                                   setForm((prev) => ({
                                     ...prev,

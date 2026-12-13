@@ -39,6 +39,19 @@ const NAV_ITEMS = [
  * indicator slides with a cheap CSS transform. Page content swaps
  * instantly — no transition wrapper, no remount flash.
  */
+const SEEN_NOTIF_KEY = 'primequiz_notif_seen_v1';
+
+function readSeenNotifIds(): string[] {
+  try {
+    const raw = localStorage.getItem(SEEN_NOTIF_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string').slice(0, 100) : [];
+  } catch {
+    return [];
+  }
+}
+
 export function DashboardLayout({
   teacher,
   batches,
@@ -51,11 +64,23 @@ export function DashboardLayout({
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [notifOpen, setNotifOpen] = useState(false);
-  const [seenIds, setSeenIds] = useState<string[]>([]);
+  const [seenIds, setSeenIds] = useState<string[]>(readSeenNotifIds);
 
   useEffect(() => {
     setNotifOpen(false);
   }, [pathname]);
+
+  const markAllRead = useCallback(() => {
+    setSeenIds((prev) => {
+      const merged = Array.from(new Set([...recentAttempts.map((a) => a.id), ...prev])).slice(0, 100);
+      try {
+        localStorage.setItem(SEEN_NOTIF_KEY, JSON.stringify(merged));
+      } catch {
+        // Ignore storage errors
+      }
+      return merged;
+    });
+  }, [recentAttempts]);
 
   const unreadCount = recentAttempts.filter((a) => !seenIds.includes(a.id)).length;
 
@@ -210,7 +235,7 @@ export function DashboardLayout({
                 <NotifPanel
                   attempts={recentAttempts}
                   seenIds={seenIds}
-                  onMarkAllRead={() => setSeenIds(recentAttempts.map((a) => a.id))}
+                  onMarkAllRead={markAllRead}
                   onClose={() => setNotifOpen(false)}
                   onOpenResults={(examId) => {
                     setNotifOpen(false);
@@ -235,6 +260,28 @@ export function DashboardLayout({
 
       {/* Content — student container width/rhythm; instant swaps */}
       <main className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 pb-24 md:pb-8">
+        {batches.length > 0 && (
+          <div className="lg:hidden mb-3">
+            <CustomSelect
+              size="sm"
+              ariaLabel="Filter by batch"
+              icon={<Layers className="w-3.5 h-3.5" />}
+              value={activeBatchId}
+              onChange={onSelectBatch}
+              options={[
+                { value: '', label: 'All Batches' },
+                ...batches.map((b) => ({
+                  value: b.id,
+                  label: b.name,
+                  description:
+                    b.exam_count !== undefined
+                      ? `${b.exam_count} exam${b.exam_count === 1 ? '' : 's'}`
+                      : undefined,
+                })),
+              ]}
+            />
+          </div>
+        )}
         {children}
       </main>
 

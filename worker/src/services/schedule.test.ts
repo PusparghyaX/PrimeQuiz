@@ -8,6 +8,7 @@ import {
   isPracticeAfterCloseEnabled,
   isRankPublished,
   normalizeExamStatusInput,
+  resolveEffectiveEndTime,
   resolveExamLifecycleStatus,
   rankPublishAt,
   validateExamSchedule,
@@ -42,13 +43,39 @@ test('resolveExamLifecycleStatus transitions scheduled exam automatically from S
 
   assert.equal(resolveExamLifecycleStatus(scheduled, start - 60_000), 'SCHEDULED');
   assert.equal(resolveExamLifecycleStatus(scheduled, start), 'LIVE');
-  assert.equal(resolveExamLifecycleStatus(scheduled, end), 'LIVE');
+  assert.equal(resolveExamLifecycleStatus(scheduled, end - 1), 'LIVE');
+  assert.equal(resolveExamLifecycleStatus(scheduled, end), 'ENDED');
   assert.equal(resolveExamLifecycleStatus(scheduled, end + 1), 'ENDED');
 
   assert.equal(
     resolveExamLifecycleStatus({ status: 'closed', starts_at: start, ends_at: end }, start + 10),
     'ENDED'
   );
+});
+
+test('scheduled exam without explicit ends_at ends at starts_at + duration_minutes and switches to practice', () => {
+  const start = 1_700_001_000_000;
+  const durationMinutes = 45;
+  const expectedEnd = start + durationMinutes * 60_000;
+  const legacyScheduled = {
+    status: 'scheduled' as const,
+    starts_at: start,
+    ends_at: null,
+    duration_minutes: durationMinutes,
+    allow_practice_after_close: 1,
+  };
+
+  assert.equal(resolveEffectiveEndTime(legacyScheduled), expectedEnd);
+  assert.equal(resolveExamLifecycleStatus(legacyScheduled, start + 10_000), 'LIVE');
+  assert.equal(isExamCompleted(legacyScheduled, expectedEnd - 1), false);
+  assert.equal(isRankPublished(legacyScheduled, 'ranked', expectedEnd - 1), false);
+  assert.equal(rankPublishAt(legacyScheduled, 'ranked', start + 10_000), expectedEnd);
+  assert.equal(computeAttemptExpiresAt(legacyScheduled, 'ranked', expectedEnd - 5 * 60_000), expectedEnd);
+
+  assert.equal(resolveExamLifecycleStatus(legacyScheduled, expectedEnd), 'ENDED');
+  assert.equal(isExamCompleted(legacyScheduled, expectedEnd), true);
+  assert.equal(isRankPublished(legacyScheduled, 'ranked', expectedEnd), true);
+  assert.deepEqual(canStudentStartExam(legacyScheduled, expectedEnd), { ok: true, mode: 'practice' });
 });
 
 test('canStudentStartExam allows ranked inside window, practice after close by default, and blocks before start or when practice disabled', () => {

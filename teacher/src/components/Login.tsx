@@ -8,18 +8,33 @@ import {
   Mail,
   User,
 } from 'lucide-react';
-import { registerWithEmail, signInWithEmail } from '../firebase';
+import {
+  apiLogin,
+  apiRegister,
+  apiRequest,
+  clearAllAuthSessions,
+} from '../api';
+import {
+  clearPendingProfile,
+  isFirebaseConfigured,
+  registerWithEmail,
+  signInWithEmail,
+} from '../firebase';
 import { toastSuccess } from '../lib/notify';
 import { inpBare, inpIconWrap } from '../styles/ui';
 import type { TeacherProfile } from '../types';
 import { ThemeToggleButton } from './ThemeToggle';
 
 interface LoginProps {
-  onAuthenticated: (teacher: TeacherProfile, botUsername?: string, appShortName?: string) => void;
+  onAuthenticated: (
+    teacher: TeacherProfile,
+    botUsername?: string,
+    appShortName?: string,
+    firebaseUid?: string
+  ) => void;
 }
 
-export function Login(_props: LoginProps) {
-  void _props;
+export function Login({ onAuthenticated }: LoginProps) {
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [institute, setInstitute] = useState('');
@@ -57,16 +72,59 @@ export function Login(_props: LoginProps) {
 
     setBusy(true);
     try {
-      if (tab === 'register') {
-        await registerWithEmail(name.trim(), cleanEmail, password, institute.trim());
-      } else {
-        await signInWithEmail(cleanEmail, password);
+      if (isFirebaseConfigured) {
+        const fbUser =
+          tab === 'register'
+            ? await registerWithEmail(name.trim(), cleanEmail, password, institute.trim())
+            : await signInWithEmail(cleanEmail, password);
+
+        const idToken = await fbUser.getIdToken(true);
+        try {
+          const synced = await apiRequest<{
+            teacher: TeacherProfile;
+            botUsername?: string;
+            appShortName?: string;
+          }>('/api/teacher/sync-profile', {
+            method: 'POST',
+            headers: { Authorization: `Bearer ${idToken}` },
+            body: JSON.stringify({
+              name:
+                tab === 'register'
+                  ? name.trim()
+                  : fbUser.displayName || cleanEmail.split('@')[0] || 'Teacher',
+              institute_name: tab === 'register' && institute.trim() ? institute.trim() : undefined,
+            }),
+            skipAuthRetry: true,
+          });
+          clearPendingProfile(cleanEmail);
+          toastSuccess(tab === 'register' ? 'Account created' : 'Signed in');
+          onAuthenticated(
+            synced.teacher,
+            synced.botUsername,
+            synced.appShortName,
+            fbUser.uid
+          );
+          return;
+        } catch (syncErr) {
+          // If backend profile sync fails, sign out of Firebase so the teacher
+          // isn't left in a broken half-signed-in state and can retry immediately.
+          await clearAllAuthSessions();
+          throw syncErr;
+        }
       }
+
+      const res =
+        tab === 'register'
+          ? await apiRegister({
+              name: name.trim(),
+              email: cleanEmail,
+              password,
+              institute_name: institute.trim() || undefined,
+            })
+          : await apiLogin({ email: cleanEmail, password });
+
       toastSuccess(tab === 'register' ? 'Account created' : 'Signed in');
-      // Stay in the busy state: the App-level Firebase subscription is
-      // still syncing the profile, and this screen unmounts when the
-      // workspace enters. Re-enabling the button here caused a visible
-      // "done but still on login" flash before the abrupt swap.
+      onAuthenticated(res.teacher, res.botUsername, res.appShortName);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Authentication failed';
       setErrorMsg(msg);

@@ -518,6 +518,15 @@ export class LocalD1Database implements D1Database {
             const delta =
               incrMatch[2] === '?' ? Number(boundParams[pIdx++]) : Number(incrMatch[2]);
             updates.push({ col: incrMatch[1], val: { __increment: delta } });
+            continue;
+          }
+          const litMatch = /^([a-zA-Z0-9_]+)\s*=\s*('[^']*'|[0-9]+(?:\.[0-9]+)?)$/.exec(assign);
+          if (litMatch) {
+            const raw = litMatch[2];
+            updates.push({
+              col: litMatch[1],
+              val: raw.startsWith("'") ? raw.slice(1, -1) : Number(raw),
+            });
           }
         }
         const { predicate } = parseWhere(whereRaw, boundParams, pIdx);
