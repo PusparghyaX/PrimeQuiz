@@ -59,7 +59,7 @@ export interface BotReply {
 const WELCOME_TEXT = [
   'Welcome to PrimeQuiz!',
   '',
-  'Give exams, see your result instantly after submitting, and check your rank on the leaderboard.',
+  'Give exams, get your result after the exam ends, and check your rank on the leaderboard.',
   '',
   'Tap a button below to open the app.',
 ].join('\n');
