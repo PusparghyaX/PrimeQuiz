@@ -24,6 +24,7 @@ import type {
 import {
   formatClock,
   getExamAvailabilityState,
+  isResultPending,
   normalizeCode,
 } from '../../utils/examLogic';
 
@@ -79,7 +80,9 @@ export function HomeScreen({
   // Weighted accuracy: Σcorrect / Σattempted (practice + ranked as-is),
   // excluding zero-attempt results. A plain mean of percentages would let
   // a 1-question attempt outweigh a 50-question one.
-  const attemptedResults = results.filter((r) => r.correctCount + r.incorrectCount > 0);
+  const attemptedResults = results.filter(
+    (r) => r.resultPublished !== false && r.correctCount + r.incorrectCount > 0
+  );
   const totalCorrect = attemptedResults.reduce((acc, r) => acc + r.correctCount, 0);
   const totalAttempted = attemptedResults.reduce(
     (acc, r) => acc + r.correctCount + r.incorrectCount,
@@ -542,19 +545,27 @@ export function HomeScreen({
                   <div className="text-[11px] text-stone-500 mt-0.5 truncate">
                     {res.candidateName}
                     {res.isPractice ? ' · Practice' : res.rank ? ` · Rank #${res.rank}` : ''}
-                    {res.autoSubmitted ? ' · Auto' : ''} · {res.correctCount}/
-                    {res.correctCount + res.incorrectCount + res.unansweredCount} correct
+                    {res.autoSubmitted ? ' · Auto' : ''}
+                    {isResultPending(res)
+                      ? ' · Result pending'
+                      : ` · ${res.correctCount}/${res.correctCount + res.incorrectCount + res.unansweredCount} correct`}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <div className="text-right">
-                    <div className="text-xs font-bold font-mono text-stone-900 tabular-nums">
-                      {res.score} / {res.maxScore}
-                    </div>
-                    <div className="text-[11px] font-semibold text-emerald-700 flex items-center justify-end gap-0.5 tabular-nums">
-                      <CheckCircle2 className="w-3 h-3" />
-                      <span>{res.percentage}%</span>
-                    </div>
+                    {isResultPending(res) ? (
+                      <div className="text-[11px] font-bold text-amber-700">Pending</div>
+                    ) : (
+                      <>
+                        <div className="text-xs font-bold font-mono text-stone-900 tabular-nums">
+                          {res.score} / {res.maxScore}
+                        </div>
+                        <div className="text-[11px] font-semibold text-emerald-700 flex items-center justify-end gap-0.5 tabular-nums">
+                          <CheckCircle2 className="w-3 h-3" />
+                          <span>{res.percentage}%</span>
+                        </div>
+                      </>
+                    )}
                   </div>
                   <ArrowRight className="w-3.5 h-3.5 text-stone-400 transition-transform group-hover:translate-x-0.5" />
                 </div>

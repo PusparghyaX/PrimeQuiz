@@ -76,6 +76,8 @@ export interface ExamMeta {
   allow_practice_reattempt: boolean;
   allow_multiple_attempts?: boolean;
   show_solutions_after?: boolean;
+  result_published?: boolean;
+  result_publish_at?: number | null;
   total_participants: number;
   scheduled_label: string;
   created_by: string;
@@ -191,6 +193,16 @@ export interface AttemptResultRecord {
   totalParticipants: number;
   solutionsHidden?: boolean;
   reviewItems: QuestionReviewItem[];
+  /**
+   * Ranked results publish only after the exam completes. While false,
+   * score/rank/solutions are unknown (zeroed) and the UI shows a pending
+   * state. Undefined on legacy records = already published.
+   */
+  resultPublished?: boolean;
+  /** Exam end time (ms) when the result publishes; null = on teacher close. */
+  resultPublishAt?: number | null;
+  /** Attempt session token, kept locally to fetch the result after publish. */
+  attemptToken?: string;
 }
 
 export interface AutoSaveResult {

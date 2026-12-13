@@ -159,12 +159,35 @@ export default function App() {
     }
   }, [refreshSavedAttempts]);
 
+  // Pending ranked results: refetch when the exam ends (and periodically
+  // while pending, in case the teacher closes the exam early).
+  useEffect(() => {
+    const pending = results.filter((r) => !r.isPractice && r.resultPublished === false);
+    if (pending.length === 0) return;
+    const publishTimes = pending
+      .map((r) => r.resultPublishAt)
+      .filter((t): t is number => typeof t === 'number' && t > Date.now());
+    const timers: number[] = [];
+    if (publishTimes.length > 0) {
+      const delay = Math.min(...publishTimes) - Date.now() + 1000;
+      timers.push(
+        window.setTimeout(() => void refreshPortalFeeds(), Math.min(delay, 2_147_483_647))
+      );
+    }
+    const interval = window.setInterval(() => void refreshPortalFeeds(), 60_000);
+    return () => {
+      timers.forEach((t) => window.clearTimeout(t));
+      window.clearInterval(interval);
+    };
+  }, [results, refreshPortalFeeds]);
+
   // Immediate server-side kickout handler when autosave detects expired timer or closed scheduled window
   const handleServerKickout = useCallback(
     async (result: AttemptResultRecord, _reason: KickoutReason) => {
       setActiveSession(null);
       setRestoredState(null);
-      // Show the result immediately; don't wait for the feed refresh.
+      // Submitted state shows right away; ranked score stays pending
+      // until the exam completes.
       setResults((prev) => [result, ...prev.filter((r) => r.attemptId !== result.attemptId)]);
       setSelectedResultId(result.attemptId);
       setActiveTab('results');
@@ -501,8 +524,8 @@ export default function App() {
         clearSavedAttempt(activeSession.exam.public_code);
         setActiveSession(null);
         setRestoredState(null);
-        // Result is graded instantly on submit: show it right away,
-        // without waiting for the exam window to end or feeds to refresh.
+        // Show the submitted state right away; a ranked result stays
+        // pending until the exam completes (practice shows instantly).
         setResults((prev) => [result, ...prev.filter((r) => r.attemptId !== result.attemptId)]);
         setSelectedResultId(result.attemptId);
         setActiveTab('results');
@@ -856,6 +879,29 @@ export default function App() {
   if (screen === 'answers') {
     const targetResult =
       results.find((r) => r.attemptId === selectedResultId) || results[0];
+    if (targetResult && targetResult.resultPublished === false && !targetResult.isPractice) {
+      // Solutions stay hidden until the exam completes.
+      return (
+        <div className="min-h-dvh bg-[#FAF9F6] flex items-center justify-center p-4">
+          <div className="max-w-sm w-full exam-surface rounded-xl p-5 text-center space-y-3">
+            <h1 className="text-base font-bold text-stone-900">Result Not Published Yet</h1>
+            <p className="text-xs text-stone-600 leading-relaxed">
+              Solutions will be available after the exam ends.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('results');
+                setScreen('results');
+              }}
+              className="min-h-10 px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer"
+            >
+              Back to Results
+            </button>
+          </div>
+        </div>
+      );
+    }
     if (targetResult) {
       return (
         <Suspense fallback={<ScreenFallback variant="answers" />}>

@@ -68,6 +68,42 @@ export function resolveExamLifecycleStatus(
   return 'LIVE';
 }
 
+/**
+ * An exam is complete once its window has ended (ends_at passed) or the
+ * teacher has manually closed/ended it. A published exam with no end time
+ * completes only when the teacher closes it.
+ */
+export function isExamCompleted(
+  exam: Pick<ExamRow, 'status' | 'ends_at'>,
+  now: number = Date.now()
+): boolean {
+  if (exam.status === 'closed') return true;
+  return Boolean(exam.ends_at && now >= exam.ends_at);
+}
+
+/**
+ * Ranked results (score, solutions, rank, leaderboard) publish only after
+ * the exam completes. Practice attempts always show their result instantly.
+ */
+export function isResultPublished(
+  exam: Pick<ExamRow, 'status' | 'ends_at'>,
+  attemptMode: AttemptMode,
+  now: number = Date.now()
+): boolean {
+  if (attemptMode === 'practice') return true;
+  return isExamCompleted(exam, now);
+}
+
+/** When a pending ranked result will publish (null = when teacher closes). */
+export function resultPublishAt(
+  exam: Pick<ExamRow, 'status' | 'ends_at'>,
+  attemptMode: AttemptMode,
+  now: number = Date.now()
+): number | null {
+  if (isResultPublished(exam, attemptMode, now)) return null;
+  return exam.ends_at ?? null;
+}
+
 export function canStudentStartExam(
   exam: ScheduleLike,
   now: number = Date.now()

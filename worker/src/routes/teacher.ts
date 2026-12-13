@@ -17,6 +17,7 @@ import {
 import { chunkArray, isUniqueConstraintError, readJsonBody } from '../services/http.ts';
 import { getMediaStore } from '../services/mediaStore.ts';
 import { notifyLiveExams } from '../services/examLiveNotify.ts';
+import { notifyPublishedResults } from '../services/resultPublishNotify.ts';
 import type {
   AttemptRow,
   AuthenticatedTeacher,
@@ -44,6 +45,22 @@ teacherRoutes.use('*', requireTeacherAuth);
 function notifyIfExamLive(c: { env: WorkerEnv; executionCtx?: ExecutionContext }, examId: string) {
   const promise = notifyLiveExams(c.env, { examId }).catch((err) => {
     console.error('[PrimeQuiz Worker] Exam-live notification failed:', err);
+  });
+  try {
+    c.executionCtx?.waitUntil(promise);
+  } catch {
+    void promise;
+  }
+}
+
+/** Fire-and-forget: if the teacher just closed/ended the exam, tell
+ *  submitted students their result is published. */
+function notifyIfResultsPublished(
+  c: { env: WorkerEnv; executionCtx?: ExecutionContext },
+  examId: string
+) {
+  const promise = notifyPublishedResults(c.env, { examId }).catch((err) => {
+    console.error('[PrimeQuiz Worker] Result-published notification failed:', err);
   });
   try {
     c.executionCtx?.waitUntil(promise);
@@ -1148,6 +1165,9 @@ teacherRoutes.put('/exams/:id', async (c) => {
     .run();
 
   notifyIfExamLive(c, updated.id);
+  if (updated.status === 'closed' && existing.status !== 'closed') {
+    notifyIfResultsPublished(c, updated.id);
+  }
   return c.json({
     exam: {
       ...updated,

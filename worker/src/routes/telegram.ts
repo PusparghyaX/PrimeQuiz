@@ -64,14 +64,15 @@ telegramRoutes.post('/webhook', async (c) => {
 });
 
 /**
- * One-time (idempotent) webhook registration. Guarded by SESSION_SECRET so
- * only the owner can trigger it; the bot token never leaves the Worker.
+ * One-time (idempotent) webhook registration. Guarded by SESSION_SECRET
+ * (or TELEGRAM_WEBHOOK_SECRET when provisioned) so only the owner can
+ * trigger it; the bot token never leaves the Worker.
  *
  *   curl -X POST https://primequiz-api.pusparghyamanna26.workers.dev/api/telegram/setup-webhook \
- *     -H "X-Setup-Secret: <SESSION_SECRET>"
+ *     -H "X-Setup-Secret: <SESSION_SECRET or TELEGRAM_WEBHOOK_SECRET>"
  */
 telegramRoutes.post('/setup-webhook', async (c) => {
-  if (!c.env.SESSION_SECRET) {
+  if (!c.env.SESSION_SECRET && !c.env.TELEGRAM_WEBHOOK_SECRET) {
     return c.json({ error: 'SESSION_SECRET is not configured' }, 503);
   }
   if (!c.env.BOT_TOKEN) {
@@ -80,7 +81,14 @@ telegramRoutes.post('/setup-webhook', async (c) => {
   const provided =
     c.req.header('x-setup-secret') ||
     (c.req.header('authorization') || '').replace(/^Bearer\s+/i, '');
-  if (!(await secretsMatch(provided, c.env.SESSION_SECRET))) {
+  const setupSecrets = [c.env.SESSION_SECRET, c.env.TELEGRAM_WEBHOOK_SECRET].filter(
+    (v): v is string => Boolean(v)
+  );
+  let authorized = false;
+  for (const secret of setupSecrets) {
+    if (await secretsMatch(provided, secret)) authorized = true;
+  }
+  if (!authorized) {
     return c.json({ error: 'Invalid setup secret' }, 401);
   }
 

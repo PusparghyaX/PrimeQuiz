@@ -1,4 +1,5 @@
 import { buildMainKeyboard, DEFAULT_STUDENT_APP_URL } from './telegramBot.ts';
+import { formatExamEndTime } from './examLiveNotify.ts';
 
 function escapeHtml(text: string): string {
   return text
@@ -20,6 +21,10 @@ export interface TelegramReceiptPayload {
   rank: number;
   totalSubmitted: number;
   timeTakenSeconds: number;
+  /** False while the exam is still running: score/rank stay hidden. */
+  resultPublished?: boolean;
+  /** Exam end time (ms) when the result will publish, if known. */
+  resultPublishAt?: number | null;
 }
 
 function formatDuration(seconds: number): string {
@@ -40,14 +45,24 @@ export async function sendTelegramResultReceipt(
     return false;
   }
 
-  const lines = [
-    `<b>Exam Submitted: ${escapeHtml(payload.examTitle)}</b>`,
-    '',
-    `Score: <b>${payload.score} / ${payload.maxScore}</b> (${payload.percentage}%)`,
-    `Rank: <b>#${payload.rank}</b> of ${payload.totalSubmitted}`,
-    `Correct: ${payload.correctCount} | Wrong: ${payload.wrongCount} | Skipped: ${payload.skippedCount}`,
-    `Time Taken: ${formatDuration(payload.timeTakenSeconds)}`,
-  ];
+  const lines =
+    payload.resultPublished === false
+      ? [
+          `<b>Exam Submitted: ${escapeHtml(payload.examTitle)}</b>`,
+          '',
+          'Your answers have been submitted.',
+          payload.resultPublishAt
+            ? `Result will be published after the exam ends (${formatExamEndTime(payload.resultPublishAt)} IST).`
+            : 'Result will be published after the exam ends.',
+        ]
+      : [
+          `<b>Exam Submitted: ${escapeHtml(payload.examTitle)}</b>`,
+          '',
+          `Score: <b>${payload.score} / ${payload.maxScore}</b> (${payload.percentage}%)`,
+          `Rank: <b>#${payload.rank}</b> of ${payload.totalSubmitted}`,
+          `Correct: ${payload.correctCount} | Wrong: ${payload.wrongCount} | Skipped: ${payload.skippedCount}`,
+          `Time Taken: ${formatDuration(payload.timeTakenSeconds)}`,
+        ];
 
   try {
     const res = await fetch(`https://api.telegram.org/bot${payload.botToken}/sendMessage`, {

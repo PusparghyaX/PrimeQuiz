@@ -399,6 +399,8 @@ interface WorkerExamPayload {
   ends_at?: number | null;
   allow_multiple_attempts?: boolean;
   show_solutions_after?: boolean;
+  result_published?: boolean;
+  result_publish_at?: number | null;
   require_roll_in_web?: boolean;
   allow_practice_after_close?: boolean;
   status?: string;
@@ -531,6 +533,8 @@ function mapWorkerExamToMeta(
     allow_practice_reattempt: allowPractice,
     allow_multiple_attempts: Boolean(raw.allow_multiple_attempts),
     show_solutions_after: raw.show_solutions_after !== false,
+    result_published: raw.result_published,
+    result_publish_at: raw.result_publish_at ?? null,
     total_participants: raw.attempt_count ?? 0,
     scheduled_label: scheduledLabel,
     created_by: teacherName,
@@ -575,8 +579,10 @@ function mapWorkerSubmissionToRecord(params: {
   countsForLeaderboard: boolean;
   autoSubmitted: boolean;
   kickoutReason?: KickoutReason;
-  scorecard: WorkerScorecardPayload;
+  scorecard: WorkerScorecardPayload | null;
   solutions: WorkerQuestionPayload[] | null;
+  resultPublished?: boolean;
+  resultPublishAt?: number | null;
 }): AttemptResultRecord {
   const {
     session,
@@ -585,9 +591,22 @@ function mapWorkerSubmissionToRecord(params: {
     countsForLeaderboard,
     autoSubmitted,
     kickoutReason,
-    scorecard,
     solutions,
   } = params;
+  // Ranked results publish after the exam completes: while pending the
+  // Worker sends no scorecard, and the record carries zeroed score fields.
+  const resultPublished = params.resultPublished !== false && params.scorecard !== null;
+  const scorecard: WorkerScorecardPayload = params.scorecard ?? {
+    score: 0,
+    maxScore: 0,
+    percentage: 0,
+    correctCount: 0,
+    wrongCount: 0,
+    skippedCount: 0,
+    rank: null,
+    totalSubmitted: 0,
+    timeTakenSeconds: 0,
+  };
 
   const attemptedCount = (scorecard.correctCount || 0) + (scorecard.wrongCount || 0);
   const accuracy =
@@ -638,7 +657,10 @@ function mapWorkerSubmissionToRecord(params: {
     rank: countsForLeaderboard ? scorecard.rank : null,
     totalParticipants: countsForLeaderboard ? scorecard.totalSubmitted ?? 0 : 0,
     solutionsHidden: solutions === null,
-    reviewItems,
+    reviewItems: resultPublished ? reviewItems : [],
+    resultPublished,
+    resultPublishAt: resultPublished ? null : params.resultPublishAt ?? session.windowEndsAt ?? null,
+    attemptToken: session.sessionToken,
   };
 }
 
@@ -975,7 +997,9 @@ export async function syncAttemptProgress(params: {
       attemptId?: string;
       attemptMode?: AttemptMode;
       countsForLeaderboard?: boolean;
-      scorecard?: WorkerScorecardPayload;
+      resultPublished?: boolean;
+      resultPublishAt?: number | null;
+      scorecard?: WorkerScorecardPayload | null;
       solutions?: WorkerQuestionPayload[] | null;
     }>(`/api/attempts/${encodeURIComponent(params.session.attemptId)}/save`, {
       method: 'PATCH',
@@ -988,7 +1012,7 @@ export async function syncAttemptProgress(params: {
     });
     payload.commit();
 
-    if ((res.kickedOut || res.autoSubmitted || res.alreadySubmitted) && res.scorecard) {
+    if (res.kickedOut || res.autoSubmitted || res.alreadySubmitted) {
       const record = mapWorkerSubmissionToRecord({
         session: params.session,
         attemptId: res.attemptId || params.session.attemptId,
@@ -999,8 +1023,10 @@ export async function syncAttemptProgress(params: {
             : params.session.countsForLeaderboard,
         autoSubmitted: true,
         kickoutReason: res.reason ?? 'TIME_ENDED',
-        scorecard: res.scorecard,
+        scorecard: res.scorecard ?? null,
         solutions: res.solutions ?? null,
+        resultPublished: res.resultPublished,
+        resultPublishAt: res.resultPublishAt ?? null,
       });
       persistResultRecord(record);
       return {
@@ -1078,7 +1104,9 @@ export async function submitExamAttempt(params: {
     attemptMode: AttemptMode;
     countsForLeaderboard: boolean;
     autoSubmitted: boolean;
-    scorecard: WorkerScorecardPayload;
+    resultPublished?: boolean;
+    resultPublishAt?: number | null;
+    scorecard: WorkerScorecardPayload | null;
     solutions: WorkerQuestionPayload[] | null;
   }>(`/api/attempts/${encodeURIComponent(session.attemptId)}/submit`, {
     method: 'POST',
@@ -1108,12 +1136,71 @@ export async function submitExamAttempt(params: {
           ? 'WINDOW_ENDED'
           : 'TIME_ENDED'
         : null),
-    scorecard: res.scorecard,
+    scorecard: res.scorecard ?? null,
     solutions: res.solutions ?? null,
+    resultPublished: res.resultPublished,
+    resultPublishAt: res.resultPublishAt ?? null,
   });
 
   persistResultRecord(record);
   return record;
+}
+
+/** Fetch the now-published scorecard/solutions for a pending record. */
+async function fetchPublishedResult(
+  record: AttemptResultRecord
+): Promise<AttemptResultRecord | null> {
+  const res = await fetchWorkerJson<{
+    resultPublished?: boolean;
+    resultPublishAt?: number | null;
+    scorecard?: WorkerScorecardPayload | null;
+    solutions?: WorkerQuestionPayload[] | null;
+    attempt?: { time_taken_seconds?: number; submitted_at?: number | null };
+  }>(`/api/attempts/${encodeURIComponent(record.attemptId)}/review`, {
+    method: 'GET',
+    headers: record.attemptToken ? { 'X-Attempt-Token': record.attemptToken } : {},
+  });
+  if (!res.resultPublished || !res.scorecard) return null;
+  const scorecard = res.scorecard;
+  const attemptedCount = (scorecard.correctCount || 0) + (scorecard.wrongCount || 0);
+  const reviewItems: QuestionReviewItem[] = Array.isArray(res.solutions)
+    ? res.solutions.map((sq, idx) => {
+        const mappedQ = mapWorkerQuestion(sq, idx, record.subject);
+        const selectedOption = sq.selected_option ?? null;
+        const correctOption: OptionKey = sq.correct_option || 'A';
+        const isUnanswered = selectedOption === null || sq.result_status === 'skipped';
+        const isCorrect = !isUnanswered && sq.result_status === 'correct';
+        return {
+          question: mappedQ,
+          selectedOption,
+          correctOption,
+          isCorrect,
+          isUnanswered,
+          marksAwarded: typeof sq.marks_awarded === 'number' ? sq.marks_awarded : 0,
+        };
+      })
+    : [];
+  return {
+    ...record,
+    resultPublished: true,
+    resultPublishAt: null,
+    submittedAt: res.attempt?.submitted_at ?? record.submittedAt,
+    timeTakenSeconds: scorecard.timeTakenSeconds || record.timeTakenSeconds,
+    score: scorecard.score,
+    maxScore: scorecard.maxScore,
+    percentage: scorecard.percentage,
+    accuracy:
+      attemptedCount > 0
+        ? Math.round(((scorecard.correctCount || 0) / attemptedCount) * 1000) / 10
+        : 0,
+    correctCount: scorecard.correctCount,
+    incorrectCount: scorecard.wrongCount,
+    unansweredCount: scorecard.skippedCount,
+    rank: record.countsForLeaderboard ? scorecard.rank : null,
+    totalParticipants: record.countsForLeaderboard ? scorecard.totalSubmitted ?? 0 : 0,
+    solutionsHidden: res.solutions === null || res.solutions === undefined,
+    reviewItems,
+  };
 }
 
 export async function listStudentResults(): Promise<AttemptResultRecord[]> {
@@ -1130,20 +1217,34 @@ export async function listStudentResults(): Promise<AttemptResultRecord[]> {
   }
 
   const prunedIds = new Set<string>();
+  const gateByAttemptId = new Map<
+    string,
+    { resultPublished: boolean; resultPublishAt: number | null }
+  >();
   await Promise.all(
     chunks.map(async (chunk) => {
       try {
-        const res = await fetchWorkerJson<{ existingAttemptIds: string[] }>(
-          '/api/student/results/validate',
-          {
-            method: 'POST',
-            body: JSON.stringify({ attemptIds: chunk.map((r) => r.attemptId) }),
-          }
-        );
+        const res = await fetchWorkerJson<{
+          existingAttemptIds: string[];
+          attempts?: Array<{
+            id: string;
+            resultPublished: boolean;
+            resultPublishAt: number | null;
+          }>;
+        }>('/api/student/results/validate', {
+          method: 'POST',
+          body: JSON.stringify({ attemptIds: chunk.map((r) => r.attemptId) }),
+        });
         if (!Array.isArray(res.existingAttemptIds)) return; // malformed: keep chunk
         const existing = new Set(res.existingAttemptIds);
         for (const record of chunk) {
           if (!existing.has(record.attemptId)) prunedIds.add(record.attemptId);
+        }
+        for (const state of res.attempts ?? []) {
+          gateByAttemptId.set(state.id, {
+            resultPublished: state.resultPublished,
+            resultPublishAt: state.resultPublishAt ?? null,
+          });
         }
       } catch {
         // Failed chunk: keep all of its records.
@@ -1151,21 +1252,77 @@ export async function listStudentResults(): Promise<AttemptResultRecord[]> {
     })
   );
 
-  const kept = stored.filter((r) => !prunedIds.has(r.attemptId));
-  if (prunedIds.size > 0 || stored.length > MAX_STORED_RESULTS) {
-    writeStoredResults(kept);
+  let changed = prunedIds.size > 0 || stored.length > MAX_STORED_RESULTS;
+  const kept = stored
+    .filter((r) => !prunedIds.has(r.attemptId))
+    .map((record) => {
+      const gate = gateByAttemptId.get(record.attemptId);
+      if (!gate || record.isPractice) return record;
+      if (!gate.resultPublished && record.resultPublished !== false) {
+        // Server says the exam has not completed: hide any locally stored
+        // score (e.g. recorded before result gating existed).
+        changed = true;
+        return {
+          ...record,
+          resultPublished: false,
+          resultPublishAt: gate.resultPublishAt,
+          score: 0,
+          maxScore: 0,
+          percentage: 0,
+          accuracy: 0,
+          correctCount: 0,
+          incorrectCount: 0,
+          unansweredCount: 0,
+          rank: null,
+          totalParticipants: 0,
+          solutionsHidden: true,
+          reviewItems: [],
+        };
+      }
+      if (!gate.resultPublished && record.resultPublishAt !== gate.resultPublishAt) {
+        changed = true;
+        return { ...record, resultPublishAt: gate.resultPublishAt };
+      }
+      return record;
+    });
+
+  // Hydrate records whose result has now published.
+  const hydrated = await Promise.all(
+    kept.map(async (record) => {
+      const gate = gateByAttemptId.get(record.attemptId);
+      if (!gate?.resultPublished || record.resultPublished !== false) return record;
+      const fresh = await fetchPublishedResult(record).catch(() => null);
+      if (!fresh) return record;
+      changed = true;
+      return fresh;
+    })
+  );
+
+  if (changed) {
+    writeStoredResults(hydrated);
   }
-  return kept.sort((a, b) => b.submittedAt - a.submittedAt);
+  return hydrated.sort((a, b) => b.submittedAt - a.submittedAt);
 }
 
-export async function getExamLeaderboard(publicCode: string): Promise<LeaderboardEntry[]> {
+export interface ExamLeaderboardResult {
+  entries: LeaderboardEntry[];
+  /** False until the exam completes; entries stay empty while pending. */
+  resultPublished: boolean;
+  resultPublishAt: number | null;
+}
+
+export async function getExamLeaderboard(
+  publicCode: string
+): Promise<ExamLeaderboardResult> {
   const rawClean = (publicCode || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
-  if (!rawClean) return [];
+  if (!rawClean) return { entries: [], resultPublished: true, resultPublishAt: null };
 
   const ownAttemptIds = new Set(readStoredResults().map((r) => r.attemptId));
 
   // Errors propagate to the caller (no silent empty leaderboard on failure).
   const res = await fetchWorkerJson<{
+    resultPublished?: boolean;
+    resultPublishAt?: number | null;
     leaderboard: Array<{
       rank: number;
       attempt_id?: string;
@@ -1181,7 +1338,7 @@ export async function getExamLeaderboard(publicCode: string): Promise<Leaderboar
     }>;
   }>(`/api/exam/${encodeURIComponent(rawClean.toUpperCase())}/leaderboard`);
 
-  return (res.leaderboard || []).map((row, idx) => {
+  const entries = (res.leaderboard || []).map((row, idx) => {
     const attemptId = row.attempt_id || `lb_${rawClean}_${idx}`;
     return {
       rank: row.rank,
@@ -1197,4 +1354,9 @@ export async function getExamLeaderboard(publicCode: string): Promise<Leaderboar
       isCurrentUser: Boolean(row.is_current_user) || ownAttemptIds.has(attemptId),
     };
   });
+  return {
+    entries,
+    resultPublished: res.resultPublished !== false,
+    resultPublishAt: res.resultPublishAt ?? null,
+  };
 }

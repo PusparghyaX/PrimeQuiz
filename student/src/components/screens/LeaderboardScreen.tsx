@@ -13,7 +13,11 @@ import {
 import { getExamLeaderboard } from '../../api';
 import { LeaderboardBodySkeleton } from '../TabSkeleton';
 import type { ExamMeta, LeaderboardEntry } from '../../types';
-import { formatDurationVerbose, normalizeCode } from '../../utils/examLogic';
+import {
+  formatDurationVerbose,
+  formatResultPublishTime,
+  normalizeCode,
+} from '../../utils/examLogic';
 
 interface LeaderboardScreenProps {
   exams: ExamMeta[];
@@ -28,6 +32,8 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
   );
   const [customCodeInput, setCustomCodeInput] = useState('');
   const [entries, setEntries] = useState<LeaderboardEntry[]>([]);
+  const [resultPending, setResultPending] = useState(false);
+  const [resultPublishAt, setResultPublishAt] = useState<number | null>(null);
   // Which code `entries`/`error` belong to, so a code change never shows
   // the previous exam's rows (or a 'No entries' flash) for a frame.
   const [loadedCode, setLoadedCode] = useState<string | null>(null);
@@ -66,9 +72,11 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
     setErrorCode(null);
     // getExamLeaderboard throws on error (no silent empty list).
     getExamLeaderboard(selectedCode)
-      .then((list) => {
+      .then((res) => {
         if (!active) return;
-        setEntries(list);
+        setEntries(res.entries);
+        setResultPending(!res.resultPublished);
+        setResultPublishAt(res.resultPublishAt);
         setLoadedCode(selectedCode);
       })
       .catch((err: unknown) => {
@@ -88,6 +96,21 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
       active = false;
     };
   }, [selectedCode, retryNonce]);
+
+  // Refetch once the exam ends so rankings appear without a manual reload.
+  useEffect(() => {
+    if (!resultPending || !resultPublishAt) return;
+    const delay = resultPublishAt - Date.now() + 1000;
+    if (delay <= 0) {
+      setRetryNonce((n) => n + 1);
+      return;
+    }
+    const id = window.setTimeout(
+      () => setRetryNonce((n) => n + 1),
+      Math.min(delay, 2_147_483_647)
+    );
+    return () => window.clearTimeout(id);
+  }, [resultPending, resultPublishAt]);
 
   useEffect(() => {
     const onOutside = (e: MouseEvent) => {
@@ -114,6 +137,8 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
   const showError = Boolean(selectedCode && error && errorCode === selectedCode);
   const showLoading = Boolean(selectedCode) && !showError && (loading || !isCurrentLoad);
   const visibleEntries = isCurrentLoad ? entries : [];
+  const showPending = isCurrentLoad && resultPending;
+  const publishLabel = formatResultPublishTime(resultPublishAt);
   const topThree = visibleEntries.slice(0, 3);
 
   return (
@@ -240,6 +265,18 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
       ) : showLoading ? (
         <div role="status" aria-busy="true" aria-label={`Loading official rankings for ${selectedCode}`} className="space-y-4">
           <LeaderboardBodySkeleton />
+        </div>
+      ) : showPending ? (
+        <div className="exam-surface rounded-xl p-6 text-center space-y-1.5">
+          <Clock className="w-6 h-6 text-amber-600 mx-auto" />
+          <div className="text-xs font-bold text-stone-800">
+            Leaderboard will be published after the exam ends
+          </div>
+          <p className="text-[11px] text-stone-500">
+            {publishLabel
+              ? `Rankings for #${selectedCode} appear after ${publishLabel}.`
+              : `Rankings for #${selectedCode} appear once the exam is completed.`}
+          </p>
         </div>
       ) : visibleEntries.length === 0 ? (
         <div className="exam-surface rounded-xl p-6 text-center space-y-1">

@@ -160,6 +160,7 @@ export interface ExamRow {
   allow_practice_after_close?: number;
   status: ExamStatus;
   live_notified_at?: number | null;
+  results_notified_at?: number | null;
   created_at: number;
   updated_at: number;
 }

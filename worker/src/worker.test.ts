@@ -255,12 +255,34 @@ test('Worker enforces real teacher auth, multi-teacher isolation, dual-mode exam
   );
   assert.equal(submitRes.status, 200);
   const submitted = (await submitRes.json()) as {
-    scorecard: { score: number; maxScore: number; correctCount: number; wrongCount: number };
+    resultPublished: boolean;
+    scorecard: { score: number; maxScore: number; correctCount: number; wrongCount: number } | null;
+    solutions: unknown;
   };
-  assert.equal(submitted.scorecard.score, 3);
-  assert.equal(submitted.scorecard.maxScore, 8);
-  assert.equal(submitted.scorecard.correctCount, 1);
-  assert.equal(submitted.scorecard.wrongCount, 1);
+  // Ranked result is pending until the exam completes (teacher closes it).
+  assert.equal(submitted.resultPublished, false);
+  assert.equal(submitted.scorecard, null);
+  assert.equal(submitted.solutions, null);
+
+  const webExamRow = db.tables.exams.find((e) => e.id === webExam.id);
+  if (webExamRow) webExamRow.status = 'closed';
+  const reviewRes = await workerApp.fetch(
+    new Request(`http://localhost/api/attempts/${started.attemptId}/review`, {
+      headers: { 'X-Attempt-Token': started.sessionToken },
+    }),
+    env
+  );
+  assert.equal(reviewRes.status, 200);
+  const reviewed = (await reviewRes.json()) as {
+    resultPublished: boolean;
+    scorecard: { score: number; maxScore: number; correctCount: number; wrongCount: number; rank: number };
+  };
+  assert.equal(reviewed.resultPublished, true);
+  assert.equal(reviewed.scorecard.score, 3);
+  assert.equal(reviewed.scorecard.maxScore, 8);
+  assert.equal(reviewed.scorecard.correctCount, 1);
+  assert.equal(reviewed.scorecard.wrongCount, 1);
+  assert.equal(reviewed.scorecard.rank, 1);
 
   // 6. R2 media upload & immutable cache retrieval
   const uploadRes = await workerApp.fetch(
@@ -462,12 +484,16 @@ test('Scheduled window hard-cutoff auto-submit, practice-after-close leaderboard
   const kicked = (await saveAfterCutoffRes.json()) as {
     autoSubmitted: boolean;
     kickedOut: boolean;
-    scorecard: { score: number; rank: number };
+    resultPublished: boolean;
+    resultPublishAt: number | null;
+    scorecard: { score: number; rank: number } | null;
   };
   assert.equal(kicked.autoSubmitted, true);
   assert.equal(kicked.kickedOut, true);
-  assert.equal(kicked.scorecard.score, 4);
-  assert.equal(kicked.scorecard.rank, 1);
+  // Attempt timer ended but the exam window is still open: result pending.
+  assert.equal(kicked.resultPublished, false);
+  assert.equal(kicked.resultPublishAt, openEndsAt);
+  assert.equal(kicked.scorecard, null);
 
   // Student starts Past Practice Test after window closed -> allowed as unranked practice!
   const practiceStartRes = await workerApp.fetch(
@@ -755,8 +781,17 @@ test('Bug fixes #1-#10: website single-attempt lock, concurrency lock + resume, 
     baseEnv
   );
   assert.equal(submitA.status, 200);
-  const submitABody = (await submitA.json()) as { scorecard: { timeTakenSeconds: number } };
-  assert.equal(submitABody.scorecard.timeTakenSeconds, 20 * 60);
+  const submitABody = (await submitA.json()) as {
+    resultPublished: boolean;
+    scorecard: { timeTakenSeconds: number } | null;
+  };
+  assert.equal(submitABody.resultPublished, false);
+  assert.equal(submitABody.scorecard, null);
+  // Duration cap is still applied to the stored grading.
+  assert.equal(
+    db.tables.attempts.find((a) => a.id === attemptA1.attemptId)?.time_taken_seconds,
+    20 * 60
+  );
 
   // Bug #1: Same browser changing name/roll is blocked from farming leaderboard (409 ALREADY_ATTEMPTED)
   const farmSameClient = await workerApp.fetch(
@@ -813,6 +848,24 @@ test('Bug fixes #1-#10: website single-attempt lock, concurrency lock + resume, 
     }),
     baseEnv
   );
+
+  // Leaderboard stays hidden while the exam is still open...
+  const lbPendingRes = await workerApp.fetch(
+    new Request(`http://localhost/api/exam/${exam.public_code}/leaderboard`, {
+      headers: { 'X-Student-Client-Id': clientA },
+    }),
+    baseEnv
+  );
+  const lbPending = (await lbPendingRes.json()) as {
+    resultPublished: boolean;
+    leaderboard: unknown[];
+  };
+  assert.equal(lbPending.resultPublished, false);
+  assert.equal(lbPending.leaderboard.length, 0);
+
+  // ...and publishes once the teacher closes the exam.
+  const strictExamRow = db.tables.exams.find((e) => e.id === exam.id);
+  if (strictExamRow) strictExamRow.status = 'closed';
 
   // Bug #5: Leaderboard computes is_current_user accurately from durable X-Student-Client-Id without leaking IDs
   const lbForA = await workerApp.fetch(

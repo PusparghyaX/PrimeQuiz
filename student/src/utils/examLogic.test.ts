@@ -7,9 +7,11 @@ import {
   computeRemainingSecondsFromDeadline,
   formatClock,
   formatDurationVerbose,
+  formatResultPublishTime,
   getExamAvailabilityState,
   getOptionDiagramUrl,
   getQuestionPaletteStatus,
+  isResultPending,
   parseDirectLinkTarget,
   resolveMediaUrl,
   scoreAttempt,
@@ -331,4 +333,14 @@ test('parseDirectLinkTarget resolves bot tab deep links', () => {
   });
   assert.equal(exam.examCode, 'phy-01');
   assert.equal(exam.tab, null);
+});
+
+test('isResultPending: only unpublished ranked results are pending', () => {
+  assert.equal(isResultPending({ resultPublished: false, isPractice: false }), true);
+  assert.equal(isResultPending({ resultPublished: true, isPractice: false }), false);
+  assert.equal(isResultPending({ resultPublished: undefined, isPractice: false }), false);
+  assert.equal(isResultPending({ resultPublished: false, isPractice: true }), false);
+  // 2026-12-13T13:00:00Z = 6:30 pm IST
+  assert.match(formatResultPublishTime(Date.UTC(2026, 11, 13, 13, 0)), /6:30 pm IST/);
+  assert.equal(formatResultPublishTime(null), '');
 });

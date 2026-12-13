@@ -124,10 +124,32 @@ test('review before submit is blocked; late submit grades autosaved answers only
   );
   assert.equal(submitRes.status, 200);
   const submitted = (await submitRes.json()) as {
+    resultPublished: boolean;
+    scorecard: { correctCount: number; wrongCount: number } | null;
+    solutions: unknown;
+  };
+  // Ranked result stays hidden until the exam completes.
+  assert.equal(submitted.resultPublished, false);
+  assert.equal(submitted.scorecard, null);
+  assert.equal(submitted.solutions, null);
+
+  // Teacher closes the exam -> result publishes with autosaved grading.
+  const examRow = db.tables.exams.find((e) => e.id === exam.id);
+  if (examRow) examRow.status = 'closed';
+  const publishedRes = await workerApp.fetch(
+    req(`/api/attempts/${started.attemptId}/review`, {
+      headers: { 'X-Attempt-Token': started.sessionToken },
+    }),
+    env
+  );
+  assert.equal(publishedRes.status, 200);
+  const published = (await publishedRes.json()) as {
+    resultPublished: boolean;
     scorecard: { correctCount: number; wrongCount: number };
   };
-  assert.equal(submitted.scorecard.correctCount, 0);
-  assert.equal(submitted.scorecard.wrongCount, 1);
+  assert.equal(published.resultPublished, true);
+  assert.equal(published.scorecard.correctCount, 0);
+  assert.equal(published.scorecard.wrongCount, 1);
 
   // Questions are now locked (submitted attempt exists).
   const editRes = await workerApp.fetch(
@@ -443,9 +465,15 @@ test('cleared answers delete server answers; stale seq saves/submits are ignored
     env
   );
   assert.equal(submitRes.status, 200);
-  const submitted = (await submitRes.json()) as { scorecard: { correctCount: number } };
-  assert.equal(submitted.scorecard.correctCount, 0);
+  const submitted = (await submitRes.json()) as {
+    resultPublished: boolean;
+    scorecard: { correctCount: number } | null;
+  };
+  assert.equal(submitted.resultPublished, false);
+  assert.equal(submitted.scorecard, null);
   assert.deepEqual(stored(), { aq1: 'B' });
+  // Stored grading reflects the latest saved (wrong) answer.
+  assert.equal(db.tables.attempts[0].correct_count, 0);
 });
 
 test('account deletion writes tombstone; password re-register with same email works', async () => {

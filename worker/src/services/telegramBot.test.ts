@@ -11,6 +11,13 @@ import {
   notifyLiveExams,
   type LiveExamCandidate,
 } from './examLiveNotify.ts';
+import {
+  buildResultPublishedMessage,
+  isResultReadyForNotification,
+  notifyPublishedResults,
+  type ResultExamCandidate,
+} from './resultPublishNotify.ts';
+import { sendTelegramResultReceipt } from './telegramNotify.ts';
 import type { D1Database, WorkerEnv } from '../types.ts';
 
 const env = { STUDENT_APP_URL: 'https://primequiz-student.pages.dev' };
@@ -158,4 +165,134 @@ test('notifyLiveExams claims once, messages enrolled tg students, skips blocked'
   const second = await notifyLiveExams(workerEnv, { now: NOW, fetchFn });
   assert.equal(second.examsNotified, 0);
   assert.equal(sentTo.length, 2); // no duplicates
+});
+
+test('result-published selection: only completed exams notify', () => {
+  const base: ResultExamCandidate = {
+    id: 'exam1',
+    public_code: 'ABC12345',
+    title: 'Physics Test',
+    status: 'scheduled',
+    ends_at: NOW - 1000,
+    results_notified_at: null,
+  };
+  assert.equal(isResultReadyForNotification(base, NOW), true);
+  assert.equal(
+    isResultReadyForNotification({ ...base, ends_at: NOW + 60_000 }, NOW),
+    false
+  );
+  assert.equal(
+    isResultReadyForNotification({ ...base, status: 'closed', ends_at: NOW + 60_000 }, NOW),
+    true
+  );
+  assert.equal(
+    isResultReadyForNotification({ ...base, status: 'published', ends_at: null }, NOW),
+    false
+  );
+  assert.equal(
+    isResultReadyForNotification({ ...base, results_notified_at: NOW - 1 }, NOW),
+    false
+  );
+  assert.equal(isResultReadyForNotification({ ...base, status: 'draft' }, NOW), false);
+  assert.match(buildResultPublishedMessage(base), /Result published/);
+});
+
+test('notifyPublishedResults claims once and messages submitted tg students', async () => {
+  const exam: ResultExamCandidate = {
+    id: 'exam1',
+    public_code: 'ABC12345',
+    title: 'Physics Test',
+    status: 'scheduled',
+    ends_at: NOW - 1000,
+    results_notified_at: null,
+  };
+  let claimed = false;
+  const db = {
+    prepare(query: string) {
+      return {
+        bind() {
+          return this;
+        },
+        async run() {
+          if (query.startsWith('UPDATE exams SET results_notified_at')) {
+            if (claimed) return { results: [], success: true, meta: { changes: 0 } };
+            claimed = true;
+            return { results: [], success: true, meta: { changes: 1 } };
+          }
+          return { results: [], success: true, meta: { changes: 0 } };
+        },
+        async all() {
+          if (query.includes('FROM exams e')) {
+            return { results: claimed ? [] : [exam], success: true, meta: {} };
+          }
+          return {
+            results: [{ student_tg_id: '111' }, { student_tg_id: '222' }],
+            success: true,
+            meta: {},
+          };
+        },
+        async first() {
+          return null;
+        },
+      };
+    },
+    async batch() {
+      return [];
+    },
+  } as unknown as D1Database;
+
+  const sent: Array<{ chat_id: string; text: string }> = [];
+  const fetchFn = (async (_url: string, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body || '{}')) as { chat_id: string; text: string };
+    sent.push(body);
+    return new Response('{}', { status: body.chat_id === '222' ? 403 : 200 });
+  }) as typeof fetch;
+
+  const workerEnv = { DB: db, BOT_TOKEN: 'test-token', ...env } as WorkerEnv;
+  const first = await notifyPublishedResults(workerEnv, { now: NOW, fetchFn });
+  assert.equal(first.examsNotified, 1);
+  assert.equal(first.messagesSent, 1);
+  assert.equal(first.messagesBlocked, 1);
+  assert.match(sent[0].text, /Result published/);
+
+  const second = await notifyPublishedResults(workerEnv, { now: NOW, fetchFn });
+  assert.equal(second.examsNotified, 0);
+  assert.equal(sent.length, 2); // no duplicates
+});
+
+test('telegram receipt hides score while result is pending', async () => {
+  const originalFetch = globalThis.fetch;
+  const bodies: Array<{ text: string }> = [];
+  globalThis.fetch = (async (_url: string, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body || '{}')) as { text: string });
+    return new Response('{}', { status: 200 });
+  }) as typeof fetch;
+  try {
+    const base = {
+      botToken: 'test-token',
+      chatId: '111',
+      examTitle: 'Physics Test',
+      score: 36,
+      maxScore: 40,
+      percentage: 90,
+      correctCount: 9,
+      wrongCount: 1,
+      skippedCount: 0,
+      rank: 1,
+      totalSubmitted: 10,
+      timeTakenSeconds: 600,
+    };
+    await sendTelegramResultReceipt({
+      ...base,
+      resultPublished: false,
+      resultPublishAt: NOW + 3600_000,
+    });
+    assert.match(bodies[0].text, /Result will be published after the exam ends/);
+    assert.doesNotMatch(bodies[0].text, /Score:|Rank:|36/);
+
+    await sendTelegramResultReceipt({ ...base, resultPublished: true });
+    assert.match(bodies[1].text, /Score:/);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
