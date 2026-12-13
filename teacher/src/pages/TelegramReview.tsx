@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { DetailSkeleton } from '../components/ui/Skeletons';
+import { AttemptBreakdownSkeleton } from '../components/ui/Skeletons';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, MinusCircle, XCircle } from 'lucide-react';
 import { apiRequest } from '../api';
@@ -38,9 +38,23 @@ export function TelegramReviewPage() {
 
   if (loading) {
     return (
-      <div className="min-h-dvh bg-[#FAF9F6] dark:bg-[#0B0D10] px-3 sm:px-5 py-6">
-        <div className="max-w-3xl mx-auto">
-          <DetailSkeleton label="Loading review" />
+      <div className="min-h-dvh bg-[#FAF9F6] dark:bg-[#0B0D10]">
+        <div className="max-w-3xl mx-auto p-4 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <div className="h-4 w-24 skeleton-bar rounded" />
+            <div className="w-8 h-8 skeleton-bar rounded-full" />
+          </div>
+          <div className={card + ' p-4 flex items-center justify-between gap-3'}>
+            <div className="space-y-1.5 flex-1">
+              <div className="h-4 w-48 skeleton-bar rounded" />
+              <div className="h-3 w-32 skeleton-bar rounded" />
+            </div>
+            <div className="space-y-1 text-right">
+              <div className="h-5 w-14 ml-auto skeleton-bar rounded" />
+              <div className="h-3 w-10 ml-auto skeleton-bar rounded" />
+            </div>
+          </div>
+          <AttemptBreakdownSkeleton />
         </div>
       </div>
     );

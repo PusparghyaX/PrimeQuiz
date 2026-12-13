@@ -1,5 +1,9 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { DetailSkeleton, ListRowsSkeleton } from '../components/ui/Skeletons';
+import {
+  AttemptBreakdownSkeleton,
+  ResultsDetailSkeleton,
+  ResultsListSkeleton,
+} from '../components/ui/Skeletons';
 import { useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
@@ -8,6 +12,7 @@ import {
   Copy,
   Download,
   MinusCircle,
+  Search,
   Trash2,
   Trophy,
   XCircle,
@@ -27,7 +32,7 @@ import { Sheet } from '../components/ui/Sheet';
 import { computePassRate, computeScoreBuckets } from '../lib/analytics';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import { formatDuration } from '../lib/time';
-import { btnD, btnS, card } from '../styles/ui';
+import { btnD, btnS, card, inp } from '../styles/ui';
 import type {
   AttemptSummary,
   DetailedQuestionAttempt,
@@ -38,15 +43,22 @@ import type {
 
 interface ResultsPageProps {
   exams: Exam[];
+  loading?: boolean;
   activeBatchId: string;
   onRefresh: () => void;
 }
 
-export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProps) {
+export function ResultsPage({
+  exams,
+  loading: examsLoading = false,
+  activeBatchId,
+  onRefresh,
+}: ResultsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedExamId, setSelectedExamId] = useState<string>(
     () => searchParams.get('examId') || ''
   );
+  const [examSearch, setExamSearch] = useState('');
   const [channelFilter, setChannelFilter] = useState<'all' | 'telegram' | 'website'>('all');
   const [modeFilter, setModeFilter] = useState<'ranked' | 'practice' | 'all'>('ranked');
   const [results, setResults] = useState<AttemptSummary[]>([]);
@@ -59,10 +71,16 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
   const [detailQuestions, setDetailQuestions] = useState<DetailedQuestionAttempt[]>([]);
   const [copiedBoard, setCopiedBoard] = useState(false);
 
-  const visibleExams = useMemo(
-    () => exams.filter((e) => !activeBatchId || e.batch_id === activeBatchId),
-    [exams, activeBatchId]
-  );
+  const visibleExams = useMemo(() => {
+    const q = examSearch.trim().toLowerCase();
+    return exams.filter((e) => {
+      if (activeBatchId && e.batch_id !== activeBatchId) return false;
+      if (q && !e.title.toLowerCase().includes(q) && !e.public_code.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+  }, [exams, activeBatchId, examSearch]);
 
   // Respect the active batch filter even for deep-linked examIds.
   const selectedExam = useMemo(
@@ -250,7 +268,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
       const isPractice = r.attempt_mode === 'practice';
       lines.push(
         [
-          isPractice ? '' : i + 1,
+          isPractice ? '' : (r.rank ?? i + 1),
           isPractice ? 'Practice' : 'Ranked',
           r.student_name,
           r.student_roll || '',
@@ -286,6 +304,9 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
 
   // VIEW 1: Exam List Drill-Down
   if (!selectedExam) {
+    if (examsLoading && exams.length === 0) {
+      return <ResultsListSkeleton />;
+    }
     return (
       <div className="space-y-3.5">
         <div>
@@ -297,12 +318,27 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
           </p>
         </div>
 
+        {exams.length > 0 && (
+          <div className="relative">
+            <Search className="w-3.5 h-3.5 text-stone-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="search"
+              value={examSearch}
+              onChange={(e) => setExamSearch(e.target.value)}
+              placeholder="Search exam title or code…"
+              className={inp + ' pl-9'}
+            />
+          </div>
+        )}
+
         {visibleExams.length === 0 ? (
           <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
             <div className="mx-auto w-9 h-9 rounded-lg bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-stone-500 dark:text-stone-400 mb-2">
               <Trophy className="w-4 h-4" />
             </div>
-            No exams available yet. Create an exam first to view student results.
+            {exams.length === 0
+              ? 'No exams available yet. Create an exam first to view student results.'
+              : 'No exams match your filter.'}
           </div>
         ) : (
           <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800 overflow-hidden'}>
@@ -326,6 +362,8 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
                     <span>{exam.attempt_count ?? 0} submissions</span>
                     <span aria-hidden="true">·</span>
                     <span>{exam.delivery_mode === 'telegram' ? 'Telegram' : 'Website'}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="font-mono">#{exam.public_code}</span>
                   </div>
                 </div>
                 <ChevronRight className="w-4 h-4 text-stone-300 dark:text-stone-600 shrink-0" />
@@ -388,109 +426,111 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
         </div>
       </div>
 
-      {/* Exam Analytics Visual Summary */}
-      {!loading && filteredResults.length > 0 && (
-        <div className={`${card} p-4`}>
-          <div className="flex flex-col sm:flex-row items-center gap-4">
-            <RadialGauge percentage={visualStats.avgPct} size={90} label="Avg score" />
-            <ScoreDistributionChart
-              buckets={visualStats.buckets}
-              title="Score distribution"
-            />
-            <div className="grid grid-cols-2 sm:grid-cols-1 gap-2 w-full sm:w-28 shrink-0">
-              <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] px-3 py-2 text-center">
-                <div className="text-sm font-bold text-emerald-700 dark:text-emerald-400">
-                  <AnimatedCounter value={visualStats.passRate} suffix="%" />
+      {loading ? (
+        <ResultsDetailSkeleton />
+      ) : (
+        <>
+          {/* Exam Analytics Visual Summary */}
+          {filteredResults.length > 0 && (
+            <div className={`${card} p-4`}>
+              <div className="flex flex-col sm:flex-row items-center gap-4">
+                <RadialGauge percentage={visualStats.avgPct} size={90} label="Avg score" />
+                <ScoreDistributionChart
+                  buckets={visualStats.buckets}
+                  title="Score distribution"
+                />
+                <div className="grid grid-cols-2 sm:grid-cols-1 gap-2 w-full sm:w-28 shrink-0">
+                  <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] px-3 py-2 text-center">
+                    <div className="text-sm font-bold text-emerald-700 dark:text-emerald-400">
+                      <AnimatedCounter value={visualStats.passRate} suffix="%" />
+                    </div>
+                    <div className="text-[10px] text-stone-500 dark:text-stone-400">Pass (&ge;40%)</div>
+                  </div>
+                  <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] px-3 py-2 text-center">
+                    <div className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                      <AnimatedCounter value={visualStats.highestPct} suffix="%" />
+                    </div>
+                    <div className="text-[10px] text-stone-500 dark:text-stone-400">Top score</div>
+                  </div>
                 </div>
-                <div className="text-[10px] text-stone-500 dark:text-stone-400">Pass (&ge;40%)</div>
-              </div>
-              <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] px-3 py-2 text-center">
-                <div className="text-sm font-bold text-stone-900 dark:text-stone-100">
-                  <AnimatedCounter value={visualStats.highestPct} suffix="%" />
-                </div>
-                <div className="text-[10px] text-stone-500 dark:text-stone-400">Top score</div>
               </div>
             </div>
+          )}
+
+          {/* Mode Filter: Leaderboard vs Practice vs All */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div className="flex gap-1 bg-stone-100 dark:bg-[#14171D] border border-stone-200/80 dark:border-stone-800 p-1 rounded-xl">
+              {(
+                [
+                  { id: 'ranked', label: `Leaderboard (${rankedCount})` },
+                  { id: 'practice', label: `Practice (${practiceCount})` },
+                  { id: 'all', label: 'All' },
+                ] as const
+              ).map((m) => {
+                const active = modeFilter === m.id;
+                return (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setModeFilter(m.id)}
+                    className={`relative flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      active
+                        ? 'text-stone-900 dark:text-stone-100'
+                        : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="resultsModePill"
+                        transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                        className="absolute inset-0 rounded-lg bg-white dark:bg-[#1E232D] shadow-xs border border-stone-200/70 dark:border-stone-700/70"
+                      />
+                    )}
+                    <span className="relative z-10">{m.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Channel Filter with Spring Indicator */}
+            <div className="flex gap-1 bg-stone-100 dark:bg-[#14171D] border border-stone-200/80 dark:border-stone-800 p-1 rounded-xl">
+              {(['all', 'telegram', 'website'] as const).map((ch) => {
+                const active = channelFilter === ch;
+                return (
+                  <button
+                    key={ch}
+                    type="button"
+                    onClick={() => setChannelFilter(ch)}
+                    className={`relative flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
+                      active
+                        ? 'text-stone-900 dark:text-stone-100'
+                        : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                    }`}
+                  >
+                    {active && (
+                      <motion.span
+                        layoutId="resultsChannelPill"
+                        transition={{ type: 'spring', stiffness: 450, damping: 32 }}
+                        className="absolute inset-0 rounded-lg bg-white dark:bg-[#1E232D] shadow-xs border border-stone-200/70 dark:border-stone-700/70"
+                      />
+                    )}
+                    <span className="relative z-10">
+                      {ch === 'all' ? 'All' : ch === 'telegram' ? 'Telegram' : 'Website'}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
-      )}
 
-      {/* Mode Filter: Leaderboard vs Practice vs All */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <div className="flex gap-1 bg-stone-100 dark:bg-[#14171D] border border-stone-200/80 dark:border-stone-800 p-1 rounded-xl">
-          {(
-            [
-              { id: 'ranked', label: `Leaderboard (${rankedCount})` },
-              { id: 'practice', label: `Practice (${practiceCount})` },
-              { id: 'all', label: 'All' },
-            ] as const
-          ).map((m) => {
-            const active = modeFilter === m.id;
-            return (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setModeFilter(m.id)}
-                className={`relative flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  active
-                    ? 'text-stone-900 dark:text-stone-100'
-                    : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="resultsModePill"
-                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                    className="absolute inset-0 rounded-lg bg-white dark:bg-[#1E232D] shadow-xs border border-stone-200/70 dark:border-stone-700/70"
-                  />
-                )}
-                <span className="relative z-10">{m.label}</span>
-              </button>
-            );
-          })}
-        </div>
-
-        {/* Channel Filter with Spring Indicator */}
-        <div className="flex gap-1 bg-stone-100 dark:bg-[#14171D] border border-stone-200/80 dark:border-stone-800 p-1 rounded-xl">
-          {(['all', 'telegram', 'website'] as const).map((ch) => {
-            const active = channelFilter === ch;
-            return (
-              <button
-                key={ch}
-                type="button"
-                onClick={() => setChannelFilter(ch)}
-                className={`relative flex-1 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer ${
-                  active
-                    ? 'text-stone-900 dark:text-stone-100'
-                    : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
-                }`}
-              >
-                {active && (
-                  <motion.span
-                    layoutId="resultsChannelPill"
-                    transition={{ type: 'spring', stiffness: 450, damping: 32 }}
-                    className="absolute inset-0 rounded-lg bg-white dark:bg-[#1E232D] shadow-xs border border-stone-200/70 dark:border-stone-700/70"
-                  />
-                )}
-                <span className="relative z-10">
-                  {ch === 'all' ? 'All' : ch === 'telegram' ? 'Telegram' : 'Website'}
-                </span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Ranked / Practice Attempts List */}
-      {loading ? (
-        <ListRowsSkeleton rows={5} label="Loading submissions" />
-      ) : filteredResults.length === 0 ? (
-        <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
-          {modeFilter === 'practice'
-            ? 'No practice attempts for this exam yet.'
-            : 'No student submissions for this exam yet.'}
-        </div>
-      ) : (
+          {/* Ranked / Practice Attempts List */}
+          {filteredResults.length === 0 ? (
+            <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
+              {modeFilter === 'practice'
+                ? 'No practice attempts for this exam yet.'
+                : 'No student submissions for this exam yet.'}
+            </div>
+          ) : (
         <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800 overflow-hidden'}>
           {filteredResults.map((r, idx) => {
             const isPractice = r.attempt_mode === 'practice';
@@ -539,10 +579,15 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
             );
           })}
         </div>
+          )}
+        </>
       )}
 
       {/* Question Accuracy Breakdown */}
-      {analytics && analytics.questionStats.length > 0 && analytics.summary.totalSubmissions > 0 && (
+      {analytics &&
+        Array.isArray(analytics.questionStats) &&
+        analytics.questionStats.length > 0 &&
+        (analytics.summary?.totalSubmissions ?? 0) > 0 && (
         <div className="space-y-2 pt-1">
           <SectionTitle title="Question accuracy" sub={`${analytics.questionStats.length} questions`} />
           <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800'}>
@@ -632,7 +677,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
             </div>
 
             {detailLoading ? (
-              <DetailSkeleton label="Loading breakdown" />
+              <AttemptBreakdownSkeleton />
             ) : (
               <div className="space-y-2">
                 {detailQuestions.map((q, idx) => (

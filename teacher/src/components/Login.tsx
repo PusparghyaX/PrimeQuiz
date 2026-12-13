@@ -1,14 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  Building2,
-  Eye,
-  EyeOff,
-  Lock,
-  Mail,
-  User,
-} from 'lucide-react';
-import { motion } from 'motion/react';
+import { AlertCircle, ArrowRight, Eye, EyeOff, Lock, Mail, User } from 'lucide-react';
 import { apiLogin, apiRegister } from '../api';
 import {
   isFirebaseConfigured,
@@ -16,353 +8,272 @@ import {
   signInWithEmail,
   signInWithGoogle,
 } from '../firebase';
-import { toastSuccess } from '../lib/notify';
-import { inpBare, inpIconWrap } from '../styles/ui';
+import { toastError, toastSuccess } from '../lib/notify';
+import { btnP, cardElevated, inpBare, inpIconWrap } from '../styles/ui';
 import type { TeacherProfile } from '../types';
 import { ThemeToggleButton } from './ThemeToggle';
 
-interface LoginProps {
+export function Login({
+  onAuthenticated,
+  initialNotice,
+}: {
   onAuthenticated: (teacher: TeacherProfile, botUsername?: string, appShortName?: string) => void;
-}
-
-export function Login({ onAuthenticated }: LoginProps) {
-  const [tab, setTab] = useState<'login' | 'register'>('login');
+  initialNotice?: string;
+}) {
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [name, setName] = useState('');
-  const [institute, setInstitute] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [errorMsg, setErrorMsg] = useState('');
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setErrorMsg('');
-
-    const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !password) {
-      setErrorMsg('Please enter your email and password.');
-      return;
-    }
-
-    if (tab === 'register') {
-      if (name.trim().length < 2) {
-        setErrorMsg('Please enter your full name.');
-        return;
-      }
-      if (password.length < 6) {
-        setErrorMsg('Password must be at least 6 characters.');
-        return;
-      }
-      if (password !== confirmPassword) {
-        setErrorMsg('Passwords do not match.');
-        return;
-      }
-    }
-
-    setBusy(true);
+    setError('');
+    setLoading(true);
     try {
       if (isFirebaseConfigured) {
-        if (tab === 'register') {
-          await registerWithEmail(name.trim(), cleanEmail, password);
+        if (mode === 'signup') {
+          await registerWithEmail(name, email, password);
+          toastSuccess('Account created');
         } else {
-          await signInWithEmail(cleanEmail, password);
+          await signInWithEmail(email, password);
         }
-        toastSuccess(tab === 'register' ? 'Account created' : 'Signed in');
-      } else if (tab === 'register') {
-        const res = await apiRegister({
-          name: name.trim(),
-          email: cleanEmail,
-          password,
-          institute_name: institute.trim(),
-        });
+        return;
+      }
+
+      if (mode === 'signup') {
+        const res = await apiRegister({ name: name.trim(), email: email.trim(), password });
         toastSuccess('Account created');
         onAuthenticated(res.teacher, res.botUsername, res.appShortName);
       } else {
-        const res = await apiLogin({
-          email: cleanEmail,
-          password,
-        });
-        toastSuccess('Signed in');
+        const res = await apiLogin({ email: email.trim(), password });
         onAuthenticated(res.teacher, res.botUsername, res.appShortName);
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Authentication failed';
-      setErrorMsg(msg);
+      setError(msg);
+      toastError(msg);
     } finally {
-      setBusy(false);
+      setLoading(false);
     }
   };
 
   const handleGoogle = async () => {
-    setErrorMsg('');
-    setBusy(true);
+    setError('');
+    setLoading(true);
     try {
       await signInWithGoogle();
-      toastSuccess('Signed in with Google');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Google sign-in failed';
-      setErrorMsg(msg);
-    } finally {
-      setBusy(false);
+      setError(msg);
+      toastError(msg);
+      setLoading(false);
     }
   };
 
   return (
-    <div className="min-h-dvh flex flex-col items-center justify-center px-4 py-8 relative bg-[#FAF9F6] dark:bg-[#0B0D10]">
+    <div className="min-h-dvh flex items-center justify-center p-4 relative bg-[#FAF9F6] dark:bg-[#0B0D10]">
       <div className="absolute top-4 right-4">
         <ThemeToggleButton />
       </div>
 
-      <motion.div
-        initial={{ opacity: 0, y: 12, scale: 0.99 }}
-        animate={{ opacity: 1, y: 0, scale: 1 }}
-        transition={{ duration: 0.24, ease: [0.16, 1, 0.3, 1] }}
-        className="w-full max-w-[376px] bg-white dark:bg-[#14171D] rounded-2xl border border-stone-200/90 dark:border-stone-800 shadow-[0_12px_36px_-16px_rgba(28,25,23,0.16)] dark:shadow-[0_18px_40px_-16px_rgba(0,0,0,0.7)] overflow-hidden"
-      >
-        {/* Brand Header */}
-        <div className="px-6 pt-6 pb-4 text-center">
-          <img src="/icon.svg" alt="PrimeQuiz" className="mx-auto w-14 h-14 rounded-2xl mb-3 shadow-[0_4px_14px_-4px_rgba(15,118,110,0.65)]" />
-          <h1 className="text-lg font-bold tracking-tight text-stone-900 dark:text-stone-100">
-            PrimeQuiz
-          </h1>
-          <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-            Teacher Portal · Telegram &amp; Web Exams
-          </p>
-        </div>
-
-        {/* 2-Tab Header */}
-        <div className="grid grid-cols-2 border-b border-stone-200/80 dark:border-stone-800 px-6">
-          <button
-            type="button"
-            onClick={() => {
-              setTab('login');
-              setErrorMsg('');
-            }}
-            className={`pb-2.5 text-xs font-semibold transition-colors relative cursor-pointer ${
-              tab === 'login'
-                ? 'text-teal-700 dark:text-teal-500'
-                : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
-            }`}
-          >
-            Sign in
-            {tab === 'login' && (
-              <motion.span
-                layoutId="loginTabUnderline"
-                transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                className="absolute bottom-0 inset-x-3 h-0.5 rounded-full bg-teal-700 dark:bg-teal-500"
-              />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setTab('register');
-              setErrorMsg('');
-            }}
-            className={`pb-2.5 text-xs font-semibold transition-colors relative cursor-pointer ${
-              tab === 'register'
-                ? 'text-teal-700 dark:text-teal-500'
-                : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
-            }`}
-          >
-            Register
-            {tab === 'register' && (
-              <motion.span
-                layoutId="loginTabUnderline"
-                transition={{ type: 'spring', stiffness: 460, damping: 32 }}
-                className="absolute bottom-0 inset-x-3 h-0.5 rounded-full bg-teal-700 dark:bg-teal-500"
-              />
-            )}
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="p-6 space-y-3.5">
-          {errorMsg && (
-            <div className="rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300">
-              {errorMsg}
-            </div>
-          )}
-
-          {tab === 'register' && (
-            <>
-              <div>
-                <label
-                  htmlFor="login-name"
-                  className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1"
-                >
-                  Full name
-                </label>
-                <div className={inpIconWrap}>
-                  <User className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
-                  <input
-                    id="login-name"
-                    type="text"
-                    required
-                    autoComplete="name"
-                    placeholder="Your name"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className={inpBare}
-                  />
-                </div>
-              </div>
-
-              <div>
-                <label
-                  htmlFor="login-institute"
-                  className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1"
-                >
-                  Institute / Coaching (optional)
-                </label>
-                <div className={inpIconWrap}>
-                  <Building2 className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
-                  <input
-                    id="login-institute"
-                    type="text"
-                    placeholder="e.g. Prime Physics Academy"
-                    value={institute}
-                    onChange={(e) => setInstitute(e.target.value)}
-                    className={inpBare}
-                  />
-                </div>
-              </div>
-            </>
-          )}
-
+      <div className={`max-w-[388px] w-full ${cardElevated} p-6 sm:p-7 space-y-5`}>
+        {/* Brand Header — matches Student Portal wordmark */}
+        <div className="flex flex-col items-center text-center space-y-2">
+          <img
+            src="/icon.svg"
+            alt="PrimeQuiz logo"
+            className="w-11 h-11 rounded-xl shadow-xs"
+          />
           <div>
-            <label
-              htmlFor="login-email"
-              className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1"
-            >
-              Email
-            </label>
-            <div className={inpIconWrap}>
-              <Mail className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
-              <input
-                id="login-email"
-                type="email"
-                required
-                autoComplete="email"
-                placeholder="teacher@institute.edu"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className={inpBare}
-              />
+            <div className="text-lg font-extrabold tracking-tight text-stone-900 dark:text-stone-100">
+              Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
             </div>
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-stone-500 dark:text-stone-400 mt-0.5">
+              Teacher Portal
+            </p>
           </div>
+        </div>
 
-          <div>
-            <div className="flex items-center justify-between mb-1">
-              <label
-                htmlFor="login-password"
-                className="text-[11px] font-semibold text-stone-700 dark:text-stone-300"
-              >
-                Password
-              </label>
-              {tab === 'login' && (
-                <Link
-                  to="/auth-recovery"
-                  className="text-[11px] font-semibold text-teal-700 dark:text-teal-500 hover:underline"
-                >
-                  Forgot password?
-                </Link>
-              )}
-            </div>
-            <div className={inpIconWrap}>
-              <Lock className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
-              <input
-                id="login-password"
-                type={showPw ? 'text' : 'password'}
-                required
-                autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={inpBare}
-              />
+        {/* Mode Segmented Toggle */}
+        <div className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-stone-100 dark:bg-[#0D1015] border border-stone-200/80 dark:border-stone-800">
+          {(
+            [
+              { id: 'login', label: 'Sign in' },
+              { id: 'signup', label: 'Create account' },
+            ] as const
+          ).map((tab) => {
+            const active = mode === tab.id;
+            return (
               <button
+                key={tab.id}
                 type="button"
-                onClick={() => setShowPw((s) => !s)}
-                className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-200 p-0.5 cursor-pointer"
-                aria-label={showPw ? 'Hide password' : 'Show password'}
+                onClick={() => {
+                  setMode(tab.id);
+                  setError('');
+                }}
+                className={`py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  active
+                    ? 'bg-white dark:bg-[#1C212B] text-teal-800 dark:text-teal-400 shadow-xs border border-stone-200/70 dark:border-stone-700/70'
+                    : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+                }`}
               >
-                {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {tab.label}
               </button>
-            </div>
-          </div>
+            );
+          })}
+        </div>
 
-          {tab === 'register' && (
+        {initialNotice && !error && (
+          <div
+            role="status"
+            className="rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{initialNotice}</span>
+          </div>
+        )}
+
+        {error && (
+          <div
+            role="alert"
+            className="rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-3 py-2 text-xs text-red-700 dark:text-red-300 flex items-start gap-2"
+          >
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{error}</span>
+          </div>
+        )}
+
+        <form onSubmit={handleSubmit} className="space-y-3">
+          {mode === 'signup' && (
             <div>
-              <label
-                htmlFor="login-confirm-password"
-                className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1"
-              >
-                Confirm password
+              <label htmlFor="login-name" className="sr-only">
+                Full name
               </label>
               <div className={inpIconWrap}>
-                <Lock className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
+                <User className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
                 <input
-                  id="login-confirm-password"
-                  type={showPw ? 'text' : 'password'}
+                  id="login-name"
+                  type="text"
+                  autoComplete="name"
                   required
-                  autoComplete="new-password"
-                  placeholder="••••••••"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Full name (e.g. Dr. Sen)"
                   className={inpBare}
                 />
               </div>
             </div>
           )}
 
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full mt-1 rounded-lg bg-teal-700 hover:bg-teal-800 dark:hover:bg-teal-600 text-white font-semibold text-[13px] py-2.5 active:scale-[0.99] transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            {busy
-              ? tab === 'login'
-                ? 'Signing in…'
-                : 'Creating account…'
-              : tab === 'login'
-                ? 'Sign in'
-                : 'Create account'}
-          </button>
+          <div>
+            <label htmlFor="login-email" className="sr-only">
+              Email address
+            </label>
+            <div className={inpIconWrap}>
+              <Mail className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
+              <input
+                id="login-email"
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="teacher@institute.edu"
+                className={inpBare}
+              />
+            </div>
+          </div>
 
-          {isFirebaseConfigured && (
-            <>
-              <div className="relative flex items-center py-1">
-                <div className="flex-1 border-t border-stone-200 dark:border-stone-800" />
-                <span className="px-2.5 text-[11px] text-stone-400 dark:text-stone-500">or</span>
-                <div className="flex-1 border-t border-stone-200 dark:border-stone-800" />
-              </div>
+          <div>
+            <label htmlFor="login-password" className="sr-only">
+              Password
+            </label>
+            <div className={inpIconWrap}>
+              <Lock className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
+              <input
+                id="login-password"
+                type={showPw ? 'text' : 'password'}
+                autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder={mode === 'signup' ? 'Password (min 6 chars)' : 'Password'}
+                className={inpBare}
+              />
               <button
                 type="button"
-                disabled={busy}
-                onClick={handleGoogle}
-                className="w-full rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-stone-50 dark:hover:bg-stone-800 text-stone-700 dark:text-stone-200 font-semibold text-xs py-2.5 flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                onClick={() => setShowPw((v) => !v)}
+                aria-label={showPw ? 'Hide password' : 'Show password'}
+                className="text-stone-400 hover:text-stone-600 dark:hover:text-stone-300 cursor-pointer shrink-0"
               >
-                Continue with Google
+                {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
               </button>
-            </>
-          )}
-        </form>
-      </motion.div>
+            </div>
+          </div>
 
-      <div className="mt-5 flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
-        <Link to="/privacy" className="hover:text-stone-800 dark:hover:text-stone-200">
-          Privacy Policy
-        </Link>
-        <span aria-hidden="true">·</span>
-        <Link to="/terms" className="hover:text-stone-800 dark:hover:text-stone-200">
-          Terms of Service
-        </Link>
-        <span aria-hidden="true">·</span>
-        <Link to="/contact" className="hover:text-stone-800 dark:hover:text-stone-200">
-          Contact
-        </Link>
+          {mode === 'login' && (
+            <div className="flex justify-end">
+              <Link
+                to="/auth-recovery"
+                className="text-[11px] font-semibold text-teal-700 dark:text-teal-500 hover:underline"
+              >
+                Forgot password?
+              </Link>
+            </div>
+          )}
+
+          <button type="submit" disabled={loading} className={btnP + ' w-full py-2.5'}>
+            <span>
+              {loading
+                ? mode === 'signup'
+                  ? 'Creating account…'
+                  : 'Signing in…'
+                : mode === 'signup'
+                  ? 'Create teacher account'
+                  : 'Sign in'}
+            </span>
+            {!loading && <ArrowRight className="w-3.5 h-3.5" />}
+          </button>
+        </form>
+
+        {isFirebaseConfigured && (
+          <>
+            <div className="relative flex items-center justify-center">
+              <div className="border-t border-stone-200 dark:border-stone-800 w-full" />
+              <span className="bg-white dark:bg-[#14171D] px-2.5 text-[10px] font-semibold uppercase tracking-wider text-stone-400 shrink-0">
+                or
+              </span>
+              <div className="border-t border-stone-200 dark:border-stone-800 w-full" />
+            </div>
+
+            <button
+              type="button"
+              disabled={loading}
+              onClick={() => void handleGoogle()}
+              className="w-full inline-flex items-center justify-center gap-2 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#181C24] hover:bg-stone-50 dark:hover:bg-stone-800 px-3 py-2 text-xs font-semibold text-stone-800 dark:text-stone-100 transition-colors cursor-pointer"
+            >
+              Continue with Google
+            </button>
+          </>
+        )}
+
+        <div className="pt-2 border-t border-stone-100 dark:border-stone-800 flex items-center justify-center gap-3 text-[11px] text-stone-400 dark:text-stone-500">
+          <Link to="/privacy" className="hover:text-stone-700 dark:hover:text-stone-300">
+            Privacy
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/terms" className="hover:text-stone-700 dark:hover:text-stone-300">
+            Terms
+          </Link>
+          <span aria-hidden="true">·</span>
+          <Link to="/contact" className="hover:text-stone-700 dark:hover:text-stone-300">
+            Contact
+          </Link>
+        </div>
       </div>
     </div>
   );

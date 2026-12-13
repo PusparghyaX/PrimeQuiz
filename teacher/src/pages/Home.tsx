@@ -262,66 +262,73 @@ export function HomePage({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             {batches.map((batch) => {
               const selected = activeBatchId === batch.id;
               return (
                 <div
                   key={batch.id}
-                  onClick={() => onSelectBatch(selected ? '' : batch.id)}
-                  className={`${cardInteractive} p-3 flex items-center justify-between gap-2 cursor-pointer ${
+                  className={`${cardInteractive} p-3.5 flex flex-col justify-between gap-2.5 ${
                     selected
-                      ? 'border-teal-700 dark:border-teal-600 bg-teal-50/40 dark:bg-teal-950/25'
+                      ? 'border-teal-700 dark:border-teal-500 bg-teal-50/35 dark:bg-teal-950/25'
                       : ''
                   }`}
                 >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-[13px] font-semibold text-stone-900 dark:text-stone-100 truncate">
-                        {batch.name}
-                      </span>
-                      {batch.join_code && (
-                        <span className="font-mono text-[10px] font-semibold text-stone-500 dark:text-stone-400 shrink-0">
-                          #{batch.join_code}
-                        </span>
-                      )}
-                    </div>
-                    <div className="text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5 tabular-nums">
-                      {batch.exam_count ?? 0} exam{(batch.exam_count ?? 0) === 1 ? '' : 's'}
-                      {' · '}
-                      {batch.student_count ?? 0} student{(batch.student_count ?? 0) === 1 ? '' : 's'}
-                      {batch.description ? ` · ${batch.description}` : ''}
-                    </div>
-                  </div>
-                  <div
-                    className="flex items-center gap-1 shrink-0"
-                    onClick={(e) => e.stopPropagation()}
+                  <button
+                    type="button"
+                    onClick={() => onSelectBatch(selected ? '' : batch.id)}
+                    aria-pressed={selected}
+                    className="w-full text-left flex items-start justify-between gap-2 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded-md"
                   >
-                    <button
-                      type="button"
-                      onClick={() => setManagingBatchId(batch.id)}
-                      className="h-7 px-2 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-teal-50 dark:hover:bg-teal-950/40 hover:border-teal-200 dark:hover:border-teal-900 flex items-center justify-center gap-1 text-[11px] font-semibold text-teal-800 dark:text-teal-500 cursor-pointer"
-                      aria-label={`Manage students and invite for ${batch.name}`}
-                    >
-                      <Users className="w-3 h-3" />
-                      <span>Students</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => openEditBatch(batch)}
-                      className="w-7 h-7 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-stone-50 dark:hover:bg-stone-800 flex items-center justify-center text-stone-500 dark:text-stone-400 cursor-pointer"
-                      aria-label={`Edit ${batch.name}`}
-                    >
-                      <Edit3 className="w-3 h-3" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteBatch(batch)}
-                      className="w-7 h-7 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-red-50 dark:hover:bg-red-950/40 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-red-600 dark:text-red-400 cursor-pointer"
-                      aria-label={`Delete ${batch.name}`}
-                    >
-                      <Trash2 className="w-3 h-3" />
-                    </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="text-[13px] font-bold text-stone-900 dark:text-stone-100 truncate">
+                        {batch.name}
+                      </div>
+                      <div className="text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5 tabular-nums">
+                        {batch.exam_count ?? 0} exam{(batch.exam_count ?? 0) === 1 ? '' : 's'}
+                        {' · '}
+                        {batch.student_count ?? 0} student{(batch.student_count ?? 0) === 1 ? '' : 's'}
+                        {batch.description ? ` · ${batch.description}` : ''}
+                      </div>
+                    </div>
+                    {batch.join_code && (
+                      <span className="font-mono text-[10px] font-semibold px-1.5 py-0.5 rounded bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 shrink-0">
+                        #{batch.join_code}
+                      </span>
+                    )}
+                  </button>
+
+                  <div className="pt-2 border-t border-stone-100 dark:border-stone-800 flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-medium text-stone-500 dark:text-stone-400">
+                      {selected ? 'Active filter' : 'Click name to filter'}
+                    </span>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setManagingBatchId(batch.id)}
+                        className="h-7 px-2.5 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-teal-50 dark:hover:bg-teal-950/40 hover:border-teal-200 dark:hover:border-teal-800 flex items-center justify-center gap-1 text-[11px] font-semibold text-teal-800 dark:text-teal-400 cursor-pointer transition-colors"
+                        aria-label={`Manage students and invite for ${batch.name}`}
+                      >
+                        <Users className="w-3 h-3" />
+                        <span>Students</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => openEditBatch(batch)}
+                        className="w-7 h-7 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-stone-50 dark:hover:bg-stone-800 flex items-center justify-center text-stone-500 dark:text-stone-400 cursor-pointer transition-colors"
+                        aria-label={`Edit ${batch.name}`}
+                      >
+                        <Edit3 className="w-3 h-3" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteBatch(batch)}
+                        className="w-7 h-7 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-red-50 dark:hover:bg-red-950/40 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-red-600 dark:text-red-400 cursor-pointer transition-colors"
+                        aria-label={`Delete ${batch.name}`}
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               );

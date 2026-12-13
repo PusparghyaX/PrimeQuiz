@@ -1,6 +1,10 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { PageSkeleton } from './components/ui/Skeletons';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import {
+  AppBootSkeleton,
+  RoutePageSkeleton,
+  StandalonePageSkeleton,
+} from './components/ui/Skeletons';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import {
   apiRequest,
@@ -37,8 +41,14 @@ const TelegramReviewPage = lazy(() =>
   import('./pages/TelegramReview').then((m) => ({ default: m.TelegramReviewPage }))
 );
 
-function PageFallback() {
-  return <PageSkeleton />;
+function RouteFallback() {
+  const { pathname } = useLocation();
+  return <RoutePageSkeleton pathname={pathname} />;
+}
+
+function BootFallback() {
+  const { pathname } = useLocation();
+  return <AppBootSkeleton pathname={pathname} />;
 }
 import type { Batch, Exam, OverviewResponse, TeacherProfile } from './types';
 
@@ -112,7 +122,7 @@ function AuthenticatedWorkspace({
       recentAttempts={overview?.recentAttempts || []}
       onLogout={onLogout}
     >
-      <Suspense fallback={<PageFallback />}>
+      <Suspense fallback={<RouteFallback />}>
       <Routes>
         <Route
           path="/"
@@ -136,6 +146,7 @@ function AuthenticatedWorkspace({
             <ExamsPage
               exams={exams}
               batches={batches}
+              loading={loading}
               activeBatchId={activeBatchId}
               botUsername={botUsername}
               appShortName={appShortName}
@@ -148,6 +159,7 @@ function AuthenticatedWorkspace({
           element={
             <ResultsPage
               exams={exams}
+              loading={loading}
               activeBatchId={activeBatchId}
               onRefresh={() => void loadWorkspace()}
             />
@@ -317,7 +329,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
         <NotifyHost />
-        <Suspense fallback={<PageFallback />}>
+        <Suspense fallback={<StandalonePageSkeleton />}>
         <Routes>
           <Route path="/privacy" element={<PublicInfoPage kind="privacy" />} />
           <Route path="/terms" element={<PublicInfoPage kind="terms" />} />
@@ -328,11 +340,7 @@ export default function App() {
             path="/*"
             element={
               booting ? (
-                <div className="min-h-dvh bg-[#FAF9F6] dark:bg-[#0B0D10] px-3 sm:px-5 py-6">
-                  <div className="max-w-3xl mx-auto">
-                    <PageSkeleton label="Loading PrimeQuiz Teacher Portal" />
-                  </div>
-                </div>
+                <BootFallback />
               ) : teacher ? (
                 <AuthenticatedWorkspace
                   teacher={teacher}
