@@ -3,10 +3,10 @@ import type { Auth, User } from 'firebase/auth';
 // Firebase is loaded dynamically (only when configured) so the SDK stays
 // out of the initial bundle for the default email/password deployment.
 const firebaseConfig = {
-  apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || '').trim(),
-  authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || '').trim(),
-  projectId: (import.meta.env.VITE_FIREBASE_PROJECT_ID || '').trim(),
-  appId: (import.meta.env.VITE_FIREBASE_APP_ID || '').trim(),
+  apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyDGYKIPOJ0ZqFbFH2DuxITSGGmsik-bshw').trim(),
+  authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'gen-lang-client-0811728805.firebaseapp.com').trim(),
+  projectId: (import.meta.env.VITE_FIREBASE_PROJECT_ID || 'gen-lang-client-0811728805').trim(),
+  appId: (import.meta.env.VITE_FIREBASE_APP_ID || '1:1082231754515:web:efaae06dbd29410c5c54e6').trim(),
 };
 
 const isPlaceholder = (val: string) =>
