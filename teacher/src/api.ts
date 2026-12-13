@@ -1,4 +1,4 @@
-import { changePassword, getSupabaseAccessToken, signOutSupabase } from './supabase';
+import { changePassword, getFirebaseIdToken, signOutFirebase } from './firebase';
 import type { TeacherProfile } from './types';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
@@ -123,12 +123,12 @@ export function getCachedTeacherSession(): CachedTeacherSession | null {
 export async function clearAllAuthSessions(): Promise<void> {
   setSessionToken(null);
   setCachedTeacherSession(null);
-  await signOutSupabase();
+  await signOutFirebase();
 }
 
 async function resolveBearerToken(): Promise<string | null> {
-  const sbToken = await getSupabaseAccessToken();
-  if (sbToken) return sbToken;
+  const fbToken = await getFirebaseIdToken();
+  if (fbToken) return fbToken;
   return getSessionToken();
 }
 

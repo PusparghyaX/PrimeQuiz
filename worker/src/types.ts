@@ -66,7 +66,7 @@ export interface WorkerEnv {
   APP_SHORT_NAME?: string;
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
-  SUPABASE_URL?: string;
+  FIREBASE_PROJECT_ID?: string;
   SESSION_SECRET?: string;
   ALLOWED_ORIGINS?: string;
   RESEND_API_KEY?: string;
@@ -78,10 +78,10 @@ export interface AuthenticatedTeacher {
   email: string;
   name: string;
   picture?: string;
-  /** 'session' = legacy worker HS256 JWT, 'supabase' = Supabase Auth token */
-  authSource?: 'session' | 'supabase';
-  /** Original Supabase user id (uid may be resolved to a linked teacher row) */
-  supabaseUid?: string;
+  /** 'session' = legacy worker HS256 JWT, 'firebase' = Firebase Auth ID token */
+  authSource?: 'session' | 'firebase';
+  /** Original Firebase user id (uid may be resolved to a linked teacher row) */
+  firebaseUid?: string;
   /** token_version claim from a session JWT (revocation check) */
   tokenVersion?: number;
   issuedAt?: number;

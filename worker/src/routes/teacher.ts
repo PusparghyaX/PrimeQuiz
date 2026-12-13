@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { requireTeacherAuth } from '../auth/supabase.ts';
+import { requireTeacherAuth } from '../auth/firebase.ts';
 import {
   isPracticeAfterCloseEnabled,
   normalizeExamStatusInput,
@@ -134,7 +134,7 @@ export class TeacherConflictError extends Error {
 }
 
 /**
- * Returns the teacher row. Auto-creation is ONLY for Supabase-authenticated
+ * Returns the teacher row. Auto-creation is ONLY for Firebase-authenticated
  * users (first sync). Worker session JWTs must already have a row — the
  * auth middleware rejects them otherwise, so a deleted account can never
  * be resurrected by an old token.
@@ -150,15 +150,15 @@ async function ensureTeacherExists(
     .first<TeacherRow>();
   if (existing) return existing;
 
-  if (auth.authSource !== 'supabase') {
+  if (auth.authSource !== 'firebase') {
     throw new TeacherConflictError('Account not found — please sign in again');
   }
 
-  // Deleted-account tombstone: a still-valid Supabase token for this user
+  // Deleted-account tombstone: a still-valid Firebase token for this user
   // must not resurrect the account.
   const tombstone = await db
     .prepare('SELECT id FROM deleted_teachers WHERE id = ? OR lower(email) = ?')
-    .bind(auth.supabaseUid || auth.uid, auth.email)
+    .bind(auth.firebaseUid || auth.uid, auth.email)
     .first<{ id: string }>()
     .catch(() => null);
   if (tombstone) {
@@ -172,7 +172,7 @@ async function ensureTeacherExists(
     .bind(auth.email)
     .first<TeacherRow>();
   if (byEmail) {
-    // Existing (pre-Supabase) account with the same email: link to it so
+    // Existing (pre-Firebase) account with the same email: link to it so
     // the teacher keeps their batches, exams and results.
     return byEmail;
   }
@@ -1721,13 +1721,23 @@ teacherRoutes.delete('/account', async (c) => {
     .run();
   await c.env.DB.prepare('DELETE FROM batches WHERE teacher_id = ?').bind(auth.uid).run();
   await c.env.DB.prepare('DELETE FROM teachers WHERE id = ?').bind(auth.uid).run();
-  // Tombstone so a still-valid Supabase token cannot resurrect the account.
+  // Tombstones so a still-valid Firebase token cannot resurrect the
+  // account: one for the teacher row id, one for the Firebase uid (they
+  // differ when the account was linked to a pre-Firebase row by email).
   await c.env.DB.prepare(
     'INSERT OR IGNORE INTO deleted_teachers (id, email, deleted_at) VALUES (?, ?, ?)'
   )
     .bind(auth.uid, auth.email || null, Date.now())
     .run()
     .catch(() => undefined);
+  if (auth.firebaseUid && auth.firebaseUid !== auth.uid) {
+    await c.env.DB.prepare(
+      'INSERT OR IGNORE INTO deleted_teachers (id, email, deleted_at) VALUES (?, ?, ?)'
+    )
+      .bind(auth.firebaseUid, auth.email || null, Date.now())
+      .run()
+      .catch(() => undefined);
+  }
   await deleteMediaKeys(c.env, auth.uid, mediaKeys);
 
   return c.json({ deleted: true });

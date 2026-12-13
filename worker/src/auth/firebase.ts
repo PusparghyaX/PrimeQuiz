@@ -2,7 +2,10 @@ import type { MiddlewareHandler } from 'hono';
 import type { AuthenticatedTeacher, WorkerEnv, WorkerVariables } from '../types.ts';
 import { SessionConfigError, verifyTeacherSessionJwt } from './session.ts';
 
-const FIREBASE_JWKS_URL =
+export const DEFAULT_FIREBASE_PROJECT_ID = 'primequiz-web';
+
+// Google publishes Firebase Auth signing keys as a JWK set here.
+export const FIREBASE_JWKS_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
 
 interface JwkKey {
@@ -10,8 +13,8 @@ interface JwkKey {
   kty: string;
   alg?: string;
   use?: string;
-  n: string;
-  e: string;
+  n?: string;
+  e?: string;
 }
 
 interface CachedJwks {
@@ -19,7 +22,11 @@ interface CachedJwks {
   expiresAt: number;
 }
 
-let jwksCache: CachedJwks | null = null;
+const jwksCacheByUrl = new Map<string, CachedJwks>();
+
+export function firebaseProjectId(env: WorkerEnv): string {
+  return (env.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID).trim();
+}
 
 function base64UrlToUint8Array(input: string): Uint8Array {
   const padded = input.replace(/-/g, '+').replace(/_/g, '/');
@@ -39,14 +46,33 @@ function decodeJwtPart<T>(part: string): T {
   return JSON.parse(json) as T;
 }
 
-async function getFirebasePublicKey(kid: string): Promise<CryptoKey | null> {
+async function importJwk(jwk: JwkKey): Promise<CryptoKey | null> {
+  if (!jwk.kid) return null;
+  if (jwk.kty === 'RSA' && jwk.n && jwk.e) {
+    return crypto.subtle.importKey(
+      'jwk',
+      { kty: 'RSA', n: jwk.n, e: jwk.e, alg: 'RS256', ext: true },
+      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      false,
+      ['verify']
+    );
+  }
+  return null;
+}
+
+async function getFirebasePublicKey(
+  kid: string,
+  fetchFn: typeof fetch
+): Promise<CryptoKey | null> {
   const now = Date.now();
-  if (jwksCache && jwksCache.expiresAt > now) {
-    const cached = jwksCache.keys.get(kid);
-    if (cached) return cached;
+  const cached = jwksCacheByUrl.get(FIREBASE_JWKS_URL);
+  if (cached && cached.expiresAt > now) {
+    const key = cached.keys.get(kid);
+    if (key) return key;
+    // Unknown kid may be a freshly rotated Google key — refetch below.
   }
 
-  const res = await fetch(FIREBASE_JWKS_URL);
+  const res = await fetchFn(FIREBASE_JWKS_URL);
   if (!res.ok) {
     throw new Error(`Failed to fetch Firebase JWKS (${res.status})`);
   }
@@ -57,30 +83,12 @@ async function getFirebasePublicKey(kid: string): Promise<CryptoKey | null> {
 
   const body = (await res.json()) as { keys?: JwkKey[] };
   const map = new Map<string, CryptoKey>();
-
   for (const jwk of body.keys ?? []) {
-    if (jwk.kty !== 'RSA' || !jwk.kid) continue;
-    const cryptoKey = await crypto.subtle.importKey(
-      'jwk',
-      {
-        kty: jwk.kty,
-        n: jwk.n,
-        e: jwk.e,
-        alg: 'RS256',
-        ext: true,
-      },
-      { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
-      false,
-      ['verify']
-    );
-    map.set(jwk.kid, cryptoKey);
+    const key = await importJwk(jwk).catch(() => null);
+    if (key && jwk.kid) map.set(jwk.kid, key);
   }
 
-  jwksCache = {
-    keys: map,
-    expiresAt: now + ttlMs,
-  };
-
+  jwksCacheByUrl.set(FIREBASE_JWKS_URL, { keys: map, expiresAt: now + ttlMs });
   return map.get(kid) ?? null;
 }
 
@@ -91,7 +99,7 @@ interface JwtHeader {
 }
 
 interface FirebaseJwtPayload {
-  aud?: string;
+  aud?: string | string[];
   iss?: string;
   sub?: string;
   user_id?: string;
@@ -101,16 +109,23 @@ interface FirebaseJwtPayload {
   picture?: string;
   exp?: number;
   iat?: number;
+  auth_time?: number;
+  firebase?: {
+    sign_in_provider?: string;
+  };
 }
 
 /**
  * Verifies either:
- * 1. Firebase Auth RS256 ID Token via Google's public JWKS (Web Crypto), OR
- * 2. Worker-issued HS256 teacher session JWT from /api/auth/login or /api/auth/register.
+ * 1. Firebase Auth ID token (RS256 via Google's securetoken JWKS), OR
+ * 2. Legacy worker-issued HS256 teacher session JWT from the old
+ *    /api/auth/login or /api/auth/register endpoints (kept working
+ *    server-side for existing accounts/sessions).
  */
-export async function verifyFirebaseIdToken(
+export async function verifyTeacherToken(
   token: string,
-  env: WorkerEnv
+  env: WorkerEnv,
+  fetchFn: typeof fetch = fetch
 ): Promise<AuthenticatedTeacher> {
   const parts = token.split('.');
   if (parts.length !== 3) {
@@ -124,15 +139,11 @@ export async function verifyFirebaseIdToken(
     return verifyTeacherSessionJwt(token, env);
   }
 
-  const projectId = (env.FIREBASE_PROJECT_ID || '').trim();
-  if (!projectId || /^(REPLACE_WITH_|DEMO_|YOUR_)/i.test(projectId)) {
-    throw new Error('FIREBASE_PROJECT_ID is not configured on Worker');
-  }
-
   if (header.alg !== 'RS256' || !header.kid) {
     throw new Error('Unsupported JWT algorithm or missing kid');
   }
 
+  const projectId = firebaseProjectId(env);
   const payload = decodeJwtPart<FirebaseJwtPayload>(payloadB64);
   const nowSec = Math.floor(Date.now() / 1000);
 
@@ -142,11 +153,14 @@ export async function verifyFirebaseIdToken(
   if (payload.iat && payload.iat > nowSec + 300) {
     throw new Error('Firebase ID token issued in the future');
   }
-  if (payload.aud !== projectId) {
+  if (payload.auth_time && payload.auth_time > nowSec + 300) {
+    throw new Error('Firebase ID token auth_time in the future');
+  }
+  const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+  if (!audiences.includes(projectId)) {
     throw new Error('Firebase ID token audience mismatch');
   }
-  const expectedIssuer = `https://securetoken.google.com/${projectId}`;
-  if (payload.iss !== expectedIssuer) {
+  if (payload.iss !== `https://securetoken.google.com/${projectId}`) {
     throw new Error('Firebase ID token issuer mismatch');
   }
 
@@ -154,8 +168,11 @@ export async function verifyFirebaseIdToken(
   if (!uid || typeof uid !== 'string' || uid.length > 128) {
     throw new Error('Firebase ID token missing valid subject');
   }
+  if (!payload.email) {
+    throw new Error('Firebase account has no email');
+  }
 
-  const publicKey = await getFirebasePublicKey(header.kid);
+  const publicKey = await getFirebasePublicKey(header.kid, fetchFn);
   if (!publicKey) {
     throw new Error('Unknown Firebase signing key');
   }
@@ -168,19 +185,16 @@ export async function verifyFirebaseIdToken(
     signature.buffer as ArrayBuffer,
     signingInput
   );
-
   if (!valid) {
     throw new Error('Invalid Firebase ID token signature');
   }
 
-  if (!payload.email || payload.email_verified !== true) {
-    throw new Error('Firebase account email is not verified');
-  }
-
+  const email = payload.email.toLowerCase();
   return {
     uid,
-    email: payload.email,
-    name: payload.name || payload.email.split('@')[0] || 'Instructor',
+    firebaseUid: uid,
+    email,
+    name: payload.name || email.split('@')[0] || 'Instructor',
     picture: payload.picture,
     authSource: 'firebase',
   };
@@ -197,18 +211,33 @@ export const requireTeacherAuth: MiddlewareHandler<{
   }
 
   try {
-    const teacher = await verifyFirebaseIdToken(match[1].trim(), c.env);
+    const teacher = await verifyTeacherToken(match[1].trim(), c.env);
     if (teacher.authSource === 'firebase') {
       // Deleted accounts stay deleted even though the Firebase ID token
-      // itself is still valid.
+      // itself is still valid. Match on the Firebase uid or the email (the
+      // tombstone may carry the pre-migration teacher id).
       const tombstone = await c.env.DB.prepare(
-        'SELECT id FROM deleted_teachers WHERE id = ?'
+        'SELECT id FROM deleted_teachers WHERE id = ? OR lower(email) = ?'
       )
-        .bind(teacher.uid)
+        .bind(teacher.uid, teacher.email)
         .first<{ id: string }>()
         .catch(() => null);
       if (tombstone) {
         return c.json({ error: 'This account was deleted.' }, 401);
+      }
+
+      // Link to the existing teacher row (pre-Firebase accounts keep all
+      // their batches/exams/results): match by id first, then by email.
+      // Downstream routes key everything by auth.uid, so resolve it to the
+      // existing row id here.
+      const existing = await c.env.DB.prepare(
+        'SELECT id FROM teachers WHERE id = ? OR lower(email) = ? ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END LIMIT 1'
+      )
+        .bind(teacher.uid, teacher.email, teacher.uid)
+        .first<{ id: string }>()
+        .catch(() => null);
+      if (existing) {
+        teacher.uid = existing.id;
       }
     }
     if (teacher.authSource === 'session') {

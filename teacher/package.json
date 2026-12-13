@@ -11,7 +11,7 @@
     "test": "tsx --test src/lib/*.test.ts"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.120.0",
+    "firebase": "^13.5.0",
     "katex": "^0.19.1",
     "lucide-react": "^0.546.0",
     "react": "^19.0.1",

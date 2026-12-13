@@ -4,11 +4,11 @@ import { ArrowLeft, CheckCircle2, Lock, Mail } from 'lucide-react';
 import { apiResetPassword } from '../api';
 import { ThemeToggleButton } from '../components/ThemeToggle';
 import {
+  confirmPasswordReset,
   requestPasswordReset,
-  signOutSupabase,
-  subscribeSupabaseAuth,
-  updatePassword,
-} from '../supabase';
+  signOutFirebase,
+  verifyPasswordResetCode,
+} from '../firebase';
 import { toastError, toastSuccess } from '../lib/notify';
 import { btnP, inpBare, inpIconWrap } from '../styles/ui';
 
@@ -16,6 +16,8 @@ export function AuthRecoveryPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const resetToken = (searchParams.get('token') || '').trim();
+  // Firebase reset links land here as ?mode=resetPassword&oobCode=...
+  const oobCode = (searchParams.get('oobCode') || '').trim();
 
   const [email, setEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -23,20 +25,29 @@ export function AuthRecoveryPage() {
   const [sentMessage, setSentMessage] = useState('');
   const [resetDone, setResetDone] = useState(false);
   const [loading, setLoading] = useState(false);
-  // Supabase recovery links land here with a recovery session in the URL
-  // hash (#access_token=...&type=recovery) or a PKCE ?code= parameter.
-  const [recoverySession, setRecoverySession] = useState(false);
+  // Firebase oobCode state: verify the code before showing the form so an
+  // expired/used link gets a clear message instead of a dead-end submit.
+  const [codeState, setCodeState] = useState<'checking' | 'valid' | 'invalid'>(
+    oobCode ? 'checking' : 'valid'
+  );
+  const [codeError, setCodeError] = useState('');
 
   useEffect(() => {
-    const hash = window.location.hash || '';
-    if (hash.includes('type=recovery') || searchParams.get('code')) {
-      setRecoverySession(true);
-    }
-    const unsub = subscribeSupabaseAuth((_user, event) => {
-      if (event === 'PASSWORD_RECOVERY') setRecoverySession(true);
-    });
-    return unsub;
-  }, [searchParams]);
+    if (!oobCode) return;
+    let active = true;
+    verifyPasswordResetCode(oobCode)
+      .then(() => {
+        if (active) setCodeState('valid');
+      })
+      .catch((err) => {
+        if (!active) return;
+        setCodeState('invalid');
+        setCodeError(err instanceof Error ? err.message : 'This reset link is invalid.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [oobCode]);
 
   async function handleRequestReset(e: React.FormEvent) {
     e.preventDefault();
@@ -64,10 +75,10 @@ export function AuthRecoveryPage() {
     }
     setLoading(true);
     try {
-      if (recoverySession) {
-        await updatePassword(newPassword);
-        // End the recovery session so the teacher signs in fresh.
-        await signOutSupabase();
+      if (oobCode) {
+        await confirmPasswordReset(oobCode, newPassword);
+        // End any signed-in session so the teacher signs in fresh.
+        await signOutFirebase();
       } else {
         await apiResetPassword({ token: resetToken, newPassword });
       }
@@ -94,7 +105,7 @@ export function AuthRecoveryPage() {
           <ArrowLeft className="w-3.5 h-3.5" /> Back to sign in
         </Link>
 
-        {resetToken || recoverySession ? (
+        {resetToken || oobCode ? (
           <>
             <div>
               <h1 className="text-base font-extrabold tracking-tight text-stone-900 dark:text-stone-100">
@@ -105,7 +116,24 @@ export function AuthRecoveryPage() {
               </p>
             </div>
 
-            {resetDone ? (
+            {oobCode && codeState === 'checking' ? (
+              <p className="text-xs text-stone-500 dark:text-stone-400" role="status">
+                Checking reset link…
+              </p>
+            ) : oobCode && codeState === 'invalid' && !resetDone ? (
+              <div className="space-y-3">
+                <div className="rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 p-3 text-xs font-medium text-red-700 dark:text-red-300">
+                  {codeError}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/auth-recovery', { replace: true })}
+                  className={btnP + ' w-full min-h-10 py-2.5'}
+                >
+                  Request a new reset link
+                </button>
+              </div>
+            ) : resetDone ? (
               <div className="space-y-3">
                 <div className="rounded-lg bg-emerald-50 dark:bg-emerald-950/35 border border-emerald-200 dark:border-emerald-800 p-3 text-xs text-emerald-800 dark:text-emerald-200 flex items-start gap-2">
                   <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />

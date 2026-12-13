@@ -9,7 +9,7 @@
     "db:migrate:local": "wrangler d1 migrations apply primequiz-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply primequiz-db --remote",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/services/schedule.test.ts src/services/scoring.test.ts src/auth/telegram.test.ts src/routes/ocr.test.ts src/worker.test.ts src/audit-fixes.test.ts"
+    "test": "tsx --test src/services/schedule.test.ts src/services/scoring.test.ts src/auth/telegram.test.ts src/auth/firebase.test.ts src/routes/ocr.test.ts src/worker.test.ts src/audit-fixes.test.ts"
   },
   "dependencies": {
     "aws4fetch": "^1.0.20",

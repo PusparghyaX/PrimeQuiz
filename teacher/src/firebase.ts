@@ -1,106 +1,247 @@
 import type { Auth, User } from 'firebase/auth';
 
-// Firebase is loaded dynamically (only when configured) so the SDK stays
-// out of the initial bundle for the default email/password deployment.
+// Firebase Auth handles all teacher authentication (email/password only).
+// The SDK is loaded dynamically so it stays out of the initial bundle until
+// auth state is actually needed. The config below is public client config
+// (safe to ship); env vars can override it per deployment.
 const firebaseConfig = {
-  apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyDGYKIPOJ0ZqFbFH2DuxITSGGmsik-bshw').trim(),
-  authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'gen-lang-client-0811728805.firebaseapp.com').trim(),
-  projectId: (import.meta.env.VITE_FIREBASE_PROJECT_ID || 'gen-lang-client-0811728805').trim(),
-  appId: (import.meta.env.VITE_FIREBASE_APP_ID || '1:1082231754515:web:efaae06dbd29410c5c54e6').trim(),
+  apiKey: (import.meta.env.VITE_FIREBASE_API_KEY || 'AIzaSyDz5Y4MD71pUaTlKWALQWFMKoJ4SOoYFp8').trim(),
+  authDomain: (import.meta.env.VITE_FIREBASE_AUTH_DOMAIN || 'primequiz-web.firebaseapp.com').trim(),
+  projectId: (import.meta.env.VITE_FIREBASE_PROJECT_ID || 'primequiz-web').trim(),
+  storageBucket: (
+    import.meta.env.VITE_FIREBASE_STORAGE_BUCKET || 'primequiz-web.firebasestorage.app'
+  ).trim(),
+  messagingSenderId: (import.meta.env.VITE_FIREBASE_MESSAGING_SENDER_ID || '874668277611').trim(),
+  appId: (
+    import.meta.env.VITE_FIREBASE_APP_ID || '1:874668277611:web:247c377e8a994343d8562e'
+  ).trim(),
 };
 
-const isPlaceholder = (val: string) =>
-  !val || /^(REPLACE_WITH_|DEMO_|YOUR_|MY_)/i.test(val);
+export const isFirebaseConfigured = Boolean(firebaseConfig.apiKey && firebaseConfig.projectId);
 
-export const isFirebaseConfigured = Boolean(
-  !isPlaceholder(firebaseConfig.apiKey) && !isPlaceholder(firebaseConfig.projectId)
-);
+export const PASSWORD_RESET_CONTINUE_URL =
+  'https://primequiz-teacher.pages.dev/auth-recovery';
 
-type FirebaseAuthModule = typeof import('firebase/auth');
+// Shown when Firebase has no account for the email. Teachers from before
+// the Firebase move keep all their data in D1 — registering again with the
+// same email links straight back to it.
+export const NO_ACCOUNT_MESSAGE =
+  'No account with this email. Used PrimeQuiz before? Register with the same email to restore your data.';
 
-let authPromise: Promise<{ auth: Auth; mod: FirebaseAuthModule } | null> | null = null;
+// Institute name has no home in Firebase Auth (only displayName does), so a
+// registration stashes it here for the App-level profile sync to pick up.
+// Keyed by email so it can never leak into a different account's sync.
+const PENDING_PROFILE_KEY = 'primequiz_pending_profile_v1';
 
-function loadAuth(): Promise<{ auth: Auth; mod: FirebaseAuthModule } | null> {
+export interface PendingProfile {
+  email: string;
+  name: string;
+  instituteName: string;
+}
+
+function stashPendingProfile(profile: PendingProfile) {
+  try {
+    localStorage.setItem(PENDING_PROFILE_KEY, JSON.stringify(profile));
+  } catch {
+    // Ignore restricted storage contexts
+  }
+}
+
+export function readPendingProfile(email: string): PendingProfile | null {
+  try {
+    const raw = localStorage.getItem(PENDING_PROFILE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<PendingProfile>;
+    if (parsed?.email && parsed.email.toLowerCase() === email.toLowerCase()) {
+      return {
+        email: parsed.email,
+        name: parsed.name || '',
+        instituteName: parsed.instituteName || '',
+      };
+    }
+  } catch {
+    // Ignore corrupted stash
+  }
+  return null;
+}
+
+export function clearPendingProfile(email: string) {
+  try {
+    if (readPendingProfile(email)) localStorage.removeItem(PENDING_PROFILE_KEY);
+  } catch {
+    // Ignore restricted storage contexts
+  }
+}
+
+let authPromise: Promise<Auth | null> | null = null;
+
+function loadAuth(): Promise<Auth | null> {
   if (!isFirebaseConfigured) return Promise.resolve(null);
   if (!authPromise) {
     authPromise = (async () => {
-      const [{ initializeApp }, mod] = await Promise.all([
+      const [{ initializeApp, getApps }, authMod] = await Promise.all([
         import('firebase/app'),
         import('firebase/auth'),
       ]);
-      const app = initializeApp(firebaseConfig);
-      const auth = mod.getAuth(app);
-      void mod.setPersistence(auth, mod.browserLocalPersistence).catch(() => {
-        // Fallback to Firebase default persistence in restricted contexts
-      });
-      return { auth, mod };
+      const app = getApps()[0] ?? initializeApp(firebaseConfig);
+      const auth = authMod.getAuth(app);
+      await authMod.setPersistence(auth, authMod.browserLocalPersistence).catch(() => undefined);
+      return auth;
     })().catch(() => null);
   }
   return authPromise;
 }
 
-export async function getFirebaseAuth(): Promise<Auth | null> {
-  const loaded = await loadAuth();
-  return loaded?.auth ?? null;
+async function requireAuth(): Promise<Auth> {
+  const auth = await loadAuth();
+  if (!auth) throw new Error('Firebase Auth is not configured');
+  return auth;
+}
+
+/** Plain-language message for a Firebase auth error code. */
+function friendlyAuthError(err: unknown, fallback: string): Error {
+  const code = (err as { code?: string })?.code || '';
+  switch (code) {
+    case 'auth/user-not-found':
+    case 'auth/invalid-credential':
+      return new Error(NO_ACCOUNT_MESSAGE);
+    case 'auth/wrong-password':
+      return new Error('Incorrect password. Please try again or use Forgot password.');
+    case 'auth/email-already-in-use':
+      return new Error('An account with this email already exists. Please sign in instead.');
+    case 'auth/invalid-email':
+      return new Error('Please enter a valid email address.');
+    case 'auth/weak-password':
+      return new Error('Password must be at least 6 characters.');
+    case 'auth/user-disabled':
+      return new Error('This account has been disabled. Please contact support.');
+    case 'auth/too-many-requests':
+      return new Error('Too many attempts. Please wait a few minutes and try again.');
+    case 'auth/network-request-failed':
+      return new Error('Network error. Please check your connection and try again.');
+    case 'auth/expired-action-code':
+      return new Error('This reset link has expired. Please request a new one.');
+    case 'auth/invalid-action-code':
+      return new Error('This reset link is invalid or has already been used. Please request a new one.');
+    default:
+      return new Error(err instanceof Error && err.message ? err.message : fallback);
+  }
 }
 
 export async function getFirebaseIdToken(): Promise<string | null> {
-  const loaded = await loadAuth();
-  if (!loaded || !loaded.auth.currentUser) return null;
+  const auth = await loadAuth();
+  if (!auth) return null;
   try {
-    return await loaded.auth.currentUser.getIdToken();
+    await auth.authStateReady();
+    return (await auth.currentUser?.getIdToken()) ?? null;
   } catch {
     return null;
   }
 }
 
-export async function signInWithGoogle(): Promise<User> {
-  const loaded = await loadAuth();
-  if (!loaded) {
-    throw new Error('Google Sign-In requires Firebase credentials in .env.');
-  }
-  const provider = new loaded.mod.GoogleAuthProvider();
-  const cred = await loaded.mod.signInWithPopup(loaded.auth, provider);
-  return cred.user;
-}
-
 export async function signInWithEmail(email: string, password: string): Promise<User> {
-  const loaded = await loadAuth();
-  if (!loaded) {
-    throw new Error('Firebase Auth is not configured');
+  const auth = await requireAuth();
+  const { signInWithEmailAndPassword } = await import('firebase/auth');
+  try {
+    const cred = await signInWithEmailAndPassword(auth, email, password);
+    return cred.user;
+  } catch (err) {
+    throw friendlyAuthError(err, 'Sign-in failed. Please try again.');
   }
-  const cred = await loaded.mod.signInWithEmailAndPassword(loaded.auth, email, password);
-  return cred.user;
 }
 
 export async function registerWithEmail(
   name: string,
   email: string,
-  password: string
+  password: string,
+  instituteName = ''
 ): Promise<User> {
-  const loaded = await loadAuth();
-  if (!loaded) {
-    throw new Error('Firebase Auth is not configured');
+  const auth = await requireAuth();
+  const { createUserWithEmailAndPassword, updateProfile } = await import('firebase/auth');
+  // Stash before creating the account: the App-level auth subscription can
+  // fire (and sync the profile) before updateProfile below completes.
+  stashPendingProfile({ email, name: name.trim(), instituteName: instituteName.trim() });
+  try {
+    const cred = await createUserWithEmailAndPassword(auth, email, password);
+    await updateProfile(cred.user, { displayName: name.trim() }).catch(() => undefined);
+    // Refresh so the ID token the Worker verifies carries the name claim.
+    await cred.user.getIdToken(true).catch(() => undefined);
+    return cred.user;
+  } catch (err) {
+    clearPendingProfile(email);
+    throw friendlyAuthError(err, 'Registration failed. Please try again.');
   }
-  const cred = await loaded.mod.createUserWithEmailAndPassword(loaded.auth, email, password);
-  if (name.trim()) {
-    await loaded.mod.updateProfile(cred.user, { displayName: name.trim() });
-  }
-  return cred.user;
 }
 
 export async function requestPasswordReset(email: string): Promise<void> {
-  const loaded = await loadAuth();
-  if (!loaded) {
-    throw new Error('Configure Firebase Auth to enable automated password reset emails.');
+  const auth = await requireAuth();
+  const { sendPasswordResetEmail } = await import('firebase/auth');
+  try {
+    await sendPasswordResetEmail(auth, email, {
+      url: PASSWORD_RESET_CONTINUE_URL,
+      handleCodeInApp: false,
+    });
+  } catch (err) {
+    throw friendlyAuthError(err, 'Could not send the reset email. Please try again.');
   }
-  await loaded.mod.sendPasswordResetEmail(loaded.auth, email);
+}
+
+/** Email the reset link was issued for; throws if the code is bad/expired. */
+export async function verifyPasswordResetCode(oobCode: string): Promise<string> {
+  const auth = await requireAuth();
+  const { verifyPasswordResetCode: verify } = await import('firebase/auth');
+  try {
+    return await verify(auth, oobCode);
+  } catch (err) {
+    throw friendlyAuthError(err, 'This reset link is invalid. Please request a new one.');
+  }
+}
+
+export async function confirmPasswordReset(oobCode: string, newPassword: string): Promise<void> {
+  const auth = await requireAuth();
+  const { confirmPasswordReset: confirm } = await import('firebase/auth');
+  try {
+    await confirm(auth, oobCode, newPassword);
+  } catch (err) {
+    throw friendlyAuthError(err, 'Unable to reset password. Please request a new reset link.');
+  }
+}
+
+/** Verify the current password, then change it (Settings screen). */
+export async function changePassword(
+  email: string,
+  currentPassword: string,
+  newPassword: string
+): Promise<void> {
+  const auth = await requireAuth();
+  const { EmailAuthProvider, reauthenticateWithCredential, updatePassword } =
+    await import('firebase/auth');
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  if (!user) throw new Error('Please sign in again to change your password.');
+  try {
+    await reauthenticateWithCredential(
+      user,
+      EmailAuthProvider.credential(email, currentPassword)
+    );
+  } catch {
+    throw new Error('Current password is incorrect');
+  }
+  try {
+    await updatePassword(user, newPassword);
+  } catch (err) {
+    throw friendlyAuthError(err, 'Unable to change password. Please try again.');
+  }
 }
 
 export async function signOutFirebase(): Promise<void> {
-  const loaded = await loadAuth();
-  if (loaded && loaded.auth.currentUser) {
-    await loaded.mod.signOut(loaded.auth);
+  const auth = await loadAuth();
+  if (!auth) return;
+  try {
+    const { signOut } = await import('firebase/auth');
+    await signOut(auth);
+  } catch {
+    // Ignore — local session clearing happens regardless.
   }
 }
 
@@ -111,13 +252,15 @@ export function subscribeFirebaseAuth(cb: (user: User | null) => void): () => vo
   }
   let unsub: (() => void) | null = null;
   let cancelled = false;
-  void loadAuth().then((loaded) => {
+  void loadAuth().then(async (auth) => {
     if (cancelled) return;
-    if (!loaded) {
+    if (!auth) {
       cb(null);
       return;
     }
-    unsub = loaded.mod.onAuthStateChanged(loaded.auth, cb);
+    const { onAuthStateChanged } = await import('firebase/auth');
+    if (cancelled) return;
+    unsub = onAuthStateChanged(auth, (user) => cb(user));
   });
   return () => {
     cancelled = true;

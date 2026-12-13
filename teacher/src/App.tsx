@@ -12,7 +12,12 @@ import {
 import { DashboardLayout } from './components/layout/DashboardLayout';
 import { Login } from './components/Login';
 import { NotifyHost } from './components/NotifyHost';
-import { isSupabaseConfigured, subscribeSupabaseAuth } from './supabase';
+import {
+  clearPendingProfile,
+  isFirebaseConfigured,
+  readPendingProfile,
+  subscribeFirebaseAuth,
+} from './firebase';
 import { toastError } from './lib/notify';
 import { initTheme } from './lib/theme';
 import {
@@ -223,11 +228,11 @@ export default function App() {
   // Cache is cleared on logout/401, so a cached teacher means "was signed
   // in on this device": render the workspace immediately and validate in
   // the background instead of flashing a skeleton/login on every refresh.
-  // (Supabase sessions have no legacy token, so gating this on the token
-  // forced the boot skeleton for every Supabase teacher.)
+  // (Firebase sessions have no legacy token, so gating this on the token
+  // forced the boot skeleton for every Firebase teacher.)
   const initialCache = getCachedTeacherSession();
   const [booting, setBooting] = useState(
-    !initialCache && (Boolean(initialToken) || isSupabaseConfigured)
+    !initialCache && (Boolean(initialToken) || isFirebaseConfigured)
   );
   const [leaving, setLeaving] = useState(false);
   const [teacher, setTeacher] = useState<TeacherProfile | null>(initialCache?.teacher ?? null);
@@ -286,19 +291,30 @@ export default function App() {
       }
     }
 
-    if (isSupabaseConfigured) {
-      const unsub = subscribeSupabaseAuth(async (sbUser, event) => {
+    if (isFirebaseConfigured) {
+      // Sync each Firebase user once per sign-in; token refreshes for the
+      // same uid must not re-sync (it would overwrite profile edits made
+      // in Settings with the Firebase displayName).
+      let syncedUid: string | null = null;
+      const unsub = subscribeFirebaseAuth(async (fbUser) => {
         if (!active) return;
-        // A password-recovery session must stay on /auth-recovery to set a
-        // new password — don't treat it as a normal sign-in.
-        if (event === 'PASSWORD_RECOVERY' || window.location.pathname.startsWith('/auth-recovery')) {
+        // The password-reset page handles its own flow; a signed-in
+        // session must not yank the teacher into the workspace from there.
+        if (window.location.pathname.startsWith('/auth-recovery')) {
           setBooting(false);
           return;
         }
-        if (!sbUser) {
+        if (!fbUser) {
+          syncedUid = null;
           await hydrateExistingSession();
           return;
         }
+        if (fbUser.uid === syncedUid) {
+          setBooting(false);
+          return;
+        }
+        const email = fbUser.email || '';
+        const pending = email ? readPendingProfile(email) : null;
         try {
           const synced = await apiRequest<{
             teacher: TeacherProfile;
@@ -308,13 +324,17 @@ export default function App() {
             method: 'POST',
             body: JSON.stringify({
               name:
-                (sbUser.user_metadata?.name as string) ||
-                (sbUser.user_metadata?.full_name as string) ||
-                sbUser.email?.split('@')[0] ||
+                pending?.name ||
+                fbUser.displayName ||
+                email.split('@')[0] ||
                 'Teacher',
-              institute_name: (sbUser.user_metadata?.institute_name as string) || undefined,
+              // Only send institute when registration provided one, so an
+              // existing teacher's institute is never blanked on re-login.
+              institute_name: pending?.instituteName || undefined,
             }),
           });
+          syncedUid = fbUser.uid;
+          if (email) clearPendingProfile(email);
           const nextBot = synced.botUsername || 'PrimeQuiz_Bot';
           const nextShort = synced.appShortName || 'app';
           setCachedTeacherSession({

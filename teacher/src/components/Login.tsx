@@ -8,7 +8,7 @@ import {
   Mail,
   User,
 } from 'lucide-react';
-import { registerWithEmail, signInWithEmail } from '../supabase';
+import { registerWithEmail, signInWithEmail } from '../firebase';
 import { toastSuccess } from '../lib/notify';
 import { inpBare, inpIconWrap } from '../styles/ui';
 import type { TeacherProfile } from '../types';
@@ -63,7 +63,7 @@ export function Login(_props: LoginProps) {
         await signInWithEmail(cleanEmail, password);
       }
       toastSuccess(tab === 'register' ? 'Account created' : 'Signed in');
-      // Stay in the busy state: the App-level Supabase subscription is
+      // Stay in the busy state: the App-level Firebase subscription is
       // still syncing the profile, and this screen unmounts when the
       // workspace enters. Re-enabling the button here caused a visible
       // "done but still on login" flash before the abrupt swap.

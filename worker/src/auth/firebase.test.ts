@@ -1,0 +1,120 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { FIREBASE_JWKS_URL, verifyTeacherToken } from './firebase.ts';
+import type { WorkerEnv } from '../types.ts';
+
+const PROJECT_ID = 'primequiz-web';
+
+function base64Url(bytes: Uint8Array): string {
+  let binary = '';
+  for (const b of bytes) binary += String.fromCharCode(b);
+  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function encodePart(value: unknown): string {
+  return base64Url(new TextEncoder().encode(JSON.stringify(value)));
+}
+
+let kidSeq = 0;
+async function makeKeys() {
+  kidSeq += 1;
+  const kid = `test-key-${kidSeq}`;
+  const pair = await crypto.subtle.generateKey(
+    {
+      name: 'RSASSA-PKCS1-v1_5',
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: 'SHA-256',
+    },
+    true,
+    ['sign', 'verify']
+  );
+  const jwk = await crypto.subtle.exportKey('jwk', pair.publicKey);
+  return { pair, kid, jwk: { ...jwk, kid, alg: 'RS256', use: 'sig' } };
+}
+
+async function signToken(
+  privateKey: CryptoKey,
+  kid: string,
+  payloadOverrides: Record<string, unknown> = {},
+  headerOverrides: Record<string, unknown> = {}
+): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const header = encodePart({ alg: 'RS256', kid, typ: 'JWT', ...headerOverrides });
+  const payload = encodePart({
+    aud: PROJECT_ID,
+    iss: `https://securetoken.google.com/${PROJECT_ID}`,
+    sub: 'fb-user-123',
+    user_id: 'fb-user-123',
+    email: 'Teacher@Example.com',
+    email_verified: false,
+    name: 'Test Teacher',
+    iat: now,
+    auth_time: now,
+    exp: now + 3600,
+    firebase: { sign_in_provider: 'password' },
+    ...payloadOverrides,
+  });
+  const signature = await crypto.subtle.sign(
+    'RSASSA-PKCS1-v1_5',
+    privateKey,
+    new TextEncoder().encode(`${header}.${payload}`)
+  );
+  return `${header}.${payload}.${base64Url(new Uint8Array(signature))}`;
+}
+
+function mockFetch(jwk: Record<string, unknown>): typeof fetch {
+  return (async (input: RequestInfo | URL) => {
+    const url = String(input);
+    assert.equal(url, FIREBASE_JWKS_URL);
+    return new Response(JSON.stringify({ keys: [jwk] }), {
+      status: 200,
+      headers: { 'content-type': 'application/json', 'cache-control': 'max-age=3600' },
+    });
+  }) as typeof fetch;
+}
+
+const env = { FIREBASE_PROJECT_ID: PROJECT_ID } as WorkerEnv;
+
+test('verifies a valid Firebase RS256 ID token via Google JWKS', async () => {
+  const { pair, kid, jwk } = await makeKeys();
+  const token = await signToken(pair.privateKey, kid);
+  const teacher = await verifyTeacherToken(token, env, mockFetch(jwk));
+  assert.equal(teacher.uid, 'fb-user-123');
+  assert.equal(teacher.firebaseUid, 'fb-user-123');
+  assert.equal(teacher.email, 'teacher@example.com');
+  assert.equal(teacher.name, 'Test Teacher');
+  assert.equal(teacher.authSource, 'firebase');
+});
+
+test('rejects expired Firebase token', async () => {
+  const { pair, kid, jwk } = await makeKeys();
+  const now = Math.floor(Date.now() / 1000);
+  const token = await signToken(pair.privateKey, kid, { exp: now - 10 });
+  await assert.rejects(verifyTeacherToken(token, env, mockFetch(jwk)), /expired/);
+});
+
+test('rejects wrong issuer and audience', async () => {
+  const { pair, kid, jwk } = await makeKeys();
+  const badIss = await signToken(pair.privateKey, kid, {
+    iss: 'https://securetoken.google.com/other-project',
+  });
+  await assert.rejects(verifyTeacherToken(badIss, env, mockFetch(jwk)), /issuer/);
+
+  const badAud = await signToken(pair.privateKey, kid, { aud: 'other-project' });
+  await assert.rejects(verifyTeacherToken(badAud, env, mockFetch(jwk)), /audience/);
+});
+
+test('rejects token signed by a different key', async () => {
+  const { kid, jwk } = await makeKeys();
+  const other = await makeKeys();
+  const token = await signToken(other.pair.privateKey, kid);
+  await assert.rejects(verifyTeacherToken(token, env, mockFetch(jwk)), /signature/);
+});
+
+test('rejects unknown kid and malformed tokens', async () => {
+  const { pair, kid, jwk } = await makeKeys();
+  const token = await signToken(pair.privateKey, kid, {}, { kid: 'unknown-kid' });
+  await assert.rejects(verifyTeacherToken(token, env, mockFetch(jwk)), /Unknown/);
+  await assert.rejects(verifyTeacherToken('not-a-jwt', env, mockFetch(jwk)), /Malformed/);
+});
