@@ -159,13 +159,13 @@ export default function App() {
     }
   }, [refreshSavedAttempts]);
 
-  // Pending ranked results: refetch when the exam ends (and periodically
-  // while pending, in case the teacher closes the exam early).
+  // Pending ranks: refetch when the exam ends (and periodically while
+  // pending, in case the teacher closes the exam early).
   useEffect(() => {
-    const pending = results.filter((r) => !r.isPractice && r.resultPublished === false);
+    const pending = results.filter((r) => !r.isPractice && r.rankPublished === false);
     if (pending.length === 0) return;
     const publishTimes = pending
-      .map((r) => r.resultPublishAt)
+      .map((r) => r.rankPublishAt)
       .filter((t): t is number => typeof t === 'number' && t > Date.now());
     const timers: number[] = [];
     if (publishTimes.length > 0) {
@@ -186,8 +186,8 @@ export default function App() {
     async (result: AttemptResultRecord, _reason: KickoutReason) => {
       setActiveSession(null);
       setRestoredState(null);
-      // Submitted state shows right away; ranked score stays pending
-      // until the exam completes.
+      // Result shows right away; only the rank stays pending until the
+      // exam completes.
       setResults((prev) => [result, ...prev.filter((r) => r.attemptId !== result.attemptId)]);
       setSelectedResultId(result.attemptId);
       setActiveTab('results');
@@ -524,8 +524,8 @@ export default function App() {
         clearSavedAttempt(activeSession.exam.public_code);
         setActiveSession(null);
         setRestoredState(null);
-        // Show the submitted state right away; a ranked result stays
-        // pending until the exam completes (practice shows instantly).
+        // Show the result right away; only the rank stays pending until
+        // the exam completes.
         setResults((prev) => [result, ...prev.filter((r) => r.attemptId !== result.attemptId)]);
         setSelectedResultId(result.attemptId);
         setActiveTab('results');
@@ -879,29 +879,6 @@ export default function App() {
   if (screen === 'answers') {
     const targetResult =
       results.find((r) => r.attemptId === selectedResultId) || results[0];
-    if (targetResult && targetResult.resultPublished === false && !targetResult.isPractice) {
-      // Solutions stay hidden until the exam completes.
-      return (
-        <div className="min-h-dvh bg-[#FAF9F6] flex items-center justify-center p-4">
-          <div className="max-w-sm w-full exam-surface rounded-xl p-5 text-center space-y-3">
-            <h1 className="text-base font-bold text-stone-900">Result Not Published Yet</h1>
-            <p className="text-xs text-stone-600 leading-relaxed">
-              Solutions will be available after the exam ends.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setActiveTab('results');
-                setScreen('results');
-              }}
-              className="min-h-10 px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer"
-            >
-              Back to Results
-            </button>
-          </div>
-        </div>
-      );
-    }
     if (targetResult) {
       return (
         <Suspense fallback={<ScreenFallback variant="answers" />}>

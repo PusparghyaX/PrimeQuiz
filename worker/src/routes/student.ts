@@ -6,9 +6,9 @@ import {
   computeAttemptExpiresAt,
   isExamCompleted,
   isPracticeAfterCloseEnabled,
-  isResultPublished,
+  isRankPublished,
   resolveExamLifecycleStatus,
-  resultPublishAt,
+  rankPublishAt,
 } from '../services/schedule.ts';
 import {
   buildTelegramBatchLink,
@@ -153,14 +153,41 @@ function parseSavedAnswers(attempt: AttemptRow): Record<string, string> {
   }
 }
 
-function gatedResultFields(
+/**
+ * The student's rank among ranked submissions, or null while the exam is
+ * still running (rank/leaderboard publish only after it completes).
+ */
+async function publishedRankFields(
+  db: WorkerEnv['DB'],
+  exam: Pick<ExamRow, 'id' | 'status' | 'ends_at'>,
+  attemptId: string,
+  attemptMode: AttemptMode,
+  now: number = Date.now()
+): Promise<{ rank: number | null; totalSubmitted: number }> {
+  if (attemptMode !== 'ranked' || !isRankPublished(exam, attemptMode, now)) {
+    return { rank: null, totalSubmitted: 0 };
+  }
+  const allSubmittedRes = await db
+    .prepare(
+      'SELECT id, score, time_taken_seconds, submitted_at, attempt_mode FROM attempts WHERE exam_id = ? AND status = ?'
+    )
+    .bind(exam.id, 'submitted')
+    .all<Pick<AttemptRow, 'id' | 'score' | 'time_taken_seconds' | 'submitted_at' | 'attempt_mode'>>();
+  const ranked = rankSubmittedAttempts(allSubmittedRes.results);
+  return {
+    rank: ranked.find((r) => r.id === attemptId)?.rank ?? null,
+    totalSubmitted: ranked.length,
+  };
+}
+
+function gatedRankFields(
   exam: Pick<ExamRow, 'status' | 'ends_at'>,
   attemptMode: AttemptMode,
   now: number = Date.now()
 ) {
   return {
-    resultPublished: isResultPublished(exam, attemptMode, now),
-    resultPublishAt: resultPublishAt(exam, attemptMode, now),
+    rankPublished: isRankPublished(exam, attemptMode, now),
+    rankPublishAt: rankPublishAt(exam, attemptMode, now),
   };
 }
 
@@ -230,7 +257,8 @@ async function finalizeAttemptSubmission(params: {
       storedAnswers = {};
     }
     const storedCalc = calculateExamScore(exam, questions, storedAnswers);
-    const gate = gatedResultFields(exam, attemptMode);
+    const gate = gatedRankFields(exam, attemptMode);
+    const rankFields = await publishedRankFields(db, exam, attempt.id, attemptMode);
     return {
       attemptId: attempt.id,
       attemptMode,
@@ -238,21 +266,19 @@ async function finalizeAttemptSubmission(params: {
       autoSubmitted: Boolean(stored.auto_submitted),
       alreadySubmitted: true,
       ...gate,
-      scorecard: gate.resultPublished
-        ? {
-            score: stored.score,
-            maxScore: stored.max_score,
-            percentage: storedCalc.percentage,
-            correctCount: stored.correct_count,
-            wrongCount: stored.wrong_count,
-            skippedCount: stored.skipped_count,
-            rank: null,
-            totalSubmitted: 0,
-            timeTakenSeconds: stored.time_taken_seconds,
-          }
-        : null,
+      scorecard: {
+        score: stored.score,
+        maxScore: stored.max_score,
+        percentage: storedCalc.percentage,
+        correctCount: stored.correct_count,
+        wrongCount: stored.wrong_count,
+        skippedCount: stored.skipped_count,
+        rank: rankFields.rank,
+        totalSubmitted: rankFields.totalSubmitted,
+        timeTakenSeconds: stored.time_taken_seconds,
+      },
       solutions:
-        gate.resultPublished && exam.show_solutions_after
+        exam.show_solutions_after
           ? questions.map((q) => {
               const item = storedCalc.breakdown.find((b) => b.questionId === q.id);
               return {
@@ -300,8 +326,8 @@ async function finalizeAttemptSubmission(params: {
         rank: myRank,
         totalSubmitted: totalRankedSubmitted,
         timeTakenSeconds: cappedElapsed,
-        resultPublished: isResultPublished(exam, attemptMode, submittedAt),
-        resultPublishAt: resultPublishAt(exam, attemptMode, submittedAt),
+        rankPublished: isRankPublished(exam, attemptMode, submittedAt),
+        rankPublishAt: rankPublishAt(exam, attemptMode, submittedAt),
       });
 
       if (waitUntil) {
@@ -312,29 +338,27 @@ async function finalizeAttemptSubmission(params: {
     }
   }
 
-  const gate = gatedResultFields(exam, attemptMode, submittedAt);
+  const gate = gatedRankFields(exam, attemptMode, submittedAt);
   return {
     attemptId: attempt.id,
     attemptMode,
     countsForLeaderboard,
     autoSubmitted,
     ...gate,
-    // Ranked score/solutions stay hidden until the exam completes.
-    scorecard: gate.resultPublished
-      ? {
+    // Score/solutions show immediately; rank waits until the exam completes.
+    scorecard: {
           score: calc.score,
           maxScore: calc.maxScore,
           percentage: calc.percentage,
           correctCount: calc.correctCount,
           wrongCount: calc.wrongCount,
           skippedCount: calc.skippedCount,
-          rank: myRank,
-          totalSubmitted: totalRankedSubmitted,
+          rank: gate.rankPublished ? myRank : null,
+          totalSubmitted: gate.rankPublished ? totalRankedSubmitted : 0,
           timeTakenSeconds: cappedElapsed,
-        }
-      : null,
+        },
     solutions:
-      gate.resultPublished && exam.show_solutions_after
+      exam.show_solutions_after
         ? questions.map((q) => {
             const item = calc.breakdown.find((b) => b.questionId === q.id);
             return {
@@ -406,8 +430,8 @@ studentRoutes.get('/exam/:public_code/meta', async (c) => {
       ends_at: exam.ends_at,
       allow_multiple_attempts: Boolean(exam.allow_multiple_attempts),
       show_solutions_after: Boolean(exam.show_solutions_after),
-      result_published: isExamCompleted(exam, now),
-      result_publish_at: isExamCompleted(exam, now) ? null : exam.ends_at,
+      rank_published: isExamCompleted(exam, now),
+      rank_publish_at: isExamCompleted(exam, now) ? null : exam.ends_at,
       require_roll_in_web: Boolean(exam.require_roll_in_web),
       allow_practice_after_close: isPracticeAfterCloseEnabled(exam),
       status: exam.status,
@@ -814,7 +838,8 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
   if (attempt.status === 'submitted') {
     const existingAnswers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
     const existingCalc = calculateExamScore(exam, questionsRes.results, existingAnswers);
-    const gate = gatedResultFields(exam, attemptMode);
+    const gate = gatedRankFields(exam, attemptMode);
+    const rankFields = await publishedRankFields(c.env.DB, exam, attempt.id, attemptMode);
     return c.json({
       saved: true,
       autoSubmitted: true,
@@ -825,21 +850,19 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
       attemptMode,
       countsForLeaderboard: attemptMode === 'ranked',
       ...gate,
-      scorecard: gate.resultPublished
-        ? {
-            score: attempt.score,
-            maxScore: attempt.max_score,
-            percentage: existingCalc.percentage,
-            correctCount: attempt.correct_count,
-            wrongCount: attempt.wrong_count,
-            skippedCount: attempt.skipped_count,
-            rank: null,
-            totalSubmitted: 0,
-            timeTakenSeconds: attempt.time_taken_seconds,
-          }
-        : null,
+      scorecard: {
+        score: attempt.score,
+        maxScore: attempt.max_score,
+        percentage: existingCalc.percentage,
+        correctCount: attempt.correct_count,
+        wrongCount: attempt.wrong_count,
+        skippedCount: attempt.skipped_count,
+        rank: rankFields.rank,
+        totalSubmitted: rankFields.totalSubmitted,
+        timeTakenSeconds: attempt.time_taken_seconds,
+      },
       solutions:
-        gate.resultPublished && exam.show_solutions_after ? questionsRes.results : null,
+        exam.show_solutions_after ? questionsRes.results : null,
     });
   }
 
@@ -962,7 +985,8 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
   if (attempt.status === 'submitted') {
     const existingAnswers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
     const existingCalc = calculateExamScore(exam, questionsRes.results, existingAnswers);
-    const gate = gatedResultFields(exam, attemptMode);
+    const gate = gatedRankFields(exam, attemptMode);
+    const rankFields = await publishedRankFields(c.env.DB, exam, attempt.id, attemptMode);
     return c.json({
       attemptId: attempt.id,
       attemptMode,
@@ -970,21 +994,19 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
       autoSubmitted: Boolean(attempt.auto_submitted),
       alreadySubmitted: true,
       ...gate,
-      scorecard: gate.resultPublished
-        ? {
-            score: attempt.score,
-            maxScore: attempt.max_score,
-            percentage: existingCalc.percentage,
-            correctCount: attempt.correct_count,
-            wrongCount: attempt.wrong_count,
-            skippedCount: attempt.skipped_count,
-            rank: null,
-            totalSubmitted: 0,
-            timeTakenSeconds: attempt.time_taken_seconds,
-          }
-        : null,
+      scorecard: {
+        score: attempt.score,
+        maxScore: attempt.max_score,
+        percentage: existingCalc.percentage,
+        correctCount: attempt.correct_count,
+        wrongCount: attempt.wrong_count,
+        skippedCount: attempt.skipped_count,
+        rank: rankFields.rank,
+        totalSubmitted: rankFields.totalSubmitted,
+        timeTakenSeconds: attempt.time_taken_seconds,
+      },
       solutions:
-        gate.resultPublished && exam.show_solutions_after ? questionsRes.results : null,
+        exam.show_solutions_after ? questionsRes.results : null,
     });
   }
 
@@ -1053,13 +1075,13 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
     return c.json({ error: 'Exam not found' }, 404);
   }
 
-  // Rankings publish only after the exam completes.
+  // Leaderboard publishes only after the exam completes.
   if (!isExamCompleted(exam)) {
     const { status: _s, ends_at: _e, ...pendingExam } = exam;
     return c.json({
       exam: pendingExam,
-      resultPublished: false,
-      resultPublishAt: exam.ends_at,
+      rankPublished: false,
+      rankPublishAt: exam.ends_at,
       leaderboard: [],
     });
   }
@@ -1083,8 +1105,8 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
   const { status: _status, ends_at: _endsAt, ...publicExam } = exam;
   return c.json({
     exam: publicExam,
-    resultPublished: true,
-    resultPublishAt: null,
+    rankPublished: true,
+    rankPublishAt: null,
     leaderboard: ranked.map((r) => {
       const attempted = (r.correct_count || 0) + (r.wrong_count || 0);
       const accuracy =
@@ -1181,45 +1203,16 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
   }
   const calc = calculateExamScore(exam, questionsRes.results, answers);
   const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
-  const gate = gatedResultFields(exam, attemptMode);
+  const gate = gatedRankFields(exam, attemptMode);
 
-  if (!gate.resultPublished) {
-    // Submitted, but score/answers/rank stay hidden until the exam ends.
-    return c.json({
-      ...gate,
-      attempt: {
-        id: attempt.id,
-        student_name: attempt.student_name,
-        attempt_mode: attemptMode,
-        counts_for_leaderboard: attemptMode === 'ranked',
-        auto_submitted: Boolean(attempt.auto_submitted),
-        time_taken_seconds: attempt.time_taken_seconds,
-        submitted_at: attempt.submitted_at,
-      },
-      exam: {
-        id: exam.id,
-        title: exam.title,
-        public_code: exam.public_code,
-        ends_at: exam.ends_at,
-        show_solutions_after: Boolean(exam.show_solutions_after),
-      },
-      scorecard: null,
-      solutions: null,
-    });
-  }
-
-  let rank: number | null = null;
-  let totalSubmitted = 0;
-  if (attemptMode === 'ranked') {
-    const allSubmittedRes = await c.env.DB.prepare(
-      'SELECT id, score, time_taken_seconds, submitted_at, attempt_mode FROM attempts WHERE exam_id = ? AND status = ?'
-    )
-      .bind(exam.id, 'submitted')
-      .all<Pick<AttemptRow, 'id' | 'score' | 'time_taken_seconds' | 'submitted_at' | 'attempt_mode'>>();
-    const ranked = rankSubmittedAttempts(allSubmittedRes.results);
-    totalSubmitted = ranked.length;
-    rank = ranked.find((r) => r.id === attempt.id)?.rank ?? null;
-  }
+  // Score/solutions are always available after submission; rank only
+  // once the exam has completed.
+  const { rank, totalSubmitted } = await publishedRankFields(
+    c.env.DB,
+    exam,
+    attempt.id,
+    attemptMode
+  );
 
   return c.json({
     ...gate,
@@ -1328,8 +1321,8 @@ async function buildStudentBatchExamFeed(
         allow_practice_after_close: cat.allow_practice_after_close,
         allow_multiple_attempts: Boolean(exam.allow_multiple_attempts),
         show_solutions_after: Boolean(exam.show_solutions_after),
-        result_published: isExamCompleted(exam, now),
-        result_publish_at: isExamCompleted(exam, now) ? null : exam.ends_at,
+        rank_published: isExamCompleted(exam, now),
+        rank_publish_at: isExamCompleted(exam, now) ? null : exam.ends_at,
         require_roll_in_web: Boolean(exam.require_roll_in_web),
         question_count: qCountMap.get(exam.id) || 0,
         attempt_count: aCountMap.get(exam.id) || 0,
@@ -1720,8 +1713,8 @@ studentRoutes.post('/student/results/validate', async (c) => {
   const existingAttemptIds: string[] = [];
   const attemptStates: Array<{
     id: string;
-    resultPublished: boolean;
-    resultPublishAt: number | null;
+    rankPublished: boolean;
+    rankPublishAt: number | null;
     attemptMode: AttemptMode;
   }> = [];
   const now = Date.now();
@@ -1753,7 +1746,7 @@ studentRoutes.post('/student/results/validate', async (c) => {
       attemptStates.push({
         id: r.id,
         attemptMode,
-        ...gatedResultFields(exam, attemptMode, now),
+        ...gatedRankFields(exam, attemptMode, now),
       });
     }
   }

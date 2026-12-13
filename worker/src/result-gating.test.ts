@@ -114,15 +114,15 @@ async function startAndSubmit(
   );
   assert.equal(submitRes.status, 200);
   const submitted = (await submitRes.json()) as {
-    resultPublished: boolean;
-    resultPublishAt: number | null;
+    rankPublished: boolean;
+    rankPublishAt: number | null;
     scorecard: { score: number; rank: number | null } | null;
     solutions: unknown;
   };
   return { started, submitted };
 }
 
-test('ranked result hidden until ends_at, then score/solutions/rank/leaderboard publish', async () => {
+test('ranked score/solutions instant, rank/leaderboard hidden until ends_at', async () => {
   const { env, db } = await makeEnv();
   const now = Date.now();
   const endsAt = now + 10 * 60 * 1000;
@@ -138,12 +138,14 @@ test('ranked result hidden until ends_at, then score/solutions/rank/leaderboard 
     'Early Finisher',
     'web_client_gate_000001'
   );
-  assert.equal(submitted.resultPublished, false);
-  assert.equal(submitted.resultPublishAt, endsAt);
-  assert.equal(submitted.scorecard, null);
-  assert.equal(submitted.solutions, null);
+  assert.equal(submitted.rankPublished, false);
+  assert.equal(submitted.rankPublishAt, endsAt);
+  // Result shows immediately; only the rank is held back.
+  assert.equal(submitted.scorecard?.score, 4);
+  assert.equal(submitted.scorecard?.rank, null);
+  assert.ok(submitted.solutions);
 
-  // Review leaks nothing while pending.
+  // Review shows score/solutions while rank is pending.
   const pendingReview = await workerApp.fetch(
     req(`/api/attempts/${started.attemptId}/review`, {
       headers: { 'X-Attempt-Token': started.sessionToken },
@@ -152,15 +154,17 @@ test('ranked result hidden until ends_at, then score/solutions/rank/leaderboard 
   );
   assert.equal(pendingReview.status, 200);
   const pendingBody = (await pendingReview.json()) as {
-    resultPublished: boolean;
+    rankPublished: boolean;
     attempt: Record<string, unknown>;
-    scorecard: unknown;
-    solutions: unknown;
+    scorecard: { score: number; rank: number | null; totalSubmitted: number };
+    solutions: Array<{ correct_option: string }> | null;
   };
-  assert.equal(pendingBody.resultPublished, false);
-  assert.equal(pendingBody.scorecard, null);
-  assert.equal(pendingBody.solutions, null);
-  assert.equal(pendingBody.attempt.score, undefined);
+  assert.equal(pendingBody.rankPublished, false);
+  assert.equal(pendingBody.scorecard.score, 4);
+  assert.equal(pendingBody.scorecard.rank, null);
+  assert.equal(pendingBody.scorecard.totalSubmitted, 0);
+  assert.equal(pendingBody.solutions?.[0].correct_option, 'A');
+  assert.equal(pendingBody.attempt.score, 4);
 
   // Leaderboard hidden while pending.
   const pendingLb = await workerApp.fetch(
@@ -168,12 +172,12 @@ test('ranked result hidden until ends_at, then score/solutions/rank/leaderboard 
     env
   );
   const pendingLbBody = (await pendingLb.json()) as {
-    resultPublished: boolean;
-    resultPublishAt: number | null;
+    rankPublished: boolean;
+    rankPublishAt: number | null;
     leaderboard: unknown[];
   };
-  assert.equal(pendingLbBody.resultPublished, false);
-  assert.equal(pendingLbBody.resultPublishAt, endsAt);
+  assert.equal(pendingLbBody.rankPublished, false);
+  assert.equal(pendingLbBody.rankPublishAt, endsAt);
   assert.equal(pendingLbBody.leaderboard.length, 0);
 
   // Validate reports pending state for local records.
@@ -186,12 +190,12 @@ test('ranked result hidden until ends_at, then score/solutions/rank/leaderboard 
     env
   );
   const validateBody = (await validateRes.json()) as {
-    attempts: Array<{ id: string; resultPublished: boolean; resultPublishAt: number | null }>;
+    attempts: Array<{ id: string; rankPublished: boolean; rankPublishAt: number | null }>;
   };
-  assert.equal(validateBody.attempts[0].resultPublished, false);
-  assert.equal(validateBody.attempts[0].resultPublishAt, endsAt);
+  assert.equal(validateBody.attempts[0].rankPublished, false);
+  assert.equal(validateBody.attempts[0].rankPublishAt, endsAt);
 
-  // Exam window ends -> everything publishes.
+  // Exam window ends -> rank/leaderboard publish.
   const examRow = db.tables.exams.find((e) => e.id === exam.id);
   if (examRow) examRow.ends_at = Date.now() - 1000;
 
@@ -202,11 +206,11 @@ test('ranked result hidden until ends_at, then score/solutions/rank/leaderboard 
     env
   );
   const reviewed = (await reviewRes.json()) as {
-    resultPublished: boolean;
+    rankPublished: boolean;
     scorecard: { score: number; rank: number; totalSubmitted: number };
     solutions: Array<{ correct_option: string }> | null;
   };
-  assert.equal(reviewed.resultPublished, true);
+  assert.equal(reviewed.rankPublished, true);
   assert.equal(reviewed.scorecard.score, 4);
   assert.equal(reviewed.scorecard.rank, 1);
   assert.equal(reviewed.scorecard.totalSubmitted, 1);
@@ -214,15 +218,15 @@ test('ranked result hidden until ends_at, then score/solutions/rank/leaderboard 
 
   const lbRes = await workerApp.fetch(req(`/api/exam/${exam.public_code}/leaderboard`), env);
   const lbBody = (await lbRes.json()) as {
-    resultPublished: boolean;
+    rankPublished: boolean;
     leaderboard: Array<{ score: number; rank: number }>;
   };
-  assert.equal(lbBody.resultPublished, true);
+  assert.equal(lbBody.rankPublished, true);
   assert.equal(lbBody.leaderboard.length, 1);
   assert.equal(lbBody.leaderboard[0].score, 4);
 });
 
-test('practice result is instant; no-end ranked exam publishes on teacher close', async () => {
+test('practice result is instant; no-end ranked rank publishes on teacher close', async () => {
   const { env } = await makeEnv();
   const now = Date.now();
 
@@ -238,11 +242,11 @@ test('practice result is instant; no-end ranked exam publishes on teacher close'
     'Practicer',
     'web_client_gate_000002'
   );
-  assert.equal(practice.submitted.resultPublished, true);
+  assert.equal(practice.submitted.rankPublished, true);
   assert.equal(practice.submitted.scorecard?.score, 4);
   assert.ok(practice.submitted.solutions);
 
-  // Published exam with no end time: pending until teacher closes it.
+  // Published exam with no end time: rank pending until teacher closes it.
   const { token, exam: openExam } = await setupExam(env, { status: 'published' });
   const ranked = await startAndSubmit(
     env,
@@ -250,9 +254,10 @@ test('practice result is instant; no-end ranked exam publishes on teacher close'
     'Ranked Student',
     'web_client_gate_000003'
   );
-  assert.equal(ranked.submitted.resultPublished, false);
-  assert.equal(ranked.submitted.resultPublishAt, null);
-  assert.equal(ranked.submitted.scorecard, null);
+  assert.equal(ranked.submitted.rankPublished, false);
+  assert.equal(ranked.submitted.rankPublishAt, null);
+  assert.equal(ranked.submitted.scorecard?.score, 4);
+  assert.equal(ranked.submitted.scorecard?.rank, null);
 
   const closeRes = await workerApp.fetch(
     req(`/api/teacher/exams/${openExam.id}`, {
@@ -272,11 +277,12 @@ test('practice result is instant; no-end ranked exam publishes on teacher close'
   );
   assert.equal(reviewRes.status, 200);
   const reviewed = (await reviewRes.json()) as {
-    resultPublished: boolean;
-    scorecard: { score: number };
+    rankPublished: boolean;
+    scorecard: { score: number; rank: number };
   };
-  assert.equal(reviewed.resultPublished, true);
+  assert.equal(reviewed.rankPublished, true);
   assert.equal(reviewed.scorecard.score, 4);
+  assert.equal(reviewed.scorecard.rank, 1);
 });
 
 test('setup-webhook accepts TELEGRAM_WEBHOOK_SECRET as setup secret', async () => {

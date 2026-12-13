@@ -255,14 +255,21 @@ test('Worker enforces real teacher auth, multi-teacher isolation, dual-mode exam
   );
   assert.equal(submitRes.status, 200);
   const submitted = (await submitRes.json()) as {
-    resultPublished: boolean;
-    scorecard: { score: number; maxScore: number; correctCount: number; wrongCount: number } | null;
+    rankPublished: boolean;
+    scorecard: {
+      score: number;
+      maxScore: number;
+      correctCount: number;
+      wrongCount: number;
+      rank: number | null;
+    } | null;
     solutions: unknown;
   };
-  // Ranked result is pending until the exam completes (teacher closes it).
-  assert.equal(submitted.resultPublished, false);
-  assert.equal(submitted.scorecard, null);
-  assert.equal(submitted.solutions, null);
+  // Result shows immediately; rank pending until the exam completes.
+  assert.equal(submitted.rankPublished, false);
+  assert.equal(submitted.scorecard?.score, 3);
+  assert.equal(submitted.scorecard?.rank, null);
+  assert.ok(submitted.solutions);
 
   const webExamRow = db.tables.exams.find((e) => e.id === webExam.id);
   if (webExamRow) webExamRow.status = 'closed';
@@ -274,10 +281,10 @@ test('Worker enforces real teacher auth, multi-teacher isolation, dual-mode exam
   );
   assert.equal(reviewRes.status, 200);
   const reviewed = (await reviewRes.json()) as {
-    resultPublished: boolean;
+    rankPublished: boolean;
     scorecard: { score: number; maxScore: number; correctCount: number; wrongCount: number; rank: number };
   };
-  assert.equal(reviewed.resultPublished, true);
+  assert.equal(reviewed.rankPublished, true);
   assert.equal(reviewed.scorecard.score, 3);
   assert.equal(reviewed.scorecard.maxScore, 8);
   assert.equal(reviewed.scorecard.correctCount, 1);
@@ -484,16 +491,18 @@ test('Scheduled window hard-cutoff auto-submit, practice-after-close leaderboard
   const kicked = (await saveAfterCutoffRes.json()) as {
     autoSubmitted: boolean;
     kickedOut: boolean;
-    resultPublished: boolean;
-    resultPublishAt: number | null;
+    rankPublished: boolean;
+    rankPublishAt: number | null;
     scorecard: { score: number; rank: number } | null;
   };
   assert.equal(kicked.autoSubmitted, true);
   assert.equal(kicked.kickedOut, true);
-  // Attempt timer ended but the exam window is still open: result pending.
-  assert.equal(kicked.resultPublished, false);
-  assert.equal(kicked.resultPublishAt, openEndsAt);
-  assert.equal(kicked.scorecard, null);
+  // Attempt timer ended but the exam window is still open: rank pending,
+  // score already visible.
+  assert.equal(kicked.rankPublished, false);
+  assert.equal(kicked.rankPublishAt, openEndsAt);
+  assert.equal(kicked.scorecard?.score, 4);
+  assert.equal(kicked.scorecard?.rank, null);
 
   // Student starts Past Practice Test after window closed -> allowed as unranked practice!
   const practiceStartRes = await workerApp.fetch(
@@ -782,11 +791,12 @@ test('Bug fixes #1-#10: website single-attempt lock, concurrency lock + resume, 
   );
   assert.equal(submitA.status, 200);
   const submitABody = (await submitA.json()) as {
-    resultPublished: boolean;
-    scorecard: { timeTakenSeconds: number } | null;
+    rankPublished: boolean;
+    scorecard: { timeTakenSeconds: number; rank: number | null } | null;
   };
-  assert.equal(submitABody.resultPublished, false);
-  assert.equal(submitABody.scorecard, null);
+  assert.equal(submitABody.rankPublished, false);
+  assert.ok(submitABody.scorecard);
+  assert.equal(submitABody.scorecard?.rank, null);
   // Duration cap is still applied to the stored grading.
   assert.equal(
     db.tables.attempts.find((a) => a.id === attemptA1.attemptId)?.time_taken_seconds,
@@ -857,10 +867,10 @@ test('Bug fixes #1-#10: website single-attempt lock, concurrency lock + resume, 
     baseEnv
   );
   const lbPending = (await lbPendingRes.json()) as {
-    resultPublished: boolean;
+    rankPublished: boolean;
     leaderboard: unknown[];
   };
-  assert.equal(lbPending.resultPublished, false);
+  assert.equal(lbPending.rankPublished, false);
   assert.equal(lbPending.leaderboard.length, 0);
 
   // ...and publishes once the teacher closes the exam.

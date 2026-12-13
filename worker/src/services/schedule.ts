@@ -82,10 +82,12 @@ export function isExamCompleted(
 }
 
 /**
- * Ranked results (score, solutions, rank, leaderboard) publish only after
- * the exam completes. Practice attempts always show their result instantly.
+ * Rank and leaderboard publish only after the exam completes (everyone has
+ * had their chance to take the test). The student's own result — score,
+ * correct/incorrect and solutions — is shown immediately after submission.
+ * Practice attempts are unranked, so nothing is held back for them.
  */
-export function isResultPublished(
+export function isRankPublished(
   exam: Pick<ExamRow, 'status' | 'ends_at'>,
   attemptMode: AttemptMode,
   now: number = Date.now()
@@ -94,13 +96,13 @@ export function isResultPublished(
   return isExamCompleted(exam, now);
 }
 
-/** When a pending ranked result will publish (null = when teacher closes). */
-export function resultPublishAt(
+/** When a pending rank will publish (null = when teacher closes the exam). */
+export function rankPublishAt(
   exam: Pick<ExamRow, 'status' | 'ends_at'>,
   attemptMode: AttemptMode,
   now: number = Date.now()
 ): number | null {
-  if (isResultPublished(exam, attemptMode, now)) return null;
+  if (isRankPublished(exam, attemptMode, now)) return null;
   return exam.ends_at ?? null;
 }
 

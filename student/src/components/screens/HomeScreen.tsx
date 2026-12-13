@@ -24,7 +24,7 @@ import type {
 import {
   formatClock,
   getExamAvailabilityState,
-  isResultPending,
+  isRankPending,
   normalizeCode,
 } from '../../utils/examLogic';
 
@@ -81,7 +81,7 @@ export function HomeScreen({
   // excluding zero-attempt results. A plain mean of percentages would let
   // a 1-question attempt outweigh a 50-question one.
   const attemptedResults = results.filter(
-    (r) => r.resultPublished !== false && r.correctCount + r.incorrectCount > 0
+    (r) => r.correctCount + r.incorrectCount > 0
   );
   const totalCorrect = attemptedResults.reduce((acc, r) => acc + r.correctCount, 0);
   const totalAttempted = attemptedResults.reduce(
@@ -546,17 +546,13 @@ export function HomeScreen({
                     {res.candidateName}
                     {res.isPractice ? ' · Practice' : res.rank ? ` · Rank #${res.rank}` : ''}
                     {res.autoSubmitted ? ' · Auto' : ''}
-                    {isResultPending(res)
-                      ? ' · Result pending'
-                      : ` · ${res.correctCount}/${res.correctCount + res.incorrectCount + res.unansweredCount} correct`}
+                    {` · ${res.correctCount}/${res.correctCount + res.incorrectCount + res.unansweredCount} correct`}
+                    {isRankPending(res) ? ' · Rank pending' : ''}
                   </div>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
                   <div className="text-right">
-                    {isResultPending(res) ? (
-                      <div className="text-[11px] font-bold text-amber-700">Pending</div>
-                    ) : (
-                      <>
+                    <>
                         <div className="text-xs font-bold font-mono text-stone-900 tabular-nums">
                           {res.score} / {res.maxScore}
                         </div>
@@ -564,8 +560,7 @@ export function HomeScreen({
                           <CheckCircle2 className="w-3 h-3" />
                           <span>{res.percentage}%</span>
                         </div>
-                      </>
-                    )}
+                    </>
                   </div>
                   <ArrowRight className="w-3.5 h-3.5 text-stone-400 transition-transform group-hover:translate-x-0.5" />
                 </div>

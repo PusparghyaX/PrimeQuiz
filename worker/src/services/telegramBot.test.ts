@@ -14,10 +14,10 @@ import {
   type LiveExamCandidate,
 } from './examLiveNotify.ts';
 import {
-  buildResultPublishedMessage,
-  isResultReadyForNotification,
-  notifyPublishedResults,
-  type ResultExamCandidate,
+  buildRankPublishedMessage,
+  isRankReadyForNotification,
+  notifyPublishedRanks,
+  type RankExamCandidate,
 } from './resultPublishNotify.ts';
 import { sendTelegramResultReceipt } from './telegramNotify.ts';
 import type { D1Database, WorkerEnv } from '../types.ts';
@@ -212,8 +212,8 @@ test('notifyLiveExams claims once, messages enrolled tg students, skips blocked'
   assert.equal(sentTo.length, 2); // no duplicates
 });
 
-test('result-published selection: only completed exams notify', () => {
-  const base: ResultExamCandidate = {
+test('rank-published selection: only completed exams notify', () => {
+  const base: RankExamCandidate = {
     id: 'exam1',
     public_code: 'ABC12345',
     title: 'Physics Test',
@@ -221,29 +221,29 @@ test('result-published selection: only completed exams notify', () => {
     ends_at: NOW - 1000,
     results_notified_at: null,
   };
-  assert.equal(isResultReadyForNotification(base, NOW), true);
+  assert.equal(isRankReadyForNotification(base, NOW), true);
   assert.equal(
-    isResultReadyForNotification({ ...base, ends_at: NOW + 60_000 }, NOW),
+    isRankReadyForNotification({ ...base, ends_at: NOW + 60_000 }, NOW),
     false
   );
   assert.equal(
-    isResultReadyForNotification({ ...base, status: 'closed', ends_at: NOW + 60_000 }, NOW),
+    isRankReadyForNotification({ ...base, status: 'closed', ends_at: NOW + 60_000 }, NOW),
     true
   );
   assert.equal(
-    isResultReadyForNotification({ ...base, status: 'published', ends_at: null }, NOW),
+    isRankReadyForNotification({ ...base, status: 'published', ends_at: null }, NOW),
     false
   );
   assert.equal(
-    isResultReadyForNotification({ ...base, results_notified_at: NOW - 1 }, NOW),
+    isRankReadyForNotification({ ...base, results_notified_at: NOW - 1 }, NOW),
     false
   );
-  assert.equal(isResultReadyForNotification({ ...base, status: 'draft' }, NOW), false);
-  assert.match(buildResultPublishedMessage(base), /Result published/);
+  assert.equal(isRankReadyForNotification({ ...base, status: 'draft' }, NOW), false);
+  assert.match(buildRankPublishedMessage(base), /Rank published/);
 });
 
-test('notifyPublishedResults claims once and messages submitted tg students', async () => {
-  const exam: ResultExamCandidate = {
+test('notifyPublishedRanks claims once and messages submitted tg students', async () => {
+  const exam: RankExamCandidate = {
     id: 'exam1',
     public_code: 'ABC12345',
     title: 'Physics Test',
@@ -294,18 +294,18 @@ test('notifyPublishedResults claims once and messages submitted tg students', as
   }) as typeof fetch;
 
   const workerEnv = { DB: db, BOT_TOKEN: 'test-token', ...env } as WorkerEnv;
-  const first = await notifyPublishedResults(workerEnv, { now: NOW, fetchFn });
+  const first = await notifyPublishedRanks(workerEnv, { now: NOW, fetchFn });
   assert.equal(first.examsNotified, 1);
   assert.equal(first.messagesSent, 1);
   assert.equal(first.messagesBlocked, 1);
-  assert.match(sent[0].text, /Result published/);
+  assert.match(sent[0].text, /Rank published/);
 
-  const second = await notifyPublishedResults(workerEnv, { now: NOW, fetchFn });
+  const second = await notifyPublishedRanks(workerEnv, { now: NOW, fetchFn });
   assert.equal(second.examsNotified, 0);
   assert.equal(sent.length, 2); // no duplicates
 });
 
-test('telegram receipt hides score while result is pending', async () => {
+test('telegram receipt shows score, hides rank while rank is pending', async () => {
   const originalFetch = globalThis.fetch;
   const bodies: Array<{
     text: string;
@@ -332,18 +332,20 @@ test('telegram receipt hides score while result is pending', async () => {
     };
     await sendTelegramResultReceipt({
       ...base,
-      resultPublished: false,
-      resultPublishAt: NOW + 3600_000,
+      rankPublished: false,
+      rankPublishAt: NOW + 3600_000,
     });
-    assert.match(bodies[0].text, /Result will be published after the exam ends/);
-    assert.doesNotMatch(bodies[0].text, /Score:|Rank:|36/);
+    assert.match(bodies[0].text, /Score: <b>36 \/ 40<\/b>/);
+    assert.match(bodies[0].text, /Rank will be published after the exam ends/);
+    assert.doesNotMatch(bodies[0].text, /Rank: <b>/);
     // Receipt carries the persistent reply keyboard, not inline buttons.
     assert.equal(bodies[0].reply_markup?.inline_keyboard, undefined);
     assert.equal(bodies[0].reply_markup?.is_persistent, true);
     assert.equal(bodies[0].reply_markup?.keyboard?.flat().length, 4);
 
-    await sendTelegramResultReceipt({ ...base, resultPublished: true });
+    await sendTelegramResultReceipt({ ...base, rankPublished: true });
     assert.match(bodies[1].text, /Score:/);
+    assert.match(bodies[1].text, /Rank: <b>#1<\/b> of 10/);
   } finally {
     globalThis.fetch = originalFetch;
   }

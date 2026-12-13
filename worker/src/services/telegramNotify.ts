@@ -21,10 +21,10 @@ export interface TelegramReceiptPayload {
   rank: number;
   totalSubmitted: number;
   timeTakenSeconds: number;
-  /** False while the exam is still running: score/rank stay hidden. */
-  resultPublished?: boolean;
-  /** Exam end time (ms) when the result will publish, if known. */
-  resultPublishAt?: number | null;
+  /** False while the exam is still running: score shows, rank stays hidden. */
+  rankPublished?: boolean;
+  /** Exam end time (ms) when the rank will publish, if known. */
+  rankPublishAt?: number | null;
 }
 
 function formatDuration(seconds: number): string {
@@ -45,24 +45,18 @@ export async function sendTelegramResultReceipt(
     return false;
   }
 
-  const lines =
-    payload.resultPublished === false
-      ? [
-          `<b>Exam Submitted: ${escapeHtml(payload.examTitle)}</b>`,
-          '',
-          'Your answers have been submitted.',
-          payload.resultPublishAt
-            ? `Result will be published after the exam ends (${formatExamEndTime(payload.resultPublishAt)} IST).`
-            : 'Result will be published after the exam ends.',
-        ]
-      : [
-          `<b>Exam Submitted: ${escapeHtml(payload.examTitle)}</b>`,
-          '',
-          `Score: <b>${payload.score} / ${payload.maxScore}</b> (${payload.percentage}%)`,
-          `Rank: <b>#${payload.rank}</b> of ${payload.totalSubmitted}`,
-          `Correct: ${payload.correctCount} | Wrong: ${payload.wrongCount} | Skipped: ${payload.skippedCount}`,
-          `Time Taken: ${formatDuration(payload.timeTakenSeconds)}`,
-        ];
+  const lines = [
+    `<b>Exam Submitted: ${escapeHtml(payload.examTitle)}</b>`,
+    '',
+    `Score: <b>${payload.score} / ${payload.maxScore}</b> (${payload.percentage}%)`,
+    payload.rankPublished === false
+      ? payload.rankPublishAt
+        ? `Rank will be published after the exam ends (${formatExamEndTime(payload.rankPublishAt)} IST).`
+        : 'Rank will be published after the exam ends.'
+      : `Rank: <b>#${payload.rank}</b> of ${payload.totalSubmitted}`,
+    `Correct: ${payload.correctCount} | Wrong: ${payload.wrongCount} | Skipped: ${payload.skippedCount}`,
+    `Time Taken: ${formatDuration(payload.timeTakenSeconds)}`,
+  ];
 
   try {
     const res = await fetch(`https://api.telegram.org/bot${payload.botToken}/sendMessage`, {

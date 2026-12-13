@@ -7,18 +7,18 @@ import {
   type FetchFn,
 } from './telegramBot.ts';
 
-export type ResultExamCandidate = Pick<
+export type RankExamCandidate = Pick<
   ExamRow,
   'id' | 'public_code' | 'title' | 'status' | 'ends_at'
 > & { results_notified_at?: number | null };
 
 /**
- * An exam should trigger a "result published" bot message once it has
+ * An exam should trigger a "rank published" bot message once it has
  * completed (window ended or teacher closed it) and students have not
  * been notified yet.
  */
-export function isResultReadyForNotification(
-  exam: ResultExamCandidate,
+export function isRankReadyForNotification(
+  exam: RankExamCandidate,
   now: number = Date.now()
 ): boolean {
   if (exam.status === 'draft') return false;
@@ -26,17 +26,17 @@ export function isResultReadyForNotification(
   return isExamCompleted(exam, now);
 }
 
-export function buildResultPublishedMessage(exam: ResultExamCandidate): string {
+export function buildRankPublishedMessage(exam: RankExamCandidate): string {
   return [
-    '🏆 Result published!',
+    '🏆 Rank published!',
     '',
     exam.title,
     '',
-    'Your result and the leaderboard are now available. Tap below to view.',
+    'Your rank and the leaderboard are now available. Tap below to view.',
   ].join('\n');
 }
 
-export interface NotifyPublishedResultsResult {
+export interface NotifyPublishedRanksResult {
   examsNotified: number;
   messagesSent: number;
   messagesBlocked: number;
@@ -47,7 +47,7 @@ const SEND_BATCH_SIZE = 20; // stay well under Telegram's ~30 msg/sec limit
 
 async function notifyOneExam(
   env: WorkerEnv,
-  exam: ResultExamCandidate,
+  exam: RankExamCandidate,
   now: number,
   fetchFn?: FetchFn,
   sleep: (ms: number) => Promise<void> = (ms) =>
@@ -73,7 +73,7 @@ async function notifyOneExam(
     .all<{ student_tg_id: string }>();
 
   const keyboard = buildMainKeyboard(studentAppUrl(env));
-  const text = buildResultPublishedMessage(exam);
+  const text = buildRankPublishedMessage(exam);
   let sent = 0;
   let blocked = 0;
   let failed = 0;
@@ -105,14 +105,14 @@ async function notifyOneExam(
 
 /**
  * Finds newly-completed exams and messages submitted Telegram students
- * that results are published. Runs from the cron trigger (every 5
+ * that ranks are published. Runs from the cron trigger (every 5
  * minutes) and immediately when a teacher closes an exam.
  */
-export async function notifyPublishedResults(
+export async function notifyPublishedRanks(
   env: WorkerEnv,
   options: { examId?: string; now?: number; fetchFn?: FetchFn } = {}
-): Promise<NotifyPublishedResultsResult> {
-  const result: NotifyPublishedResultsResult = {
+): Promise<NotifyPublishedRanksResult> {
+  const result: NotifyPublishedRanksResult = {
     examsNotified: 0,
     messagesSent: 0,
     messagesBlocked: 0,
@@ -138,10 +138,10 @@ export async function notifyPublishedResults(
      LIMIT 50`
   )
     .bind(...(options.examId ? [now, options.examId] : [now]))
-    .all<ResultExamCandidate>();
+    .all<RankExamCandidate>();
 
   for (const exam of candidatesRes.results) {
-    if (!isResultReadyForNotification(exam, now)) continue;
+    if (!isRankReadyForNotification(exam, now)) continue;
     const outcome = await notifyOneExam(env, exam, now, options.fetchFn);
     if (outcome.claimed) result.examsNotified += 1;
     result.messagesSent += outcome.sent;

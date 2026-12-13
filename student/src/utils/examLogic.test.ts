@@ -7,11 +7,11 @@ import {
   computeRemainingSecondsFromDeadline,
   formatClock,
   formatDurationVerbose,
-  formatResultPublishTime,
+  formatRankPublishTime,
   getExamAvailabilityState,
   getOptionDiagramUrl,
   getQuestionPaletteStatus,
-  isResultPending,
+  isRankPending,
   parseDirectLinkTarget,
   resolveMediaUrl,
   scoreAttempt,
@@ -335,12 +335,12 @@ test('parseDirectLinkTarget resolves bot tab deep links', () => {
   assert.equal(exam.tab, null);
 });
 
-test('isResultPending: only unpublished ranked results are pending', () => {
-  assert.equal(isResultPending({ resultPublished: false, isPractice: false }), true);
-  assert.equal(isResultPending({ resultPublished: true, isPractice: false }), false);
-  assert.equal(isResultPending({ resultPublished: undefined, isPractice: false }), false);
-  assert.equal(isResultPending({ resultPublished: false, isPractice: true }), false);
+test('isRankPending: only unpublished ranked ranks are pending', () => {
+  assert.equal(isRankPending({ rankPublished: false, isPractice: false }), true);
+  assert.equal(isRankPending({ rankPublished: true, isPractice: false }), false);
+  assert.equal(isRankPending({ rankPublished: undefined, isPractice: false }), false);
+  assert.equal(isRankPending({ rankPublished: false, isPractice: true }), false);
   // 2026-12-13T13:00:00Z = 6:30 pm IST
-  assert.match(formatResultPublishTime(Date.UTC(2026, 11, 13, 13, 0)), /6:30 pm IST/);
-  assert.equal(formatResultPublishTime(null), '');
+  assert.match(formatRankPublishTime(Date.UTC(2026, 11, 13, 13, 0)), /6:30 pm IST/);
+  assert.equal(formatRankPublishTime(null), '');
 });

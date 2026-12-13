@@ -8,7 +8,7 @@ import { studentRoutes } from './routes/student.ts';
 import { teacherRoutes } from './routes/teacher.ts';
 import { telegramRoutes } from './routes/telegram.ts';
 import { notifyLiveExams } from './services/examLiveNotify.ts';
-import { notifyPublishedResults } from './services/resultPublishNotify.ts';
+import { notifyPublishedRanks } from './services/resultPublishNotify.ts';
 import type { ExecutionContext, ScheduledEvent, WorkerEnv, WorkerVariables } from './types.ts';
 
 export const app = new Hono<{
@@ -82,7 +82,7 @@ app.onError((err, c) => {
 export default {
   fetch: (request: Request, env: WorkerEnv, ctx: ExecutionContext) =>
     app.fetch(request, env, ctx),
-  // Cron (every 5 min): exam-live alerts + result-published alerts.
+  // Cron (every 5 min): exam-live alerts + rank-published alerts.
   scheduled: async (
     _event: ScheduledEvent,
     env: WorkerEnv,
@@ -94,8 +94,8 @@ export default {
       })
     );
     ctx.waitUntil(
-      notifyPublishedResults(env).catch((err) => {
-        console.error('[PrimeQuiz Worker] Result-published notification failed:', err);
+      notifyPublishedRanks(env).catch((err) => {
+        console.error('[PrimeQuiz Worker] Rank-published notification failed:', err);
       })
     );
   },

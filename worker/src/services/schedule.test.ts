@@ -6,10 +6,10 @@ import {
   computeAttemptExpiresAt,
   isExamCompleted,
   isPracticeAfterCloseEnabled,
-  isResultPublished,
+  isRankPublished,
   normalizeExamStatusInput,
   resolveExamLifecycleStatus,
-  resultPublishAt,
+  rankPublishAt,
   validateExamSchedule,
 } from './schedule.ts';
 
@@ -156,7 +156,7 @@ test('categorizeBatchExamForStudent buckets live, scheduled (locked), and past (
   assert.equal(pastPractice.attempt_mode_on_start, 'practice');
 });
 
-test('result gating: ranked publishes after completion, practice instantly', () => {
+test('rank gating: ranked rank publishes after completion, practice instantly', () => {
   const now = 1_700_005_000_000;
   const live = { status: 'published' as const, ends_at: now + 60_000 };
   const ended = { status: 'scheduled' as const, ends_at: now - 1 };
@@ -168,14 +168,14 @@ test('result gating: ranked publishes after completion, practice instantly', () 
   assert.equal(isExamCompleted(openEnded, now), false);
   assert.equal(isExamCompleted(closed, now), true);
 
-  assert.equal(isResultPublished(live, 'ranked', now), false);
-  assert.equal(isResultPublished(live, 'practice', now), true);
-  assert.equal(isResultPublished(ended, 'ranked', now), true);
-  assert.equal(isResultPublished(openEnded, 'ranked', now), false);
-  assert.equal(isResultPublished(closed, 'ranked', now), true);
+  assert.equal(isRankPublished(live, 'ranked', now), false);
+  assert.equal(isRankPublished(live, 'practice', now), true);
+  assert.equal(isRankPublished(ended, 'ranked', now), true);
+  assert.equal(isRankPublished(openEnded, 'ranked', now), false);
+  assert.equal(isRankPublished(closed, 'ranked', now), true);
 
-  assert.equal(resultPublishAt(live, 'ranked', now), now + 60_000);
-  assert.equal(resultPublishAt(openEnded, 'ranked', now), null);
-  assert.equal(resultPublishAt(ended, 'ranked', now), null);
-  assert.equal(resultPublishAt(live, 'practice', now), null);
+  assert.equal(rankPublishAt(live, 'ranked', now), now + 60_000);
+  assert.equal(rankPublishAt(openEnded, 'ranked', now), null);
+  assert.equal(rankPublishAt(ended, 'ranked', now), null);
+  assert.equal(rankPublishAt(live, 'practice', now), null);
 });

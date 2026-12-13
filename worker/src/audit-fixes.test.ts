@@ -124,16 +124,18 @@ test('review before submit is blocked; late submit grades autosaved answers only
   );
   assert.equal(submitRes.status, 200);
   const submitted = (await submitRes.json()) as {
-    resultPublished: boolean;
-    scorecard: { correctCount: number; wrongCount: number } | null;
+    rankPublished: boolean;
+    scorecard: { correctCount: number; wrongCount: number; rank: number | null } | null;
     solutions: unknown;
   };
-  // Ranked result stays hidden until the exam completes.
-  assert.equal(submitted.resultPublished, false);
-  assert.equal(submitted.scorecard, null);
-  assert.equal(submitted.solutions, null);
+  // Result shows immediately (autosaved grading); rank stays hidden.
+  assert.equal(submitted.rankPublished, false);
+  assert.equal(submitted.scorecard?.correctCount, 0);
+  assert.equal(submitted.scorecard?.wrongCount, 1);
+  assert.equal(submitted.scorecard?.rank, null);
+  assert.ok(submitted.solutions);
 
-  // Teacher closes the exam -> result publishes with autosaved grading.
+  // Teacher closes the exam -> rank publishes with autosaved grading.
   const examRow = db.tables.exams.find((e) => e.id === exam.id);
   if (examRow) examRow.status = 'closed';
   const publishedRes = await workerApp.fetch(
@@ -144,10 +146,10 @@ test('review before submit is blocked; late submit grades autosaved answers only
   );
   assert.equal(publishedRes.status, 200);
   const published = (await publishedRes.json()) as {
-    resultPublished: boolean;
+    rankPublished: boolean;
     scorecard: { correctCount: number; wrongCount: number };
   };
-  assert.equal(published.resultPublished, true);
+  assert.equal(published.rankPublished, true);
   assert.equal(published.scorecard.correctCount, 0);
   assert.equal(published.scorecard.wrongCount, 1);
 
@@ -466,11 +468,12 @@ test('cleared answers delete server answers; stale seq saves/submits are ignored
   );
   assert.equal(submitRes.status, 200);
   const submitted = (await submitRes.json()) as {
-    resultPublished: boolean;
-    scorecard: { correctCount: number } | null;
+    rankPublished: boolean;
+    scorecard: { correctCount: number; rank: number | null } | null;
   };
-  assert.equal(submitted.resultPublished, false);
-  assert.equal(submitted.scorecard, null);
+  assert.equal(submitted.rankPublished, false);
+  assert.equal(submitted.scorecard?.correctCount, 0);
+  assert.equal(submitted.scorecard?.rank, null);
   assert.deepEqual(stored(), { aq1: 'B' });
   // Stored grading reflects the latest saved (wrong) answer.
   assert.equal(db.tables.attempts[0].correct_count, 0);

@@ -50,16 +50,14 @@ export function ProfileScreen({
 
   // Best Score counts ranked attempts only — a practice 100% must not
   // masquerade as the official best.
-  const rankedResults = results.filter(
-    (r) => r.countsForLeaderboard && r.resultPublished !== false
-  );
+  const rankedResults = results.filter((r) => r.countsForLeaderboard);
   const bestPercentage =
     rankedResults.length > 0 ? Math.max(...rankedResults.map((r) => r.percentage)) : null;
 
   // Weighted accuracy: Σcorrect / Σ(correct+incorrect), skipping
   // zero-attempt results (they carry no accuracy signal).
   const attemptedResults = results.filter(
-    (r) => r.resultPublished !== false && r.correctCount + r.incorrectCount > 0
+    (r) => r.correctCount + r.incorrectCount > 0
   );
   const totalCorrect = attemptedResults.reduce((acc, r) => acc + r.correctCount, 0);
   const totalAttempted = attemptedResults.reduce(

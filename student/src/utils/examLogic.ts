@@ -223,15 +223,15 @@ export function formatWindowTimestamp(ts: number | null | undefined): string {
   });
 }
 
-/** Ranked result still waiting for the exam to complete. */
-export function isResultPending(
-  record: Pick<AttemptResultRecord, 'resultPublished' | 'isPractice'>
+/** Rank still waiting for the exam to complete (score already shown). */
+export function isRankPending(
+  record: Pick<AttemptResultRecord, 'rankPublished' | 'isPractice'>
 ): boolean {
-  return !record.isPractice && record.resultPublished === false;
+  return !record.isPractice && record.rankPublished === false;
 }
 
 /** Publish time in IST, e.g. "13 Dec, 6:30 pm IST". */
-export function formatResultPublishTime(ts: number | null | undefined): string {
+export function formatRankPublishTime(ts: number | null | undefined): string {
   if (!ts) return '';
   return `${new Date(ts).toLocaleString('en-IN', {
     timeZone: 'Asia/Kolkata',
