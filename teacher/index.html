@@ -3,7 +3,59 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>PrimeQuiz Teacher Portal</title>
+    <title>PrimeQuiz — Teacher Portal</title>
+    <meta name="description" content="PrimeQuiz Teacher Portal: scan paper question papers, create batches and exams, share exam links, and view student results and leaderboards." />
+    <meta name="robots" content="index, follow" />
+    <link rel="canonical" href="https://primequiz-teacher.pages.dev/" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta property="og:title" content="PrimeQuiz — Teacher Portal" />
+    <meta property="og:description" content="PrimeQuiz Teacher Portal: scan paper question papers, create batches and exams, share exam links, and view student results and leaderboards." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://primequiz-teacher.pages.dev/" />
+    <meta property="og:image" content="https://primequiz-teacher.pages.dev/icon.svg" />
+    <meta property="og:site_name" content="PrimeQuiz" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="PrimeQuiz — Teacher Portal" />
+    <meta name="twitter:description" content="PrimeQuiz Teacher Portal: scan paper question papers, create batches and exams, share exam links, and view student results and leaderboards." />
+    <meta name="twitter:image" content="https://primequiz-teacher.pages.dev/icon.svg" />
+    <!-- Google Search Console: set VITE_GSC_VERIFICATION in Cloudflare Pages env vars to the verification token; harmless placeholder until then. -->
+    <meta name="google-site-verification" content="%VITE_GSC_VERIFICATION%" />
+    <script type="application/ld+json">
+{
+      "@context": "https://schema.org",
+      "@type": "WebApplication",
+      "name": "PrimeQuiz",
+      "url": "https://primequiz-teacher.pages.dev/",
+      "description": "PrimeQuiz Teacher Portal: scan paper question papers, create batches and exams, share exam links, and view student results and leaderboards.",
+      "applicationCategory": "EducationApplication",
+      "operatingSystem": "Web",
+      "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "INR"
+      },
+      "author": {
+            "@type": "Person",
+            "name": "Pusparghya Manna"
+      }
+}
+    </script>
+    <!-- Google Analytics: set VITE_GA_MEASUREMENT_ID (G-XXXXXXXXXX) in Cloudflare Pages env vars; no-ops when unset. -->
+    <script>
+      (function () {
+        var id = '%VITE_GA_MEASUREMENT_ID%';
+        if (!/^G-[A-Z0-9]+$/.test(id)) return;
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://www.googletagmanager.com/gtag/js?id=' + id;
+        document.head.appendChild(s);
+        window.dataLayer = window.dataLayer || [];
+        function gtag() { window.dataLayer.push(arguments); }
+        window.gtag = gtag;
+        gtag('js', new Date());
+        gtag('config', id);
+      })();
+    </script>
     <meta name="theme-color" content="#FAF9F6" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <script>
