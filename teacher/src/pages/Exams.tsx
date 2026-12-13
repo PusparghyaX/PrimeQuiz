@@ -27,7 +27,6 @@ import { CustomSelect } from '../components/ui/CustomSelect';
 import { ActionOverlay, Badge } from '../components/ui/Primitives';
 import { SchedulePicker } from '../components/ui/SchedulePicker';
 import { Sheet } from '../components/ui/Sheet';
-import { ExamEditorSkeleton, ExamsPageSkeleton } from '../components/ui/Skeletons';
 import { MAX_OCR_FILE_BYTES, prepareImageForOcr } from '../lib/image';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import {
@@ -64,7 +63,6 @@ import type {
 interface ExamsPageProps {
   exams: Exam[];
   batches: Batch[];
-  loading?: boolean;
   activeBatchId: string;
   botUsername: string;
   appShortName: string;
@@ -205,7 +203,6 @@ function NumberField({
 export function ExamsPage({
   exams,
   batches,
-  loading = false,
   activeBatchId,
   botUsername,
   appShortName,
@@ -213,12 +210,10 @@ export function ExamsPage({
 }: ExamsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'LIVE' | 'SCHEDULED' | 'ENDED'>('all');
   const [shareExam, setShareExam] = useState<Exam | null>(null);
 
   // Sheet wizard state (3-step flow: Info -> Questions -> Review)
   const [open, setOpen] = useState(false);
-  const [loadingEdit, setLoadingEdit] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
   const [step, setStep] = useState<'info' | 'questions' | 'review'>('info');
   const [infoTab, setInfoTab] = useState<'details' | 'schedule'>('details');
@@ -238,7 +233,6 @@ export function ExamsPage({
   const [uploadingImg, setUploadingImg] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  const editReqIdRef = useRef(0);
   // Snapshot of form+questions when the wizard opened, for dirty checking.
   const initialSnapshotRef = useRef<string>('');
   // OCR cancellation: bumping the generation invalidates in-flight work.
@@ -323,24 +317,14 @@ export function ExamsPage({
   };
 
   const startEdit = async (exam: Exam, initialTab: 'details' | 'schedule' = 'details') => {
-    const reqId = ++editReqIdRef.current;
-    cancelOcr();
-    setEditId(exam.id);
-    setStep('info');
-    setInfoTab(initialTab);
-    setQMode('list');
-    setEditQ(null);
-    setOcrQueue([]);
-    setWorkbenchItem(null);
-    setLoadingEdit(true);
-    setOpen(true);
+    setBusyLabel('Loading exam…');
+    setSaving(true);
     try {
       const data = await apiRequest<{ exam: Exam; questions: Question[] }>(
         `/api/teacher/exams/${exam.id}`
       );
-      if (reqId !== editReqIdRef.current) return;
-      const normalizedStatus: ExamStatus =
-        data.exam.status === 'draft' ? 'scheduled' : data.exam.status;
+      cancelOcr();
+      const normalizedStatus: ExamStatus = data.exam.status;
       setEditId(data.exam.id);
       const loadedForm: ExamFormState = {
         title: data.exam.title,
@@ -368,12 +352,17 @@ export function ExamsPage({
       });
       setForm(loadedForm);
       setQs(data.questions || []);
+      setStep('info');
+      setInfoTab(initialTab);
+      setQMode('list');
+      setEditQ(null);
+      setOcrQueue([]);
+      setWorkbenchItem(null);
+      setOpen(true);
     } catch (err) {
-      if (reqId !== editReqIdRef.current) return;
-      setOpen(false);
       toastError(err instanceof Error ? err.message : 'Failed to load exam');
     } finally {
-      if (reqId === editReqIdRef.current) setLoadingEdit(false);
+      setSaving(false);
     }
   };
 
@@ -424,7 +413,6 @@ export function ExamsPage({
     const q = search.trim().toLowerCase();
     return exams.filter((e) => {
       if (activeBatchId && e.batch_id !== activeBatchId) return false;
-      if (statusFilter !== 'all' && resolveEffectiveStatus(e) !== statusFilter) return false;
       if (!q) return true;
       return (
         e.title.toLowerCase().includes(q) ||
@@ -432,11 +420,10 @@ export function ExamsPage({
         (e.batch_name || '').toLowerCase().includes(q)
       );
     });
-  }, [exams, activeBatchId, statusFilter, search]);
+  }, [exams, activeBatchId, search]);
 
   const isDirty =
     open &&
-    !loadingEdit &&
     (JSON.stringify({ form, qs }) !== initialSnapshotRef.current ||
       ocrQueue.some((i) => i.status === 'pending' || i.status === 'running' || i.status === 'done') ||
       Boolean(
@@ -783,7 +770,7 @@ export function ExamsPage({
     }
     if (form.status === 'published' || form.status === 'scheduled') {
       if (qs.length === 0) {
-        toastError('Add at least one question before saving this exam');
+        toastError('Add at least one question before publishing — or save as Draft');
         setStep('questions');
         return;
       }
@@ -859,15 +846,11 @@ export function ExamsPage({
   const ocrBusy = ocrQueue.some((i) => i.status === 'pending' || i.status === 'running');
   const ocrDoneCount = ocrQueue.filter((i) => i.status === 'done').length;
 
-  if (loading && exams.length === 0) {
-    return <ExamsPageSkeleton />;
-  }
-
   return (
     <>
       <ActionOverlay show={saving} label={busyLabel} />
 
-      <div className="space-y-4">
+      <div className="space-y-3.5">
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
           <div>
@@ -875,8 +858,7 @@ export function ExamsPage({
               Exams
             </h1>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
-              {filtered.length} exam{filtered.length === 1 ? '' : 's'}
-              {activeBatchId ? ' in selected batch' : ' across your workspace'}
+              {filtered.length} total
             </p>
           </div>
           <button
@@ -888,75 +870,40 @@ export function ExamsPage({
           </button>
         </div>
 
-        {/* Search + Status Filter Tabs — matches Student ExamsScreen */}
-        <div className="flex flex-col sm:flex-row gap-2">
-          <div className="relative flex-1">
-            <Search className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
-            <input
-              ref={searchInputRef}
-              className={inp + ' pl-9 pr-10'}
-              placeholder="Search exams or codes…"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-            {search ? (
-              <button
-                type="button"
-                onClick={() => setSearch('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
-                aria-label="Clear search"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            ) : (
-              <kbd className="hidden sm:inline-flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 h-5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/80 text-[10px] font-mono text-stone-400 dark:text-stone-500 pointer-events-none">
-                /
-              </kbd>
-            )}
-          </div>
-
-          <div
-            role="tablist"
-            aria-label="Filter exams by status"
-            className="flex items-center gap-1 bg-stone-100 dark:bg-[#14171D] p-1 rounded-xl border border-stone-200/80 dark:border-stone-800 shrink-0"
-          >
-            {(
-              [
-                { id: 'all', label: 'All' },
-                { id: 'LIVE', label: 'Live' },
-                { id: 'SCHEDULED', label: 'Scheduled' },
-                { id: 'ENDED', label: 'Ended' },
-              ] as const
-            ).map((tab) => {
-              const active = statusFilter === tab.id;
-              return (
-                <button
-                  key={tab.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => setStatusFilter(tab.id)}
-                  className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                    active
-                      ? 'bg-white dark:bg-[#1E232D] text-teal-800 dark:text-teal-400 shadow-xs border border-stone-200/70 dark:border-stone-700/70'
-                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+        {/* Search bar with `/` shortcut */}
+        <div className="relative">
+          <Search className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500 absolute left-3 top-1/2 -translate-y-1/2" />
+          <input
+            ref={searchInputRef}
+            className={inp + ' pl-9 pr-10'}
+            placeholder="Search exams…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search ? (
+            <button
+              type="button"
+              onClick={() => setSearch('')}
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-md flex items-center justify-center text-stone-400 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+              aria-label="Clear search"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          ) : (
+            <kbd className="hidden sm:inline-flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 h-5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/80 text-[10px] font-mono text-stone-400 dark:text-stone-500 pointer-events-none">
+              /
+            </kbd>
+          )}
         </div>
 
         {/* Exam Cards List */}
-        <div className="space-y-2.5">
+        <div className="space-y-2">
           {filtered.length === 0 && (
             <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
               <div className="mx-auto w-9 h-9 rounded-lg bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-stone-500 dark:text-stone-400 mb-2">
                 <FileText className="w-4 h-4" />
               </div>
-              No exams {search || statusFilter !== 'all' ? 'match your filter' : 'yet'}. Tap{' '}
+              No exams {search ? 'match your search' : 'yet'}. Tap{' '}
               <strong className="text-stone-800 dark:text-stone-200">New exam</strong> to create one.
             </div>
           )}
@@ -1101,9 +1048,7 @@ export function ExamsPage({
           onClose={() => void closeSheet()}
           wide={Boolean(workbenchItem)}
         >
-          {loadingEdit ? (
-            <ExamEditorSkeleton />
-          ) : workbenchItem && workbenchItem.pageDataUrl && workbenchItem.extracted ? (
+          {workbenchItem && workbenchItem.pageDataUrl && workbenchItem.extracted ? (
             <DiagramWorkbench
               pageDataUrl={workbenchItem.pageDataUrl}
               initialQuestions={workbenchItem.extracted}
@@ -1282,6 +1227,12 @@ export function ExamsPage({
                                 label: 'Scheduled',
                                 description: 'Opens at your chosen date & time',
                                 dotClassName: 'bg-amber-500',
+                              },
+                              {
+                                value: 'draft',
+                                label: 'Draft',
+                                description: 'Not visible to students yet',
+                                dotClassName: 'bg-stone-400',
                               },
                               {
                                 value: 'closed',
@@ -1469,7 +1420,7 @@ export function ExamsPage({
                   ) : (
                     /* SCHEDULE TIME SELECTION TAB */
                     <div className="space-y-3">
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {(
                           [
                             {
@@ -1483,6 +1434,12 @@ export function ExamsPage({
                               label: 'Schedule',
                               sub: 'Pick start time',
                               dot: 'bg-amber-500',
+                            },
+                            {
+                              id: 'draft' as const,
+                              label: 'Draft',
+                              sub: 'Not visible yet',
+                              dot: 'bg-stone-400',
                             },
                             {
                               id: 'closed' as const,
@@ -1552,7 +1509,9 @@ export function ExamsPage({
                           <div className="text-xs font-semibold text-stone-800 dark:text-stone-200">
                             {form.status === 'published'
                               ? 'This exam will be Live immediately after saving'
-                              : 'This exam is marked as Ended (closed to students)'}
+                              : form.status === 'draft'
+                                ? 'This exam will be saved as a Draft (not visible to students)'
+                                : 'This exam is marked as Ended (closed to students)'}
                           </div>
                           <p className="text-[11px] text-stone-500 dark:text-stone-400 max-w-xs mx-auto">
                             Switch to Schedule to set an exact start date, time, and optional

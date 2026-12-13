@@ -1,4 +1,4 @@
-import { getFirebaseIdToken, signOutFirebase } from './firebase';
+import { changePassword, getSupabaseAccessToken, signOutSupabase } from './supabase';
 import type { TeacherProfile } from './types';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
@@ -123,12 +123,12 @@ export function getCachedTeacherSession(): CachedTeacherSession | null {
 export async function clearAllAuthSessions(): Promise<void> {
   setSessionToken(null);
   setCachedTeacherSession(null);
-  await signOutFirebase();
+  await signOutSupabase();
 }
 
 async function resolveBearerToken(): Promise<string | null> {
-  const fbToken = await getFirebaseIdToken();
-  if (fbToken) return fbToken;
+  const sbToken = await getSupabaseAccessToken();
+  if (sbToken) return sbToken;
   return getSessionToken();
 }
 
@@ -330,10 +330,8 @@ export async function apiChangePassword(params: {
   currentPassword: string;
   newPassword: string;
 }): Promise<void> {
-  const res = await apiRequest<{ ok: boolean; token?: string }>('/api/auth/change-password', {
-    method: 'POST',
-    body: JSON.stringify(params),
-  });
-  if (res.token) setSessionToken(res.token);
+  const email = getCachedTeacherSession()?.teacher.email;
+  if (!email) throw new Error('Please sign in again to change your password.');
+  await changePassword(email, params.currentPassword, params.newPassword);
 }
 

@@ -153,7 +153,7 @@ export function ShareExamModal({
               href={telegramHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-teal-200 dark:border-teal-800/70 bg-teal-50/70 dark:bg-teal-950/35 hover:bg-teal-100/80 dark:hover:bg-teal-950/60 px-3 py-2 text-xs font-semibold text-teal-800 dark:text-teal-300 transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-200 dark:border-teal-900/60 bg-sky-50/70 dark:bg-teal-950/35 hover:bg-sky-100/80 dark:hover:bg-teal-950/60 px-3 py-2 text-xs font-semibold text-teal-700 dark:text-sky-300 transition-colors"
             >
               <Send className="w-3.5 h-3.5" />
               Telegram

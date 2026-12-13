@@ -1,10 +1,6 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import {
-  AppBootSkeleton,
-  RoutePageSkeleton,
-  StandalonePageSkeleton,
-} from './components/ui/Skeletons';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { PageSkeleton } from './components/ui/Skeletons';
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import {
   apiRequest,
@@ -18,7 +14,7 @@ import {
 import { DashboardLayout } from './components/layout/DashboardLayout';
 import { Login } from './components/Login';
 import { NotifyHost } from './components/NotifyHost';
-import { isFirebaseConfigured, subscribeFirebaseAuth } from './firebase';
+import { isSupabaseConfigured, subscribeSupabaseAuth } from './supabase';
 import { toastError } from './lib/notify';
 import { initTheme } from './lib/theme';
 // Route-level code splitting: each page (and its heavy deps like KaTeX via
@@ -41,14 +37,8 @@ const TelegramReviewPage = lazy(() =>
   import('./pages/TelegramReview').then((m) => ({ default: m.TelegramReviewPage }))
 );
 
-function RouteFallback() {
-  const { pathname } = useLocation();
-  return <RoutePageSkeleton pathname={pathname} />;
-}
-
-function BootFallback() {
-  const { pathname } = useLocation();
-  return <AppBootSkeleton pathname={pathname} />;
+function PageFallback() {
+  return <PageSkeleton />;
 }
 import type { Batch, Exam, OverviewResponse, TeacherProfile } from './types';
 
@@ -122,7 +112,7 @@ function AuthenticatedWorkspace({
       recentAttempts={overview?.recentAttempts || []}
       onLogout={onLogout}
     >
-      <Suspense fallback={<RouteFallback />}>
+      <Suspense fallback={<PageFallback />}>
       <Routes>
         <Route
           path="/"
@@ -146,7 +136,6 @@ function AuthenticatedWorkspace({
             <ExamsPage
               exams={exams}
               batches={batches}
-              loading={loading}
               activeBatchId={activeBatchId}
               botUsername={botUsername}
               appShortName={appShortName}
@@ -159,7 +148,6 @@ function AuthenticatedWorkspace({
           element={
             <ResultsPage
               exams={exams}
-              loading={loading}
               activeBatchId={activeBatchId}
               onRefresh={() => void loadWorkspace()}
             />
@@ -190,7 +178,7 @@ export default function App() {
 
   // Always validate an existing token before rendering the dashboard so a
   // stale cached profile never flashes (e.g. another teacher on this device).
-  const [booting, setBooting] = useState(Boolean(initialToken) || isFirebaseConfigured);
+  const [booting, setBooting] = useState(Boolean(initialToken) || isSupabaseConfigured);
   const [teacher, setTeacher] = useState<TeacherProfile | null>(initialCache?.teacher ?? null);
   const [botUsername, setBotUsername] = useState(initialCache?.botUsername ?? 'PrimeQuiz_Bot');
   const [appShortName, setAppShortName] = useState(initialCache?.appShortName ?? 'app');
@@ -247,10 +235,16 @@ export default function App() {
       }
     }
 
-    if (isFirebaseConfigured) {
-      const unsub = subscribeFirebaseAuth(async (fbUser) => {
+    if (isSupabaseConfigured) {
+      const unsub = subscribeSupabaseAuth(async (sbUser, event) => {
         if (!active) return;
-        if (!fbUser) {
+        // A password-recovery session must stay on /auth-recovery to set a
+        // new password — don't treat it as a normal sign-in.
+        if (event === 'PASSWORD_RECOVERY' || window.location.pathname.startsWith('/auth-recovery')) {
+          setBooting(false);
+          return;
+        }
+        if (!sbUser) {
           await hydrateExistingSession();
           return;
         }
@@ -262,7 +256,12 @@ export default function App() {
           }>('/api/teacher/sync-profile', {
             method: 'POST',
             body: JSON.stringify({
-              name: fbUser.displayName || fbUser.email?.split('@')[0] || 'Teacher',
+              name:
+                (sbUser.user_metadata?.name as string) ||
+                (sbUser.user_metadata?.full_name as string) ||
+                sbUser.email?.split('@')[0] ||
+                'Teacher',
+              institute_name: (sbUser.user_metadata?.institute_name as string) || undefined,
             }),
           });
           const nextBot = synced.botUsername || 'PrimeQuiz_Bot';
@@ -329,7 +328,7 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
         <NotifyHost />
-        <Suspense fallback={<StandalonePageSkeleton />}>
+        <Suspense fallback={<PageFallback />}>
         <Routes>
           <Route path="/privacy" element={<PublicInfoPage kind="privacy" />} />
           <Route path="/terms" element={<PublicInfoPage kind="terms" />} />
@@ -340,7 +339,11 @@ export default function App() {
             path="/*"
             element={
               booting ? (
-                <BootFallback />
+                <div className="min-h-dvh bg-[#FAF9F6] dark:bg-[#0B0D10] px-3 sm:px-5 py-6">
+                  <div className="max-w-3xl mx-auto">
+                    <PageSkeleton label="Loading PrimeQuiz Teacher Portal" />
+                  </div>
+                </div>
               ) : teacher ? (
                 <AuthenticatedWorkspace
                   teacher={teacher}

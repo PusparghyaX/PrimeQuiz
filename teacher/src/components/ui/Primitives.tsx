@@ -2,15 +2,16 @@ import React from 'react';
 import { STATUS_STYLE } from '../../styles/ui';
 
 export function Badge({ s }: { s: string }) {
-  const raw = String(s || '').toLowerCase();
   const normalized =
-    raw === 'published' || raw === 'live'
+    s === 'published'
       ? 'LIVE'
-      : raw === 'scheduled' || raw === 'draft'
+      : s === 'scheduled'
         ? 'SCHEDULED'
-        : raw === 'closed' || raw === 'ended'
+        : s === 'closed'
           ? 'ENDED'
-          : s;
+          : s === 'draft'
+            ? 'SCHEDULED'
+            : s;
   const label =
     normalized === 'LIVE'
       ? 'Live'
@@ -90,4 +91,35 @@ export function ActionOverlay({
   );
 }
 
-export { HomePageSkeleton as HomeSkeleton } from './Skeletons';
+export function HomeSkeleton() {
+  return (
+    <div className="space-y-4" aria-busy="true" aria-label="Loading dashboard">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        {[1, 2, 3, 4].map((i) => (
+          <div
+            key={i}
+            className="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] p-3.5"
+          >
+            <div className="h-2.5 w-14 skeleton-bar rounded mb-2.5" />
+            <div className="h-6 w-12 skeleton-bar rounded" />
+          </div>
+        ))}
+      </div>
+      <div className="space-y-2 pt-1">
+        {[1, 2, 3, 4].map((i) => (
+          <div
+            key={i}
+            className="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] p-3 flex items-center gap-3"
+          >
+            <div className="w-7 h-7 rounded-md skeleton-bar shrink-0" />
+            <div className="min-w-0 flex-1 space-y-1.5">
+              <div className="h-3 w-32 skeleton-bar rounded" />
+              <div className="h-2.5 w-44 skeleton-bar rounded" />
+            </div>
+            <div className="h-5 w-10 skeleton-bar rounded shrink-0" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

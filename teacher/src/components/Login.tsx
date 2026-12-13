@@ -9,12 +9,7 @@ import {
   User,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import { apiLogin, apiRegister } from '../api';
-import {
-  isFirebaseConfigured,
-  registerWithEmail,
-  signInWithEmail,
-} from '../firebase';
+import { registerWithEmail, signInWithEmail } from '../supabase';
 import { toastSuccess } from '../lib/notify';
 import { inpBare, inpIconWrap } from '../styles/ui';
 import type { TeacherProfile } from '../types';
@@ -24,7 +19,8 @@ interface LoginProps {
   onAuthenticated: (teacher: TeacherProfile, botUsername?: string, appShortName?: string) => void;
 }
 
-export function Login({ onAuthenticated }: LoginProps) {
+export function Login(_props: LoginProps) {
+  void _props;
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [institute, setInstitute] = useState('');
@@ -62,30 +58,14 @@ export function Login({ onAuthenticated }: LoginProps) {
 
     setBusy(true);
     try {
-      if (isFirebaseConfigured) {
-        if (tab === 'register') {
-          await registerWithEmail(name.trim(), cleanEmail, password);
-        } else {
-          await signInWithEmail(cleanEmail, password);
-        }
-        toastSuccess(tab === 'register' ? 'Account created' : 'Signed in');
-      } else if (tab === 'register') {
-        const res = await apiRegister({
-          name: name.trim(),
-          email: cleanEmail,
-          password,
-          institute_name: institute.trim(),
-        });
-        toastSuccess('Account created');
-        onAuthenticated(res.teacher, res.botUsername, res.appShortName);
+      if (tab === 'register') {
+        await registerWithEmail(name.trim(), cleanEmail, password, institute.trim());
       } else {
-        const res = await apiLogin({
-          email: cleanEmail,
-          password,
-        });
-        toastSuccess('Signed in');
-        onAuthenticated(res.teacher, res.botUsername, res.appShortName);
+        await signInWithEmail(cleanEmail, password);
       }
+      toastSuccess(tab === 'register' ? 'Account created' : 'Signed in');
+      // App-level Supabase auth subscription syncs the profile and enters
+      // the workspace.
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Authentication failed';
       setErrorMsg(msg);

@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { requireTeacherAuth } from '../auth/firebase.ts';
+import { requireTeacherAuth } from '../auth/supabase.ts';
 import {
   DUMMY_PASSWORD_HASH,
   hashPassword,
@@ -107,8 +107,8 @@ authRoutes.post('/register', async (c) => {
     .run();
 
   // Re-registering with a previously deleted email is allowed. Clear only
-  // password-account tombstones (tch_* uids); Firebase uid tombstones must
-  // persist or a still-valid Firebase token could resurrect that account
+  // password-account tombstones (tch_* uids); Supabase uid tombstones must
+  // persist or a still-valid Supabase token could resurrect that account
   // after this new account is itself deleted.
   const staleTombstones = await c.env.DB.prepare(
     'SELECT id FROM deleted_teachers WHERE email = ?'

@@ -18,8 +18,8 @@ GEMINI_MODEL = "gemini-4-hydrogen"
 TIGRIS_BUCKET = "primequiz-media"
 TIGRIS_ENDPOINT = "https://t3.storage.dev"
 ALLOWED_ORIGINS = "https://primequiz-teacher.pages.dev,https://primequiz-student.pages.dev,http://localhost:5173,http://localhost:5174"
-# Optional: leave blank to use built-in Cloudflare Worker email/password teacher auth
-FIREBASE_PROJECT_ID = "gen-lang-client-0811728805"
+# Teacher authentication is handled by Supabase Auth (email/password).
+SUPABASE_URL = "https://buqjxubaplhxvalfuqqp.supabase.co"
 # Optional: sender address for automated password reset emails (requires RESEND_API_KEY secret)
 RESET_FROM_EMAIL = "PrimeQuiz <noreply@primequiz.app>"
 

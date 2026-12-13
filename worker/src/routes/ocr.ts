@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { requireTeacherAuth } from '../auth/firebase.ts';
+import { requireTeacherAuth } from '../auth/supabase.ts';
 import { readJsonBody } from '../services/http.ts';
 import { rateLimitResponse } from '../services/rateLimit.ts';
 import { padNormalizedBox } from '../services/scoring.ts';

@@ -28,7 +28,6 @@ import { btnP, btnS, inp } from '../styles/ui';
 import type { Batch, BatchEnrollment, Exam } from '../types';
 import { AnimatedCheckIcon } from './ui/AnimatedIcons';
 import { Sheet } from './ui/Sheet';
-import { BatchRosterSkeleton } from './ui/Skeletons';
 
 interface BatchManageModalProps {
   batch: Batch;
@@ -331,7 +330,7 @@ export function BatchManageModal({
                   href={telegramHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-teal-200 dark:border-teal-800/70 bg-teal-50/70 dark:bg-teal-950/35 hover:bg-teal-100/80 dark:hover:bg-teal-950/60 px-3 py-1.5 text-[11px] font-semibold text-teal-800 dark:text-teal-300 transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-sky-200 dark:border-teal-900/60 bg-sky-50/70 dark:bg-teal-950/35 hover:bg-sky-100/80 dark:hover:bg-teal-950/60 px-3 py-1.5 text-[11px] font-semibold text-teal-700 dark:text-sky-300 transition-colors"
                 >
                   <Send className="w-3 h-3" />
                   Telegram
@@ -388,8 +387,8 @@ export function BatchManageModal({
               </div>
 
               {loading ? (
-                <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#13171F] px-3 py-1">
-                  <BatchRosterSkeleton />
+                <div className="rounded-xl border border-stone-200 dark:border-stone-800 p-4 text-center text-xs text-stone-500 dark:text-stone-400">
+                  Loading roster…
                 </div>
               ) : students.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-stone-200 dark:border-stone-800 p-4 text-center text-xs text-stone-500 dark:text-stone-400">
@@ -441,7 +440,8 @@ export function BatchManageModal({
               <div className="space-y-3 max-h-80 overflow-y-auto pr-0.5">
                 {groupedExams.live.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
                       Live now · Leaderboard open ({groupedExams.live.length})
                     </div>
                     <div className="rounded-xl border border-stone-200 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800">
@@ -464,7 +464,7 @@ export function BatchManageModal({
 
                 {groupedExams.scheduled.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-indigo-700 dark:text-indigo-400">
                       <CalendarClock className="w-3.5 h-3.5" />
                       Scheduled · Attemptable after start ({groupedExams.scheduled.length})
                     </div>
@@ -486,7 +486,8 @@ export function BatchManageModal({
 
                 {groupedExams.past.length > 0 && (
                   <div className="space-y-1.5">
-                    <div className="text-[11px] font-semibold text-stone-600 dark:text-stone-400">
+                    <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-600 dark:text-stone-400">
+                      <span className="w-1.5 h-1.5 rounded-full bg-stone-400" />
                       Past exams ({groupedExams.past.length})
                     </div>
                     <div className="rounded-xl border border-stone-200 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800">

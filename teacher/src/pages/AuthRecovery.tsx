@@ -1,9 +1,14 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, Lock, Mail } from 'lucide-react';
-import { apiRequestPasswordReset, apiResetPassword } from '../api';
+import { apiResetPassword } from '../api';
 import { ThemeToggleButton } from '../components/ThemeToggle';
-import { isFirebaseConfigured, requestPasswordReset } from '../firebase';
+import {
+  requestPasswordReset,
+  signOutSupabase,
+  subscribeSupabaseAuth,
+  updatePassword,
+} from '../supabase';
 import { toastError, toastSuccess } from '../lib/notify';
 import { btnP, card, inpBare, inpIconWrap } from '../styles/ui';
 
@@ -18,18 +23,27 @@ export function AuthRecoveryPage() {
   const [sentMessage, setSentMessage] = useState('');
   const [resetDone, setResetDone] = useState(false);
   const [loading, setLoading] = useState(false);
+  // Supabase recovery links land here with a recovery session in the URL
+  // hash (#access_token=...&type=recovery) or a PKCE ?code= parameter.
+  const [recoverySession, setRecoverySession] = useState(false);
+
+  useEffect(() => {
+    const hash = window.location.hash || '';
+    if (hash.includes('type=recovery') || searchParams.get('code')) {
+      setRecoverySession(true);
+    }
+    const unsub = subscribeSupabaseAuth((_user, event) => {
+      if (event === 'PASSWORD_RECOVERY') setRecoverySession(true);
+    });
+    return unsub;
+  }, [searchParams]);
 
   async function handleRequestReset(e: React.FormEvent) {
     e.preventDefault();
     setLoading(true);
     try {
-      if (isFirebaseConfigured) {
-        await requestPasswordReset(email.trim());
-        setSentMessage(`Recovery link sent to ${email.trim()}. Please check your inbox.`);
-      } else {
-        const res = await apiRequestPasswordReset(email.trim());
-        setSentMessage(res.message || 'Recovery instructions sent.');
-      }
+      await requestPasswordReset(email.trim());
+      setSentMessage(`Recovery link sent to ${email.trim()}. Please check your inbox.`);
       toastSuccess('Password recovery requested');
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Reset failed');
@@ -50,7 +64,13 @@ export function AuthRecoveryPage() {
     }
     setLoading(true);
     try {
-      await apiResetPassword({ token: resetToken, newPassword });
+      if (recoverySession) {
+        await updatePassword(newPassword);
+        // End the recovery session so the teacher signs in fresh.
+        await signOutSupabase();
+      } else {
+        await apiResetPassword({ token: resetToken, newPassword });
+      }
       setResetDone(true);
       toastSuccess('Password updated — please sign in');
     } catch (err) {
@@ -74,7 +94,7 @@ export function AuthRecoveryPage() {
           <ArrowLeft className="w-3.5 h-3.5" /> Back to sign in
         </Link>
 
-        {resetToken ? (
+        {resetToken || recoverySession ? (
           <>
             <div>
               <h1 className="text-base font-bold text-stone-900 dark:text-stone-100">

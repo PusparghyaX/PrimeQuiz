@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { requireTeacherAuth } from '../auth/firebase.ts';
+import { requireTeacherAuth } from '../auth/supabase.ts';
 import {
   isPracticeAfterCloseEnabled,
   normalizeExamStatusInput,
@@ -134,7 +134,7 @@ export class TeacherConflictError extends Error {
 }
 
 /**
- * Returns the teacher row. Auto-creation is ONLY for Firebase-authenticated
+ * Returns the teacher row. Auto-creation is ONLY for Supabase-authenticated
  * users (first sync). Worker session JWTs must already have a row — the
  * auth middleware rejects them otherwise, so a deleted account can never
  * be resurrected by an old token.
@@ -150,15 +150,15 @@ async function ensureTeacherExists(
     .first<TeacherRow>();
   if (existing) return existing;
 
-  if (auth.authSource !== 'firebase') {
+  if (auth.authSource !== 'supabase') {
     throw new TeacherConflictError('Account not found — please sign in again');
   }
 
-  // Deleted-account tombstone: a still-valid Firebase token for this uid
+  // Deleted-account tombstone: a still-valid Supabase token for this user
   // must not resurrect the account.
   const tombstone = await db
-    .prepare('SELECT id FROM deleted_teachers WHERE id = ?')
-    .bind(auth.uid)
+    .prepare('SELECT id FROM deleted_teachers WHERE id = ? OR lower(email) = ?')
+    .bind(auth.supabaseUid || auth.uid, auth.email)
     .first<{ id: string }>()
     .catch(() => null);
   if (tombstone) {
@@ -166,13 +166,15 @@ async function ensureTeacherExists(
   }
 
   const byEmail = await db
-    .prepare('SELECT id FROM teachers WHERE email = ?')
+    .prepare(
+      'SELECT id, email, name, institute_name, created_at FROM teachers WHERE lower(email) = ?'
+    )
     .bind(auth.email)
-    .first<{ id: string }>();
+    .first<TeacherRow>();
   if (byEmail) {
-    throw new TeacherConflictError(
-      'An account with this email already exists. Sign in with your password instead.'
-    );
+    // Existing (pre-Supabase) account with the same email: link to it so
+    // the teacher keeps their batches, exams and results.
+    return byEmail;
   }
 
   const now = Date.now();
@@ -191,9 +193,14 @@ async function ensureTeacherExists(
         .bind(auth.uid)
         .first<TeacherRow>();
       if (raced) return raced;
-      throw new TeacherConflictError(
-        'An account with this email already exists. Sign in with your password instead.'
-      );
+      const racedByEmail = await db
+        .prepare(
+          'SELECT id, email, name, institute_name, created_at FROM teachers WHERE lower(email) = ?'
+        )
+        .bind(auth.email)
+        .first<TeacherRow>();
+      if (racedByEmail) return racedByEmail;
+      throw new TeacherConflictError('Could not create your teacher account. Please try again.');
     }
     throw err;
   }
@@ -237,7 +244,7 @@ teacherRoutes.post('/sync-profile', async (c) => {
         : teacher.institute_name;
 
     await c.env.DB.prepare('UPDATE teachers SET name = ?, institute_name = ? WHERE id = ?')
-      .bind(nextName, nextInst, auth.uid)
+      .bind(nextName, nextInst, teacher.id)
       .run();
 
     return c.json({
@@ -1714,7 +1721,7 @@ teacherRoutes.delete('/account', async (c) => {
     .run();
   await c.env.DB.prepare('DELETE FROM batches WHERE teacher_id = ?').bind(auth.uid).run();
   await c.env.DB.prepare('DELETE FROM teachers WHERE id = ?').bind(auth.uid).run();
-  // Tombstone so a still-valid Firebase token cannot resurrect the account.
+  // Tombstone so a still-valid Supabase token cannot resurrect the account.
   await c.env.DB.prepare(
     'INSERT OR IGNORE INTO deleted_teachers (id, email, deleted_at) VALUES (?, ?, ?)'
   )

@@ -24,10 +24,10 @@ export function ThemeToggleButton({ className = '' }: { className?: string }) {
       onClick={() => cycle()}
       aria-label={nextHint}
       title={nextHint}
-      className={`h-8 w-8 sm:w-auto sm:px-2.5 rounded-full border border-stone-200/80 dark:border-stone-700/80 bg-stone-50/90 dark:bg-[#1A1E26]/80 hover:bg-stone-100 dark:hover:bg-stone-800 inline-flex items-center justify-center gap-1.5 text-stone-600 dark:text-stone-300 transition-colors active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/40 ${className}`}
+      className={`h-8 px-2.5 rounded-xl border border-stone-200/80 dark:border-stone-700/80 bg-white/75 dark:bg-[#1A1E26]/80 hover:bg-white dark:hover:bg-stone-800 inline-flex items-center justify-center gap-1.5 text-stone-600 dark:text-stone-300 transition-colors active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600/40 ${className}`}
     >
       <AnimatedThemeIcon mode={mode} className="w-3.5 h-3.5 shrink-0" />
-      <span className="text-[11px] font-semibold hidden lg:inline whitespace-nowrap">
+      <span className="text-[11px] font-semibold hidden sm:inline whitespace-nowrap">
         {MODE_LABELS[mode]}
       </span>
     </button>
