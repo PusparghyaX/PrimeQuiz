@@ -9,43 +9,16 @@ export interface InlineKeyboardButton {
 
 export type InlineKeyboard = InlineKeyboardButton[][];
 
-/** Button in the persistent reply keyboard below the message input. */
-export interface ReplyKeyboardButton {
-  text: string;
-  web_app: { url: string };
+/** Tells Telegram to hide any reply keyboard shown to this user. */
+export interface RemoveKeyboardMarkup {
+  remove_keyboard: true;
 }
 
-export interface ReplyKeyboardMarkup {
-  keyboard: ReplyKeyboardButton[][];
-  resize_keyboard: true;
-  is_persistent: true;
-}
+export const REMOVE_KEYBOARD: RemoveKeyboardMarkup = { remove_keyboard: true };
 
 export function studentAppUrl(env: Pick<WorkerEnv, 'STUDENT_APP_URL'>): string {
   const raw = (env.STUDENT_APP_URL || DEFAULT_STUDENT_APP_URL).trim();
   return raw.replace(/\/+$/, '') || DEFAULT_STUDENT_APP_URL;
-}
-
-/**
- * Main menu as a persistent reply keyboard (buttons below the message
- * input, always visible), not inline buttons under a message.
- */
-export function buildMainKeyboard(baseUrl: string): ReplyKeyboardMarkup {
-  const base = baseUrl.replace(/\/+$/, '');
-  return {
-    keyboard: [
-      [
-        { text: 'Open App', web_app: { url: `${base}/?tab=home` } },
-        { text: 'All Exams', web_app: { url: `${base}/?tab=exams` } },
-      ],
-      [
-        { text: 'Results', web_app: { url: `${base}/?tab=results` } },
-        { text: 'Leaderboard', web_app: { url: `${base}/?tab=leaderboard` } },
-      ],
-    ],
-    resize_keyboard: true,
-    is_persistent: true,
-  };
 }
 
 export function buildOpenExamKeyboard(baseUrl: string, publicCode: string): InlineKeyboard {
@@ -73,7 +46,8 @@ export interface TelegramUpdate {
 export interface BotReply {
   chatId: string;
   text: string;
-  keyboard: ReplyKeyboardMarkup;
+  /** Always removes the old reply keyboard so existing users lose it. */
+  replyMarkup: RemoveKeyboardMarkup;
 }
 
 const WELCOME_TEXT = [
@@ -81,7 +55,7 @@ const WELCOME_TEXT = [
   '',
   'Give exams, see your result right after submitting, and check your rank after the exam ends.',
   '',
-  'Tap a button below to open the app.',
+  'Tap "Open PrimeQuiz" below to open the app.',
 ].join('\n');
 
 const HELP_TEXT = [
@@ -90,7 +64,7 @@ const HELP_TEXT = [
   '/start — Open PrimeQuiz',
   '/help — Show this help',
   '',
-  'Use the buttons below to open Home, All Exams, Results or Leaderboard.',
+  'Tap "Open PrimeQuiz" below to open the app.',
 ].join('\n');
 
 /** Extracts a bot command like "/start" from "/start@PrimeQuiz_Bot payload". */
@@ -107,33 +81,30 @@ export function parseBotCommand(text: string | undefined | null): string | null 
  * Builds the reply for an incoming Telegram update, or null when the update
  * needs no reply (e.g. no chat id, or a message from another bot).
  */
-export function buildBotReply(
-  update: TelegramUpdate,
-  env: Pick<WorkerEnv, 'STUDENT_APP_URL'>
-): BotReply | null {
+export function buildBotReply(update: TelegramUpdate): BotReply | null {
   const message = update.message || update.edited_message;
   const chatId = message?.chat?.id;
   if (chatId === undefined || chatId === null || message?.from?.is_bot) return null;
 
-  const keyboard = buildMainKeyboard(studentAppUrl(env));
+  const replyMarkup = REMOVE_KEYBOARD;
   const command = parseBotCommand(message?.text);
 
   if (command === '/start' || command === '/app' || command === '/home') {
-    return { chatId: String(chatId), text: WELCOME_TEXT, keyboard };
+    return { chatId: String(chatId), text: WELCOME_TEXT, replyMarkup };
   }
   if (command === '/help') {
-    return { chatId: String(chatId), text: HELP_TEXT, keyboard };
+    return { chatId: String(chatId), text: HELP_TEXT, replyMarkup };
   }
   if (command) {
     return {
       chatId: String(chatId),
       text: `I don't know that command yet.\n\n${HELP_TEXT}`,
-      keyboard,
+      replyMarkup,
     };
   }
   // Plain text message: point the student at the app instead of staying silent.
   if (message?.text) {
-    return { chatId: String(chatId), text: HELP_TEXT, keyboard };
+    return { chatId: String(chatId), text: HELP_TEXT, replyMarkup };
   }
   return null;
 }
@@ -151,8 +122,8 @@ export async function sendTelegramMessage(params: {
   botToken: string;
   chatId: string;
   text: string;
-  /** InlineKeyboard (array) for contextual buttons, or ReplyKeyboardMarkup for the persistent menu. */
-  keyboard?: InlineKeyboard | ReplyKeyboardMarkup;
+  /** InlineKeyboard (array) for contextual buttons, or REMOVE_KEYBOARD to hide the reply keyboard. */
+  keyboard?: InlineKeyboard | RemoveKeyboardMarkup;
   parseMode?: 'HTML';
   fetchFn?: FetchFn;
 }): Promise<SendMessageResult> {

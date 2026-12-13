@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildBotReply,
-  buildMainKeyboard,
+  REMOVE_KEYBOARD,
   buildOpenExamKeyboard,
   parseBotCommand,
   sendTelegramMessage,
@@ -24,27 +24,7 @@ import type { D1Database, WorkerEnv } from '../types.ts';
 
 const env = { STUDENT_APP_URL: 'https://primequiz-student.pages.dev' };
 
-test('bot keyboard is persistent 2x2 reply keyboard with web_app buttons opening the right tabs', () => {
-  const kb = buildMainKeyboard(env.STUDENT_APP_URL);
-  assert.equal(kb.resize_keyboard, true);
-  assert.equal(kb.is_persistent, true);
-  assert.equal(kb.keyboard.length, 2);
-  assert.deepEqual(
-    kb.keyboard.flat().map((b) => b.text),
-    ['Open App', 'All Exams', 'Results', 'Leaderboard']
-  );
-  assert.deepEqual(
-    kb.keyboard.flat().map((b) => b.web_app.url),
-    [
-      'https://primequiz-student.pages.dev/?tab=home',
-      'https://primequiz-student.pages.dev/?tab=exams',
-      'https://primequiz-student.pages.dev/?tab=results',
-      'https://primequiz-student.pages.dev/?tab=leaderboard',
-    ]
-  );
-});
-
-test('sendTelegramMessage sends reply keyboard vs inline keyboard shapes', async () => {
+test('sendTelegramMessage sends remove_keyboard vs inline keyboard shapes', async () => {
   const bodies: Array<{ reply_markup?: Record<string, unknown> }> = [];
   const fetchFn = (async (_url: string, init?: RequestInit) => {
     bodies.push(JSON.parse(String(init?.body || '{}')));
@@ -55,17 +35,19 @@ test('sendTelegramMessage sends reply keyboard vs inline keyboard shapes', async
     botToken: 'test-token',
     chatId: '42',
     text: 'hi',
-    keyboard: buildMainKeyboard(env.STUDENT_APP_URL),
+    keyboard: REMOVE_KEYBOARD,
     fetchFn,
   });
-  assert.ok(bodies[0].reply_markup);
-  assert.equal('inline_keyboard' in bodies[0].reply_markup, false);
-  assert.equal(bodies[0].reply_markup.resize_keyboard, true);
-  assert.equal(bodies[0].reply_markup.is_persistent, true);
-  assert.equal(
-    (bodies[0].reply_markup.keyboard as unknown[][]).flat().length,
-    4
-  );
+  assert.deepEqual(bodies[0].reply_markup, { remove_keyboard: true });
+
+  // No keyboard at all: no reply_markup field.
+  await sendTelegramMessage({
+    botToken: 'test-token',
+    chatId: '42',
+    text: 'plain',
+    fetchFn,
+  });
+  assert.equal(bodies[1].reply_markup, undefined);
 
   // Contextual Open Exam stays inline.
   await sendTelegramMessage({
@@ -75,43 +57,40 @@ test('sendTelegramMessage sends reply keyboard vs inline keyboard shapes', async
     keyboard: buildOpenExamKeyboard(env.STUDENT_APP_URL, 'ABC12345'),
     fetchFn,
   });
-  assert.ok(bodies[1].reply_markup);
-  assert.equal('keyboard' in bodies[1].reply_markup, false);
-  const inline = bodies[1].reply_markup.inline_keyboard as Array<
+  assert.ok(bodies[2].reply_markup);
+  assert.equal('keyboard' in bodies[2].reply_markup, false);
+  const inline = bodies[2].reply_markup.inline_keyboard as Array<
     Array<{ text: string; web_app: { url: string } }>
   >;
   assert.equal(inline[0][0].text, 'Open Exam');
   assert.match(inline[0][0].web_app.url, /exam=ABC12345/);
 });
 
-test('/start and /help reply with welcome/help + keyboard', () => {
-  const start = buildBotReply(
-    { message: { text: '/start', chat: { id: 42 }, from: { id: 42 } } },
-    env
-  );
+test('/start and /help reply with welcome/help + remove_keyboard', () => {
+  const start = buildBotReply({
+    message: { text: '/start', chat: { id: 42 }, from: { id: 42 } },
+  });
   assert.ok(start);
   assert.equal(start.chatId, '42');
   assert.match(start.text, /Welcome to PrimeQuiz/);
-  assert.equal(start.keyboard.keyboard.flat().length, 4);
-  assert.equal(start.keyboard.is_persistent, true);
+  assert.deepEqual(start.replyMarkup, { remove_keyboard: true });
+  assert.match(start.text, /Open PrimeQuiz/);
 
-  const help = buildBotReply(
-    { message: { text: '/help@PrimeQuiz_Bot', chat: { id: 42 }, from: { id: 42 } } },
-    env
-  );
+  const help = buildBotReply({
+    message: { text: '/help@PrimeQuiz_Bot', chat: { id: 42 }, from: { id: 42 } },
+  });
   assert.ok(help);
   assert.match(help.text, /\/start/);
 
-  const unknown = buildBotReply(
-    { message: { text: '/whatever', chat: { id: 42 }, from: { id: 42 } } },
-    env
-  );
+  const unknown = buildBotReply({
+    message: { text: '/whatever', chat: { id: 42 }, from: { id: 42 } },
+  });
   assert.ok(unknown);
   assert.match(unknown.text, /don't know that command/);
 
   assert.equal(parseBotCommand('hello'), null);
   assert.equal(parseBotCommand('/start exam_ABC'), '/start');
-  assert.equal(buildBotReply({ message: { text: '/start' } }, env), null);
+  assert.equal(buildBotReply({ message: { text: '/start' } }), null);
 });
 
 const NOW = 1_800_000_000_000;
@@ -309,7 +288,7 @@ test('telegram receipt shows score, hides rank while rank is pending', async () 
   const originalFetch = globalThis.fetch;
   const bodies: Array<{
     text: string;
-    reply_markup?: { keyboard?: unknown[][]; inline_keyboard?: unknown; is_persistent?: boolean };
+    reply_markup?: unknown;
   }> = [];
   globalThis.fetch = (async (_url: string, init?: RequestInit) => {
     bodies.push(JSON.parse(String(init?.body || '{}')));
@@ -338,10 +317,8 @@ test('telegram receipt shows score, hides rank while rank is pending', async () 
     assert.match(bodies[0].text, /Score: <b>36 \/ 40<\/b>/);
     assert.match(bodies[0].text, /Rank will be published after the exam ends/);
     assert.doesNotMatch(bodies[0].text, /Rank: <b>/);
-    // Receipt carries the persistent reply keyboard, not inline buttons.
-    assert.equal(bodies[0].reply_markup?.inline_keyboard, undefined);
-    assert.equal(bodies[0].reply_markup?.is_persistent, true);
-    assert.equal(bodies[0].reply_markup?.keyboard?.flat().length, 4);
+    // Receipt carries no keyboard at all.
+    assert.equal(bodies[0].reply_markup, undefined);
 
     await sendTelegramResultReceipt({ ...base, rankPublished: true });
     assert.match(bodies[1].text, /Score:/);

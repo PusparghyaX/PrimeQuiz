@@ -1,4 +1,3 @@
-import { buildMainKeyboard, DEFAULT_STUDENT_APP_URL } from './telegramBot.ts';
 import { formatExamEndTime } from './examLiveNotify.ts';
 
 function escapeHtml(text: string): string {
@@ -67,7 +66,6 @@ export async function sendTelegramResultReceipt(
         text: lines.join('\n'),
         parse_mode: 'HTML',
         disable_web_page_preview: true,
-        reply_markup: buildMainKeyboard(DEFAULT_STUDENT_APP_URL),
       }),
     });
     return res.ok;

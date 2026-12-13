@@ -1,11 +1,6 @@
 import type { ExamRow, WorkerEnv } from '../types.ts';
 import { isExamCompleted } from './schedule.ts';
-import {
-  buildMainKeyboard,
-  sendTelegramMessage,
-  studentAppUrl,
-  type FetchFn,
-} from './telegramBot.ts';
+import { sendTelegramMessage, type FetchFn } from './telegramBot.ts';
 
 export type RankExamCandidate = Pick<
   ExamRow,
@@ -32,7 +27,7 @@ export function buildRankPublishedMessage(exam: RankExamCandidate): string {
     '',
     exam.title,
     '',
-    'Your rank and the leaderboard are now available. Tap below to view.',
+    'Your rank and the leaderboard are now available in PrimeQuiz.',
   ].join('\n');
 }
 
@@ -72,7 +67,6 @@ async function notifyOneExam(
     .bind(exam.id)
     .all<{ student_tg_id: string }>();
 
-  const keyboard = buildMainKeyboard(studentAppUrl(env));
   const text = buildRankPublishedMessage(exam);
   let sent = 0;
   let blocked = 0;
@@ -87,7 +81,6 @@ async function notifyOneExam(
           botToken: env.BOT_TOKEN || '',
           chatId,
           text,
-          keyboard,
           fetchFn,
         })
       )

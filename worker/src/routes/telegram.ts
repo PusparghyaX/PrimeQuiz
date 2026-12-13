@@ -45,14 +45,14 @@ telegramRoutes.post('/webhook', async (c) => {
     return c.json({ ok: true }); // ack malformed updates so Telegram stops retrying
   }
 
-  const reply = buildBotReply(update, c.env);
+  const reply = buildBotReply(update);
   if (reply && c.env.BOT_TOKEN) {
     // Reply in waitUntil so Telegram gets a fast 200 either way.
     const send = sendTelegramMessage({
       botToken: c.env.BOT_TOKEN,
       chatId: reply.chatId,
       text: reply.text,
-      keyboard: reply.keyboard,
+      keyboard: reply.replyMarkup,
     });
     try {
       c.executionCtx.waitUntil(send);
