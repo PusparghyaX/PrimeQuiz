@@ -9,23 +9,43 @@ export interface InlineKeyboardButton {
 
 export type InlineKeyboard = InlineKeyboardButton[][];
 
+/** Button in the persistent reply keyboard below the message input. */
+export interface ReplyKeyboardButton {
+  text: string;
+  web_app: { url: string };
+}
+
+export interface ReplyKeyboardMarkup {
+  keyboard: ReplyKeyboardButton[][];
+  resize_keyboard: true;
+  is_persistent: true;
+}
+
 export function studentAppUrl(env: Pick<WorkerEnv, 'STUDENT_APP_URL'>): string {
   const raw = (env.STUDENT_APP_URL || DEFAULT_STUDENT_APP_URL).trim();
   return raw.replace(/\/+$/, '') || DEFAULT_STUDENT_APP_URL;
 }
 
-export function buildMainKeyboard(baseUrl: string): InlineKeyboard {
+/**
+ * Main menu as a persistent reply keyboard (buttons below the message
+ * input, always visible), not inline buttons under a message.
+ */
+export function buildMainKeyboard(baseUrl: string): ReplyKeyboardMarkup {
   const base = baseUrl.replace(/\/+$/, '');
-  return [
-    [
-      { text: 'Open App', web_app: { url: `${base}/?tab=home` } },
-      { text: 'All Exams', web_app: { url: `${base}/?tab=exams` } },
+  return {
+    keyboard: [
+      [
+        { text: 'Open App', web_app: { url: `${base}/?tab=home` } },
+        { text: 'All Exams', web_app: { url: `${base}/?tab=exams` } },
+      ],
+      [
+        { text: 'Results', web_app: { url: `${base}/?tab=results` } },
+        { text: 'Leaderboard', web_app: { url: `${base}/?tab=leaderboard` } },
+      ],
     ],
-    [
-      { text: 'Results', web_app: { url: `${base}/?tab=results` } },
-      { text: 'Leaderboard', web_app: { url: `${base}/?tab=leaderboard` } },
-    ],
-  ];
+    resize_keyboard: true,
+    is_persistent: true,
+  };
 }
 
 export function buildOpenExamKeyboard(baseUrl: string, publicCode: string): InlineKeyboard {
@@ -53,7 +73,7 @@ export interface TelegramUpdate {
 export interface BotReply {
   chatId: string;
   text: string;
-  keyboard: InlineKeyboard;
+  keyboard: ReplyKeyboardMarkup;
 }
 
 const WELCOME_TEXT = [
@@ -131,7 +151,8 @@ export async function sendTelegramMessage(params: {
   botToken: string;
   chatId: string;
   text: string;
-  keyboard?: InlineKeyboard;
+  /** InlineKeyboard (array) for contextual buttons, or ReplyKeyboardMarkup for the persistent menu. */
+  keyboard?: InlineKeyboard | ReplyKeyboardMarkup;
   parseMode?: 'HTML';
   fetchFn?: FetchFn;
 }): Promise<SendMessageResult> {
@@ -149,7 +170,13 @@ export async function sendTelegramMessage(params: {
         text,
         ...(parseMode ? { parse_mode: parseMode } : {}),
         disable_web_page_preview: true,
-        ...(keyboard ? { reply_markup: { inline_keyboard: keyboard } } : {}),
+        ...(keyboard
+          ? {
+              reply_markup: Array.isArray(keyboard)
+                ? { inline_keyboard: keyboard }
+                : keyboard,
+            }
+          : {}),
       }),
     });
     return { ok: res.ok, status: res.status, blocked: res.status === 403 || res.status === 400 };

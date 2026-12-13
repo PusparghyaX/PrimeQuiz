@@ -73,7 +73,7 @@ export async function sendTelegramResultReceipt(
         text: lines.join('\n'),
         parse_mode: 'HTML',
         disable_web_page_preview: true,
-        reply_markup: { inline_keyboard: buildMainKeyboard(DEFAULT_STUDENT_APP_URL) },
+        reply_markup: buildMainKeyboard(DEFAULT_STUDENT_APP_URL),
       }),
     });
     return res.ok;

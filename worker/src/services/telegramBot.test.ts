@@ -3,7 +3,9 @@ import test from 'node:test';
 import {
   buildBotReply,
   buildMainKeyboard,
+  buildOpenExamKeyboard,
   parseBotCommand,
+  sendTelegramMessage,
 } from './telegramBot.ts';
 import {
   buildExamLiveMessage,
@@ -22,15 +24,17 @@ import type { D1Database, WorkerEnv } from '../types.ts';
 
 const env = { STUDENT_APP_URL: 'https://primequiz-student.pages.dev' };
 
-test('bot keyboard is 2x2 web_app buttons opening the right tabs', () => {
+test('bot keyboard is persistent 2x2 reply keyboard with web_app buttons opening the right tabs', () => {
   const kb = buildMainKeyboard(env.STUDENT_APP_URL);
-  assert.equal(kb.length, 2);
+  assert.equal(kb.resize_keyboard, true);
+  assert.equal(kb.is_persistent, true);
+  assert.equal(kb.keyboard.length, 2);
   assert.deepEqual(
-    kb.flat().map((b) => b.text),
+    kb.keyboard.flat().map((b) => b.text),
     ['Open App', 'All Exams', 'Results', 'Leaderboard']
   );
   assert.deepEqual(
-    kb.flat().map((b) => b.web_app.url),
+    kb.keyboard.flat().map((b) => b.web_app.url),
     [
       'https://primequiz-student.pages.dev/?tab=home',
       'https://primequiz-student.pages.dev/?tab=exams',
@@ -38,6 +42,46 @@ test('bot keyboard is 2x2 web_app buttons opening the right tabs', () => {
       'https://primequiz-student.pages.dev/?tab=leaderboard',
     ]
   );
+});
+
+test('sendTelegramMessage sends reply keyboard vs inline keyboard shapes', async () => {
+  const bodies: Array<{ reply_markup?: Record<string, unknown> }> = [];
+  const fetchFn = (async (_url: string, init?: RequestInit) => {
+    bodies.push(JSON.parse(String(init?.body || '{}')));
+    return new Response('{}', { status: 200 });
+  }) as typeof fetch;
+
+  await sendTelegramMessage({
+    botToken: 'test-token',
+    chatId: '42',
+    text: 'hi',
+    keyboard: buildMainKeyboard(env.STUDENT_APP_URL),
+    fetchFn,
+  });
+  assert.ok(bodies[0].reply_markup);
+  assert.equal('inline_keyboard' in bodies[0].reply_markup, false);
+  assert.equal(bodies[0].reply_markup.resize_keyboard, true);
+  assert.equal(bodies[0].reply_markup.is_persistent, true);
+  assert.equal(
+    (bodies[0].reply_markup.keyboard as unknown[][]).flat().length,
+    4
+  );
+
+  // Contextual Open Exam stays inline.
+  await sendTelegramMessage({
+    botToken: 'test-token',
+    chatId: '42',
+    text: 'live',
+    keyboard: buildOpenExamKeyboard(env.STUDENT_APP_URL, 'ABC12345'),
+    fetchFn,
+  });
+  assert.ok(bodies[1].reply_markup);
+  assert.equal('keyboard' in bodies[1].reply_markup, false);
+  const inline = bodies[1].reply_markup.inline_keyboard as Array<
+    Array<{ text: string; web_app: { url: string } }>
+  >;
+  assert.equal(inline[0][0].text, 'Open Exam');
+  assert.match(inline[0][0].web_app.url, /exam=ABC12345/);
 });
 
 test('/start and /help reply with welcome/help + keyboard', () => {
@@ -48,7 +92,8 @@ test('/start and /help reply with welcome/help + keyboard', () => {
   assert.ok(start);
   assert.equal(start.chatId, '42');
   assert.match(start.text, /Welcome to PrimeQuiz/);
-  assert.equal(start.keyboard.flat().length, 4);
+  assert.equal(start.keyboard.keyboard.flat().length, 4);
+  assert.equal(start.keyboard.is_persistent, true);
 
   const help = buildBotReply(
     { message: { text: '/help@PrimeQuiz_Bot', chat: { id: 42 }, from: { id: 42 } } },
@@ -262,9 +307,12 @@ test('notifyPublishedResults claims once and messages submitted tg students', as
 
 test('telegram receipt hides score while result is pending', async () => {
   const originalFetch = globalThis.fetch;
-  const bodies: Array<{ text: string }> = [];
+  const bodies: Array<{
+    text: string;
+    reply_markup?: { keyboard?: unknown[][]; inline_keyboard?: unknown; is_persistent?: boolean };
+  }> = [];
   globalThis.fetch = (async (_url: string, init?: RequestInit) => {
-    bodies.push(JSON.parse(String(init?.body || '{}')) as { text: string });
+    bodies.push(JSON.parse(String(init?.body || '{}')));
     return new Response('{}', { status: 200 });
   }) as typeof fetch;
   try {
@@ -289,6 +337,10 @@ test('telegram receipt hides score while result is pending', async () => {
     });
     assert.match(bodies[0].text, /Result will be published after the exam ends/);
     assert.doesNotMatch(bodies[0].text, /Score:|Rank:|36/);
+    // Receipt carries the persistent reply keyboard, not inline buttons.
+    assert.equal(bodies[0].reply_markup?.inline_keyboard, undefined);
+    assert.equal(bodies[0].reply_markup?.is_persistent, true);
+    assert.equal(bodies[0].reply_markup?.keyboard?.flat().length, 4);
 
     await sendTelegramResultReceipt({ ...base, resultPublished: true });
     assert.match(bodies[1].text, /Score:/);
