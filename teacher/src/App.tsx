@@ -19,6 +19,7 @@ import {
   subscribeFirebaseAuth,
 } from './firebase';
 import { toastError } from './lib/notify';
+import { loadWorkspaceCache, saveWorkspaceCache } from './lib/workspaceCache';
 import { initTheme } from './lib/theme';
 import {
   loadAuthRecoveryPage,
@@ -82,15 +83,24 @@ function AuthenticatedWorkspace({
   onTeacherChange: (t: TeacherProfile) => void;
   onLogout: () => void;
 }) {
-  const [batches, setBatches] = useState<Batch[]>([]);
-  const [exams, setExams] = useState<Exam[]>([]);
-  const [overview, setOverview] = useState<OverviewResponse | null>(null);
+  // Cache-first (stale-while-revalidate): render last saved data instantly
+  // on open, refresh in the background below and swap in fresh data.
+  // Cache is keyed by teacher id, so another account never sees it.
+  const [initialCache] = useState(() => loadWorkspaceCache(teacher.id));
+  const [batches, setBatches] = useState<Batch[]>(initialCache?.batches ?? []);
+  const [exams, setExams] = useState<Exam[]>(initialCache?.exams ?? []);
+  const [overview, setOverview] = useState<OverviewResponse | null>(
+    initialCache?.overview ?? null
+  );
   // Which batch the loaded overview belongs to: after a batch switch the
   // previous batch's analytics must not show under the new batch while
   // the refetch is in flight.
-  const [overviewBatchId, setOverviewBatchId] = useState<string | null>(null);
+  const [overviewBatchId, setOverviewBatchId] = useState<string | null>(
+    initialCache ? initialCache.overviewBatchId : null
+  );
   const [activeBatchId, setActiveBatchId] = useState('');
-  const [loading, setLoading] = useState(true);
+  // Skeleton only on first-ever load; with a cache the old data shows.
+  const [loading, setLoading] = useState(!initialCache);
   const [loadError, setLoadError] = useState('');
   // Latest callbacks in refs: loadWorkspace must keep a stable identity.
   // Previously a new onLogout prop on every App render recreated
@@ -99,11 +109,15 @@ function AuthenticatedWorkspace({
   // while the overview arrived. That was the intermittent empty dashboard.
   const onLogoutRef = useRef(onLogout);
   onLogoutRef.current = onLogout;
+  const batchesRef = useRef(batches);
+  batchesRef.current = batches;
+  const examsRef = useRef(exams);
+  examsRef.current = exams;
 
   const loadSeqRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
 
-  const hasLoadedRef = useRef(false);
+  const hasLoadedRef = useRef(Boolean(initialCache));
   const loadWorkspace = useCallback(async (overviewOnly = false) => {
     const seq = ++loadSeqRef.current;
     loadAbortRef.current?.abort();
@@ -123,6 +137,13 @@ function AuthenticatedWorkspace({
         setOverview(overviewRes);
         setOverviewBatchId(activeBatchId);
         setLoadError('');
+        saveWorkspaceCache({
+          teacherId: teacher.id,
+          batches: batchesRef.current,
+          exams: examsRef.current,
+          overview: overviewRes,
+          overviewBatchId: activeBatchId,
+        });
         return;
       }
       const [batchesRes, examsRes, overviewRes] = await Promise.all([
@@ -142,6 +163,13 @@ function AuthenticatedWorkspace({
       setOverviewBatchId(activeBatchId);
       setLoadError('');
       hasLoadedRef.current = true;
+      saveWorkspaceCache({
+        teacherId: teacher.id,
+        batches: nextBatches,
+        exams: examsRes.exams || [],
+        overview: overviewRes,
+        overviewBatchId: activeBatchId,
+      });
       // A stale batch filter (deleted batch / other account) must not hide
       // every exam behind an empty list.
       if (activeBatchId && !nextBatches.some((b) => b.id === activeBatchId)) {
@@ -158,14 +186,19 @@ function AuthenticatedWorkspace({
       // Never present a failed fetch as "No exams": keep an explicit
       // error state with retry until a load succeeds.
       const message = err instanceof Error ? err.message : 'Failed to load dashboard';
-      // Always surface with Retry: after a batch switch the previous
-      // overview is hidden, so a toast alone would leave a skeleton.
-      setLoadError(message);
-      toastError(message);
+      // Background refresh failed but cached/previous data is on screen:
+      // keep showing it (never fake-empty), just toast. The error banner
+      // with Retry is only for when there is nothing to show.
+      if (hasLoadedRef.current) {
+        toastError(message);
+      } else {
+        setLoadError(message);
+        toastError(message);
+      }
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
     }
-  }, [activeBatchId]);
+  }, [activeBatchId, teacher.id]);
 
   useEffect(() => {
     prefetchAllRoutesOnIdle();
@@ -240,6 +273,7 @@ function AuthenticatedWorkspace({
           path="/results"
           element={
             <ResultsPage
+              teacherId={teacher.id}
               loading={loading}
               exams={exams}
               activeBatchId={activeBatchId}

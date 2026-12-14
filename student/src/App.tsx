@@ -3,7 +3,10 @@ import { motion, MotionConfig } from 'motion/react';
 import {
   ApiError,
   clearStudentClientId,
+  examsFromFeed,
   getBookmarkedQuestionIds,
+  getCachedStudentFeed,
+  getCachedStudentResults,
   getExamMeta,
   getTelegramContext,
   listExams,
@@ -103,7 +106,19 @@ function pushUrlSilently(path: string) {
 }
 
 export default function App() {
-  const [booting, setBooting] = useState(true);
+  // Cache-first (stale-while-revalidate): render last saved feed/results
+  // instantly on open; the boot effect refreshes in the background and
+  // swaps in fresh data. Boot screen only on first-ever load (or when a
+  // direct link must be resolved before showing anything).
+  const [initialFeedCache] = useState(() => getCachedStudentFeed());
+  const [initialResultsCache] = useState(() => getCachedStudentResults());
+  const hasCache = Boolean(
+    initialFeedCache &&
+      (initialFeedCache.batches.length > 0 ||
+        initialFeedCache.attemptedExams.length > 0 ||
+        initialResultsCache.length > 0)
+  );
+  const [booting, setBooting] = useState(!hasCache);
   const [bootStatus, setBootStatus] = useState('Preparing your assessments...');
   const [screen, setScreen] = useState<AppScreen>('home');
   const [activeTab, setActiveTab] = useState<NavigationTab>('home');
@@ -111,13 +126,15 @@ export default function App() {
   const [hasTelegramInitData, setHasTelegramInitData] = useState(false);
   const [forceTelegramGate, setForceTelegramGate] = useState(false);
 
-  const [batches, setBatches] = useState<EnrolledBatchFeed[]>([]);
+  const [batches, setBatches] = useState<EnrolledBatchFeed[]>(initialFeedCache?.batches ?? []);
   const [selectedBatchId, setSelectedBatchId] = useState<string>('');
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [pendingBatchCode, setPendingBatchCode] = useState<string | null>(null);
 
-  const [exams, setExams] = useState<ExamMeta[]>([]);
-  const [results, setResults] = useState<AttemptResultRecord[]>([]);
+  const [exams, setExams] = useState<ExamMeta[]>(() =>
+    initialFeedCache ? examsFromFeed(initialFeedCache) : []
+  );
+  const [results, setResults] = useState<AttemptResultRecord[]>(initialResultsCache);
   const [savedAttempts, setSavedAttempts] = useState<LocalAttemptState[]>([]);
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => getBookmarkedQuestionIds());
 
@@ -314,6 +331,11 @@ export default function App() {
       setBootStatus(`Welcome back, ${tgCtx.user.first_name}...`);
     }
 
+    // Direct links (exam/batch/result) resolve before revealing the
+    // portal; plain opens with a cache paint instantly and refresh behind.
+    if (target.examCode || target.batchCode || target.attemptId) {
+      setBooting(true);
+    }
     let mounted = true;
     const bootSeq = ++feedSeqRef.current;
     (async () => {
@@ -328,10 +350,13 @@ export default function App() {
         const studentFeed =
           batchesRes.status === 'fulfilled'
             ? batchesRes.value
-            : { batches: [], attemptedExams: [] };
+            : // Refresh failed: keep showing cached feed, never fake-empty.
+              (initialFeedCache ?? { batches: [], attemptedExams: [] });
         const batchFeeds = studentFeed.batches;
         const allResults =
-          resultsRes.status === 'fulfilled' ? resultsRes.value : [];
+          resultsRes.status === 'fulfilled'
+            ? resultsRes.value
+            : initialResultsCache;
         const bootErrors: string[] = [];
         if (batchesRes.status === 'rejected') {
           bootErrors.push(
@@ -863,6 +888,7 @@ export default function App() {
       localStorage.removeItem('qb_student_results_v2');
       localStorage.removeItem('qb_student_bookmarks_v2');
       localStorage.removeItem('qb_student_batches_v1');
+      localStorage.removeItem('qb_student_feed_cache_v1');
       localStorage.removeItem('qb_student_identity_v1');
       localStorage.removeItem('qb_last_name');
       localStorage.removeItem('qb_last_roll');

@@ -27,6 +27,7 @@ import { computePassRate, computeScoreBuckets } from '../lib/analytics';
 import { buildCsv } from '../lib/csv';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import { formatDuration } from '../lib/time';
+import { loadCachedExamResults, saveCachedExamResults } from '../lib/workspaceCache';
 import { btnD, btnS, card } from '../styles/ui';
 import type {
   AttemptSummary,
@@ -37,13 +38,14 @@ import type {
 } from '../types';
 
 interface ResultsPageProps {
+  teacherId: string;
   loading?: boolean;
   exams: Exam[];
   activeBatchId: string;
   onRefresh: () => void;
 }
 
-export function ResultsPage({ loading: workspaceLoading = false, exams, activeBatchId, onRefresh }: ResultsPageProps) {
+export function ResultsPage({ teacherId, loading: workspaceLoading = false, exams, activeBatchId, onRefresh }: ResultsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedExamId, setSelectedExamId] = useState<string>(
     () => searchParams.get('examId') || ''
@@ -93,10 +95,17 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
     }
     const controller = new AbortController();
     loadAbortRef.current = controller;
-    // Keep previous data visible during a refetch of the same exam (no
-    // skeleton flash); when switching exams the stale data is hidden by
-    // the loadedExamId checks below until the new data arrives.
-    setLoading(true);
+    // Cache-first: show this exam's last saved results instantly, then
+    // refresh in the background. Skeleton only when no cache exists.
+    const cached = loadCachedExamResults(teacherId, examId);
+    if (cached) {
+      setResults(cached.results);
+      setAnalytics(cached.analytics);
+      setLoadedExamId(examId);
+      setLoadError('');
+      setLoadErrorExamId('');
+    }
+    setLoading(!cached);
     try {
       const [resData, anaData] = await Promise.all([
         apiRequest<{ results: AttemptSummary[] }>(
@@ -111,6 +120,10 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
       if (seq !== loadSeqRef.current) return;
       setResults(resData.results || []);
       setAnalytics(anaData);
+      saveCachedExamResults(teacherId, examId, {
+        results: resData.results || [],
+        analytics: anaData,
+      });
       setLoadError('');
       setLoadErrorExamId('');
       setLoadedExamId(examId);
@@ -118,8 +131,11 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
       if (seq !== loadSeqRef.current) return;
       if (err instanceof DOMException && err.name === 'AbortError') return;
       const message = err instanceof Error ? err.message : 'Failed to load results';
-      setLoadError(message);
-      setLoadErrorExamId(examId);
+      // Cached results stay on screen; banner only when nothing to show.
+      if (!loadCachedExamResults(teacherId, examId)) {
+        setLoadError(message);
+        setLoadErrorExamId(examId);
+      }
       toastError(message);
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);

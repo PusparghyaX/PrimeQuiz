@@ -1,5 +1,6 @@
 import { changePassword, getFirebaseIdToken, signOutFirebase } from './firebase';
 import type { TeacherProfile } from './types';
+import { clearTeacherDataCaches } from './lib/workspaceCache';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
 const SESSION_KEY = 'primequiz_session_jwt';
@@ -127,6 +128,10 @@ export function getCachedTeacherSession(): CachedTeacherSession | null {
 export async function clearAllAuthSessions(): Promise<void> {
   setSessionToken(null);
   setCachedTeacherSession(null);
+  // Cached dashboard/results data must not linger after logout or be
+  // visible to the next account on this device. (Notification read-state
+  // is per-teacher and intentionally kept.)
+  clearTeacherDataCaches();
   await signOutFirebase();
 }
 

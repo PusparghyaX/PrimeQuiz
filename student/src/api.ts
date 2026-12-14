@@ -24,6 +24,11 @@ import {
   resolveMediaUrl,
   sanitizeAnswers,
 } from './utils/examLogic';
+import {
+  clearStudentFeedCache,
+  loadStudentFeedCache,
+  saveStudentFeedCache,
+} from './utils/feedCache';
 
 const RESULTS_STORAGE_KEY = 'qb_student_results_v2';
 const BOOKMARKS_STORAGE_KEY = 'qb_student_bookmarks_v2';
@@ -67,6 +72,7 @@ export function clearStudentClientId(): void {
   } catch {
     // ignore storage errors
   }
+  clearStudentFeedCache();
 }
 
 /** Stored client id without creating one (null for a brand-new visitor). */
@@ -262,6 +268,11 @@ function readStoredResults(): AttemptResultRecord[] {
   } catch {
     return [];
   }
+}
+
+/** Locally stored results, for instant cache-first rendering on open. */
+export function getCachedStudentResults(): AttemptResultRecord[] {
+  return readStoredResults();
 }
 
 const MAX_STORED_RESULTS = 50;
@@ -783,6 +794,44 @@ export interface StudentFeed {
   attemptedExams: ExamMeta[];
 }
 
+/** Cache identity: Telegram user when present, else website client id. */
+function studentFeedCacheIdentity(): string {
+  const tgUser = getTelegramContext().user;
+  if (tgUser?.id) return `tg:${tgUser.id}`;
+  const clientId = peekStudentClientId();
+  return clientId ? `web:${clientId}` : '';
+}
+
+/**
+ * Last saved feed for instant rendering on open (stale-while-revalidate:
+ * caller shows this immediately, then listStudentBatches refreshes).
+ * Null on first-ever load or when the cached feed belongs to another
+ * student on this device.
+ */
+export function getCachedStudentFeed(): StudentFeed | null {
+  const cached = loadStudentFeedCache<StudentFeed>(studentFeedCacheIdentity());
+  if (!cached) return null;
+  const feed = cached.feed;
+  if (!Array.isArray(feed.batches) || !Array.isArray(feed.attemptedExams)) {
+    return null;
+  }
+  return feed;
+}
+
+/** Synchronous exam list from a feed (for cache-first rendering). */
+export function examsFromFeed(feed: StudentFeed): ExamMeta[] {
+  const byId = new Map<string, ExamMeta>();
+  for (const batchFeed of feed.batches) {
+    for (const exam of batchFeed.exams) {
+      if (!byId.has(exam.id)) byId.set(exam.id, exam);
+    }
+  }
+  for (const exam of feed.attemptedExams) {
+    if (!byId.has(exam.id)) byId.set(exam.id, exam);
+  }
+  return Array.from(byId.values());
+}
+
 export async function listStudentBatches(): Promise<StudentFeed> {
   const stored = getStoredBatchMemberships();
   const tgCtx = getTelegramContext();
@@ -842,33 +891,22 @@ export async function listStudentBatches(): Promise<StudentFeed> {
     };
   });
 
-  return {
+  const feed: StudentFeed = {
     batches,
     attemptedExams: (res.attemptedExams || []).map((e) =>
       mapWorkerExamToMeta(e, res.serverNow)
     ),
   };
+  // Save for instant cache-first rendering on next open.
+  saveStudentFeedCache(studentFeedCacheIdentity(), feed);
+  return feed;
 }
 
 // ---- Exam & Attempt APIs ----
 
 export async function listExams(preloaded?: StudentFeed): Promise<ExamMeta[]> {
   const feed = preloaded ?? (await listStudentBatches());
-  const byId = new Map<string, ExamMeta>();
-  for (const batchFeed of feed.batches) {
-    for (const exam of batchFeed.exams) {
-      if (!byId.has(exam.id)) {
-        byId.set(exam.id, exam);
-      }
-    }
-  }
-  // Attempted exams outside enrolled batches (unassigned / direct link).
-  for (const exam of feed.attemptedExams) {
-    if (!byId.has(exam.id)) {
-      byId.set(exam.id, exam);
-    }
-  }
-  return Array.from(byId.values());
+  return examsFromFeed(feed);
 }
 
 export async function getExamMeta(publicCode: string): Promise<ExamMeta | null> {

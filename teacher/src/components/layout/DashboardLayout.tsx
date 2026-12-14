@@ -3,6 +3,11 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Layers, LogOut } from 'lucide-react';
 import type { AttemptSummary, Batch, TeacherProfile } from '../../types';
 import { prefetchRoute } from '../../lib/preload';
+import {
+  loadReadNotificationIds,
+  markNotificationsRead,
+  unseenNotificationCount,
+} from '../../lib/notifications';
 import { NotifPanel } from '../NotifPanel';
 import { ThemeToggleButton } from '../ThemeToggle';
 import { CustomSelect } from '../ui/CustomSelect';
@@ -51,13 +56,47 @@ export function DashboardLayout({
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [notifOpen, setNotifOpen] = useState(false);
-  const [seenIds, setSeenIds] = useState<string[]>([]);
+  // Read state persists in localStorage per teacher: reopening the site
+  // must not show already-read notifications as unread again. Only
+  // submissions whose id is not in the stored set count as unseen.
+  const [seenIds, setSeenIds] = useState<string[]>(() =>
+    loadReadNotificationIds(teacher.id)
+  );
+  // Snapshot of the read set when the panel opens, so unread items stay
+  // highlighted inside the panel even though opening marks them read.
+  const [panelSeenIds, setPanelSeenIds] = useState<string[]>(seenIds);
+
+  useEffect(() => {
+    setSeenIds(loadReadNotificationIds(teacher.id));
+    setNotifOpen(false);
+  }, [teacher.id]);
 
   useEffect(() => {
     setNotifOpen(false);
   }, [pathname]);
 
-  const unreadCount = recentAttempts.filter((a) => !seenIds.includes(a.id)).length;
+  const unreadCount = unseenNotificationCount(recentAttempts, seenIds);
+
+  const markAllNotificationsRead = useCallback(() => {
+    setSeenIds((prev) =>
+      markNotificationsRead(
+        teacher.id,
+        prev,
+        recentAttempts.map((a) => a.id)
+      )
+    );
+  }, [teacher.id, recentAttempts]);
+
+  const toggleNotifications = () => {
+    if (!notifOpen) {
+      // Opening the panel = reading: persist current ids as read so the
+      // badge clears and stays cleared on the next visit. Notifications
+      // arriving later are not in the stored set, so they show as unseen.
+      setPanelSeenIds(seenIds);
+      markAllNotificationsRead();
+    }
+    setNotifOpen((o) => !o);
+  };
 
   const isActive = (to: string) => {
     if (to === '/') return pathname === '/';
@@ -194,7 +233,7 @@ export function DashboardLayout({
             <div className="relative">
               <button
                 type="button"
-                onClick={() => setNotifOpen((o) => !o)}
+                onClick={toggleNotifications}
                 className="relative w-11 h-11 md:w-10 md:h-10 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-control hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-700 dark:text-stone-300 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 aria-label="Notifications"
                 aria-expanded={notifOpen}
@@ -209,8 +248,8 @@ export function DashboardLayout({
               {notifOpen && (
                 <NotifPanel
                   attempts={recentAttempts}
-                  seenIds={seenIds}
-                  onMarkAllRead={() => setSeenIds(recentAttempts.map((a) => a.id))}
+                  seenIds={panelSeenIds}
+                  onMarkAllRead={() => { setPanelSeenIds(recentAttempts.map((a) => a.id)); markAllNotificationsRead(); }}
                   onClose={() => setNotifOpen(false)}
                   onOpenResults={(examId) => {
                     setNotifOpen(false);
