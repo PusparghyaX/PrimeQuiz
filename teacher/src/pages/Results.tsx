@@ -27,6 +27,7 @@ import { computePassRate, computeScoreBuckets } from '../lib/analytics';
 import { buildCsv } from '../lib/csv';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import { formatDuration } from '../lib/time';
+import { resolveEffectiveStatus } from '../lib/schedule';
 import { loadCachedExamResults, saveCachedExamResults } from '../lib/workspaceCache';
 import { btnD, btnS, card } from '../styles/ui';
 import type {
@@ -351,7 +352,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
                     {exam.title}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
-                    <Badge s={exam.status} />
+                    <Badge s={resolveEffectiveStatus(exam)} />
                     <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
                     <span>{exam.attempt_count ?? 0} submissions</span>
                     <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />

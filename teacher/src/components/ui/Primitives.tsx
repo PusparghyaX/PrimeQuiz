@@ -2,16 +2,18 @@ import React from 'react';
 import { STATUS_STYLE } from '../../styles/ui';
 
 export function Badge({ s }: { s: string }) {
+  // Callers pass the EFFECTIVE status (resolveEffectiveStatus), which
+  // already accounts for the duration-end rule. Raw DB status must not
+  // be mapped here: 'published' would render Live even after the exam
+  // window ended.
   const normalized =
-    s === 'published'
-      ? 'LIVE'
-      : s === 'scheduled'
-        ? 'SCHEDULED'
-        : s === 'closed'
-          ? 'ENDED'
-          : s === 'draft'
-            ? 'DRAFT'
-            : s;
+    s === 'scheduled'
+      ? 'SCHEDULED'
+      : s === 'closed'
+        ? 'ENDED'
+        : s === 'draft'
+          ? 'DRAFT'
+          : s;
   const label =
     normalized === 'LIVE'
       ? 'Live'

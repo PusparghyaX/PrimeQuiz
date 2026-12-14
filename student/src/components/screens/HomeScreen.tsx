@@ -102,11 +102,18 @@ export function HomeScreen({
   const batchCounts = (feed: EnrolledBatchFeed) => {
     const fromExams = exams.filter((e) => e.batch_id === feed.batch.id);
     if (fromExams.length === 0 || fromExams.length !== feed.exams.length) {
-      return {
-        live: feed.grouped.live.length,
-        scheduled: feed.grouped.scheduled.length,
-        past: feed.grouped.past.length,
-      };
+      // Recompute from availability (duration-end aware) instead of the
+      // feed's grouped buckets, which go stale in the local cache.
+      let live = 0;
+      let scheduled = 0;
+      let past = 0;
+      for (const ex of feed.exams) {
+        const st = getExamAvailabilityState(ex, nowMs).status;
+        if (st === 'live') live += 1;
+        else if (st === 'upcoming') scheduled += 1;
+        else past += 1;
+      }
+      return { live, scheduled, past };
     }
     let live = 0;
     let scheduled = 0;

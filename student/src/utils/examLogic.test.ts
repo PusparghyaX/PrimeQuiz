@@ -434,6 +434,14 @@ test('getExamAvailabilityState ends no-ends_at exam after duration from created_
     allow_practice_after_close: true,
   };
   assert.equal(getExamAvailabilityState(exam, created + 29 * 60_000).status, 'live');
+  // Stale cached effective_status LIVE must not resurrect an ended exam.
+  assert.equal(
+    getExamAvailabilityState(
+      { ...exam, effective_status: 'LIVE' as const },
+      created + 31 * 60_000
+    ).status,
+    'ended'
+  );
   const ended = getExamAvailabilityState(exam, created + 30 * 60_000);
   assert.equal(ended.status, 'ended');
   assert.equal(ended.startMode, 'practice');

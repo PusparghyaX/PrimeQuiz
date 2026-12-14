@@ -2262,7 +2262,7 @@ export function ExamsPage({
                       {form.duration_minutes} min · +{form.positive_marks} / -{form.negative_marks}
                     </div>
                     <div className="pt-1 flex flex-wrap items-center gap-2 text-stone-600 dark:text-stone-300 tabular-nums">
-                      <Badge s={form.status} />
+                      <Badge s={resolveEffectiveStatus({ ...form, created_at: form.starts_at ?? Date.now() })} />
                       <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
                       <span className="font-semibold">
                         {qs.length} questions · {qs.length * form.positive_marks} max marks

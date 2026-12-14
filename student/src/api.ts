@@ -482,14 +482,31 @@ interface WorkerScorecardPayload {
 }
 
 function mapEffectiveToExamStatus(
-  effective?: EffectiveExamStatus,
-  rawStatus?: string
+  effective: EffectiveExamStatus | undefined,
+  raw: Pick<
+    WorkerExamPayload,
+    'status' | 'starts_at' | 'ends_at' | 'duration_minutes' | 'created_at'
+  >,
+  now: number = Date.now()
 ): ExamStatus {
   if (effective === 'SCHEDULED') return 'upcoming';
   if (effective === 'ENDED') return 'ended';
+  // Duration-end rule wins over a stale/missing effective status: an exam
+  // whose window (ends_at, else start/creation + duration) has passed is
+  // ended everywhere, never Live.
+  const end =
+    raw.ends_at ??
+    (() => {
+      const base = raw.starts_at ?? raw.created_at ?? null;
+      return base && raw.duration_minutes > 0
+        ? base + Math.max(1, raw.duration_minutes) * 60 * 1000
+        : null;
+    })();
+  if (raw.status === 'closed' || (end && now >= end)) return 'ended';
   if (effective === 'LIVE') return 'live';
-  if (rawStatus === 'scheduled') return 'upcoming';
-  if (rawStatus === 'closed') return 'ended';
+  if (raw.status === 'scheduled' || (raw.starts_at && now < raw.starts_at)) {
+    return 'upcoming';
+  }
   return 'live';
 }
 
@@ -521,7 +538,7 @@ function mapWorkerExamToMeta(
   serverNow?: number,
   fallbackBatch?: { id?: string; name?: string; teacher_name?: string; institute_name?: string }
 ): ExamMeta {
-  const status = mapEffectiveToExamStatus(raw.effective_status, raw.status);
+  const status = mapEffectiveToExamStatus(raw.effective_status, raw, serverNow);
   const allowPractice = raw.allow_practice_after_close !== false;
   const scheduledLabel = raw.starts_at
     ? raw.ends_at
