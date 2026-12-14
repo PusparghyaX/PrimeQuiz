@@ -15,10 +15,6 @@
   --color-pq-dark-row: #13171f;
   --color-pq-dark-tab: #1b2029;
   --color-pq-dark-panel: #181c24;
-  --shadow-pq-header: 0 6px 18px -10px rgba(28, 25, 23, 0.12);
-  --shadow-pq-header-dark: 0 10px 24px -12px rgba(0, 0, 0, 0.7);
-  --shadow-pq-dock: 0 10px 24px -8px rgba(28, 25, 23, 0.16);
-  --shadow-pq-dock-dark: 0 14px 30px -10px rgba(0, 0, 0, 0.75);
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -164,8 +160,9 @@ html.dark {
   box-shadow: var(--pq-shadow-elevated);
 }
 
+/* Mobile bottom bar: clear the home indicator, nothing more */
 .safe-pb {
-  padding-bottom: max(0.35rem, env(safe-area-inset-bottom, 0px));
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }
 
 ::-webkit-scrollbar {
@@ -300,30 +297,6 @@ html.dark {
   overflow-y: hidden;
   padding-bottom: 0.2rem;
 }
-
-/* Student opening-screen backdrop, CSS-only version of its Aurora:
-   deep-teal base #03211c + teal/emerald radial glows. Transform/opacity
-   drift only, no canvas/WebGL, collapses under reduced-motion below. */
-.pq-aurora { position: relative; overflow: hidden; background-color: #03211c; }
-.pq-aurora::before {
-  content: ""; position: absolute; inset: -20% -10% auto; height: 70%;
-  background:
-    radial-gradient(ellipse 60% 50% at 30% 40%, rgba(13,148,136,0.45), transparent 70%),
-    radial-gradient(ellipse 55% 45% at 72% 30%, rgba(52,211,153,0.32), transparent 70%),
-    radial-gradient(ellipse 70% 55% at 50% 60%, rgba(15,118,110,0.35), transparent 72%);
-  animation: pq-aurora-drift 9s ease-in-out infinite alternate;
-  pointer-events: none;
-}
-.pq-aurora::after {
-  content: ""; position: absolute; inset: auto 0 0; height: 10rem;
-  background: linear-gradient(to top, #03211c, transparent);
-  pointer-events: none;
-}
-@keyframes pq-aurora-drift {
-  from { transform: translate3d(-2%,0,0) scale(1); opacity: .85; }
-  to { transform: translate3d(2%,3%,0) scale(1.06); opacity: 1; }
-}
-.pq-boot-icon { box-shadow: 0 18px 45px -12px rgba(29,216,147,0.35); }
 
 /* ---- Micro-interactions (teacher) ----
    Transform/opacity/stroke only; no backdrop-filter anywhere. All of these

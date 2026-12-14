@@ -19,7 +19,7 @@ import { SectionTitle } from '../components/ui/Primitives';
 import { toastError, toastInfo, toastSuccess } from '../lib/notify';
 import { AsyncButton, useAsyncStatus, useShake } from '../components/ui/MicroInteractions';
 import { getStudentAppOrigin } from '../lib/share';
-import { btnD, btnP, card, inp, labelReq } from '../styles/ui';
+import { btnP, btnS, card, inp, labelReq } from '../styles/ui';
 import type { TeacherProfile } from '../types';
 
 interface SettingsPageProps {
@@ -157,22 +157,22 @@ export function SettingsPage({
   };
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-6">
       <div>
-        <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
+        <h1 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">
           Settings
         </h1>
-        <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+        <p className="text-[13px] text-stone-500 dark:text-stone-400 mt-1">
           Profile, appearance and delivery
         </p>
       </div>
 
       {/* Teacher Profile */}
-      <div className="space-y-2">
-        <SectionTitle icon={<User className="w-3.5 h-3.5" />} title="Account & Institute" />
-        <form ref={profileFormRef} onSubmit={handleSaveProfile} className={card + ' p-3.5 space-y-3'}>
-          <div>
-            <label className={labelReq} htmlFor="settings-email">Email</label>
+      <div className="space-y-2.5">
+        <SectionTitle icon={<User className="w-4 h-4" />} title="Account & Institute" />
+        <form ref={profileFormRef} onSubmit={handleSaveProfile} className={card + ' p-4 sm:p-5 space-y-4'}>
+          <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-4">
+            <label className={labelReq + ' sm:mb-0'} htmlFor="settings-email">Email</label>
             <input
               id="settings-email"
               className={
@@ -183,8 +183,8 @@ export function SettingsPage({
               disabled
             />
           </div>
-          <div>
-            <label className={labelReq} htmlFor="settings-name">Teacher name</label>
+          <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-4">
+            <label className={labelReq + ' sm:mb-0'} htmlFor="settings-name">Teacher name</label>
             <input
               id="settings-name"
               className={inp}
@@ -194,13 +194,13 @@ export function SettingsPage({
               placeholder="Your full name"
             />
           </div>
-          <div>
-            <label className={labelReq} htmlFor="settings-institute">Institute / Coaching name</label>
+          <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-4">
+            <label className={labelReq + ' sm:mb-0'} htmlFor="settings-institute">Institute / Coaching name</label>
             <div className="relative">
-              <Building2 className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Building2 className="w-4 h-4 text-stone-500 dark:text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="settings-institute"
-                className={inp + ' pl-9'}
+                className={inp + ' pl-10'}
                 value={institute}
                 onChange={(e) => setInstitute(e.target.value)}
                 placeholder="e.g. Prime STEM Academy"
@@ -210,7 +210,7 @@ export function SettingsPage({
           <AsyncButton
             type="submit"
             status={saving ? 'loading' : saveStatus.status}
-            idleIcon={<Check className="w-3.5 h-3.5" />}
+            idleIcon={<Check className="w-4 h-4" />}
             loadingLabel="Saving…"
             successLabel="Saved"
             disabledReason={!name.trim() ? 'Enter your teacher name to save your profile.' : null}
@@ -218,7 +218,7 @@ export function SettingsPage({
               toastInfo(reason);
               shakeProfile();
             }}
-            className={btnP + ' w-full py-2.5'}
+            className={btnP + ' w-full sm:w-auto sm:ml-[216px] aria-disabled:!opacity-100 aria-disabled:bg-stone-200 aria-disabled:text-stone-500 dark:aria-disabled:bg-stone-800 dark:aria-disabled:text-stone-400'}
           >
             Save profile
           </AsyncButton>
@@ -226,11 +226,11 @@ export function SettingsPage({
       </div>
 
       {/* Change password */}
-      <div className="space-y-2">
-        <SectionTitle icon={<KeyRound className="w-3.5 h-3.5" />} title="Change password" />
-        <form ref={passwordFormRef} onSubmit={handleChangePassword} className={card + ' p-3.5 space-y-3'}>
-          <div>
-            <label className={labelReq} htmlFor="settings-current-password">
+      <div className="space-y-2.5">
+        <SectionTitle icon={<KeyRound className="w-4 h-4" />} title="Change password" />
+        <form ref={passwordFormRef} onSubmit={handleChangePassword} className={card + ' p-4 sm:p-5 space-y-4'}>
+          <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-4">
+            <label className={labelReq + ' sm:mb-0'} htmlFor="settings-current-password">
               Current password
             </label>
             <input
@@ -240,11 +240,11 @@ export function SettingsPage({
               className={inp}
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="••••••••"
+              placeholder="Enter your current password"
             />
           </div>
-          <div>
-            <label className={labelReq} htmlFor="settings-new-password">
+          <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-4">
+            <label className={labelReq + ' sm:mb-0'} htmlFor="settings-new-password">
               New password
             </label>
             <input
@@ -257,8 +257,8 @@ export function SettingsPage({
               placeholder="At least 6 characters"
             />
           </div>
-          <div>
-            <label className={labelReq} htmlFor="settings-confirm-password">
+          <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-4">
+            <label className={labelReq + ' sm:mb-0'} htmlFor="settings-confirm-password">
               Confirm new password
             </label>
             <input
@@ -274,7 +274,7 @@ export function SettingsPage({
           <AsyncButton
             type="submit"
             status={changingPassword ? 'loading' : passwordStatus.status}
-            idleIcon={<KeyRound className="w-3.5 h-3.5" />}
+            idleIcon={<KeyRound className="w-4 h-4" />}
             loadingLabel="Changing…"
             successLabel="Password changed"
             disabledReason={
@@ -290,7 +290,7 @@ export function SettingsPage({
               toastInfo(reason);
               shakePassword();
             }}
-            className={btnP + ' w-full py-2.5'}
+            className={btnP + ' w-full sm:w-auto sm:ml-[216px] aria-disabled:!opacity-100 aria-disabled:bg-stone-200 aria-disabled:text-stone-500 dark:aria-disabled:bg-stone-800 dark:aria-disabled:text-stone-400'}
           >
             Change password
           </AsyncButton>
@@ -298,68 +298,65 @@ export function SettingsPage({
       </div>
 
       {/* Appearance — Auto / Light / Dark */}
-      <div className="space-y-2">
-        <SectionTitle icon={<Monitor className="w-3.5 h-3.5" />} title="Appearance" />
-        <div className={card + ' p-4'}>
+      <div className="space-y-2.5">
+        <SectionTitle icon={<Monitor className="w-4 h-4" />} title="Appearance" />
+        <div className={card + ' p-4 sm:p-5'}>
           <ThemeSegmentedControl />
         </div>
       </div>
 
       {/* Delivery */}
-      <div className="space-y-2">
-        <SectionTitle icon={<Send className="w-3.5 h-3.5" />} title="Delivery" />
-        <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800 text-xs'}>
-          <div className="p-4 flex items-start gap-3">
-            <div className="w-8 h-8 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 flex items-center justify-center shrink-0 mt-0.5">
-              <Send className="w-3.5 h-3.5" />
+      <div className="space-y-2.5">
+        <SectionTitle icon={<Send className="w-4 h-4" />} title="Delivery" />
+        <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800'}>
+          <div className="p-4 sm:px-5 flex items-start gap-3.5">
+            <div className="w-9 h-9 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 flex items-center justify-center shrink-0">
+              <Send className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="font-semibold text-stone-900 dark:text-stone-100">
+              <div className="text-sm font-medium text-stone-900 dark:text-stone-100">
                 Telegram Mini App
               </div>
-              <div className="text-[11px] text-stone-500 dark:text-stone-400 font-mono mt-0.5 break-all">
-                https://t.me/{botUsername}/{appShortName}?startapp=exam_&lt;code&gt;
+              <div className="text-[13px] text-stone-500 dark:text-stone-400 font-mono mt-1 break-all">
+                https://t.me/{botUsername}/{appShortName}?startapp=exam_<span className="rounded-md bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 text-stone-700 dark:text-stone-300">code</span>
               </div>
             </div>
           </div>
 
-          <div className="p-4 flex items-start gap-3">
-            <div className="w-8 h-8 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 flex items-center justify-center shrink-0 mt-0.5">
-              <Globe className="w-3.5 h-3.5" />
+          <div className="p-4 sm:px-5 flex items-start gap-3.5">
+            <div className="w-9 h-9 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 flex items-center justify-center shrink-0">
+              <Globe className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="font-semibold text-stone-900 dark:text-stone-100">
+              <div className="text-sm font-medium text-stone-900 dark:text-stone-100">
                 Open exam link
               </div>
-              <div className="text-[11px] text-stone-500 dark:text-stone-400 font-mono mt-0.5 break-all">
-                {getStudentAppOrigin(window.location.origin)}/exam/&lt;code&gt;
+              <div className="text-[13px] text-stone-500 dark:text-stone-400 font-mono mt-1 break-all">
+                {getStudentAppOrigin(window.location.origin)}/exam/<span className="rounded-md bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 text-stone-700 dark:text-stone-300">code</span>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <div className="pt-1">
+      <div>
         <button
           type="button"
           onClick={onLogout}
-          className={
-            btnD +
-            ' w-full justify-center border border-red-200/80 dark:border-red-900/60 bg-white dark:bg-pq-dark-surface py-2.5'
-          }
+          className={btnS}
         >
-          <LogOut className="w-3.5 h-3.5" /> Sign out
+          <LogOut className="w-4 h-4" /> Sign out
         </button>
+      </div>
+
+      <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/60 dark:bg-red-950/20 p-4 sm:p-5">
         <button
           type="button"
           onClick={openDeleteModal}
           disabled={deletingAccount}
-          className={
-            btnD +
-            ' w-full justify-center border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 py-2.5 mt-2 disabled:opacity-60'
-          }
+          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-700 px-4 py-2 text-[13px] font-medium text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 disabled:bg-stone-200 disabled:text-stone-500 dark:disabled:bg-stone-800 dark:disabled:text-stone-400 disabled:cursor-not-allowed"
         >
-          <Trash2 className="w-3.5 h-3.5" />{' '}
+          <Trash2 className="w-4 h-4" />{' '}
           {deletingAccount ? 'Deleting account…' : 'Delete account'}
         </button>
       </div>
@@ -375,35 +372,35 @@ export function SettingsPage({
             className="animate-fade-in absolute inset-0 bg-stone-950/60"
             onClick={() => !deletingAccount && setDeleteModalOpen(false)}
           />
-          <div ref={(el) => { deleteModalRef.current = el; deleteShakeRef.current = el; }} className="relative w-full max-w-sm rounded-xl bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 p-5 shadow-2xl space-y-4">
+          <div ref={(el) => { deleteModalRef.current = el; deleteShakeRef.current = el; }} className="relative w-full max-w-sm rounded-xl bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 p-5 shadow-xl space-y-4">
             <div className="flex items-start gap-3">
-              <div className="w-9 h-9 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-4.5 h-4.5" />
+              <div className="w-10 h-10 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                <h3 className="text-[15px] font-semibold text-stone-900 dark:text-stone-100">
                   Delete your account?
                 </h3>
-                <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed mt-1">
+                <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed mt-1.5">
                   This permanently deletes your account and everything in it:
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => !deletingAccount && setDeleteModalOpen(false)}
-                className="text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 p-0.5 cursor-pointer"
+                className="w-8 h-8 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center shrink-0 cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <ul className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed list-disc pl-5 space-y-0.5">
+            <ul className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed list-disc pl-5 space-y-1">
               <li>All batches and enrolled students</li>
               <li>All exams, questions and diagram images</li>
               <li>All results and student attempts</li>
             </ul>
-            <p className="text-xs font-semibold text-red-600 dark:text-red-400">
+            <p className="text-sm font-medium text-red-600 dark:text-red-400">
               This cannot be undone.
             </p>
 
@@ -414,7 +411,7 @@ export function SettingsPage({
                 onChange={(e) => setDeleteAgreed(e.target.checked)}
                 className="mt-0.5 w-4 h-4 rounded accent-red-600 cursor-pointer"
               />
-              <span className="text-xs text-stone-700 dark:text-stone-300 leading-relaxed">
+              <span className="text-sm text-stone-700 dark:text-stone-300 leading-relaxed">
                 I understand that my account and all its data will be permanently
                 deleted, and I agree to continue.
               </span>
@@ -423,9 +420,9 @@ export function SettingsPage({
             <div className="space-y-1.5">
               <label
                 htmlFor="delete-account-confirm"
-                className="text-[11px] font-semibold text-stone-700 dark:text-stone-300"
+                className="text-[13px] font-medium text-stone-700 dark:text-stone-300"
               >
-                Type <span className="font-mono font-bold text-red-600 dark:text-red-400">DELETE</span> to confirm
+                Type <span className="font-mono font-semibold text-red-600 dark:text-red-400">DELETE</span> to confirm
               </label>
               <input
                 id="delete-account-confirm"
@@ -443,7 +440,7 @@ export function SettingsPage({
                 type="button"
                 onClick={() => setDeleteModalOpen(false)}
                 disabled={deletingAccount}
-                className="flex-1 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control hover:bg-stone-50 dark:hover:bg-stone-800 py-2 text-xs font-semibold text-stone-700 dark:text-stone-200 cursor-pointer disabled:opacity-60"
+                className="flex-1 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control hover:bg-stone-50 dark:hover:bg-stone-800 py-2 text-[13px] font-medium text-stone-700 dark:text-stone-200 cursor-pointer disabled:text-stone-400 dark:disabled:text-stone-500 disabled:cursor-not-allowed"
               >
                 Cancel
               </button>
@@ -466,10 +463,10 @@ export function SettingsPage({
                   }
                   void handleDeleteAccount();
                 }}
-                className={`flex-1 rounded-lg py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 cursor-pointer ${
+                className={`flex-1 rounded-lg py-2 text-[13px] font-medium cursor-pointer ${
                   !deleteAgreed || deleteTyped.trim() !== 'DELETE' || deletingAccount
-                    ? 'opacity-50 cursor-not-allowed'
-                    : ''
+                    ? 'bg-stone-200 text-stone-500 dark:bg-stone-800 dark:text-stone-400 cursor-not-allowed'
+                    : 'bg-red-600 hover:bg-red-700 text-white'
                 }`}
               >
                 {deletingAccount ? 'Deleting…' : 'Delete account'}

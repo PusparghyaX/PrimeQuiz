@@ -84,13 +84,13 @@ export function TelegramReviewPage() {
 
         <div className={card + ' p-4 flex items-center justify-between gap-3'}>
           <div>
-            <h1 className="text-base font-extrabold tracking-tight text-stone-900 dark:text-stone-100">{exam.title}</h1>
+            <h1 className="text-base font-semibold tracking-tight text-stone-900 dark:text-stone-100">{exam.title}</h1>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
               {attempt.student_name} · {formatDuration(attempt.time_taken_seconds)}
             </p>
           </div>
           <div className="text-right tabular-nums">
-            <div className="text-lg font-mono font-extrabold text-stone-900 dark:text-stone-100">
+            <div className="text-lg font-mono font-semibold text-stone-900 dark:text-stone-100">
               {attempt.score}/{attempt.max_score}
             </div>
             <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
@@ -173,7 +173,7 @@ export function TelegramReviewPage() {
                           )}
                         </div>
                         {isPicked && (
-                          <span className="text-[10px] font-semibold shrink-0">Chosen</span>
+                          <span className="text-[11px] font-semibold shrink-0">Chosen</span>
                         )}
                       </div>
                     );

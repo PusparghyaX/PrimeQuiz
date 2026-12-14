@@ -75,10 +75,10 @@ export function RadialGauge({
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        <span className="text-base font-extrabold font-mono tracking-tight text-stone-900 dark:text-stone-100 leading-none">
+        <span className="text-lg font-semibold text-stone-900 dark:text-stone-100 leading-none tabular-nums">
           <AnimatedCounter value={clamped} suffix="%" />
         </span>
-        <span className="text-[10px] font-medium text-stone-500 dark:text-stone-400 mt-0.5">
+        <span className="text-[11px] font-medium text-stone-500 dark:text-stone-400 mt-1">
           {label}
         </span>
       </div>
@@ -109,12 +109,12 @@ export function ScoreDistributionChart({
   return (
     <div className="flex-1 min-w-0">
       <div className="flex items-center justify-between mb-2">
-        <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">{title}</span>
-        <span className="text-[10px] text-stone-500 dark:text-stone-400 tabular-nums">
-          % bands
+        <span className="text-[13px] font-medium text-stone-700 dark:text-stone-300">{title}</span>
+        <span className="text-xs text-stone-500 dark:text-stone-400 tabular-nums">
+          Percentage bands
         </span>
       </div>
-      <div className="grid grid-cols-5 gap-1.5 items-end h-[66px]">
+      <div className="grid grid-cols-5 gap-1.5 items-end h-[72px]">
         {buckets.map((bucket) => {
           const heightRatio = bucket.count > 0 ? Math.max(0.16, bucket.count / maxCount) : 0.06;
           return (
@@ -123,20 +123,20 @@ export function ScoreDistributionChart({
               className="flex flex-col items-center justify-end h-full group"
               title={`${bucket.range}: ${bucket.count} (${bucket.pct}%)`}
             >
-              <span className="h-3.5 text-[10px] font-mono font-semibold text-stone-500 dark:text-stone-400 mb-0.5 tabular-nums leading-none flex items-center">
+              <span className="h-4 text-[11px] font-medium text-stone-500 dark:text-stone-400 mb-1 tabular-nums leading-none flex items-center">
                 {bucket.count > 0 ? bucket.count : '\u00A0'}
               </span>
-              <div className="w-full flex-1 flex items-end bg-stone-100/80 dark:bg-stone-800/70 rounded-md overflow-hidden">
+              <div className="w-full flex-1 flex items-end justify-center">
                 <div
                   style={{ transform: `scaleY(${heightRatio})`, transformOrigin: 'bottom' }}
-                  className={`w-full h-full rounded-t-md ${
+                  className={`w-full max-w-7 h-full rounded-t-sm ${
                     bucket.count > 0
                       ? BUCKET_BAR_CLASS[bucket.tone]
                       : 'bg-stone-200/70 dark:bg-stone-700/40'
                   }`}
                 />
               </div>
-              <span className="text-[10px] font-mono text-stone-500 dark:text-stone-400 mt-1 tabular-nums leading-none">
+              <span className="text-[11px] text-stone-500 dark:text-stone-400 mt-1.5 tabular-nums leading-none">
                 {bucket.label}
               </span>
             </div>
@@ -163,17 +163,17 @@ export function ChannelSplitBar({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between text-[11px] tabular-nums">
+      <div className="flex items-center justify-between text-[13px] tabular-nums">
         <span className="inline-flex items-center gap-1.5 font-medium text-stone-700 dark:text-stone-300">
           <span className="w-2 h-2 rounded-full bg-teal-700 dark:bg-teal-600" />
-          Telegram <span className="font-mono text-stone-500 dark:text-stone-400">{telegram}</span>
+          Telegram <span className="text-stone-500 dark:text-stone-400">{telegram}</span>
         </span>
         <span className="inline-flex items-center gap-1.5 font-medium text-stone-700 dark:text-stone-300">
-          Website <span className="font-mono text-stone-500 dark:text-stone-400">{website}</span>
           <span className="w-2 h-2 rounded-full bg-emerald-500 dark:bg-emerald-400" />
+          Website <span className="text-stone-500 dark:text-stone-400">{website}</span>
         </span>
       </div>
-      <div className="h-2 w-full rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden flex">
+      <div className="h-1.5 w-full rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden flex">
         {total > 0 ? (
           <>
             <div

@@ -179,38 +179,30 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
             : null;
 
   return (
-    <div className="pq-aurora min-h-dvh flex flex-col items-center justify-center px-4 py-8 relative">
+    <div className="min-h-dvh bg-pq-paper dark:bg-pq-dark-paper flex flex-col items-center justify-center px-4 py-10 relative">
       <div className="absolute top-4 right-4 z-20">
         <ThemeToggleButton />
       </div>
 
-      <div className="animate-rise-in relative z-10 w-full max-w-[376px] exam-surface-elevated rounded-2xl overflow-hidden">
+      <div className="animate-rise-in w-full max-w-[400px] bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 rounded-xl shadow-[0_1px_3px_rgba(28,25,23,0.06),0_12px_32px_-16px_rgba(28,25,23,0.14)] dark:shadow-none overflow-hidden">
         {/* Brand Header */}
-        <div className="px-6 pt-6 pb-4 text-center">
-          <img src="/icon.svg" alt="PrimeQuiz" className="mx-auto w-14 h-14 rounded-[16px] mb-3 pq-boot-icon ring-1 ring-stone-200/60 dark:ring-white/10" draggable={false} />
-          <h1 className="text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100">
+        <div className="px-6 pt-7 pb-5 text-center">
+          <img src="/icon.svg" alt="PrimeQuiz" className="mx-auto w-12 h-12 rounded-xl mb-3 ring-1 ring-stone-200 dark:ring-stone-800" draggable={false} />
+          <h1 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">
             Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
           </h1>
-          <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+          <p className="text-[13px] text-stone-600 dark:text-stone-400 mt-1">
             Teacher Portal · Telegram &amp; Web Exams
           </p>
         </div>
 
-        {/* Pill tab switcher (student portal nav style) */}
+        {/* Sign in / Register segmented control */}
         <div className="px-6">
           <div
             role="tablist"
             aria-label="Authentication"
-            className="relative grid grid-cols-2 gap-0.5 p-0.5 rounded-full bg-stone-100/90 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70"
+            className="grid grid-cols-2 gap-0.5 p-1 rounded-lg bg-stone-100 dark:bg-stone-800/80"
           >
-            <span
-              aria-hidden="true"
-              className="absolute top-0.5 bottom-0.5 left-0.5 rounded-full bg-white dark:bg-pq-dark-raised shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80 pointer-events-none transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
-              style={{
-                width: 'calc((100% - 4px) / 2)',
-                transform: `translateX(${tab === 'register' ? 100 : 0}%)`,
-              }}
-            />
             {(
               [
                 { id: 'login', label: 'Sign in' },
@@ -228,9 +220,9 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                   setErrorMsg('');
                   setNeedsVerification(false);
                 }}
-                className={`relative z-10 min-h-9 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                className={`min-h-9 py-1.5 rounded-md text-sm font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                   tab === id
-                    ? 'text-teal-800 dark:text-teal-400'
+                    ? 'bg-white dark:bg-pq-dark-raised shadow-xs text-stone-900 dark:text-stone-100'
                     : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
                 }`}
               >
@@ -242,7 +234,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
 
         <form ref={formRef} onSubmit={handleSubmit} className="p-6 pt-4 space-y-3.5">
           {errorMsg && (
-            <div className="rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300 space-y-2">
+            <div className="rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 px-3 py-2.5 text-[13px] font-medium text-red-700 dark:text-red-300 space-y-2">
               <p>{errorMsg}</p>
               {needsVerification && (
                 <div className="flex flex-wrap gap-1.5">
@@ -250,7 +242,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                     type="button"
                     disabled={sendingVerification}
                     onClick={() => void handleSendVerification()}
-                    className="rounded-md bg-teal-700 hover:bg-teal-800 text-white font-semibold px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"
+                    className="rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-medium px-3 py-1.5 disabled:opacity-50 cursor-pointer"
                   >
                     {sendingVerification
                       ? 'Sending…'
@@ -262,7 +254,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                     type="button"
                     disabled={busy}
                     onClick={() => void handleRetrySync()}
-                    className="rounded-md border border-teal-700/50 text-teal-800 dark:text-teal-300 font-semibold px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"
+                    className="rounded-lg border border-teal-700/50 text-teal-800 dark:text-teal-300 font-medium px-3 py-1.5 disabled:opacity-50 cursor-pointer"
                   >
                     I've verified — continue
                   </button>
@@ -276,7 +268,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                   type="button"
                   disabled={busy}
                   onClick={() => void handleRetrySync()}
-                  className="rounded-md bg-teal-700 hover:bg-teal-800 text-white font-semibold px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"
+                  className="rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-medium px-3 py-1.5 disabled:opacity-50 cursor-pointer"
                 >
                   Try again
                 </button>
@@ -289,7 +281,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
               <div>
                 <label
                   htmlFor="login-name"
-                  className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1"
+                  className="block text-[13px] font-medium text-stone-700 dark:text-stone-300 mb-1"
                 >
                   Full name
                 </label>
@@ -311,7 +303,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
               <div>
                 <label
                   htmlFor="login-institute"
-                  className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1"
+                  className="block text-[13px] font-medium text-stone-700 dark:text-stone-300 mb-1"
                 >
                   Institute / Coaching (optional)
                 </label>
@@ -333,7 +325,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
           <div>
             <label
               htmlFor="login-email"
-              className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1"
+              className="block text-[13px] font-medium text-stone-700 dark:text-stone-300 mb-1"
             >
               Email
             </label>
@@ -356,14 +348,14 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
             <div className="flex items-center justify-between mb-1">
               <label
                 htmlFor="login-password"
-                className="text-[11px] font-semibold text-stone-700 dark:text-stone-300"
+                className="text-[13px] font-medium text-stone-700 dark:text-stone-300"
               >
                 Password
               </label>
               {tab === 'login' && (
                 <Link
                   to="/auth-recovery"
-                  className="text-[11px] font-semibold text-teal-700 dark:text-teal-500 hover:underline"
+                  className="text-[13px] font-medium text-teal-700 dark:text-teal-500 hover:underline"
                 >
                   Forgot password?
                 </Link>
@@ -396,7 +388,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
             <div>
               <label
                 htmlFor="login-confirm-password"
-                className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1"
+                className="block text-[13px] font-medium text-stone-700 dark:text-stone-300 mb-1"
               >
                 Confirm password
               </label>
@@ -427,7 +419,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
             loadingLabel={tab === 'login' ? 'Signing in…' : 'Creating account…'}
             successLabel={tab === 'login' ? 'Signed in' : 'Account created'}
             errorLabel={tab === 'login' ? 'Sign in' : 'Create account'}
-            className="w-full mt-1 min-h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-teal-700 hover:bg-teal-800 dark:hover:bg-teal-600 text-white font-semibold text-xs py-2.5 active:scale-[0.99] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            className="w-full mt-1 min-h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-teal-700 hover:bg-teal-800 dark:hover:bg-teal-600 text-white font-medium text-sm py-2.5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           >
             {tab === 'login' ? 'Sign in' : 'Create account'}
           </AsyncButton>
@@ -435,7 +427,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
         </form>
       </div>
 
-      <div className="mt-5 flex items-center gap-2 text-xs text-stone-500 dark:text-stone-400">
+      <div className="mt-6 flex items-center gap-2 text-[13px] text-stone-600 dark:text-stone-400">
         <Link to="/privacy" className="hover:text-stone-800 dark:hover:text-stone-200">
           Privacy Policy
         </Link>

@@ -117,14 +117,14 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
 
   return (
     <div className="space-y-1.5">
-      <div className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">{label}</div>
+      <div className="text-[13px] font-medium text-stone-700 dark:text-stone-300">{label}</div>
       <div className="grid grid-cols-1 sm:grid-cols-[1.25fr_1fr] gap-2">
         {/* Custom Website Calendar Date Selector */}
         <div ref={calRef} className="relative">
           <button
             type="button"
             onClick={() => setCalOpen((o) => !o)}
-            className={`w-full flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-shadow cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+            className={`w-full min-h-10 sm:min-h-9 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-shadow cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
               calOpen
                 ? 'border-stone-300 dark:border-stone-700 ring-2 ring-teal-600 bg-white dark:bg-pq-dark-input'
                 : 'border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-input hover:border-stone-400 dark:hover:border-stone-600'
@@ -132,34 +132,34 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
             aria-label={`${label} date`}
           >
             <span className="inline-flex items-center gap-2 truncate">
-              <Calendar className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500 shrink-0" />
+              <Calendar className="w-4 h-4 text-teal-700 dark:text-teal-500 shrink-0" />
               <span className="truncate">{formatScheduleDateLabel(value)}</span>
             </span>
             <ChevronRight
-              className={`w-3.5 h-3.5 text-stone-400 shrink-0 transition-transform duration-150 ${
+              className={`w-4 h-4 text-stone-400 shrink-0 transition-transform duration-150 ${
                 calOpen ? 'rotate-90 text-teal-700 dark:text-teal-500' : ''
               }`}
             />
           </button>
 
           {calOpen && (
-              <div className="animate-pop-in absolute left-0 top-full mt-1.5 z-[95] w-[264px] rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)] p-2.5">
+              <div className="animate-pop-in absolute left-0 top-full mt-1.5 z-[95] w-[264px] rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface shadow-lg p-3">
                 <div className="flex items-center justify-between mb-2">
                   <button
                     type="button"
                     onClick={() => shiftMonth(-1)}
-                    className="w-7 h-7 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-300 cursor-pointer"
+                    className="w-8 h-8 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-300 cursor-pointer"
                     aria-label="Previous month"
                   >
                     <ChevronLeft className="w-4 h-4" />
                   </button>
-                  <div className="text-xs font-bold text-stone-900 dark:text-stone-100">
+                  <div className="text-sm font-semibold text-stone-900 dark:text-stone-100">
                     {MONTH_NAMES[viewMonth]} {viewYear}
                   </div>
                   <button
                     type="button"
                     onClick={() => shiftMonth(1)}
-                    className="w-7 h-7 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-300 cursor-pointer"
+                    className="w-8 h-8 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-300 cursor-pointer"
                     aria-label="Next month"
                   >
                     <ChevronRight className="w-4 h-4" />
@@ -170,7 +170,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
                   {WEEKDAYS.map((wd) => (
                     <div
                       key={wd}
-                      className="text-[10px] font-semibold text-stone-500 dark:text-stone-400 py-0.5"
+                      className="text-[11px] font-medium text-stone-500 dark:text-stone-400 py-1"
                     >
                       {wd}
                     </div>
@@ -200,9 +200,9 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
                           );
                           setCalOpen(false);
                         }}
-                        className={`h-7 rounded-lg text-[11px] font-semibold tabular-nums transition-colors cursor-pointer ${
+                        className={`h-8 rounded-md text-[13px] font-medium tabular-nums transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-teal-700 text-white shadow-xs'
+                            ? 'bg-teal-700 text-white'
                             : isToday
                               ? 'bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 ring-1 ring-teal-600/30'
                               : cell.inCurrentMonth
@@ -230,11 +230,11 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
               options={HOUR_OPTIONS}
               ariaLabel={`${label} hour`}
               size="md"
-              buttonClassName="!py-2 !px-2.5 !text-xs font-mono tabular-nums"
+              buttonClassName="!px-3 tabular-nums"
               menuClassName="!min-w-[76px]"
             />
           </div>
-          <span className="text-xs font-bold text-stone-400 select-none">:</span>
+          <span className="text-sm font-medium text-stone-400 select-none">:</span>
           <div className="flex-1 min-w-0">
             <CustomSelect
               value={String(parts.minute)}
@@ -244,11 +244,11 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
               options={minuteOptions}
               ariaLabel={`${label} minute`}
               size="md"
-              buttonClassName="!py-2 !px-2.5 !text-xs font-mono tabular-nums"
+              buttonClassName="!px-3 tabular-nums"
               menuClassName="!min-w-[76px]"
             />
           </div>
-          <div className="inline-flex rounded-full border border-stone-200/80 dark:border-stone-700/70 bg-stone-100/90 dark:bg-stone-800/80 p-0.5 shrink-0">
+          <div className="inline-flex rounded-lg border border-stone-200 dark:border-stone-700/70 bg-stone-100 dark:bg-stone-800/80 p-0.5 shrink-0">
             {(['AM', 'PM'] as const).map((m) => {
               const active = parts.meridiem === m;
               return (
@@ -256,9 +256,9 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
                   key={m}
                   type="button"
                   onClick={() => onChange(combineLocalPartsToEpoch({ ...parts, meridiem: m }))}
-                  className={`px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                  className={`px-3 py-1.5 rounded-md text-[13px] font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                     active
-                      ? 'bg-teal-700 text-white shadow-xs'
+                      ? 'bg-teal-700 text-white'
                       : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
                   }`}
                 >
@@ -382,17 +382,17 @@ export function SchedulePicker({
   const countdown = formatRelativeCountdown(effectiveStart);
 
   return (
-    <div className="rounded-xl border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/45 dark:bg-amber-950/20 p-3.5 space-y-3.5">
+    <div className="rounded-xl border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/45 dark:bg-amber-950/20 p-4 space-y-4">
       {/* Header & Quick Presets */}
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-xs font-bold text-stone-900 dark:text-stone-100">
-            <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+          <div className="flex items-center gap-1.5 text-sm font-semibold text-stone-900 dark:text-stone-100">
+            <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
             Schedule
           </div>
           {countdown && (
-            <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
-              <Sparkles className="w-3 h-3" />
+            <span className="inline-flex items-center gap-1 text-[13px] font-medium text-amber-700 dark:text-amber-400 tabular-nums">
+              <Sparkles className="w-3.5 h-3.5" />
               {countdown}
             </span>
           )}
@@ -404,7 +404,7 @@ export function SchedulePicker({
               key={p.id}
               type="button"
               onClick={() => handleStartChange(applySchedulePreset(p.id))}
-              className="px-2.5 py-1 rounded-lg border border-stone-200/90 dark:border-stone-700/80 bg-white dark:bg-pq-dark-surface hover:border-teal-600/60 hover:text-teal-700 dark:hover:text-teal-500 text-[11px] font-semibold text-stone-700 dark:text-stone-300 transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700/80 bg-white dark:bg-pq-dark-surface hover:border-teal-600/60 hover:text-teal-700 dark:hover:text-teal-500 text-[13px] font-medium text-stone-700 dark:text-stone-300 transition-colors cursor-pointer"
             >
               {p.label}
             </button>
@@ -421,7 +421,7 @@ export function SchedulePicker({
 
       {/* End Window Mode Selector */}
       <div className="space-y-2">
-        <div className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">
+        <div className="text-[13px] font-medium text-stone-700 dark:text-stone-300">
           Close time
         </div>
         <CustomSelect
@@ -442,18 +442,18 @@ export function SchedulePicker({
 
       {/* Live Schedule Summary / Validation */}
       {invalidEnd ? (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/35 px-2.5 py-2 text-[11px] font-medium text-red-700 dark:text-red-300">
-          <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+        <div className="flex items-center gap-2 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/35 px-3 py-2.5 text-[13px] text-red-700 dark:text-red-300">
+          <AlertCircle className="w-4 h-4 shrink-0" />
           Close time must be later than the start time.
         </div>
       ) : (
-        <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-pq-dark-surface/90 px-3 py-2 text-[11px] text-stone-600 dark:text-stone-300 flex flex-wrap items-center justify-between gap-1.5 tabular-nums">
+        <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-pq-dark-surface/90 px-3.5 py-2.5 text-[13px] text-stone-600 dark:text-stone-300 flex flex-wrap items-center justify-between gap-1.5 tabular-nums">
           <span>
-            <strong className="text-stone-900 dark:text-stone-100">Opens:</strong>{' '}
+            <strong className="font-medium text-stone-900 dark:text-stone-100">Opens:</strong>{' '}
             {formatScheduleCompact(effectiveStart)}
           </span>
           <span className="text-stone-400">
-            <strong className="text-stone-700 dark:text-stone-200">Auto-submits at:</strong>{' '}
+            <strong className="font-medium text-stone-700 dark:text-stone-200">Auto-submits at:</strong>{' '}
             {formatScheduleCompact(
               endsAt ?? effectiveStart + Math.max(1, durationMinutes) * 60 * 1000
             )}
@@ -463,7 +463,7 @@ export function SchedulePicker({
 
       {/* Default-ON Practice After Close Setting */}
       <BouncySwitch
-        className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-pq-dark-surface/90 px-3 py-2.5 hover:border-teal-600/40 transition-colors"
+        className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-pq-dark-surface/90 px-3.5 py-3 hover:border-teal-600/40 transition-colors"
         label="Allow practice after window closes (unranked)"
         description="Ranked attempts appear on the leaderboard and auto-submit when time ends. After close, attempts are practice only."
         checked={allowPracticeAfterClose}

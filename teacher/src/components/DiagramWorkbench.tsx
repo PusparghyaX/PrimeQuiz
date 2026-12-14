@@ -345,16 +345,16 @@ export function DiagramWorkbench({
 
   if (!activeQ) {
     return (
-      <div className="p-6 text-center text-xs text-stone-500 dark:text-stone-400">
+      <div className="p-8 text-center text-sm text-stone-500 dark:text-stone-400">
         No questions extracted from this page.
       </div>
     );
   }
 
   return (
-    <div className="space-y-3">
+    <div className="space-y-4">
       {/* Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 bg-stone-50 dark:bg-pq-dark-input border border-stone-200 dark:border-stone-800 rounded-xl p-2">
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-stone-50 dark:bg-pq-dark-input border border-stone-200 dark:border-stone-800 rounded-xl p-2.5">
         <div className="flex flex-wrap items-center gap-1.5">
           {questions.map((_, i) => (
             <button
@@ -364,7 +364,7 @@ export function DiagramWorkbench({
                 setActiveQIdx(i);
                 setSelectedBoxId(questions[i]?.diagrams[0]?.id ?? null);
               }}
-              className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer tabular-nums ${
+              className={`px-3 py-1.5 rounded-lg text-[13px] font-medium transition-colors cursor-pointer tabular-nums ${
                 activeQIdx === i
                   ? 'bg-teal-700 text-white'
                   : !questions[i].correct_option
@@ -383,58 +383,58 @@ export function DiagramWorkbench({
           <button
             type="button"
             onClick={() => setDrawMode((d) => !d)}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-medium border transition-colors cursor-pointer ${
               drawMode
                 ? 'bg-teal-700 text-white border-teal-700'
                 : 'bg-white dark:bg-pq-dark-control text-stone-700 dark:text-stone-200 border-stone-200 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800'
             }`}
           >
-            <PlusSquare className="w-3.5 h-3.5" />
+            <PlusSquare className="w-4 h-4" />
             {drawMode ? 'Drag on image…' : 'Draw box'}
           </button>
 
           <button
             type="button"
             onClick={() => setCleanWhiteboard((v) => !v)}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-[11px] font-semibold border transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[13px] font-medium border transition-colors cursor-pointer ${
               cleanWhiteboard
                 ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
                 : 'bg-white dark:bg-pq-dark-control text-stone-600 dark:text-stone-400 border-stone-200 dark:border-stone-700'
             }`}
             title="Make diagram backgrounds white"
           >
-            <Wand2 className="w-3.5 h-3.5" />
+            <Wand2 className="w-4 h-4" />
             Whiteboard {cleanWhiteboard ? 'On' : 'Off'}
           </button>
 
-          <div className="flex items-center border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control rounded-md overflow-hidden">
+          <div className="flex items-center border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control rounded-lg overflow-hidden">
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.6, +(z - 0.2).toFixed(1)))}
-              className="p-1 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+              className="p-1.5 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
               aria-label="Zoom out"
             >
-              <ZoomOut className="w-3.5 h-3.5" />
+              <ZoomOut className="w-4 h-4" />
             </button>
-            <span className="px-1.5 text-[10px] font-mono font-semibold text-stone-600 dark:text-stone-300 tabular-nums">
+            <span className="px-1.5 text-xs font-medium text-stone-600 dark:text-stone-300 tabular-nums">
               {Math.round(zoom * 100)}%
             </span>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(2.2, +(z + 0.2).toFixed(1)))}
-              className="p-1 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+              className="p-1.5 text-stone-600 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
               aria-label="Zoom in"
             >
-              <ZoomIn className="w-3.5 h-3.5" />
+              <ZoomIn className="w-4 h-4" />
             </button>
           </div>
         </div>
       </div>
 
       {/* Split-Pane Workbench */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left Pane: Interactive Page Canvas */}
-        <div className="lg:col-span-6 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-100 dark:bg-pq-dark-paper overflow-auto max-h-[58vh] p-2">
+        <div className="lg:col-span-6 rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-100 dark:bg-pq-dark-paper overflow-auto max-h-[58vh] p-3">
           <div
             ref={canvasOverlayRef}
             onPointerDown={handleOverlayPointerDown}
@@ -474,7 +474,7 @@ export function DiagramWorkbench({
                   }`}
                 >
                   <span
-                    className={`absolute -top-5 left-0 px-1.5 py-0.5 rounded text-[9px] font-bold whitespace-nowrap shadow-sm ${meta.badge}`}
+                    className={`absolute -top-6 left-0 px-1.5 py-0.5 rounded-md text-[11px] font-medium whitespace-nowrap ${meta.badge}`}
                   >
                     {meta.label}
                   </span>
@@ -500,24 +500,24 @@ export function DiagramWorkbench({
         </div>
 
         {/* Right Pane: Structured LaTeX + Diagrams Editor */}
-        <div className="lg:col-span-6 space-y-3 max-h-[58vh] overflow-y-auto pr-0.5">
+        <div className="lg:col-span-6 space-y-4 max-h-[58vh] overflow-y-auto pr-0.5">
           {/* Live KaTeX Preview Card */}
-          <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-2.5">
-            <div className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 mb-1 flex items-center gap-1">
-              <Eye className="w-3 h-3" /> Live KaTeX Preview
+          <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-3.5">
+            <div className="text-[13px] font-medium text-stone-500 dark:text-stone-400 mb-1.5 flex items-center gap-1.5">
+              <Eye className="w-4 h-4" /> Live KaTeX Preview
             </div>
             <MathText
               text={activeQ.question_text}
-              className="text-xs text-stone-900 dark:text-stone-100 leading-relaxed"
+              className="text-sm text-stone-900 dark:text-stone-100 leading-relaxed"
             />
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1">
+            <label className="block text-[13px] font-medium text-stone-700 dark:text-stone-300 mb-1.5">
               Question text (supports $LaTeX$)
             </label>
             <textarea
-              className={inp + ' min-h-[68px] font-mono text-xs'}
+              className={inp + ' min-h-[72px] font-mono !text-[13px] leading-relaxed'}
               value={activeQ.question_text}
               onChange={(e) =>
                 updateActiveQuestion((q) => ({ ...q, question_text: e.target.value }))
@@ -526,17 +526,17 @@ export function DiagramWorkbench({
           </div>
 
           {/* Options A-D */}
-          <div className="space-y-1.5">
+          <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">
+              <span className="text-[13px] font-medium text-stone-700 dark:text-stone-300">
                 Options
               </span>
               {!activeQ.correct_option ? (
-                <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                <span className="text-xs font-medium text-amber-700 dark:text-amber-400">
                   No answer key detected — tap A–D to select
                 </span>
               ) : (
-                <span className="text-[10px] text-stone-500 dark:text-stone-400">
+                <span className="text-xs text-stone-500 dark:text-stone-400">
                   Tap letter to mark correct
                 </span>
               )}
@@ -551,7 +551,7 @@ export function DiagramWorkbench({
               return (
                 <div
                   key={letter}
-                  className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 ${
+                  className={`flex items-center gap-2.5 rounded-lg border px-3 py-2 ${
                     isCorrect
                       ? 'border-emerald-500 dark:border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/35'
                       : 'border-stone-200 dark:border-stone-700/90 bg-white dark:bg-pq-dark-input'
@@ -562,7 +562,7 @@ export function DiagramWorkbench({
                     onClick={() =>
                       updateActiveQuestion((q) => ({ ...q, correct_option: letter }))
                     }
-                    className={`w-6 h-6 rounded-md text-[11px] font-mono font-bold flex items-center justify-center shrink-0 cursor-pointer ${
+                    className={`w-7 h-7 rounded-md text-[13px] font-medium flex items-center justify-center shrink-0 cursor-pointer ${
                       isCorrect
                         ? 'bg-emerald-600 text-white'
                         : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700'
@@ -571,14 +571,14 @@ export function DiagramWorkbench({
                     {letter}
                   </button>
                   <input
-                    className="flex-1 min-w-0 bg-transparent text-xs text-stone-900 dark:text-stone-100 outline-none"
+                    className="flex-1 min-w-0 bg-transparent text-sm text-stone-900 dark:text-stone-100 outline-none"
                     value={activeQ[field]}
                     onChange={(e) =>
                       updateActiveQuestion((q) => ({ ...q, [field]: e.target.value }))
                     }
                   />
                   {isCorrect && (
-                    <Check className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                    <Check className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0" />
                   )}
                 </div>
               );
@@ -586,11 +586,11 @@ export function DiagramWorkbench({
           </div>
 
           <div>
-            <label className="block text-[11px] font-semibold text-stone-700 dark:text-stone-300 mb-1">
+            <label className="block text-[13px] font-medium text-stone-700 dark:text-stone-300 mb-1.5">
               Solution / Explanation
             </label>
             <textarea
-              className={inp + ' min-h-[50px] text-xs'}
+              className={inp + ' min-h-[56px]'}
               value={activeQ.explanation}
               onChange={(e) =>
                 updateActiveQuestion((q) => ({ ...q, explanation: e.target.value }))
@@ -599,26 +599,26 @@ export function DiagramWorkbench({
           </div>
 
           {/* Cropped Diagram Slots + One-Click Re-Assign */}
-          <div className="space-y-1.5">
-            <div className="text-[11px] font-semibold text-stone-700 dark:text-stone-300 tabular-nums">
+          <div className="space-y-2">
+            <div className="text-[13px] font-medium text-stone-700 dark:text-stone-300 tabular-nums">
               Detected diagrams ({activeQ.diagrams.length})
             </div>
             {activeQ.diagrams.length === 0 ? (
-              <div className="rounded-lg border border-dashed border-stone-200 dark:border-stone-800 p-3 text-[11px] text-stone-500 dark:text-stone-400 text-center">
-                No diagrams on this question. Use <strong>Draw box</strong> to capture one.
+              <div className="rounded-lg border border-dashed border-stone-200 dark:border-stone-800 p-4 text-[13px] text-stone-500 dark:text-stone-400 text-center">
+                No diagrams on this question. Use <strong className="font-medium">Draw box</strong> to capture one.
               </div>
             ) : (
               activeQ.diagrams.map((box) => (
                 <div
                   key={box.id}
                   onClick={() => setSelectedBoxId(box.id)}
-                  className={`rounded-lg border p-2 flex items-start gap-2.5 ${
+                  className={`rounded-xl border p-3 flex items-start gap-3 ${
                     selectedBoxId === box.id
                       ? 'border-teal-600 bg-teal-50/30 dark:bg-teal-950/25'
                       : 'border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-input'
                   }`}
                 >
-                  <div className="w-16 h-16 rounded-md border border-stone-200 dark:border-stone-700 bg-white flex items-center justify-center overflow-hidden shrink-0">
+                  <div className="w-16 h-16 rounded-lg border border-stone-200 dark:border-stone-700 bg-white flex items-center justify-center overflow-hidden shrink-0">
                     {cropPreviews[box.id] ? (
                       <img
                         src={cropPreviews[box.id]}
@@ -626,12 +626,12 @@ export function DiagramWorkbench({
                         className="w-full h-full object-contain"
                       />
                     ) : (
-                      <span className="text-[9px] text-stone-400">Crop</span>
+                      <span className="text-[11px] text-stone-400">Crop</span>
                     )}
                   </div>
                   <div className="flex-1 min-w-0 space-y-1.5">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[11px] font-semibold text-stone-800 dark:text-stone-200">
+                      <span className="text-[13px] font-medium text-stone-800 dark:text-stone-200">
                         Assigned: {TARGET_META[box.target].label}
                       </span>
                       <button
@@ -640,13 +640,13 @@ export function DiagramWorkbench({
                           e.stopPropagation();
                           deleteBox(box.id);
                         }}
-                        className="text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 p-1 rounded-md cursor-pointer"
+                        className="text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 p-1.5 rounded-md cursor-pointer"
                         aria-label="Remove box"
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-4 h-4" />
                       </button>
                     </div>
-                    <div className="flex flex-wrap gap-1">
+                    <div className="flex flex-wrap gap-1.5">
                       {ALL_TARGETS.map((t) => (
                         <button
                           key={t}
@@ -655,7 +655,7 @@ export function DiagramWorkbench({
                             e.stopPropagation();
                             reassignBox(box.id, t);
                           }}
-                          className={`px-2 py-0.5 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer ${
+                          className={`px-2.5 py-1 rounded-md text-xs font-medium border transition-colors cursor-pointer ${
                             box.target === t
                               ? 'bg-teal-700 text-white border-teal-700'
                               : 'bg-white dark:bg-pq-dark-control text-stone-600 dark:text-stone-300 border-stone-200 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800'
@@ -674,17 +674,17 @@ export function DiagramWorkbench({
       </div>
 
       {/* Footer Actions */}
-      <div className="flex items-center justify-end gap-2 pt-2 border-t border-stone-200 dark:border-stone-800">
-        <button type="button" className={btnS} onClick={onClose} disabled={committing}>
+      <div className="flex items-center justify-end gap-2 pt-3 border-t border-stone-200 dark:border-stone-800">
+        <button type="button" className={btnS + ' disabled:!opacity-100 disabled:bg-stone-100 disabled:text-stone-400 disabled:border-stone-200 dark:disabled:bg-stone-800 dark:disabled:border-stone-800'} onClick={onClose} disabled={committing}>
           Cancel
         </button>
         <button
           type="button"
-          className={btnP}
+          className={btnP + ' disabled:!opacity-100 disabled:bg-stone-200 disabled:text-stone-500 dark:disabled:bg-stone-800 dark:disabled:text-stone-400'}
           onClick={() => void handleCommitAll()}
           disabled={committing}
         >
-          <CloudUpload className="w-3.5 h-3.5" />
+          <CloudUpload className="w-4 h-4" />
           {committing
             ? 'Uploading diagrams…'
             : `Add ${questions.length} question${questions.length === 1 ? '' : 's'} to exam`}

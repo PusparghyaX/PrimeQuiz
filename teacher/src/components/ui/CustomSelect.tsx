@@ -113,8 +113,8 @@ export function CustomSelect({
 
   const triggerSizing =
     size === 'sm'
-      ? 'h-9 px-3 text-[11px] font-semibold rounded-full gap-1.5'
-      : 'w-full px-2.5 py-1.5 text-xs rounded-lg gap-2';
+      ? 'h-9 px-3 text-[13px] font-medium rounded-lg gap-1.5'
+      : 'w-full min-h-10 sm:min-h-9 px-3 py-2 text-sm rounded-lg gap-2';
 
   return (
     <div ref={rootRef} className={`relative ${size === 'md' ? 'w-full' : 'inline-block'} ${className}`}>
@@ -132,7 +132,7 @@ export function CustomSelect({
         disabled={disabled}
         onClick={() => !disabled && setOpen((o) => !o)}
         onKeyDown={handleKeyDown}
-        className={`flex items-center justify-between border transition-[border-color,background-color,box-shadow] duration-150 outline-none cursor-pointer disabled:opacity-50 disabled:pointer-events-none ${triggerSizing} ${
+        className={`flex items-center justify-between border transition-[border-color,background-color,box-shadow] duration-150 outline-none cursor-pointer disabled:opacity-100 disabled:bg-stone-100 disabled:text-stone-400 dark:disabled:bg-stone-800 disabled:pointer-events-none ${triggerSizing} ${
           open
             ? 'border-stone-300 dark:border-stone-700 ring-2 ring-teal-600 bg-white dark:bg-pq-dark-input'
             : size === 'sm'
@@ -151,7 +151,7 @@ export function CustomSelect({
           </span>
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-stone-500 dark:text-stone-400 shrink-0 transition-transform duration-150 ${
+          className={`w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0 transition-transform duration-150 ${
             open ? 'rotate-180 text-teal-700 dark:text-teal-500' : ''
           }`}
         />
@@ -161,7 +161,7 @@ export function CustomSelect({
           <ul
             id={listId}
             role="listbox"
-            className={`animate-pop-in absolute z-[90] min-w-full w-max max-w-[260px] rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)] p-1 max-h-60 overflow-y-auto ${
+            className={`animate-pop-in absolute z-[90] min-w-full w-max max-w-[260px] rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface shadow-lg p-1.5 max-h-60 overflow-y-auto ${
               openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
             } ${align === 'right' ? 'right-0' : 'left-0'} ${menuClassName}`}
           >
@@ -181,7 +181,7 @@ export function CustomSelect({
                     onChange(opt.value);
                     setOpen(false);
                   }}
-                  className={`flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-lg text-left cursor-pointer transition-colors ${
+                  className={`flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-md text-left cursor-pointer transition-colors ${
                     isSelected
                       ? 'bg-teal-50/90 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300'
                       : isFocused
@@ -197,18 +197,18 @@ export function CustomSelect({
                     )}
                     {opt.icon && <span className="shrink-0 mt-0.5">{opt.icon}</span>}
                     <div className="min-w-0">
-                      <div className="text-xs font-semibold leading-snug truncate">
+                      <div className="text-sm font-medium leading-snug truncate">
                         {opt.label}
                       </div>
                       {opt.description && (
-                        <div className="text-[10px] text-stone-500 dark:text-stone-400 leading-tight mt-0.5">
+                        <div className="text-xs text-stone-500 dark:text-stone-400 leading-tight mt-0.5">
                           {opt.description}
                         </div>
                       )}
                     </div>
                   </div>
                   {isSelected && (
-                    <Check className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500 shrink-0" />
+                    <Check className="w-4 h-4 text-teal-700 dark:text-teal-500 shrink-0" />
                   )}
                 </li>
               );

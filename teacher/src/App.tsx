@@ -56,14 +56,14 @@ function PageFallback() {
 // skeleton page. Only shown when there is no cached teacher to render.
 function BootScreen() {
   return (
-    <div className="pq-aurora min-h-dvh flex flex-col items-center justify-center px-4" role="status" aria-busy="true" aria-label="Loading PrimeQuiz">
-      <img src="/icon.svg" alt="" className="pq-pop relative z-10 w-20 h-20 rounded-[22px] pq-boot-icon ring-1 ring-white/25" draggable={false} />
-      <p className="relative z-10 mt-5 text-4xl font-extrabold tracking-tight text-white">
-        Prime<span className="text-teal-300">Quiz</span>
+    <div className="min-h-dvh bg-pq-paper dark:bg-pq-dark-paper flex flex-col items-center justify-center px-4" role="status" aria-busy="true" aria-label="Loading PrimeQuiz">
+      <img src="/icon.svg" alt="" className="animate-fade-in w-12 h-12 rounded-xl ring-1 ring-stone-200 dark:ring-stone-800" draggable={false} />
+      <p className="mt-4 text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">
+        Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
       </p>
       <span
         aria-hidden="true"
-        className="loading-delayed relative z-10 mt-6 w-5 h-5 rounded-full border-2 border-teal-300/30 border-t-teal-300 animate-spin"
+        className="loading-delayed mt-6 w-5 h-5 rounded-full border-2 border-teal-700/30 dark:border-teal-500/30 border-t-teal-700 dark:border-t-teal-500 animate-spin"
       />
     </div>
   );

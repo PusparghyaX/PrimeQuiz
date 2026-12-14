@@ -315,20 +315,20 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
   // VIEW 1: Exam List Drill-Down
   if (!selectedExam) {
     return (
-      <div className="space-y-3.5">
+      <div className="space-y-4">
         <div>
-          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
+          <h1 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">
             Results
           </h1>
-          <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+          <p className="text-[13px] text-stone-500 dark:text-stone-400 mt-1">
             Select an exam to see scores and export CSV.
           </p>
         </div>
 
         {visibleExams.length === 0 ? (
-          <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
-            <div className="mx-auto w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-100 dark:border-teal-900/60 flex items-center justify-center text-teal-700 dark:text-teal-500 mb-2">
-              <Trophy className="w-4 h-4" />
+          <div className={card + ' p-8 text-center text-sm text-stone-500 dark:text-stone-400'}>
+            <div className="mx-auto w-10 h-10 rounded-lg bg-teal-50 dark:bg-teal-950/40 border border-teal-100 dark:border-teal-900/60 flex items-center justify-center text-teal-700 dark:text-teal-500 mb-3">
+              <Trophy className="w-5 h-5" />
             </div>
             {workspaceLoading
               ? 'Loading exams…'
@@ -344,13 +344,13 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
                   setSelectedExamId(exam.id);
                   setSearchParams({ examId: exam.id }, { replace: true });
                 }}
-                className="w-full text-left px-4 py-3 flex items-center gap-3 hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors cursor-pointer"
+                className="w-full text-left px-4 sm:px-5 py-3.5 flex items-center gap-3 hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors cursor-pointer"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="font-semibold text-[13px] text-stone-900 dark:text-stone-100 truncate">
+                  <div className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
                     {exam.title}
                   </div>
-                  <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-stone-500 dark:text-stone-400 mt-1 tabular-nums">
                     <Badge s={resolveEffectiveStatus(exam)} />
                     <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
                     <span>{exam.attempt_count ?? 0} submissions</span>
@@ -369,14 +369,14 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
 
   // VIEW 2: Selected Exam Ranked Student Results + Analytics
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-4">
       {loadError && loadErrorExamId === selectedExamId && !loading ? (
-        <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-3.5 py-2.5 text-xs text-red-800 dark:text-red-300">
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-4 py-3 text-[13px] text-red-800 dark:text-red-300">
           <span>Could not load results. {loadError}</span>
           <button
             type="button"
             onClick={() => void loadExamResults(selectedExamId)}
-            className="shrink-0 font-semibold underline underline-offset-2 cursor-pointer"
+            className="shrink-0 font-medium underline underline-offset-2 cursor-pointer"
           >
             Retry
           </button>
@@ -390,63 +390,63 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
               setSelectedExamId('');
               setSearchParams({}, { replace: true });
             }}
-            className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-500 hover:underline mb-1 cursor-pointer"
+            className="inline-flex items-center gap-1 text-[13px] font-medium text-teal-700 dark:text-teal-500 hover:underline mb-1.5 cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> All exams
+            <ArrowLeft className="w-4 h-4" /> All exams
           </button>
-          <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-stone-900 dark:text-stone-100 truncate">
+          <h1 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 truncate">
             {selectedExam.title}
           </h1>
-          <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
+          <p className="text-[13px] text-stone-500 dark:text-stone-400 mt-1 tabular-nums">
             {filteredResults.length} attempt{filteredResults.length === 1 ? '' : 's'}
             {!resultsStale && analytics && analytics.summary.totalSubmissions > 0
-              ? ` · Avg ${analytics.summary.avgScore} · Top ${analytics.summary.highestScore}`
+              ? ` · Average score ${analytics.summary.avgScore} · Highest ${analytics.summary.highestScore}`
               : ''}
           </p>
         </div>
 
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-2 shrink-0">
           <CopyButton
             copied={copiedBoard}
             label="Copy text"
             disabledReason={
               filteredResults.length === 0 ? 'No results to copy yet.' : null
             }
-            className={btnS + ' !py-1.5 !px-2.5 text-[11px]'}
+            className={btnS + ' aria-disabled:!opacity-100 aria-disabled:bg-stone-100 aria-disabled:text-stone-400 aria-disabled:border-stone-200 dark:aria-disabled:bg-stone-800 dark:aria-disabled:border-stone-800'}
             onClick={() => void copyLeaderboardText()}
           />
           <button
             type="button"
             disabled={filteredResults.length === 0}
             onClick={exportCsv}
-            className={btnS + ' !py-1.5 !px-2.5 text-[11px]'}
+            className={btnS + ' disabled:!opacity-100 disabled:bg-stone-100 disabled:text-stone-400 disabled:border-stone-200 dark:disabled:bg-stone-800 dark:disabled:border-stone-800'}
           >
-            <Download className="w-3.5 h-3.5" /> CSV
+            <Download className="w-4 h-4" /> Export CSV
           </button>
         </div>
       </div>
 
       {/* Exam Analytics Visual Summary */}
       {filteredResults.length > 0 && (
-        <div className={`${card} p-4`}>
-          <div className="flex flex-col sm:flex-row items-center gap-4">
-            <RadialGauge percentage={visualStats.avgPct} size={90} label="Avg score" />
+        <div className={`${card} p-4 sm:p-5`}>
+          <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-6">
+            <RadialGauge percentage={visualStats.avgPct} size={96} label="Average" />
             <ScoreDistributionChart
               buckets={visualStats.buckets}
               title="Score distribution"
             />
-            <div className="grid grid-cols-2 sm:grid-cols-1 gap-2 w-full sm:w-28 shrink-0">
-              <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input px-3 py-2 text-center">
-                <div className="text-sm font-bold text-emerald-700 dark:text-emerald-400">
+            <div className="grid grid-cols-2 sm:grid-cols-1 gap-2 w-full sm:w-32 shrink-0">
+              <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input px-3 py-2.5 text-center">
+                <div className="text-lg font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
                   <AnimatedCounter value={visualStats.passRate} suffix="%" />
                 </div>
-                <div className="text-[10px] text-stone-500 dark:text-stone-400">Pass (&ge;40%)</div>
+                <div className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">Pass rate (&ge;40%)</div>
               </div>
-              <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input px-3 py-2 text-center">
-                <div className="text-sm font-bold text-stone-900 dark:text-stone-100">
+              <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input px-3 py-2.5 text-center">
+                <div className="text-lg font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
                   <AnimatedCounter value={visualStats.highestPct} suffix="%" />
                 </div>
-                <div className="text-[10px] text-stone-500 dark:text-stone-400">Top score</div>
+                <div className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">Highest score</div>
               </div>
             </div>
           </div>
@@ -455,7 +455,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
 
       {/* Mode Filter: Leaderboard vs Practice vs All */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        <div className="flex gap-0.5 bg-stone-100/90 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 p-0.5 rounded-full">
+        <div className="flex gap-1 bg-stone-100 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700/70 p-1 rounded-lg">
           {(
             [
               { id: 'ranked', label: `Leaderboard (${rankedCount})` },
@@ -469,7 +469,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
                 key={m.id}
                 type="button"
                 onClick={() => setModeFilter(m.id)}
-                className={`relative flex-1 py-1.5 min-h-10 rounded-full text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 whitespace-nowrap ${
+                className={`relative flex-1 px-2 py-1.5 min-h-9 rounded-md text-[13px] font-medium tabular-nums transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 whitespace-nowrap ${
                   active
                     ? 'text-stone-900 dark:text-stone-100'
                     : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
@@ -477,7 +477,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
               >
                 {active && (
                   <span
-                    className="absolute inset-0 rounded-full bg-white dark:bg-pq-dark-raised shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80"
+                    className="absolute inset-0 rounded-md bg-white dark:bg-pq-dark-raised shadow-sm ring-1 ring-stone-200 dark:ring-stone-700/80"
                   />
                 )}
                 <span className="relative z-10">{m.label}</span>
@@ -487,7 +487,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
         </div>
 
         {/* Channel filter */}
-        <div className="flex gap-0.5 bg-stone-100/90 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 p-0.5 rounded-full">
+        <div className="flex gap-1 bg-stone-100 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700/70 p-1 rounded-lg">
           {(['all', 'telegram', 'website'] as const).map((ch) => {
             const active = channelFilter === ch;
             return (
@@ -495,7 +495,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
                 key={ch}
                 type="button"
                 onClick={() => setChannelFilter(ch)}
-                className={`relative flex-1 py-1.5 min-h-10 rounded-full text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                className={`relative flex-1 px-2 py-1.5 min-h-9 rounded-md text-[13px] font-medium tabular-nums transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                   active
                     ? 'text-stone-900 dark:text-stone-100'
                     : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
@@ -503,7 +503,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
               >
                 {active && (
                   <span
-                    className="absolute inset-0 rounded-full bg-white dark:bg-pq-dark-raised shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80"
+                    className="absolute inset-0 rounded-md bg-white dark:bg-pq-dark-raised shadow-sm ring-1 ring-stone-200 dark:ring-stone-700/80"
                   />
                 )}
                 <span className="relative z-10">
@@ -519,13 +519,23 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
       {loading && resultsStale ? (
         <ListRowsSkeleton rows={5} label="Loading submissions" />
       ) : filteredResults.length === 0 ? (
-        <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
+        <div className={card + ' p-8 text-center text-sm text-stone-500 dark:text-stone-400'}>
           {modeFilter === 'practice'
             ? 'No practice attempts for this exam yet.'
             : 'No student submissions for this exam yet.'}
         </div>
       ) : (
         <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800 overflow-hidden'}>
+          <div
+            className="flex items-center gap-3 px-4 sm:px-5 py-2.5 bg-stone-50 dark:bg-stone-800/40 text-xs font-medium text-stone-500 dark:text-stone-400"
+            aria-hidden="true"
+          >
+            <span className="w-8 shrink-0">Rank</span>
+            <span className="flex-1 min-w-0">Student</span>
+            <span className="w-20 shrink-0 text-right">Score</span>
+            <span className="w-[72px] shrink-0 text-right">Percentage</span>
+            <span className="w-4 shrink-0" />
+          </div>
           {filteredResults.map((r, idx) => {
             const isPractice = r.attempt_mode === 'practice';
             return (
@@ -533,40 +543,38 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
                 key={r.id}
                 type="button"
                 onClick={() => void openAttemptDetail(r)}
-                className="w-full text-left px-3.5 py-2.5 flex items-center gap-3 hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors cursor-pointer"
+                className="w-full text-left px-4 sm:px-5 py-3 flex items-center gap-3 hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors cursor-pointer"
               >
-                <span className="w-6 text-xs font-mono font-semibold text-stone-500 dark:text-stone-400 text-center shrink-0 tabular-nums">
+                <span className="w-8 text-sm font-medium text-stone-500 dark:text-stone-400 shrink-0 tabular-nums">
                   {isPractice ? '—' : (r.rank ?? idx + 1)}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5 min-w-0">
-                    <span className="text-[13px] font-semibold text-stone-900 dark:text-stone-100 truncate">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <span className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
                       {r.student_name}
                     </span>
                     {isPractice && (
-                      <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400 shrink-0">
-                        · Practice
+                      <span className="inline-flex items-center rounded-md border border-amber-200 dark:border-amber-900/60 bg-amber-50 dark:bg-amber-950/40 px-1.5 py-0.5 text-[11px] font-medium text-amber-700 dark:text-amber-400 shrink-0">
+                        Practice
                       </span>
                     )}
                     {Boolean(r.auto_submitted) && (
-                      <span className="text-[10px] font-medium text-stone-500 dark:text-stone-400 shrink-0">
-                        · Auto-submitted
+                      <span className="inline-flex items-center rounded-md border border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 text-[11px] font-medium text-stone-500 dark:text-stone-400 shrink-0">
+                        Auto-submitted
                       </span>
                     )}
                   </div>
-                  <div className="text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5 tabular-nums">
+                  <div className="text-[13px] text-stone-500 dark:text-stone-400 truncate mt-0.5 tabular-nums">
                     {r.student_type === 'telegram' ? 'Telegram' : 'Website'}
                     {r.student_roll ? ` · Roll ${r.student_roll}` : ''}
-                    {` · ${r.correct_count} right · ${r.wrong_count} wrong · ${r.skipped_count} skip · ${formatDuration(r.time_taken_seconds)}`}
+                    {` · ${r.correct_count} correct · ${r.wrong_count} wrong · ${r.skipped_count} skipped · ${formatDuration(r.time_taken_seconds)}`}
                   </div>
                 </div>
-                <div className="text-right shrink-0">
-                  <div className="text-xs font-mono font-bold text-stone-900 dark:text-stone-100 tabular-nums">
-                    {r.score}/{r.max_score}
-                  </div>
-                  <div className="text-[11px] font-semibold text-emerald-700 dark:text-emerald-400 tabular-nums">
-                    {r.percentage}%
-                  </div>
+                <div className="w-20 shrink-0 text-right text-sm font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+                  {r.score}/{r.max_score}
+                </div>
+                <div className="w-[72px] shrink-0 text-right text-sm font-medium text-stone-500 dark:text-stone-400 tabular-nums">
+                  {r.percentage}%
                 </div>
                 <ChevronRight className="w-4 h-4 text-stone-300 dark:text-stone-600 shrink-0" />
               </button>
@@ -577,7 +585,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
 
       {/* Question Accuracy Breakdown */}
       {!resultsStale && analytics && analytics.questionStats.length > 0 && analytics.summary.totalSubmissions > 0 && (
-        <div className="space-y-2 pt-1">
+        <div className="space-y-2.5 pt-2">
           <SectionTitle title="Question accuracy" sub={`${analytics.questionStats.length} questions`} />
           <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800'}>
             {analytics.questionStats.map((qs, idx) => {
@@ -591,32 +599,34 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
               const wrongCount = Math.max(0, totalAnswers - correctCount);
 
               return (
-                <div key={qs.questionId} className="px-3.5 py-2.5 flex items-center gap-3">
-                  <span className="text-xs font-mono font-semibold text-stone-500 dark:text-stone-400 w-7 shrink-0">
+                <div key={qs.questionId} className="px-4 sm:px-5 py-3 flex items-center gap-3">
+                  <span className="text-[13px] font-medium text-stone-500 dark:text-stone-400 w-8 shrink-0 tabular-nums">
                     Q{qs.orderIndex}
                   </span>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <div className="text-xs text-stone-800 dark:text-stone-200 truncate">
+                      <div className="text-sm text-stone-800 dark:text-stone-200 truncate">
                         <MathText text={qs.questionText} inline />
                       </div>
-                      <span className="text-[10px] font-mono text-stone-500 dark:text-stone-400 shrink-0 tabular-nums hidden sm:inline">
-                        {correctCount}✓, {wrongCount}✕, {skippedCount} skipped
+                      <span className="text-xs text-stone-500 dark:text-stone-400 shrink-0 tabular-nums hidden sm:inline">
+                        {correctCount} correct · {wrongCount} wrong · {skippedCount} skipped
                       </span>
                     </div>
-                    <div className="mt-1.5">
+                    <div className="mt-2">
                       <AccuracyBar percentage={qs.accuracyPct} delay={Math.min(idx * 0.03, 0.3)} />
                     </div>
                   </div>
-                  <span
-                    className={`text-xs font-mono font-semibold tabular-nums shrink-0 w-10 text-right ${
-                      qs.accuracyPct >= 70
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : qs.accuracyPct >= 40
-                          ? 'text-amber-700 dark:text-amber-400'
-                          : 'text-rose-600 dark:text-rose-400'
-                    }`}
-                  >
+                  <span className="flex items-center justify-end gap-1.5 w-16 shrink-0 text-sm font-medium text-stone-900 dark:text-stone-100 tabular-nums">
+                    <span
+                      aria-hidden="true"
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                        qs.accuracyPct >= 70
+                          ? 'bg-emerald-600 dark:bg-emerald-500'
+                          : qs.accuracyPct >= 40
+                            ? 'bg-amber-500 dark:bg-amber-400'
+                            : 'bg-rose-500 dark:bg-rose-400'
+                      }`}
+                    />
                     {qs.accuracyPct}%
                   </span>
                 </div>
@@ -639,29 +649,29 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
               onClick={() => void deleteAttempt(detailAttempt)}
               className={btnD + ' w-full justify-center'}
             >
-              <Trash2 className="w-3.5 h-3.5" /> Remove attempt
+              <Trash2 className="w-4 h-4" /> Remove attempt
             </button>
           }
         >
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-2.5 text-center">
-                <div className="text-base font-mono font-bold text-stone-900 dark:text-stone-100 tabular-nums">
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-3 text-center">
+                <div className="text-lg font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
                   {detailAttempt.score}/{detailAttempt.max_score}
                 </div>
-                <div className="text-[11px] text-stone-500 dark:text-stone-400">Score</div>
+                <div className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">Score</div>
               </div>
-              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-2.5 text-center">
-                <div className="text-base font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-3 text-center">
+                <div className="text-lg font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
                   {detailAttempt.percentage}%
                 </div>
-                <div className="text-[11px] text-stone-500 dark:text-stone-400">Percent</div>
+                <div className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">Percentage</div>
               </div>
-              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-2.5 text-center">
-                <div className="text-base font-mono font-bold text-stone-900 dark:text-stone-100 tabular-nums">
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-3 text-center">
+                <div className="text-lg font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
                   {formatDuration(detailAttempt.time_taken_seconds)}
                 </div>
-                <div className="text-[11px] text-stone-500 dark:text-stone-400">Time</div>
+                <div className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">Time taken</div>
               </div>
             </div>
 
@@ -672,14 +682,14 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
                 {detailQuestions.map((q, idx) => (
                   <div
                     key={q.id}
-                    className="rounded-lg border border-stone-200 dark:border-stone-800 p-3 space-y-2"
+                    className="rounded-xl border border-stone-200 dark:border-stone-800 p-4 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-mono font-semibold text-stone-500 dark:text-stone-400">
+                      <span className="text-[13px] font-medium text-stone-500 dark:text-stone-400 tabular-nums">
                         Q{idx + 1}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1 text-xs font-mono font-semibold ${
+                        className={`inline-flex items-center gap-1.5 text-[13px] font-medium tabular-nums ${
                           q.result_status === 'correct'
                             ? 'text-emerald-700 dark:text-emerald-400'
                             : q.result_status === 'wrong'
@@ -702,16 +712,16 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
                       <img
                         src={resolveMediaUrl(q.question_diagram_url)}
                         alt={`Q${idx + 1} diagram`}
-                        className="max-h-32 object-contain rounded-md border border-stone-200 dark:border-stone-700 bg-white p-1"
+                        className="max-h-32 object-contain rounded-lg border border-stone-200 dark:border-stone-700 bg-white p-1"
                       />
                     )}
 
                     <MathText
                       text={q.question_text}
-                      className="text-xs font-medium text-stone-900 dark:text-stone-100"
+                      className="text-sm font-medium text-stone-900 dark:text-stone-100"
                     />
 
-                    <div className="space-y-1">
+                    <div className="space-y-1.5">
                       {(['A', 'B', 'C', 'D'] as OptionLetter[]).map((L) => {
                         const text = q[
                           `option_${L.toLowerCase()}` as
@@ -732,27 +742,27 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
                         return (
                           <div
                             key={L}
-                            className={`rounded-md border px-2.5 py-1.5 text-xs flex items-start gap-2 ${
+                            className={`rounded-lg border px-3 py-2 text-sm flex items-start gap-2.5 ${
                               isCorrect
-                                ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/35 text-emerald-900 dark:text-emerald-200 font-semibold'
+                                ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/35 text-emerald-900 dark:text-emerald-200 font-medium'
                                 : isPicked
                                   ? 'border-red-300 dark:border-red-800 bg-red-50/70 dark:bg-red-950/35 text-red-900 dark:text-red-200'
                                   : 'border-stone-200/80 dark:border-stone-800 bg-stone-50/50 dark:bg-pq-dark-input text-stone-700 dark:text-stone-300'
                             }`}
                           >
-                            <span className="font-mono font-bold w-4 shrink-0 mt-0.5">{L}.</span>
+                            <span className="font-medium w-4 shrink-0">{L}.</span>
                             <div className="flex-1 min-w-0 space-y-1">
                               <MathText text={text} inline />
                               {optDiagram && (
                                 <img
                                   src={resolveMediaUrl(optDiagram)}
                                   alt={`Option ${L} diagram`}
-                                  className="max-h-20 object-contain rounded border border-stone-200 dark:border-stone-700 bg-white p-0.5"
+                                  className="max-h-20 object-contain rounded-md border border-stone-200 dark:border-stone-700 bg-white p-1"
                                 />
                               )}
                             </div>
                             {isPicked && (
-                              <span className="text-[10px] font-semibold shrink-0">Chosen</span>
+                              <span className="inline-flex items-center rounded-md bg-stone-900/5 dark:bg-white/10 px-1.5 py-0.5 text-[11px] font-medium shrink-0">Chosen</span>
                             )}
                           </div>
                         );

@@ -508,7 +508,7 @@ export function PlusMenu({
         <div
           role="menu"
           aria-label={label}
-          className="absolute right-0 top-full mt-1.5 z-20 w-44 rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface p-1.5 shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)] pq-glass"
+          className="absolute right-0 top-full mt-1.5 z-20 w-44 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface p-1.5 shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)]"
         >
           {items.map((item, i) => (
             <button

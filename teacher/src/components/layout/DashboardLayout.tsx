@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Layers } from 'lucide-react';
 import type { AttemptSummary, Batch, TeacherProfile } from '../../types';
@@ -37,12 +37,11 @@ const NAV_ITEMS = [
 ];
 
 /**
- * Shell mirrors the student portal: floating pill header (brand left,
- * pill tab switcher on desktop, utility actions right) and a floating
- * pill dock on mobile with a solid teal active indicator. Surfaces are
- * solid (no backdrop blur) so scrolling stays jank-free; the active
- * indicator slides with a cheap CSS transform. Page content swaps
- * instantly — no transition wrapper, no remount flash.
+ * Professional dashboard shell: full-width top bar (brand left, text-tab
+ * nav on desktop with a teal underline for the active tab, utility
+ * actions right) and a full-width bottom bar on mobile. Surfaces are
+ * solid (no glass/blur) so scrolling stays jank-free. Page content
+ * swaps instantly — no transition wrapper, no remount flash.
  */
 export function DashboardLayout({
   teacher,
@@ -115,34 +114,11 @@ export function DashboardLayout({
     if (to === '/') return pathname === '/';
     return pathname.startsWith(to);
   };
-  const activeIndex = Math.max(
-    0,
-    NAV_ITEMS.findIndex((item) => isActive(item.to))
-  );
-
-  // Measure the active desktop tab so one indicator glides via transform
-  // (same technique as the student portal; no layout animation library).
-  const desktopNavRef = useRef<HTMLElement | null>(null);
-  const desktopItemRefs = useRef<Record<string, HTMLAnchorElement | null>>({});
-  const [pill, setPill] = useState<{ x: number; width: number; ready: boolean }>({
-    x: 0,
-    width: 0,
-    ready: false,
-  });
-  const activeTo = NAV_ITEMS[activeIndex].to;
-  const measurePill = useCallback(() => {
-    const el = desktopItemRefs.current[activeTo];
-    if (!el) return;
-    setPill({ x: el.offsetLeft, width: el.offsetWidth, ready: true });
-  }, [activeTo]);
-  useLayoutEffect(() => {
-    measurePill();
-    const nav = desktopNavRef.current;
-    if (!nav || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => measurePill());
-    ro.observe(nav);
-    return () => ro.disconnect();
-  }, [measurePill]);
+  // Brand sublabel: institute when set, otherwise the portal name.
+  // Never surface a role word like "Developer" under the logo.
+  const institute = teacher.institute_name?.trim();
+  const brandSublabel =
+    institute && !/^developer$/i.test(institute) ? institute : 'Teacher Portal';
 
   const prefetchProps = (to: string) => ({
     onMouseEnter: () => prefetchRoute(to),
@@ -152,62 +128,49 @@ export function DashboardLayout({
 
   return (
     <div className="min-h-dvh flex flex-col bg-pq-paper dark:bg-pq-dark-paper text-stone-900 dark:text-stone-100">
-      {/* Floating pill header (student portal style) */}
-      <header className="sticky top-0 z-30 px-2.5 sm:px-5 pt-2 pb-1 pointer-events-none">
-        <div className="pq-glass pointer-events-auto max-w-4xl mx-auto rounded-full bg-white dark:bg-pq-dark-surface border border-stone-200/90 dark:border-stone-800 shadow-pq-header dark:shadow-pq-header-dark px-2.5 sm:px-3 h-12 flex items-center justify-between gap-2">
+      {/* Full-width top bar */}
+      <header className="sticky top-0 z-30 bg-white dark:bg-pq-dark-surface border-b border-stone-200 dark:border-stone-800">
+        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center gap-3">
           <Link
             to="/"
             {...prefetchProps('/')}
             aria-label="PrimeQuiz Teacher — go to Home"
-            className="flex items-center gap-2 shrink-0 min-w-0 rounded-full pl-0.5 min-h-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            className="flex items-center gap-2.5 shrink-0 min-w-0 rounded-lg min-h-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           >
             <img
               src="/icon.svg"
               alt=""
-              className="w-7 h-7 rounded-lg shadow-xs shrink-0"
+              className="w-8 h-8 rounded-lg shrink-0"
               draggable={false}
             />
             <span className="leading-none min-w-0 block">
-              <span className="block text-[14px] font-extrabold tracking-tight text-stone-900 dark:text-stone-100 whitespace-nowrap">
+              <span className="block text-[15px] font-semibold tracking-tight text-stone-900 dark:text-stone-100 whitespace-nowrap">
                 Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
               </span>
-              <span className="hidden min-[400px]:block text-[9.5px] font-semibold text-stone-500 dark:text-stone-400 whitespace-nowrap mt-0.5 truncate max-w-[140px]">
-                {teacher.institute_name || teacher.name}
+              <span className="hidden min-[400px]:block text-xs text-stone-600 dark:text-stone-400 whitespace-nowrap mt-0.5 truncate max-w-[180px]">
+                {brandSublabel}
               </span>
             </span>
           </Link>
 
-          {/* Desktop pill tab switcher */}
-          <nav
-            ref={desktopNavRef}
-            aria-label="Primary"
-            className="hidden md:flex relative items-center gap-0.5 bg-stone-100/90 dark:bg-stone-800/80 p-0.5 rounded-full border border-stone-200/80 dark:border-stone-700/70"
-          >
-            {pill.ready && (
-              <span
-                aria-hidden="true"
-                className="absolute top-0.5 bottom-0.5 left-0 rounded-full bg-white dark:bg-pq-dark-raised shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80 pointer-events-none transition-transform duration-200 motion-reduce:transition-none ease-[cubic-bezier(0.16,1,0.3,1)]"
-                style={{ width: pill.width, transform: `translateX(${pill.x}px)` }}
-              />
-            )}
+          {/* Desktop text tabs; active tab gets a teal underline that
+              sits on the header's bottom border */}
+          <nav aria-label="Primary" className="hidden md:flex items-stretch self-stretch ml-4">
             {NAV_ITEMS.map(({ to, label, Icon }) => {
               const active = isActive(to);
               return (
                 <Link
                   key={to}
-                  ref={(el) => {
-                    desktopItemRefs.current[to] = el;
-                  }}
                   to={to}
                   {...prefetchProps(to)}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative z-10 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 min-h-10 min-w-10 rounded-full text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                  className={`inline-flex items-center gap-1.5 px-3 text-sm font-medium whitespace-nowrap border-b-2 -mb-px transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600 ${
                     active
-                      ? 'text-teal-800 dark:text-teal-400'
-                      : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                      ? 'text-teal-700 dark:text-teal-400 border-teal-700 dark:border-teal-400'
+                      : 'text-stone-600 dark:text-stone-400 border-transparent hover:text-stone-900 dark:hover:text-stone-100'
                   }`}
                 >
-                  <Icon active={active} className="w-3.5 h-3.5 shrink-0" />
+                  <Icon active={active} className="w-4 h-4 shrink-0" />
                   <span>{label}</span>
                 </Link>
               );
@@ -215,7 +178,7 @@ export function DashboardLayout({
           </nav>
 
           {/* Utility actions */}
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0 ml-auto">
             {batches.length > 0 && (
               <div className="hidden lg:block">
                 <CustomSelect
@@ -245,13 +208,13 @@ export function DashboardLayout({
               <button
                 type="button"
                 onClick={toggleNotifications}
-                className="relative w-11 h-11 md:w-10 md:h-10 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-control hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-700 dark:text-stone-300 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                className="relative w-10 h-10 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-300 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 aria-label="Notifications"
                 aria-expanded={notifOpen}
               >
-                <AnimatedBellIcon hasUnread={unreadCount > 0} className="w-4 h-4" />
+                <AnimatedBellIcon hasUnread={unreadCount > 0} className="w-5 h-5" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-teal-700 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-pq-dark-surface tabular-nums">
+                  <span className="absolute top-0 right-0 min-w-[18px] h-[18px] px-1 rounded-full bg-teal-700 text-white text-[11px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-pq-dark-surface tabular-nums">
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </span>
                 )}
@@ -286,8 +249,8 @@ export function DashboardLayout({
 
       {/* Mobile & tablet batch filter strip (mirrors desktop header selector) */}
       {batches.length > 0 && (
-        <div className="lg:hidden px-3 sm:px-5 pt-2">
-          <div className="max-w-4xl mx-auto flex items-center gap-2">
+        <div className="lg:hidden px-4 sm:px-6 pt-3">
+          <div className="max-w-6xl mx-auto flex items-center gap-2">
             <div className="flex-1 min-w-0">
               <CustomSelect
                 size="sm"
@@ -314,7 +277,7 @@ export function DashboardLayout({
               <button
                 type="button"
                 onClick={() => onSelectBatch('')}
-                className="shrink-0 px-2.5 min-h-9 rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control text-xs font-semibold text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 cursor-pointer"
+                className="shrink-0 px-3 min-h-9 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control text-[13px] font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 cursor-pointer"
               >
                 Clear
               </button>
@@ -323,43 +286,33 @@ export function DashboardLayout({
         </div>
       )}
 
-      {/* Content — student container width/rhythm; instant swaps */}
-      <main className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 pb-20 md:pb-8">
+      {/* Content; instant swaps. Bottom padding clears the mobile bar. */}
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-6 pb-24 md:pb-8">
         {children}
       </main>
 
-      {/* Mobile floating pill dock (student portal style) */}
-      <div className="md:hidden fixed bottom-2 inset-x-2.5 z-30 flex justify-center pointer-events-none safe-pb">
-        <nav
-          aria-label="Mobile navigation"
-          className="pq-glass pointer-events-auto w-full max-w-sm rounded-full bg-white dark:bg-pq-dark-surface border border-stone-200/90 dark:border-stone-800 shadow-pq-dock dark:shadow-pq-dock-dark p-1"
-        >
-          <div className="relative grid grid-cols-4">
-            <span
-              aria-hidden="true"
-              className="absolute inset-y-0 left-0 w-1/4 rounded-full bg-teal-700 shadow-xs pointer-events-none transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
-              style={{ transform: `translateX(${activeIndex * 100}%)` }}
-            />
-            {NAV_ITEMS.map(({ to, label, Icon }) => {
-              const active = isActive(to);
-              return (
-                <Link
-                  key={to}
-                  to={to}
-                  {...prefetchProps(to)}
-                  aria-current={active ? 'page' : undefined}
-                  className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1 min-h-11 min-w-11 rounded-full transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-                    active
-                      ? 'text-white'
-                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
-                  }`}
-                >
-                  <Icon active={active} className="w-3.5 h-3.5" />
-                  <span className="text-[9.5px] font-semibold leading-none">{label}</span>
-                </Link>
-              );
-            })}
-          </div>
+      {/* Mobile bottom bar: full width, active tab is teal text + icon */}
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-pq-dark-surface border-t border-stone-200 dark:border-stone-800 safe-pb">
+        <nav aria-label="Mobile navigation" className="grid grid-cols-4 max-w-6xl mx-auto">
+          {NAV_ITEMS.map(({ to, label, Icon }) => {
+            const active = isActive(to);
+            return (
+              <Link
+                key={to}
+                to={to}
+                {...prefetchProps(to)}
+                aria-current={active ? 'page' : undefined}
+                className={`flex flex-col items-center justify-center gap-0.5 py-2 min-h-14 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600 ${
+                  active
+                    ? 'text-teal-700 dark:text-teal-400'
+                    : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                }`}
+              >
+                <Icon active={active} className="w-5 h-5" />
+                <span className={`text-xs leading-none ${active ? 'font-semibold' : 'font-medium'}`}>{label}</span>
+              </Link>
+            );
+          })}
         </nav>
       </div>
     </div>
