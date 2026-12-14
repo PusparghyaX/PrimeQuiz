@@ -90,6 +90,25 @@ function sanitizeClientId(raw: unknown): string | null {
   return trimmed;
 }
 
+/** Enrollment as returned to a student: never another student's client
+ *  id (a bearer identity) or telegram id. The caller's own ids are kept. */
+function publicEnrollment(
+  enrollment: BatchEnrollmentRow,
+  caller: { studentTgId: string | null; studentClientId: string | null }
+) {
+  return {
+    ...enrollment,
+    student_tg_id:
+      caller.studentTgId && enrollment.student_tg_id === caller.studentTgId
+        ? enrollment.student_tg_id
+        : null,
+    student_client_id:
+      caller.studentClientId && enrollment.student_client_id === caller.studentClientId
+        ? enrollment.student_client_id
+        : null,
+  };
+}
+
 function matchesWebsiteStudent(
   attempt: Pick<AttemptRow, 'student_client_id' | 'student_name' | 'student_roll'>,
   candidate: { clientId: string; normalizedName: string; normalizedRoll: string }
@@ -171,6 +190,19 @@ function mergeClientAnswers(
   return merged;
 }
 
+/** Practice attempts may pause/resume past their duration, but not
+ *  forever: an in-progress practice attempt expires 7 days after its
+ *  duration deadline, after which it is auto-finalized from saved
+ *  answers and the student may start a fresh practice attempt. */
+export const PRACTICE_RESUME_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
+
+export function isPracticeAttemptExpired(
+  attempt: Pick<AttemptRow, 'attempt_mode' | 'expires_at'>,
+  now: number = Date.now()
+): boolean {
+  return attempt.attempt_mode === 'practice' && now >= attempt.expires_at + PRACTICE_RESUME_WINDOW_MS;
+}
+
 function parseSavedAnswers(attempt: AttemptRow): Record<string, string> {
   try {
     return JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
@@ -229,43 +261,72 @@ async function finalizeAttemptSubmission(params: {
   answersSeq?: number;
 }) {
   const { db, botToken, waitUntil, attempt, exam, questions, rawAnswers, autoSubmitted } = params;
-  const finalSeq = Math.max(attempt.answers_seq ?? 0, params.answersSeq ?? 0);
   const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
   const countsForLeaderboard = attemptMode === 'ranked';
 
-  const cleanAnswers = normalizeAnswersMap(
-    rawAnswers,
-    new Set(questions.map((q) => q.id))
-  );
-  const calc = calculateExamScore(exam, questions, cleanAnswers);
-  const submittedAt = Date.now();
-  const maxDurationSeconds = Math.max(1, Math.round((exam.duration_minutes || 1) * 60));
-  const actualElapsed = Math.max(1, Math.round((submittedAt - attempt.started_at) / 1000));
-  const cappedElapsed = Math.min(actualElapsed, maxDurationSeconds);
+  // Grade + claim atomically, guarded on answers_seq: if a newer
+  // autosave landed after we read the attempt (stored seq > the seq this
+  // payload is based on), the update matches nothing and we re-grade
+  // from the newer saved answers instead of overwriting them.
+  let gradingAnswers: Record<string, string | null | undefined> = rawAnswers;
+  let finalSeq = Math.max(attempt.answers_seq ?? 0, params.answersSeq ?? 0);
+  let cleanAnswers = normalizeAnswersMap(gradingAnswers, new Set(questions.map((q) => q.id)));
+  let calc = calculateExamScore(exam, questions, cleanAnswers);
+  let submittedAt = Date.now();
+  let cappedElapsed = 1;
+  let updateRes: { meta?: { changes?: number } } = { meta: { changes: 0 } };
 
-  const updateRes = await db
-    .prepare(
-      `UPDATE attempts SET
-        status = ?, auto_submitted = ?, answers_json = ?, answers_seq = ?, score = ?, max_score = ?,
-        correct_count = ?, wrong_count = ?, skipped_count = ?,
-        submitted_at = ?, time_taken_seconds = ?
-       WHERE id = ? AND status = 'in_progress'`
-    )
-    .bind(
-      'submitted',
-      autoSubmitted ? 1 : 0,
-      JSON.stringify(cleanAnswers),
-      finalSeq,
-      calc.score,
-      calc.maxScore,
-      calc.correctCount,
-      calc.wrongCount,
-      calc.skippedCount,
-      submittedAt,
-      cappedElapsed,
-      attempt.id
-    )
-    .run();
+  for (let finalizeTry = 0; finalizeTry < 4; finalizeTry += 1) {
+    cleanAnswers = normalizeAnswersMap(gradingAnswers, new Set(questions.map((q) => q.id)));
+    calc = calculateExamScore(exam, questions, cleanAnswers);
+    submittedAt = Date.now();
+    const maxDurationSeconds = Math.max(1, Math.round((exam.duration_minutes || 1) * 60));
+    const actualElapsed = Math.max(1, Math.round((submittedAt - attempt.started_at) / 1000));
+    cappedElapsed = Math.min(actualElapsed, maxDurationSeconds);
+
+    updateRes = await db
+      .prepare(
+        `UPDATE attempts SET
+          status = ?, auto_submitted = ?, answers_json = ?, answers_seq = ?, score = ?, max_score = ?,
+          correct_count = ?, wrong_count = ?, skipped_count = ?,
+          submitted_at = ?, time_taken_seconds = ?
+         WHERE id = ? AND status = 'in_progress' AND answers_seq <= ?`
+      )
+      .bind(
+        'submitted',
+        autoSubmitted ? 1 : 0,
+        JSON.stringify(cleanAnswers),
+        finalSeq,
+        calc.score,
+        calc.maxScore,
+        calc.correctCount,
+        calc.wrongCount,
+        calc.skippedCount,
+        submittedAt,
+        cappedElapsed,
+        attempt.id,
+        finalSeq
+      )
+      .run();
+
+    if ((updateRes.meta?.changes ?? 0) > 0) break;
+
+    const current = await db
+      .prepare('SELECT * FROM attempts WHERE id = ?')
+      .bind(attempt.id)
+      .first<AttemptRow>();
+    if (
+      current &&
+      current.status === 'in_progress' &&
+      (current.answers_seq ?? 0) > finalSeq
+    ) {
+      // Newer autosave won the race: grade those answers instead.
+      gradingAnswers = parseSavedAnswers(current);
+      finalSeq = current.answers_seq ?? finalSeq;
+      continue;
+    }
+    break;
+  }
 
   if ((updateRes.meta?.changes ?? 0) === 0) {
     // Lost the finalize race: another submit/auto-submit already graded
@@ -390,7 +451,7 @@ async function finalizeAttemptSubmission(params: {
 // 1. Public Exam Metadata
 studentRoutes.get('/exam/:public_code/meta', async (c) => {
   const limited = await rateLimitResponse(c.env.DB, [
-    { key: `code-lookup:ip:${clientIp(c)}`, limit: 1000, windowSec: 3600 },
+    { key: `exam-meta:ip:${clientIp(c)}`, limit: 1000, windowSec: 3600 },
   ]);
   if (limited) return limited;
   const code = c.req.param('public_code').trim().toUpperCase();
@@ -467,6 +528,12 @@ studentRoutes.get('/exam/:public_code/meta', async (c) => {
 
 // 2. Dual-Mode Start Exam (Ranked Open Window vs Unranked Practice After Close)
 studentRoutes.post('/exam/:public_code/start', async (c) => {
+  // Generous per-IP cap (school NAT: a whole class may start together),
+  // tighter per-identity caps below stop scripted attempt farming.
+  const ipLimited = await rateLimitResponse(c.env.DB, [
+    { key: `exam-start:ip:${clientIp(c)}`, limit: 3000, windowSec: 3600 },
+  ]);
+  if (ipLimited) return ipLimited;
   const code = c.req.param('public_code').trim().toUpperCase();
   const exam = await c.env.DB.prepare('SELECT * FROM exams WHERE public_code = ?')
     .bind(code)
@@ -505,7 +572,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     name?: string;
     roll_number?: string;
   }>(c, { allowEmpty: true });
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   let studentType: 'telegram' | 'website';
@@ -563,6 +630,15 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       studentClientId = `anon_${crypto.randomUUID().replace(/-/g, '')}`;
     }
   }
+
+  const identityKey = studentTgId
+    ? `tg:${studentTgId}`
+    : `web:${studentClientId || 'anon'}`;
+  const identityLimited = await rateLimitResponse(c.env.DB, [
+    { key: `exam-start:id:${identityKey}`, limit: 120, windowSec: 3600 },
+    { key: `exam-start:exam-id:${exam.id}:${identityKey}`, limit: 60, windowSec: 3600 },
+  ]);
+  if (identityLimited) return identityLimited;
 
   const questionsRes = await c.env.DB.prepare(
     'SELECT * FROM questions WHERE exam_id = ? ORDER BY order_index ASC'
@@ -637,9 +713,12 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     const priorMode: AttemptMode = prior.attempt_mode === 'practice' ? 'practice' : 'ranked';
     const priorWindowClosed =
       priorMode === 'ranked' && isExamCompleted(exam, now);
-    // Practice attempts have no hard deadline: never auto-finalize them
-    // just because expires_at passed (pause/resume must keep working).
-    const priorExpired = priorMode === 'ranked' && (now >= prior.expires_at || priorWindowClosed);
+    // Practice may pause/resume past expires_at, but expires after the
+    // resume window so it cannot lock the student (or question edits)
+    // forever.
+    const priorExpired =
+      (priorMode === 'ranked' && (now >= prior.expires_at || priorWindowClosed)) ||
+      isPracticeAttemptExpired(prior, now);
 
     if (priorExpired) {
       let savedAnswers: Record<string, string> = {};
@@ -662,8 +741,41 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       continue;
     }
 
-    // Active unexpired in-progress attempt found: allow resume ONLY with matching session token
-    if (resumeTokenHash && resumeTokenHash === prior.session_token_hash) {
+    // Active unexpired in-progress attempt: resume with the matching
+    // session token, or with strong identity proof (verified Telegram id
+    // or the same website client id) — in that case rotate the session
+    // token so a lost-token student is not locked out with a bare 409.
+    const strongIdentity =
+      (studentType === 'telegram' &&
+        studentTgId !== null &&
+        prior.student_tg_id === studentTgId) ||
+      (studentType === 'website' &&
+        studentClientId !== null &&
+        prior.student_client_id === studentClientId);
+    if (
+      (resumeTokenHash && resumeTokenHash === prior.session_token_hash) ||
+      strongIdentity
+    ) {
+      let effectiveResumeToken = resumeToken;
+      if (!resumeTokenHash || resumeTokenHash !== prior.session_token_hash) {
+        const rotatedToken = `${crypto.randomUUID()}-${crypto.randomUUID()}`;
+        const rotatedHash = await sha256Hex(rotatedToken);
+        const rot = await c.env.DB.prepare(
+          "UPDATE attempts SET session_token_hash = ? WHERE id = ? AND status = 'in_progress' AND session_token_hash = ?"
+        )
+          .bind(rotatedHash, prior.id, prior.session_token_hash)
+          .run();
+        if ((rot.meta?.changes ?? 0) === 0) {
+          return c.json(
+            {
+              error: 'You already have an active in-progress attempt for this exam.',
+              code: 'ATTEMPT_IN_PROGRESS',
+            },
+            409
+          );
+        }
+        effectiveResumeToken = rotatedToken;
+      }
       let savedAnswers: Record<string, string> = {};
       try {
         savedAnswers = JSON.parse(prior.answers_json || '{}') as Record<string, string>;
@@ -673,7 +785,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       return c.json(
         {
           attemptId: prior.id,
-          sessionToken: resumeToken,
+          sessionToken: effectiveResumeToken,
           resumed: true,
           savedAnswers,
           answersSeq: prior.answers_seq ?? 0,
@@ -702,11 +814,12 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       );
     }
 
+    // Matched only by name+roll (different device/client): do not hand
+    // over the other attempt's id.
     return c.json(
       {
         error: 'You already have an active in-progress attempt for this exam.',
         code: 'ATTEMPT_IN_PROGRESS',
-        attemptId: prior.id,
         expiresAt: prior.expires_at,
       },
       409
@@ -730,11 +843,14 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       (p) => p.status === 'submitted' && p.attempt_mode !== 'practice'
     );
     if (priorRanked) {
+      const strongPrior =
+        (studentTgId !== null && priorRanked.student_tg_id === studentTgId) ||
+        (studentClientId !== null && priorRanked.student_client_id === studentClientId);
       return c.json(
         {
           error: 'You have already submitted this exam.',
           code: 'ALREADY_ATTEMPTED',
-          attemptId: priorRanked.id,
+          ...(strongPrior ? { attemptId: priorRanked.id } : {}),
         },
         409
       );
@@ -751,42 +867,125 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     0
   );
 
-  try {
-    await c.env.DB.prepare(
-      `INSERT INTO attempts (
-        id, exam_id, teacher_id, student_type, student_tg_id, student_client_id, student_name,
+  const insertValues = [
+    attemptId,
+    exam.id,
+    exam.teacher_id,
+    studentType,
+    studentTgId,
+    studentClientId,
+    studentName,
+    studentRoll,
+    studentUsername,
+    sessionTokenHash,
+    'in_progress',
+    attemptMode,
+    0,
+    '{}',
+    0,
+    Math.round(maxScore * 100) / 100,
+    0,
+    0,
+    0,
+    now,
+    expiresAt,
+    null,
+    0,
+  ];
+  const insertColumns = `id, exam_id, teacher_id, student_type, student_tg_id, student_client_id, student_name,
         student_roll, student_username, session_token_hash, status,
         attempt_mode, auto_submitted,
         answers_json, score, max_score, correct_count, wrong_count,
-        skipped_count, started_at, expires_at, submitted_at, time_taken_seconds
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    )
-      .bind(
-        attemptId,
-        exam.id,
-        exam.teacher_id,
-        studentType,
-        studentTgId,
-        studentClientId,
-        studentName,
-        studentRoll,
-        studentUsername,
-        sessionTokenHash,
-        'in_progress',
-        attemptMode,
-        0,
-        '{}',
-        0,
-        Math.round(maxScore * 100) / 100,
-        0,
-        0,
-        0,
-        now,
-        expiresAt,
-        null,
-        0
+        skipped_count, started_at, expires_at, submitted_at, time_taken_seconds`;
+  try {
+    if (countsForLeaderboard && !exam.allow_multiple_attempts) {
+      // Atomic single-ranked-attempt claim: the INSERT only lands when no
+      // ranked in-progress/submitted attempt exists for this identity, so
+      // concurrent starts cannot both create ranked attempts. (A partial
+      // unique index cannot express this because allow_multiple_attempts
+      // is per-exam.) Website name+roll matching stays an app-level
+      // pre-check above; the atomic guard keys on tg id / client id.
+      const identityColumn = studentTgId ? 'student_tg_id' : 'student_client_id';
+      const identityValue = studentTgId || studentClientId;
+      const claim = await c.env.DB.prepare(
+        `INSERT INTO attempts (${insertColumns})
+         SELECT ${insertValues.map(() => '?').join(', ')}
+         WHERE NOT EXISTS (
+           SELECT 1 FROM attempts
+           WHERE exam_id = ? AND attempt_mode = 'ranked'
+             AND status IN ('in_progress', 'submitted')
+             AND ${identityColumn} = ?
+         )`
       )
-      .run();
+        .bind(...insertValues, exam.id, identityValue)
+        .run();
+      if ((claim.meta?.changes ?? 0) === 0) {
+        // Lost a concurrent-start race: if the winning attempt is still
+        // in progress for this same strong identity, resume it (rotated
+        // token) instead of erroring; otherwise it is a submitted ranked
+        // attempt and the single-attempt lock applies.
+        const winner = await c.env.DB.prepare(
+          `SELECT * FROM attempts WHERE exam_id = ? AND ${identityColumn} = ? AND status = 'in_progress'`
+        )
+          .bind(exam.id, identityValue)
+          .first<AttemptRow>();
+        if (winner && now < winner.expires_at) {
+          const rotatedToken = `${crypto.randomUUID()}-${crypto.randomUUID()}`;
+          const rotatedHash = await sha256Hex(rotatedToken);
+          const rot = await c.env.DB.prepare(
+            "UPDATE attempts SET session_token_hash = ? WHERE id = ? AND status = 'in_progress' AND session_token_hash = ?"
+          )
+            .bind(rotatedHash, winner.id, winner.session_token_hash)
+            .run();
+          if ((rot.meta?.changes ?? 0) > 0) {
+            return c.json(
+              {
+                attemptId: winner.id,
+                sessionToken: rotatedToken,
+                resumed: true,
+                savedAnswers: parseSavedAnswers(winner),
+                answersSeq: winner.answers_seq ?? 0,
+                attemptMode: 'ranked',
+                countsForLeaderboard: true,
+                serverNow: now,
+                startedAt: winner.started_at,
+                expiresAt: winner.expires_at,
+                windowEndsAt: effectiveEndsAt(exam),
+                exam: {
+                  id: exam.id,
+                  public_code: exam.public_code,
+                  title: exam.title,
+                  description: exam.description,
+                  duration_minutes: exam.duration_minutes,
+                  positive_marks: exam.positive_marks,
+                  negative_marks: exam.negative_marks,
+                  starts_at: exam.starts_at,
+                  ends_at: effectiveEndsAt(exam),
+                  show_solutions_after: Boolean(exam.show_solutions_after),
+                  allow_practice_after_close: isPracticeAfterCloseEnabled(exam),
+                },
+                questions: questionsRes.results.map(sanitizeQuestionForStudent),
+              },
+              200
+            );
+          }
+        }
+        return c.json(
+          {
+            error: 'You have already submitted this exam.',
+            code: 'ALREADY_ATTEMPTED',
+          },
+          409
+        );
+      }
+    } else {
+      await c.env.DB.prepare(
+        `INSERT INTO attempts (${insertColumns})
+         VALUES (${insertValues.map(() => '?').join(', ')})`
+      )
+        .bind(...insertValues)
+        .run();
+    }
   } catch (err) {
     if (isUniqueConstraintError(err)) {
       return c.json(
@@ -839,7 +1038,7 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
     clearedQuestionIds?: string[];
     seq?: number;
   }>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const token = (body.sessionToken || c.req.header('x-attempt-token') || '').trim();
@@ -859,6 +1058,12 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
   if (tokenHash !== attempt.session_token_hash) {
     return c.json({ error: 'Invalid sessionToken for attempt' }, 403);
   }
+
+  const saveLimited = await rateLimitResponse(c.env.DB, [
+    { key: `attempt-save:${attempt.id}`, limit: 3600, windowSec: 3600 },
+    { key: `attempt-save:ip:${clientIp(c)}`, limit: 20000, windowSec: 3600 },
+  ]);
+  if (saveLimited) return saveLimited;
 
   const exam = await c.env.DB.prepare('SELECT * FROM exams WHERE id = ?')
     .bind(attempt.exam_id)
@@ -920,9 +1125,11 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
   const now = Date.now();
   const hardWindowClosed =
     attemptMode === 'ranked' && isExamCompleted(exam, now);
-  // Practice has no hard cutoff: autosave keeps working past expires_at so
-  // a paused practice attempt can resume later.
-  const timeExpired = attemptMode === 'ranked' && (now >= attempt.expires_at || hardWindowClosed);
+  // Practice autosave keeps working past expires_at (pause/resume), but
+  // only inside the resume window; after that it auto-finalizes.
+  const timeExpired =
+    (attemptMode === 'ranked' && (now >= attempt.expires_at || hardWindowClosed)) ||
+    isPracticeAttemptExpired(attempt, now);
 
   if (timeExpired) {
     // Past the deadline only the last autosaved answers count; answers in
@@ -982,7 +1189,7 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
     seq?: number;
     autoSubmitted?: boolean;
   }>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const token = (body.sessionToken || c.req.header('x-attempt-token') || '').trim();
@@ -1002,6 +1209,12 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
   if (tokenHash !== attempt.session_token_hash) {
     return c.json({ error: 'Invalid sessionToken for attempt' }, 403);
   }
+
+  const submitLimited = await rateLimitResponse(c.env.DB, [
+    { key: `attempt-submit:${attempt.id}`, limit: 60, windowSec: 3600 },
+    { key: `attempt-submit:ip:${clientIp(c)}`, limit: 5000, windowSec: 3600 },
+  ]);
+  if (submitLimited) return submitLimited;
 
   const exam = await c.env.DB.prepare('SELECT * FROM exams WHERE id = ?')
     .bind(attempt.exam_id)
@@ -1050,7 +1263,8 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
   const hardWindowClosed =
     attemptMode === 'ranked' && isExamCompleted(exam, now);
   const pastDeadline =
-    attemptMode === 'ranked' && (now >= attempt.expires_at || hardWindowClosed);
+    (attemptMode === 'ranked' && (now >= attempt.expires_at || hardWindowClosed)) ||
+    isPracticeAttemptExpired(attempt, now);
   const isAuto = Boolean(body.autoSubmitted) || pastDeadline;
   const savedAnswers = parseSavedAnswers(attempt);
   const storedSeq = attempt.answers_seq ?? 0;
@@ -1074,7 +1288,9 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
     questions: questionsRes.results,
     rawAnswers: fallbackAnswers,
     autoSubmitted: isAuto,
-    answersSeq: clientSeq ?? storedSeq + 1,
+    // No client seq: base the finalize guard on the seq we read, so a
+    // concurrent autosave (seq+1) is re-graded instead of overwritten.
+    answersSeq: clientSeq ?? storedSeq,
   });
 
   return c.json(result);
@@ -1097,7 +1313,7 @@ function maskRoll(roll: string | null | undefined): string {
 
 studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
   const limited = await rateLimitResponse(c.env.DB, [
-    { key: `code-lookup:ip:${clientIp(c)}`, limit: 1000, windowSec: 3600 },
+    { key: `leaderboard:ip:${clientIp(c)}`, limit: 1000, windowSec: 3600 },
   ]);
   if (limited) return limited;
   const code = c.req.param('public_code').trim().toUpperCase();
@@ -1139,10 +1355,69 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
   // rankSubmittedAttempts automatically excludes attempt_mode === 'practice'
   const ranked = rankSubmittedAttempts(attemptsRes.results).slice(0, 50);
   const { status: _status, ends_at: _endsAt, starts_at: _startsAt, duration_minutes: _dur, created_at: _createdAt, allow_practice_after_close: _allowPractice, ...publicExam } = exam;
+
+  // Caller's own rank even when outside the top 50, plus true total.
+  const totalRes = await c.env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'submitted' AND attempt_mode != 'practice'"
+  )
+    .bind(exam.id)
+    .first<{ n: number }>();
+  const totalSubmitted = totalRes?.n ?? ranked.length;
+  let ownRank: { rank: number; attempt_id: string; score: number; max_score: number } | null =
+    null;
+  const ownInTop = ranked.find(
+    (r) =>
+      (callerTgId && r.student_tg_id === callerTgId) ||
+      (callerClientId && r.student_client_id === callerClientId)
+  );
+  if (ownInTop) {
+    ownRank = {
+      rank: ownInTop.rank,
+      attempt_id: ownInTop.id,
+      score: ownInTop.score,
+      max_score: ownInTop.max_score,
+    };
+  } else if (callerTgId || callerClientId) {
+    const own = callerTgId
+      ? await c.env.DB.prepare(
+          "SELECT id, score, max_score, time_taken_seconds, submitted_at FROM attempts WHERE exam_id = ? AND status = 'submitted' AND attempt_mode != 'practice' AND student_tg_id = ? ORDER BY score DESC, time_taken_seconds ASC, submitted_at ASC LIMIT 1"
+        )
+          .bind(exam.id, callerTgId)
+          .first<AttemptRow>()
+      : await c.env.DB.prepare(
+          "SELECT id, score, max_score, time_taken_seconds, submitted_at FROM attempts WHERE exam_id = ? AND status = 'submitted' AND attempt_mode != 'practice' AND student_client_id = ? ORDER BY score DESC, time_taken_seconds ASC, submitted_at ASC LIMIT 1"
+        )
+          .bind(exam.id, callerClientId as string)
+          .first<AttemptRow>();
+    if (own) {
+      const ownSubmittedAt = own.submitted_at ?? Number.MAX_SAFE_INTEGER;
+      const betterRes = await c.env.DB.prepare(
+        `SELECT COUNT(*) AS n FROM attempts
+         WHERE exam_id = ? AND status = 'submitted' AND attempt_mode != 'practice' AND score > ?
+            OR exam_id = ? AND status = 'submitted' AND attempt_mode != 'practice' AND score = ? AND time_taken_seconds < ?
+            OR exam_id = ? AND status = 'submitted' AND attempt_mode != 'practice' AND score = ? AND time_taken_seconds = ? AND submitted_at < ?`
+      )
+        .bind(
+          exam.id, own.score,
+          exam.id, own.score, own.time_taken_seconds,
+          exam.id, own.score, own.time_taken_seconds, ownSubmittedAt
+        )
+        .first<{ n: number }>();
+      ownRank = {
+        rank: (betterRes?.n ?? 0) + 1,
+        attempt_id: own.id,
+        score: own.score,
+        max_score: own.max_score,
+      };
+    }
+  }
+
   return c.json({
     exam: publicExam,
     rankPublished: true,
     rankPublishAt: null,
+    totalSubmitted,
+    ownRank,
     leaderboard: ranked.map((r) => {
       const attempted = (r.correct_count || 0) + (r.wrong_count || 0);
       const accuracy =
@@ -1175,6 +1450,11 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
 
 // 5. Student Attempt Review
 studentRoutes.get('/attempts/:attemptId/review', async (c) => {
+  const reviewLimited = await rateLimitResponse(c.env.DB, [
+    { key: `attempt-review:ip:${clientIp(c)}`, limit: 1000, windowSec: 3600 },
+    { key: `attempt-review:${c.req.param('attemptId')}`, limit: 300, windowSec: 3600 },
+  ]);
+  if (reviewLimited) return reviewLimited;
   const attemptId = c.req.param('attemptId');
   const attempt = await c.env.DB.prepare('SELECT * FROM attempts WHERE id = ?')
     .bind(attemptId)
@@ -1496,7 +1776,7 @@ async function buildAttemptedExamFeed(
 
 studentRoutes.get('/batch/:join_code', async (c) => {
   const limited = await rateLimitResponse(c.env.DB, [
-    { key: `code-lookup:ip:${clientIp(c)}`, limit: 1000, windowSec: 3600 },
+    { key: `batch-info:ip:${clientIp(c)}`, limit: 1000, windowSec: 3600 },
   ]);
   if (limited) return limited;
   const code = c.req.param('join_code').trim().toUpperCase();
@@ -1562,7 +1842,7 @@ studentRoutes.post('/batch/:join_code/enroll', async (c) => {
     studentRoll?: string;
     studentClientId?: string;
   }>(c, { allowEmpty: true });
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const initData = c.req.header('x-telegram-init-data') || '';
@@ -1595,6 +1875,11 @@ studentRoutes.post('/batch/:join_code/enroll', async (c) => {
     if (!studentName) {
       return c.json({ error: 'studentName is required to enroll in this batch.' }, 400);
     }
+    if (!studentClientId) {
+      // No client identity supplied: mint one for this enrollment instead
+      // of matching (and handing over) an existing student's row by name.
+      studentClientId = `anon_${crypto.randomUUID().replace(/-/g, '')}`;
+    }
   }
 
   // Idempotent enrollment lookup (scoped queries, never a full batch scan)
@@ -1613,18 +1898,42 @@ studentRoutes.post('/batch/:join_code/enroll', async (c) => {
       .bind(batch.id, studentClientId)
       .first<BatchEnrollmentRow>();
   }
-  if (!existing && !studentTgId && studentName) {
+  if (!existing && studentName && normalizeRollPart(studentRoll)) {
+    // Claim a teacher-added placeholder row (no tg/client identity yet)
+    // matching name + non-empty roll by attaching the caller's identity.
+    // Rows that already carry another student's identity are NEVER
+    // matched by name/roll, and empty-roll matching is not done at all:
+    // that handed the existing student's client id to the caller.
     const candidates = await c.env.DB.prepare(
-      "SELECT * FROM batch_enrollments WHERE batch_id = ? AND student_type = 'website' AND student_roll = ?"
+      "SELECT * FROM batch_enrollments WHERE batch_id = ? AND student_roll = ?"
     )
       .bind(batch.id, studentRoll)
       .all<BatchEnrollmentRow>();
-    existing =
-      candidates.results.find(
-        (en) =>
-          normalizeIdentityPart(en.student_name) === normalizeIdentityPart(studentName) &&
-          normalizeRollPart(en.student_roll || '') === normalizeRollPart(studentRoll)
-      ) ?? null;
+    const placeholder = candidates.results.find(
+      (en) =>
+        !en.student_tg_id &&
+        !en.student_client_id &&
+        normalizeIdentityPart(en.student_name) === normalizeIdentityPart(studentName) &&
+        normalizeRollPart(en.student_roll || '') === normalizeRollPart(studentRoll)
+    );
+    if (placeholder) {
+      const claim = await c.env.DB.prepare(
+        `UPDATE batch_enrollments
+         SET student_type = ?, student_tg_id = ?, student_client_id = ?, student_username = ?
+         WHERE id = ? AND student_tg_id IS NULL AND student_client_id IS NULL`
+      )
+        .bind(studentType, studentTgId, studentClientId, studentUsername, placeholder.id)
+        .run();
+      if ((claim.meta?.changes ?? 0) > 0) {
+        existing = {
+          ...placeholder,
+          student_type: studentType,
+          student_tg_id: studentTgId,
+          student_client_id: studentClientId,
+          student_username: studentUsername,
+        };
+      }
+    }
   }
 
   const now = Date.now();
@@ -1693,7 +2002,7 @@ studentRoutes.post('/batch/:join_code/enroll', async (c) => {
   const feed = await buildStudentBatchExamFeed(c.env.DB, c.env, batch.id, now);
   return c.json(
     {
-      enrollment,
+      enrollment: publicEnrollment(enrollment, { studentTgId, studentClientId }),
       alreadyEnrolled: Boolean(existing),
       serverNow: now,
       batch: {
@@ -1710,7 +2019,7 @@ studentRoutes.post('/batch/:join_code/enroll', async (c) => {
 
 studentRoutes.get('/batch/:join_code/exams', async (c) => {
   const limited = await rateLimitResponse(c.env.DB, [
-    { key: `code-lookup:ip:${clientIp(c)}`, limit: 300, windowSec: 3600 },
+    { key: `batch-feed:ip:${clientIp(c)}`, limit: 1000, windowSec: 3600 },
   ]);
   if (limited) return limited;
 
@@ -1763,7 +2072,7 @@ studentRoutes.get('/student/batches', async (c) => {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
-      .slice(0, 50)
+      .slice(0, 30)
   );
   const joinCodesParam = (c.req.query('joinCodes') || '').trim();
   const joinCodeList = [
@@ -1773,12 +2082,18 @@ studentRoutes.get('/student/batches', async (c) => {
         .map((s) => s.trim().toUpperCase())
         .filter((s) => /^[A-Z0-9]{4,12}$/.test(s))
     ),
-  ].slice(0, 30);
+  ].slice(0, 20);
 
   if (joinCodeList.length > 0) {
-    const codeLimited = await rateLimitResponse(c.env.DB, [
-      { key: `code-lookup:ip:${clientIp(c)}`, limit: 300, windowSec: 3600 },
-    ]);
+    // Charge one lookup per code so bulk code probing is not free.
+    const codeLimited = await rateLimitResponse(
+      c.env.DB,
+      joinCodeList.map(() => ({
+        key: `student-batches-join-codes:ip:${clientIp(c)}`,
+        limit: 300,
+        windowSec: 3600,
+      }))
+    );
     if (codeLimited) return codeLimited;
   }
 
@@ -2040,7 +2355,7 @@ studentRoutes.post('/student/results/validate', async (c) => {
   if (limited) return limited;
 
   const parsed = await readJsonBody<{ attemptIds?: unknown }>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const attemptIds = Array.isArray(parsed.body.attemptIds)
     ? parsed.body.attemptIds
         .filter((id): id is string => typeof id === 'string' && id.length > 0 && id.length <= 80)

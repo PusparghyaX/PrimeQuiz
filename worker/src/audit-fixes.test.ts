@@ -270,7 +270,19 @@ test('reset origin allowlist, media magic bytes, malformed JSON, CORS wildcard',
     resolveResetOrigin('https://primequiz-teacher.pages.dev', env),
     'https://primequiz-teacher.pages.dev'
   );
-  assert.equal(resolveResetOrigin('http://localhost:5173', env), 'http://localhost:5173');
+  // Localhost is not blanket-allowed in production; only when explicitly
+  // allowlisted (local dev) is it honored.
+  assert.equal(
+    resolveResetOrigin('http://localhost:5173', env),
+    'https://primequiz-student.pages.dev'
+  );
+  assert.equal(
+    resolveResetOrigin('http://localhost:5173', {
+      ...env,
+      ALLOWED_ORIGINS: 'http://localhost:5173',
+    }),
+    'http://localhost:5173'
+  );
 
   assert.equal(detectImageMime(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).buffer), 'image/png');
   assert.equal(detectImageMime(new TextEncoder().encode('<svg onload=alert(1)>').buffer as ArrayBuffer), null);
@@ -676,7 +688,7 @@ test('two website students with the same name and empty roll on different device
 test('batch lookup and student batches endpoints enforce rate limits', async () => {
   const { env } = await makeEnv();
   let lastBatchStatus = 0;
-  for (let i = 0; i < 305; i += 1) {
+  for (let i = 0; i < 1005; i += 1) {
     const res = await workerApp.fetch(
       req('/api/batch/UNKNOWN1/exams', {
         headers: { 'CF-Connecting-IP': '198.51.100.42' },

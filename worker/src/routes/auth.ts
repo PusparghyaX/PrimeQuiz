@@ -10,7 +10,7 @@ import {
   verifyPassword,
   verifyPasswordResetToken,
 } from '../auth/session.ts';
-import { clientIp, readJsonBody } from '../services/http.ts';
+import { clientIp, isUniqueConstraintError, readJsonBody } from '../services/http.ts';
 import { rateLimitResponse } from '../services/rateLimit.ts';
 import type { TeacherRow, WorkerEnv, WorkerVariables } from '../types.ts';
 
@@ -38,8 +38,9 @@ export function allowedOrigins(env: WorkerEnv): string[] {
 
 /**
  * A password-reset redirect origin is only honored when it exactly matches
- * an allowlisted origin (or localhost for development). Anything else is
- * ignored so reset tokens can never be delivered to an attacker's site.
+ * an allowlisted origin (localhost only when explicitly allowlisted for
+ * local dev). Anything else is ignored so reset tokens can never be
+ * delivered to an attacker's site.
  */
 export function resolveResetOrigin(raw: unknown, env: WorkerEnv): string {
   const allowed = allowedOrigins(env);
@@ -47,7 +48,6 @@ export function resolveResetOrigin(raw: unknown, env: WorkerEnv): string {
     try {
       const origin = new URL(raw.trim()).origin;
       if (allowed.includes(origin)) return origin;
-      if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return origin;
     } catch {
       // fall through to default
     }
@@ -62,7 +62,7 @@ authRoutes.post('/register', async (c) => {
     password?: string;
     institute_name?: string;
   }>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const limited = await rateLimitResponse(c.env.DB, [
@@ -100,11 +100,19 @@ authRoutes.post('/register', async (c) => {
   const now = Date.now();
   const passwordHash = await hashPassword(password);
 
-  await c.env.DB.prepare(
-    'INSERT INTO teachers (id, email, password_hash, name, institute_name, created_at, token_version) VALUES (?, ?, ?, ?, ?, ?, ?)'
-  )
-    .bind(id, email, passwordHash, name, instituteName, now, 0)
-    .run();
+  try {
+    await c.env.DB.prepare(
+      'INSERT INTO teachers (id, email, password_hash, name, institute_name, created_at, token_version) VALUES (?, ?, ?, ?, ?, ?, ?)'
+    )
+      .bind(id, email, passwordHash, name, instituteName, now, 0)
+      .run();
+  } catch (err) {
+    // Lost a concurrent-registration race for this email.
+    if (isUniqueConstraintError(err)) {
+      return c.json({ error: 'An account with this email already exists' }, 409);
+    }
+    throw err;
+  }
 
   // Re-registering with a previously deleted email is allowed. Clear only
   // password-account tombstones (tch_* uids); Firebase uid tombstones must
@@ -146,7 +154,7 @@ authRoutes.post('/register', async (c) => {
 
 authRoutes.post('/login', async (c) => {
   const parsed = await readJsonBody<{ email?: string; password?: string }>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const email = normalizeEmail(body.email);
@@ -238,7 +246,7 @@ authRoutes.get('/me', requireTeacherAuth, async (c) => {
 authRoutes.post('/change-password', requireTeacherAuth, async (c) => {
   const auth = c.get('teacher');
   const parsed = await readJsonBody<{ currentPassword?: string; newPassword?: string }>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const limited = await rateLimitResponse(c.env.DB, [
@@ -275,11 +283,16 @@ authRoutes.post('/change-password', requireTeacherAuth, async (c) => {
 
   const nextHash = await hashPassword(newPassword);
   const nextTokenVersion = (teacher.token_version ?? 0) + 1;
-  await c.env.DB.prepare(
-    'UPDATE teachers SET password_hash = ?, token_version = ? WHERE id = ?'
+  // Atomic compare-and-swap on the hash we verified: a concurrent
+  // change/reset wins instead of both silently succeeding.
+  const upd = await c.env.DB.prepare(
+    'UPDATE teachers SET password_hash = ?, token_version = ? WHERE id = ? AND password_hash = ?'
   )
-    .bind(nextHash, nextTokenVersion, teacher.id)
+    .bind(nextHash, nextTokenVersion, teacher.id, teacher.password_hash)
     .run();
+  if ((upd.meta?.changes ?? 0) === 0) {
+    return c.json({ error: 'Password was changed in another session. Please sign in again.' }, 409);
+  }
 
   const token = await signTeacherSessionJwt(
     { uid: teacher.id, email: teacher.email, name: teacher.name },
@@ -292,7 +305,7 @@ authRoutes.post('/change-password', requireTeacherAuth, async (c) => {
 
 authRoutes.post('/request-reset', async (c) => {
   const parsed = await readJsonBody<{ email?: string; redirectOrigin?: string }>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const email = normalizeEmail(body.email);
@@ -341,7 +354,7 @@ authRoutes.post('/request-reset', async (c) => {
       : resetToken;
 
     const from = (c.env.RESET_FROM_EMAIL || 'PrimeQuiz <noreply@primequiz.app>').trim();
-    const res = await fetch('https://api.resend.com/emails', {
+    const sendPromise = fetch('https://api.resend.com/emails', {
       method: 'POST',
       headers: {
         Authorization: `Bearer ${resendKey}`,
@@ -353,9 +366,21 @@ authRoutes.post('/request-reset', async (c) => {
         subject: 'Reset your PrimeQuiz Teacher Portal password',
         text: `Hi ${teacher.name},\n\nUse the link below within 15 minutes to reset your PrimeQuiz password:\n${resetLink}\n\nIf you did not request this, you can safely ignore this email.`,
       }),
-    });
-    if (!res.ok) {
-      return c.json({ error: 'Unable to send recovery email right now. Please try again.' }, 502);
+    })
+      .then((res) => {
+        if (!res.ok) {
+          console.error('[PrimeQuiz Worker] Reset email send failed:', res.status);
+        }
+      })
+      .catch((err) => {
+        console.error('[PrimeQuiz Worker] Reset email send failed:', err);
+      });
+    // Fire-and-forget: the response (and its timing/status) must not
+    // reveal whether the account exists or the send succeeded.
+    try {
+      c.executionCtx.waitUntil(sendPromise);
+    } catch {
+      void sendPromise;
     }
   }
 
@@ -367,7 +392,7 @@ authRoutes.post('/request-reset', async (c) => {
 
 authRoutes.post('/reset-password', async (c) => {
   const parsed = await readJsonBody<{ token?: string; newPassword?: string }>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const limited = await rateLimitResponse(c.env.DB, [
@@ -412,11 +437,16 @@ authRoutes.post('/reset-password', async (c) => {
   }
 
   const nextHash = await hashPassword(newPassword);
-  await c.env.DB.prepare(
-    'UPDATE teachers SET password_hash = ?, token_version = ? WHERE id = ?'
+  // Atomic single-use: only the first concurrent reset with this token
+  // (guarded on the exact old hash) succeeds.
+  const upd = await c.env.DB.prepare(
+    'UPDATE teachers SET password_hash = ?, token_version = ? WHERE id = ? AND password_hash = ?'
   )
-    .bind(nextHash, (teacher.token_version ?? 0) + 1, teacher.id)
+    .bind(nextHash, (teacher.token_version ?? 0) + 1, teacher.id, teacher.password_hash)
     .run();
+  if ((upd.meta?.changes ?? 0) === 0) {
+    return c.json({ error: 'This reset link has already been used' }, 400);
+  }
 
   return c.json({ ok: true });
 });

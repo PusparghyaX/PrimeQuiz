@@ -47,6 +47,24 @@ export function resolveEffectiveStatus(
   return 'LIVE';
 }
 
+/**
+ * Start time to send when an exam goes Live. Reopening a duration-ended
+ * exam with starts_at=null left it ENDED (the window is anchored to the
+ * old start/creation), so an ended, future, or missing window reopens
+ * from now; a still-live window keeps its original start.
+ */
+export function liveStartsAt(
+  prevStartsAt: number | null,
+  prevEndsAt: number | null,
+  durationMinutes: number,
+  now: number = Date.now()
+): number {
+  if (!prevStartsAt || prevStartsAt > now) return now;
+  const end =
+    prevEndsAt ?? prevStartsAt + Math.max(1, durationMinutes) * 60 * 1000;
+  return now >= end ? now : prevStartsAt;
+}
+
 export function getDefaultScheduleStart(now: number = Date.now()): number {
   // Round up to the next 15-minute mark at least 30 minutes from now
   const stepMs = 15 * 60 * 1000;

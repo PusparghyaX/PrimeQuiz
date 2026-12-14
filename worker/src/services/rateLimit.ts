@@ -13,6 +13,14 @@ async function hashKey(key: string): Promise<string> {
     .join('');
 }
 
+/** Longest window any caller uses (daily quotas). Cleanup must never
+ *  delete a counter whose window may still be live: a daily window_start
+ *  can be almost 24h old while still current, so pruning relative to a
+ *  short (e.g. 60s) window would reset daily/hourly quotas. Only rows
+ *  older than two longest-windows are guaranteed expired. */
+export const MAX_RATE_LIMIT_WINDOW_SEC = 86400;
+export const RATE_LIMIT_RETENTION_MS = 2 * MAX_RATE_LIMIT_WINDOW_SEC * 1000;
+
 export interface RateLimitResult {
   allowed: boolean;
   count: number;
@@ -46,7 +54,7 @@ export async function checkRateLimit(
     if (Math.random() < 0.02) {
       await db
         .prepare('DELETE FROM rate_limits WHERE window_start < ?')
-        .bind(windowStart - windowMs)
+        .bind(nowMs - RATE_LIMIT_RETENTION_MS)
         .run()
         .catch(() => undefined);
     }
@@ -60,14 +68,15 @@ export async function checkRateLimit(
   }
 }
 
-/** Prunes expired rate-limit windows older than 2 hours (called from Worker cron). */
+/** Prunes rate-limit windows that are guaranteed expired (older than two
+ *  longest windows, so live daily/hourly counters are never reset). */
 export async function pruneExpiredRateLimits(
   db: WorkerEnv['DB'],
   nowMs: number = Date.now()
 ): Promise<void> {
   await db
     .prepare('DELETE FROM rate_limits WHERE window_start < ?')
-    .bind(nowMs - 2 * 60 * 60 * 1000)
+    .bind(nowMs - RATE_LIMIT_RETENTION_MS)
     .run()
     .catch(() => undefined);
 }

@@ -19,6 +19,8 @@ import {
 import { getSavedStudentIdentity, saveStudentIdentity } from '../../api';
 import type { ExamMeta, LocalAttemptState, TelegramUser } from '../../types';
 import {
+  buildExamShareLink,
+  computeSavedAttemptRemainingSeconds,
   formatClock,
   formatWindowTimestamp,
   getExamAvailabilityState,
@@ -153,8 +155,17 @@ export function ExamDetailsScreen({
     doStartExam();
   };
 
+  // Telegram-only exams share the Telegram direct link, not the website
+  // URL (which only shows the Telegram gate).
+  const shareLink = buildExamShareLink({
+    deliveryMode: exam.delivery_mode,
+    publicCode: exam.public_code,
+    tgLink: exam.tgLink,
+    origin: window.location.origin,
+  });
+
   const handleCopyDirectLink = async () => {
-    const url = `${window.location.origin}/exam/${exam.public_code}`;
+    const url = shareLink;
     try {
       await navigator.clipboard.writeText(url);
       setCopyFailed(false);
@@ -168,6 +179,11 @@ export function ExamDetailsScreen({
   };
 
   const savedAnsweredCount = savedAttempt ? Object.keys(savedAttempt.answers).length : 0;
+  // Ranked timers keep running while away: derive remaining time from the
+  // deadline (nowMs ticks every second) instead of the stale snapshot.
+  const savedRemainingSeconds = savedAttempt
+    ? computeSavedAttemptRemainingSeconds(savedAttempt, nowMs)
+    : 0;
   const canResumeSaved = Boolean(savedAttempt && availability.canStart);
 
   return (
@@ -221,7 +237,7 @@ export function ExamDetailsScreen({
           >
             Couldn’t copy automatically — copy this link manually:{' '}
             <span className="font-mono font-semibold">
-              {`${window.location.origin}/exam/${exam.public_code}`}
+              {shareLink}
             </span>
           </p>
         )}
@@ -426,7 +442,7 @@ export function ExamDetailsScreen({
               <div className="text-xs font-bold text-stone-900">
                 {savedAnsweredCount} / {exam.question_count} answered ·{' '}
                 <span className="font-mono tabular-nums">
-                  {formatClock(savedAttempt.remainingSeconds)}
+                  {formatClock(savedRemainingSeconds)}
                 </span>{' '}
                 remaining
               </div>
@@ -634,7 +650,7 @@ export function ExamDetailsScreen({
         title="Discard saved attempt?"
         message={
           savedAttempt
-            ? `Your saved progress (${savedAnsweredCount} answered, ${formatClock(savedAttempt.remainingSeconds)} remaining) will be permanently deleted. You will have to start this exam from the beginning.`
+            ? `Your saved progress (${savedAnsweredCount} answered, ${formatClock(savedRemainingSeconds)} remaining) will be permanently deleted. You will have to start this exam from the beginning.`
             : 'Your saved progress will be permanently deleted.'
         }
         confirmText="Discard attempt"
@@ -652,7 +668,7 @@ export function ExamDetailsScreen({
         title="Start fresh and discard saved progress?"
         message={
           savedAttempt
-            ? `You have a saved attempt with ${savedAnsweredCount} answered and ${formatClock(savedAttempt.remainingSeconds)} remaining. Starting a new attempt will permanently discard that saved progress. Resume instead to keep it.`
+            ? `You have a saved attempt with ${savedAnsweredCount} answered and ${formatClock(savedRemainingSeconds)} remaining. Starting a new attempt will permanently discard that saved progress. Resume instead to keep it.`
             : 'Starting a new attempt will discard your saved progress.'
         }
         confirmText="Discard & start fresh"

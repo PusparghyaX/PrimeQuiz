@@ -107,8 +107,14 @@ function friendlyAuthError(err: unknown, fallback: string): Error {
   const code = (err as { code?: string })?.code || '';
   switch (code) {
     case 'auth/user-not-found':
-    case 'auth/invalid-credential':
       return new Error(NO_ACCOUNT_MESSAGE);
+    case 'auth/invalid-credential':
+      // Firebase returns this for BOTH a wrong password and (with email
+      // enumeration protection) a missing account, so never claim there
+      // is no account here.
+      return new Error(
+        'Incorrect email or password. Used PrimeQuiz before with this email? Register with the same email to restore your data.'
+      );
     case 'auth/wrong-password':
       return new Error('Incorrect password. Please try again or use Forgot password.');
     case 'auth/email-already-in-use':
@@ -270,4 +276,33 @@ export function subscribeFirebaseAuth(cb: (user: User | null) => void): () => vo
     cancelled = true;
     unsub?.();
   };
+}
+
+/** Send the Firebase email-verification link to the signed-in teacher. */
+export async function sendVerificationEmail(): Promise<void> {
+  const auth = await requireAuth();
+  const { sendEmailVerification } = await import('firebase/auth');
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  if (!user) throw new Error('Please sign in again to verify your email.');
+  try {
+    await sendEmailVerification(user);
+  } catch (err) {
+    throw friendlyAuthError(err, 'Could not send the verification email. Please try again.');
+  }
+}
+
+/**
+ * Reload the signed-in teacher and force a fresh ID token, so a just-
+ * completed email verification is reflected in the token the Worker
+ * checks. Returns whether the email is now verified.
+ */
+export async function refreshEmailVerification(): Promise<boolean> {
+  const auth = await requireAuth();
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  if (!user) return false;
+  await user.reload().catch(() => undefined);
+  await user.getIdToken(true).catch(() => undefined);
+  return Boolean(user.emailVerified);
 }

@@ -735,7 +735,9 @@ test('Bug fixes #1-#10: website single-attempt lock, concurrency lock + resume, 
   assert.equal(storedAttempt?.skipped_count, 0);
   assert.equal(storedAttempt?.student_client_id, clientA);
 
-  // Bug #2 & #9: Concurrent second start without resume token is blocked with 409 ATTEMPT_IN_PROGRESS
+  // Concurrent second start from the same client identity resumes the
+  // same attempt with a rotated session token (lost-token lockout fix);
+  // it must not create a second attempt row.
   const concurrentA = await workerApp.fetch(
     new Request(`http://localhost/api/exam/${exam.public_code}/start`, {
       method: 'POST',
@@ -747,10 +749,15 @@ test('Bug fixes #1-#10: website single-attempt lock, concurrency lock + resume, 
     }),
     baseEnv
   );
-  assert.equal(concurrentA.status, 409);
-  const concurrentBody = (await concurrentA.json()) as { code: string; attemptId: string };
-  assert.equal(concurrentBody.code, 'ATTEMPT_IN_PROGRESS');
+  assert.equal(concurrentA.status, 200);
+  const concurrentBody = (await concurrentA.json()) as {
+    attemptId: string;
+    sessionToken: string;
+    resumed: boolean;
+  };
+  assert.equal(concurrentBody.resumed, true);
   assert.equal(concurrentBody.attemptId, attemptA1.attemptId);
+  assert.notEqual(concurrentBody.sessionToken, attemptA1.sessionToken);
 
   // Legitimate resume WITH matching sessionToken returns 200 and same attemptId without creating a 2nd row
   const resumeA = await workerApp.fetch(
@@ -769,7 +776,7 @@ test('Bug fixes #1-#10: website single-attempt lock, concurrency lock + resume, 
     baseEnv
   );
   assert.equal(resumeA.status, 200);
-  const resumedBody = (await resumeA.json()) as { attemptId: string; resumed: boolean };
+  const resumedBody = (await resumeA.json()) as { attemptId: string; resumed: boolean; sessionToken: string };
   assert.equal(resumedBody.resumed, true);
   assert.equal(resumedBody.attemptId, attemptA1.attemptId);
   assert.equal(db.tables.attempts.length, 1);
@@ -783,7 +790,8 @@ test('Bug fixes #1-#10: website single-attempt lock, concurrency lock + resume, 
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
-        sessionToken: attemptA1.sessionToken,
+        // Token was rotated on strong-identity resume; old token is dead.
+        sessionToken: resumedBody.sessionToken,
         answers: { q1: 'B', q2: 'B' },
       }),
     }),

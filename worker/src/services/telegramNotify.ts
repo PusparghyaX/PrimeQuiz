@@ -1,4 +1,5 @@
 import { formatExamEndTime } from './examLiveNotify.ts';
+import { sendTelegramMessage } from './telegramBot.ts';
 
 function escapeHtml(text: string): string {
   return text
@@ -57,19 +58,11 @@ export async function sendTelegramResultReceipt(
     `Time Taken: ${formatDuration(payload.timeTakenSeconds)}`,
   ];
 
-  try {
-    const res = await fetch(`https://api.telegram.org/bot${payload.botToken}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: payload.chatId,
-        text: lines.join('\n'),
-        parse_mode: 'HTML',
-        disable_web_page_preview: true,
-      }),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  const result = await sendTelegramMessage({
+    botToken: payload.botToken,
+    chatId: payload.chatId,
+    text: lines.join('\n'),
+    parseMode: 'HTML',
+  });
+  return result.ok;
 }

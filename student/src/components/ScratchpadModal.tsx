@@ -7,6 +7,9 @@ interface ScratchpadModalProps {
   onClose: () => void;
   /** Strokes are kept per question; omit to use one shared pad. */
   questionId?: string;
+  /** Strokes are scoped to this attempt: a new attempt (same exam and
+   *  question ids) must not inherit the previous attempt's rough work. */
+  attemptId?: string;
 }
 
 interface Stroke {
@@ -18,14 +21,21 @@ interface Stroke {
 }
 
 // Strokes survive closing/reopening the pad within an attempt, keyed by
-// question. Call clearScratchpadStrokes() when a new attempt starts.
+// attempt + question. Switching attempts drops the previous attempt's
+// strokes so they cannot leak into a reattempt of the same exam.
 const strokesByQuestion = new Map<string, Stroke[]>();
+let strokesAttemptId: string | null = null;
 
 export function clearScratchpadStrokes(questionId?: string): void {
   if (questionId === undefined) {
     strokesByQuestion.clear();
+    strokesAttemptId = null;
   } else {
-    strokesByQuestion.delete(questionId);
+    for (const key of [...strokesByQuestion.keys()]) {
+      if (key === questionId || key.endsWith(`:${questionId}`)) {
+        strokesByQuestion.delete(key);
+      }
+    }
   }
 }
 
@@ -36,8 +46,18 @@ const PEN_COLORS = [
   { label: 'Emerald', value: '#059669' },
 ];
 
-export function ScratchpadModal({ open, onClose, questionId }: ScratchpadModalProps) {
-  const storageKey = questionId ?? 'global';
+export function ScratchpadModal({ open, onClose, questionId, attemptId }: ScratchpadModalProps) {
+  const storageKey = `${attemptId ?? 'global'}:${questionId ?? 'global'}`;
+
+  // New attempt: previous attempt's strokes are gone, even for the same
+  // exam/question ids.
+  useEffect(() => {
+    if (!attemptId) return;
+    if (strokesAttemptId !== null && strokesAttemptId !== attemptId) {
+      strokesByQuestion.clear();
+    }
+    strokesAttemptId = attemptId;
+  }, [attemptId]);
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const strokesRef = useRef<Stroke[]>([]);

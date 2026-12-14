@@ -18,7 +18,11 @@ export const app = new Hono<{
   Variables: WorkerVariables;
 }>();
 
-const DEFAULT_ALLOWED_ORIGINS = 'http://localhost:3000,http://localhost:5173,http://localhost:5174';
+// Production origins by default. Localhost is only allowed when it is
+// explicitly listed in ALLOWED_ORIGINS (local dev via .dev.vars), never
+// blanket-allowed in production.
+const DEFAULT_ALLOWED_ORIGINS =
+  'https://primequiz-teacher.pages.dev,https://primequiz-student.pages.dev';
 
 const corsMiddleware = cors({
   origin: (origin, c) => {
@@ -30,7 +34,6 @@ const corsMiddleware = cors({
 
     if (!origin) return allowedRaw[0] || '';
     if (allowedRaw.includes(origin)) return origin;
-    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return origin;
     return '';
   },
   allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],

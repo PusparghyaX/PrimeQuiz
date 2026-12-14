@@ -24,6 +24,7 @@ import {
 import { Badge, SectionTitle } from '../components/ui/Primitives';
 import { Sheet } from '../components/ui/Sheet';
 import { computePassRate, computeScoreBuckets } from '../lib/analytics';
+import { buildCsv } from '../lib/csv';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import { formatDuration } from '../lib/time';
 import { btnD, btnS, card } from '../styles/ui';
@@ -53,6 +54,7 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
   const [analytics, setAnalytics] = useState<ExamAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
+  const [loadErrorExamId, setLoadErrorExamId] = useState('');
   const [loadedExamId, setLoadedExamId] = useState('');
 
   const [detailOpen, setDetailOpen] = useState(false);
@@ -110,12 +112,14 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
       setResults(resData.results || []);
       setAnalytics(anaData);
       setLoadError('');
+      setLoadErrorExamId('');
       setLoadedExamId(examId);
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
       if (err instanceof DOMException && err.name === 'AbortError') return;
       const message = err instanceof Error ? err.message : 'Failed to load results';
       setLoadError(message);
+      setLoadErrorExamId(examId);
       toastError(message);
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
@@ -123,21 +127,30 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
   };
 
   useEffect(() => {
+    // Close any attempt detail from the previous exam on switch.
+    setDetailOpen(false);
+    setDetailAttempt(null);
     if (selectedExamId) {
       void loadExamResults(selectedExamId);
     }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedExamId]);
 
+  const resultsStale = loadedExamId !== selectedExamId;
   const rankedCount = useMemo(
-    () => results.filter((r) => r.attempt_mode !== 'practice').length,
-    [results]
+    () =>
+      resultsStale
+        ? 0
+        : results.filter((r) => r.attempt_mode !== 'practice').length,
+    [results, resultsStale]
   );
   const practiceCount = useMemo(
-    () => results.filter((r) => r.attempt_mode === 'practice').length,
-    [results]
+    () =>
+      resultsStale
+        ? 0
+        : results.filter((r) => r.attempt_mode === 'practice').length,
+    [results, resultsStale]
   );
-
-  const resultsStale = loadedExamId !== selectedExamId;
   const filteredResults = useMemo(
     () =>
       (resultsStale ? [] : results).filter((r) => {
@@ -227,12 +240,6 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
   // generated client-side from the already-loaded results.
   const exportCsv = () => {
     if (!selectedExam || filteredResults.length === 0) return;
-    const escapeCell = (value: string | number) => {
-      let text = String(value ?? '');
-      // Neutralize spreadsheet formula injection.
-      if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
-      return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
-    };
     const header = [
       'Rank',
       'Mode',
@@ -252,34 +259,32 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
       'Status',
       'Submitted At',
     ];
-    const lines = [header.map(escapeCell).join(',')];
+    const rows: Array<Array<string | number>> = [header];
     filteredResults.forEach((r, i) => {
       const isPractice = r.attempt_mode === 'practice';
-      lines.push(
-        [
-          isPractice ? '' : (r.rank ?? i + 1),
-          isPractice ? 'Practice' : 'Ranked',
-          r.student_name,
-          r.student_roll || '',
-          r.student_type,
-          r.student_username ? `@${r.student_username}` : '',
-          selectedExam.title,
-          selectedExam.public_code,
-          r.score,
-          r.max_score,
-          `${r.percentage}%`,
-          r.correct_count,
-          r.wrong_count,
-          r.skipped_count,
-          r.time_taken_seconds,
-          r.status,
-          r.submitted_at ? new Date(r.submitted_at).toISOString() : '',
-        ]
-          .map(escapeCell)
-          .join(',')
-      );
+      rows.push([
+        isPractice ? '' : (r.rank ?? i + 1),
+        isPractice ? 'Practice' : 'Ranked',
+        r.student_name,
+        r.student_roll || '',
+        r.student_type,
+        r.student_username ? `@${r.student_username}` : '',
+        selectedExam.title,
+        selectedExam.public_code,
+        r.score,
+        r.max_score,
+        `${r.percentage}%`,
+        r.correct_count,
+        r.wrong_count,
+        r.skipped_count,
+        r.time_taken_seconds,
+        r.status,
+        r.submitted_at ? new Date(r.submitted_at).toISOString() : '',
+      ]);
     });
-    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    // buildCsv adds a UTF-8 BOM (Bengali names in Excel) and neutralizes
+    // formula injection without apostrophing negative scores.
+    const blob = new Blob([buildCsv(rows)], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
@@ -349,7 +354,7 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
   // VIEW 2: Selected Exam Ranked Student Results + Analytics
   return (
     <div className="space-y-3.5">
-      {loadError && !loading ? (
+      {loadError && loadErrorExamId === selectedExamId && !loading ? (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-3.5 py-2.5 text-xs text-red-800 dark:text-red-300">
           <span>Could not load results. {loadError}</span>
           <button
@@ -559,7 +564,7 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
       )}
 
       {/* Question Accuracy Breakdown */}
-      {analytics && analytics.questionStats.length > 0 && analytics.summary.totalSubmissions > 0 && (
+      {!resultsStale && analytics && analytics.questionStats.length > 0 && analytics.summary.totalSubmissions > 0 && (
         <div className="space-y-2 pt-1">
           <SectionTitle title="Question accuracy" sub={`${analytics.questionStats.length} questions`} />
           <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800'}>
@@ -610,7 +615,7 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
       )}
 
       {/* Attempt Detail Sheet */}
-      {detailOpen && detailAttempt && (
+      {detailOpen && detailAttempt && detailAttempt.exam_id === selectedExamId && (
         <Sheet
           title={detailAttempt.student_name}
           subtitle={`${selectedExam.title}${detailAttempt.student_roll ? ` · Roll ${detailAttempt.student_roll}` : ''}`}

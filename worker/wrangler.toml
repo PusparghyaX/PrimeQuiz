@@ -18,7 +18,7 @@ APP_SHORT_NAME = "app"
 GEMINI_MODEL = "gemini-4-hydrogen"
 TIGRIS_BUCKET = "primequiz-media"
 TIGRIS_ENDPOINT = "https://t3.storage.dev"
-ALLOWED_ORIGINS = "https://primequiz-teacher.pages.dev,https://primequiz-student.pages.dev,http://localhost:5173,http://localhost:5174"
+ALLOWED_ORIGINS = "https://primequiz-teacher.pages.dev,https://primequiz-student.pages.dev"
 # Teacher authentication is handled by Firebase Auth (email/password).
 FIREBASE_PROJECT_ID = "primequiz-web"
 # Optional: sender address for automated password reset emails (requires RESEND_API_KEY secret)

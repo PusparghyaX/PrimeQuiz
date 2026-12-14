@@ -157,6 +157,11 @@ export interface ActiveAttemptSession {
   expiresAt: number;
   windowEndsAt?: number | null;
   durationSeconds: number;
+  /** Answers already saved on the server (resume); hydrate the UI from
+   *  these so a resume never shows blank or autosaves them away. */
+  savedAnswers?: Record<string, OptionKey>;
+  /** Server answers sequence at start/resume, for merge precedence. */
+  answersSeq?: number;
 }
 
 export interface QuestionReviewItem {

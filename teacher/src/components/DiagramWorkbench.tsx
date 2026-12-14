@@ -10,7 +10,8 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import { apiRequest } from '../api';
-import { toastError, toastSuccess } from '../lib/notify';
+import { toastError } from '../lib/notify';
+import { mapOcrQuestion } from '../lib/questionImport';
 import { renderCroppedDiagramWebp } from '../lib/whiteboardFilter';
 import { btnP, btnS, inp } from '../styles/ui';
 import type {
@@ -153,10 +154,13 @@ export function DiagramWorkbench({
     if (!pt) return;
     const [ny, nx] = pt;
     const newId = `box-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    // Default to the first unused target so a second drawn box does
+    // not silently duplicate the stem target.
+    const usedTargets = new Set(activeQ.diagrams.map((b) => b.target));
     const newBox: ParsedDiagramBox = {
       id: newId,
       box_2d: [ny, nx, Math.min(1000, ny + 40), Math.min(1000, nx + 40)],
-      target: 'question',
+      target: ALL_TARGETS.find((t) => !usedTargets.has(t)) ?? 'question',
     };
     updateActiveQuestion((q) => ({ ...q, diagrams: [...q.diagrams, newBox] }));
     setSelectedBoxId(newId);
@@ -235,10 +239,23 @@ export function DiagramWorkbench({
   };
 
   const reassignBox = (boxId: string, target: DiagramTarget) => {
-    updateActiveQuestion((q) => ({
-      ...q,
-      diagrams: q.diagrams.map((b) => (b.id === boxId ? { ...b, target } : b)),
-    }));
+    updateActiveQuestion((q) => {
+      const moving = q.diagrams.find((b) => b.id === boxId);
+      if (!moving || moving.target === target) return q;
+      // Swap with the box currently holding that target instead of
+      // creating a duplicate target (commit would keep only one crop,
+      // nondeterministically, under parallel upload).
+      return {
+        ...q,
+        diagrams: q.diagrams.map((b) =>
+          b.id === boxId
+            ? { ...b, target }
+            : b.target === target
+              ? { ...b, target: moving.target }
+              : b
+        ),
+      };
+    });
   };
 
   const deleteBox = (boxId: string) => {
@@ -249,7 +266,24 @@ export function DiagramWorkbench({
     if (selectedBoxId === boxId) setSelectedBoxId(null);
   };
 
+  const committingRef = useRef(false);
   const handleCommitAll = async () => {
+    if (committingRef.current) return;
+    // Duplicate targets (e.g. from OCR) would race: parallel uploads
+    // overwriting urlsByQuestion[target]. Block until resolved.
+    for (let i = 0; i < questions.length; i++) {
+      const seen = new Set<DiagramTarget>();
+      for (const box of questions[i].diagrams) {
+        if (seen.has(box.target)) {
+          toastError(
+            `Question ${i + 1} has two diagram boxes for ${TARGET_META[box.target].label} — reassign or delete one`
+          );
+          setActiveQIdx(i);
+          return;
+        }
+        seen.add(box.target);
+      }
+    }
     const totalDiagrams = questions.reduce((acc, q) => acc + q.diagrams.length, 0);
     const img = imgRef.current;
     if (totalDiagrams > 0 && (!img || !img.complete || img.naturalWidth === 0)) {
@@ -257,6 +291,7 @@ export function DiagramWorkbench({
       return;
     }
 
+    committingRef.current = true;
     setCommitting(true);
     try {
       const uploadTasks: Array<{
@@ -295,42 +330,15 @@ export function DiagramWorkbench({
         await Promise.all(workers);
       }
 
-      const committed: Question[] = questions.map((q, qIdx) => {
-        const urls = urlsByQuestion[qIdx];
-        const validCorrect =
-          q.correct_option && ['A', 'B', 'C', 'D'].includes(q.correct_option)
-            ? q.correct_option
-            : '';
-        return {
-          id: crypto.randomUUID(),
-          question_text: q.question_text,
-          question_diagram_url: urls.question ?? null,
-          option_a: q.option_a || 'Option A',
-          option_a_diagram_url: urls.option_A ?? null,
-          option_b: q.option_b || 'Option B',
-          option_b_diagram_url: urls.option_B ?? null,
-          option_c: q.option_c || 'Option C',
-          option_c_diagram_url: urls.option_C ?? null,
-          option_d: q.option_d || 'Option D',
-          option_d_diagram_url: urls.option_D ?? null,
-          correct_option: validCorrect,
-          explanation: q.explanation || '',
-        };
-      });
-
-      const missingKeys = committed.filter((q) => !q.correct_option).length;
-      toastSuccess(
-        totalDiagrams > 0
-          ? `Added ${committed.length} question${committed.length === 1 ? '' : 's'} with diagrams`
-          : `Added ${committed.length} question${committed.length === 1 ? '' : 's'}`,
-        missingKeys > 0
-          ? `${missingKeys} question${missingKeys === 1 ? '' : 's'} need a correct answer selected before saving`
-          : undefined
+      const committed: Question[] = questions.map((q, qIdx) =>
+        mapOcrQuestion(q, urlsByQuestion[qIdx])
       );
+
       onCommitQuestions(committed);
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Failed to upload diagram crops');
     } finally {
+      committingRef.current = false;
       setCommitting(false);
     }
   };

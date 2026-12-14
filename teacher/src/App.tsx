@@ -10,7 +10,7 @@ import {
   setSessionToken,
 } from './api';
 import { DashboardLayout } from './components/layout/DashboardLayout';
-import { Login } from './components/Login';
+import { Login, type AuthSyncError } from './components/Login';
 import { NotifyHost } from './components/NotifyHost';
 import {
   clearPendingProfile,
@@ -85,6 +85,10 @@ function AuthenticatedWorkspace({
   const [batches, setBatches] = useState<Batch[]>([]);
   const [exams, setExams] = useState<Exam[]>([]);
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
+  // Which batch the loaded overview belongs to: after a batch switch the
+  // previous batch's analytics must not show under the new batch while
+  // the refetch is in flight.
+  const [overviewBatchId, setOverviewBatchId] = useState<string | null>(null);
   const [activeBatchId, setActiveBatchId] = useState('');
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
@@ -117,6 +121,7 @@ function AuthenticatedWorkspace({
         });
         if (seq !== loadSeqRef.current) return;
         setOverview(overviewRes);
+        setOverviewBatchId(activeBatchId);
         setLoadError('');
         return;
       }
@@ -134,6 +139,7 @@ function AuthenticatedWorkspace({
       setBatches(nextBatches);
       setExams(examsRes.exams || []);
       setOverview(overviewRes);
+      setOverviewBatchId(activeBatchId);
       setLoadError('');
       hasLoadedRef.current = true;
       // A stale batch filter (deleted batch / other account) must not hide
@@ -152,7 +158,9 @@ function AuthenticatedWorkspace({
       // Never present a failed fetch as "No exams": keep an explicit
       // error state with retry until a load succeeds.
       const message = err instanceof Error ? err.message : 'Failed to load dashboard';
-      if (!hasLoadedRef.current) setLoadError(message);
+      // Always surface with Retry: after a batch switch the previous
+      // overview is hidden, so a toast alone would leave a skeleton.
+      setLoadError(message);
       toastError(message);
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
@@ -173,13 +181,15 @@ function AuthenticatedWorkspace({
     }
   }, [loadWorkspace]);
 
+  const overviewForBatch = overviewBatchId === activeBatchId ? overview : null;
+
   return (
     <DashboardLayout
       teacher={teacher}
       batches={batches}
       activeBatchId={activeBatchId}
       onSelectBatch={setActiveBatchId}
-      recentAttempts={overview?.recentAttempts || []}
+      recentAttempts={overviewForBatch?.recentAttempts || []}
       onLogout={onLogout}
     >
       {loadError && !loading ? (
@@ -200,8 +210,8 @@ function AuthenticatedWorkspace({
           path="/"
           element={
             <HomePage
-              overview={overview}
-              loading={loading}
+              overview={overviewForBatch}
+              loading={loading || overviewForBatch === null}
               batches={batches}
               exams={exams}
               botUsername={botUsername}
@@ -268,6 +278,11 @@ export default function App() {
     !initialCache && (Boolean(initialToken) || isFirebaseConfigured)
   );
   const [leaving, setLeaving] = useState(false);
+  // Profile-sync failure after a successful Firebase sign-in. Surfaced
+  // on the Login screen (with retry / verification actions) instead of
+  // leaving it busy forever or showing a previous teacher's workspace.
+  const [authSyncError, setAuthSyncError] = useState<AuthSyncError | null>(null);
+  const [syncRetryNonce, setSyncRetryNonce] = useState(0);
   const [teacher, setTeacher] = useState<TeacherProfile | null>(initialCache?.teacher ?? null);
   const [botUsername, setBotUsername] = useState(initialCache?.botUsername ?? 'PrimeQuiz_Bot');
   const [appShortName, setAppShortName] = useState(initialCache?.appShortName ?? 'app');
@@ -342,6 +357,18 @@ export default function App() {
           await hydrateExistingSession();
           return;
         }
+        // A different teacher signing in on this device must never see
+        // the previous teacher's cached workspace while syncing (or if
+        // sync fails). Same-email cache stays for instant refresh.
+        const cached = getCachedTeacherSession();
+        if (
+          cached &&
+          fbUser.email &&
+          cached.teacher.email.toLowerCase() !== fbUser.email.toLowerCase()
+        ) {
+          setCachedTeacherSession(null);
+          if (active) setTeacher(null);
+        }
         if (fbUser.uid === syncedUid) {
           setBooting(false);
           return;
@@ -367,6 +394,7 @@ export default function App() {
             }),
           });
           syncedUid = fbUser.uid;
+          if (active) setAuthSyncError(null);
           if (email) clearPendingProfile(email);
           const nextBot = synced.botUsername || 'PrimeQuiz_Bot';
           const nextShort = synced.appShortName || 'app';
@@ -382,9 +410,25 @@ export default function App() {
           }
         } catch (err) {
           const status = (err as { status?: number })?.status;
-          if (status === 401) {
+          const code = (err as { code?: string })?.code;
+          const message =
+            err instanceof Error ? err.message : 'Could not finish signing in. Please try again.';
+          if (active) {
+            // Never keep a (possibly previous teacher's) workspace up
+            // after a failed sync, and always tell Login why.
+            setTeacher(null);
+            setAuthSyncError({
+              message:
+                code === 'EMAIL_VERIFICATION_REQUIRED'
+                  ? 'Verify your email to continue. We need to confirm this email belongs to you before linking your existing PrimeQuiz data.'
+                  : message,
+              code,
+              email,
+            });
+          }
+          setCachedTeacherSession(null);
+          if (status === 401 && code !== 'EMAIL_VERIFICATION_REQUIRED') {
             await clearAllAuthSessions();
-            if (active) setTeacher(null);
           }
         } finally {
           if (active) setBooting(false);
@@ -400,7 +444,9 @@ export default function App() {
     return () => {
       active = false;
     };
-  }, []);
+    // syncRetryNonce: manual retry from Login re-runs the subscription,
+    // which re-syncs the still-signed-in Firebase user.
+  }, [syncRetryNonce]);
 
   const handleTeacherChange = useCallback(
     (nextTeacher: TeacherProfile) => {
@@ -415,6 +461,7 @@ export default function App() {
   );
 
   const handleLogout = useCallback(async () => {
+    setAuthSyncError(null);
     setLeaving(true);
     const started = Date.now();
     await clearAllAuthSessions();
@@ -470,6 +517,11 @@ export default function App() {
               ) : (
                 <div key="login" className="animate-auth-in">
                 <Login
+                  syncError={authSyncError}
+                  onRetrySync={() => {
+                    setAuthSyncError(null);
+                    setSyncRetryNonce((n) => n + 1);
+                  }}
                   onAuthenticated={(t, bot, shortName) => {
                     const nextBot = bot || botUsername;
                     const nextShort = shortName || appShortName;

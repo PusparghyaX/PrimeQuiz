@@ -14,6 +14,7 @@ import type {
 } from '../types';
 import {
   computeRemainingSecondsFromDeadline,
+  mergeResumeAnswers,
   resolveInitialRemainingSeconds,
 } from '../utils/examLogic';
 
@@ -155,6 +156,10 @@ export function useAttemptSync(
   const getServerNow = useCallback(() => Date.now() + clockOffsetRef.current, []);
 
   const kickoutTriggeredRef = useRef<boolean>(false);
+  // Practice countdown deadline (local ms). Practice time is derived from
+  // this deadline instead of decrementing once per interval tick, so
+  // interval/render jitter and background-tab throttling cannot drift it.
+  const practiceDeadlineRef = useRef<number | null>(null);
   const lastSyncedAtRef = useRef<number | null>(null);
   const syncInFlightRef = useRef<boolean>(false);
   const syncQueuedRef = useRef<boolean>(false);
@@ -191,7 +196,17 @@ export function useAttemptSync(
 
     const matchingRestore = matchingRestoreFor(session);
 
-    const initialAnswers = matchingRestore?.answers ?? {};
+    // Hydrate from BOTH the server-saved answers and the local snapshot:
+    // starting from local-only (blank on a fresh device / cleared
+    // snapshot) made the first autosave report every server answer as
+    // cleared and wipe it.
+    const initialAnswers = mergeResumeAnswers({
+      serverAnswers: session.savedAnswers,
+      localAnswers: matchingRestore?.answers,
+      serverSeq: session.answersSeq,
+      localSeq: matchingRestore?.answersSeq,
+      validQuestionIds: session.questions.map((q) => q.id),
+    });
     const initialMarked = matchingRestore?.markedIds ?? [];
     const firstQuestionId = session.questions[0]?.id;
     const initialVisited =
@@ -221,7 +236,7 @@ export function useAttemptSync(
     primeAttemptSyncState(
       session.attemptId,
       initialAnswers,
-      matchingRestore?.answersSeq ?? 0
+      Math.max(matchingRestore?.answersSeq ?? 0, session.answersSeq ?? 0)
     );
     baselineAnswersRef.current = JSON.stringify(initialAnswers);
     lastSyncedAtRef.current = matchingRestore?.lastSyncedAt ?? null;
@@ -231,6 +246,9 @@ export function useAttemptSync(
     setVisitedIds(initialVisited);
     setCurrentIndex(Math.min(initialIndex, Math.max(0, session.questions.length - 1)));
     setRemainingSeconds(initialRemaining);
+    practiceDeadlineRef.current = session.isPractice
+      ? Date.now() + initialRemaining * 1000
+      : null;
     setIsPaused(false);
     setHydratedAttemptId(session.attemptId);
   }, [session, matchingRestoreFor]);
@@ -238,7 +256,17 @@ export function useAttemptSync(
   const isSessionReady = Boolean(session && hydratedAttemptId === session.attemptId);
   const matchingRestoreNow = matchingRestoreFor(session);
 
-  const effectiveAnswers = isSessionReady ? answers : matchingRestoreNow?.answers ?? {};
+  const effectiveAnswers = isSessionReady
+    ? answers
+    : session
+    ? mergeResumeAnswers({
+        serverAnswers: session.savedAnswers,
+        localAnswers: matchingRestoreNow?.answers,
+        serverSeq: session.answersSeq,
+        localSeq: matchingRestoreNow?.answersSeq,
+        validQuestionIds: session.questions.map((q) => q.id),
+      })
+    : {};
   const effectiveMarkedIds = isSessionReady ? markedIds : matchingRestoreNow?.markedIds ?? [];
   const effectiveVisitedIds = isSessionReady
     ? visitedIds
@@ -409,6 +437,30 @@ export function useAttemptSync(
       }
     }
   }, [writeSnapshot]);
+
+  // Practice timer: derive remaining time from the deadline (no drift).
+  // Pausing freezes the remaining value; resuming re-arms the deadline.
+  // Ranked attempts keep the wall-clock deadline handling in App.
+  useEffect(() => {
+    if (!session || !isSessionReady || !session.isPractice) return;
+    if (isPaused) {
+      practiceDeadlineRef.current = null;
+      return;
+    }
+    if (practiceDeadlineRef.current === null) {
+      practiceDeadlineRef.current =
+        Date.now() + Math.max(0, stateRef.current.remainingSeconds) * 1000;
+    }
+    const tick = () => {
+      const deadline = practiceDeadlineRef.current;
+      if (deadline === null) return;
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      setRemainingSeconds((prev) => (prev === left ? prev : left));
+    };
+    tick();
+    const id = window.setInterval(tick, 500);
+    return () => window.clearInterval(id);
+  }, [session, isSessionReady, isPaused]);
 
   // Debounced autosave 2.5s after answers change (in addition to the 15s
   // interval below). The hydration baseline prevents a sync on mount.

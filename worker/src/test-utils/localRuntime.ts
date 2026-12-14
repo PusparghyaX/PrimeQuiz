@@ -308,11 +308,11 @@ export class LocalD1Database implements D1Database {
       const sql = query.replace(/\s+/g, ' ').trim();
 
       const selectMatch =
-        /^SELECT\s+(.+?)\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+(?!WHERE\b|JOIN\b|GROUP\b|ORDER\b|LIMIT\b)(\w+))?(?:\s+JOIN\s+([a-zA-Z0-9_]+)(?:\s+(?!ON\b)(\w+))?\s+ON\s+([a-zA-Z0-9_.]+)\s*=\s*([a-zA-Z0-9_.]+))?(?:\s+WHERE\s+(.+?))?(?:\s+GROUP\s+BY\s+([a-zA-Z0-9_.]+))?(?:\s+ORDER\s+BY\s+(.+?))?(?:\s+LIMIT\s+(\d+|\?))?$/i.exec(
+        /^SELECT\s+(.+?)\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+(?!WHERE\b|JOIN\b|GROUP\b|ORDER\b|LIMIT\b)(\w+))?(?:\s+JOIN\s+([a-zA-Z0-9_]+)(?:\s+(?!ON\b)(\w+))?\s+ON\s+([a-zA-Z0-9_.]+)\s*=\s*([a-zA-Z0-9_.]+))?(?:\s+WHERE\s+(.+?))?(?:\s+GROUP\s+BY\s+([a-zA-Z0-9_.]+))?(?:\s+ORDER\s+BY\s+(.+?))?(?:\s+LIMIT\s+(\d+|\?))?(?:\s+OFFSET\s+(\d+|\?))?$/i.exec(
           sql
         );
       if (selectMatch) {
-        const [, colsRaw, tableNameRaw, aliasRaw, joinTableRaw, joinAliasRaw, joinLeft, joinRight, whereRaw, groupRaw, orderRaw, limitRaw] =
+        const [, colsRaw, tableNameRaw, aliasRaw, joinTableRaw, joinAliasRaw, joinLeft, joinRight, whereRaw, groupRaw, orderRaw, limitRaw, offsetRaw] =
           selectMatch;
         const table = db.tables[tableNameRaw as TableName];
         if (!table) throw new Error(`Unknown table: ${tableNameRaw}`);
@@ -353,6 +353,7 @@ export class LocalD1Database implements D1Database {
             list.push(row);
             groups.set(key, list);
           }
+          if (!groupRaw && groups.size === 0) groups.set('__all__', []);
           projected = [...groups.entries()].map(([key, list]) => {
             const out: RowRecord = {};
             for (const colRaw of cols.split(',').map((c) => c.trim())) {
@@ -390,6 +391,11 @@ export class LocalD1Database implements D1Database {
           });
         }
 
+        if (offsetRaw) {
+          const offset =
+            offsetRaw === '?' ? Number(boundParams[nextParamIdx + (limitRaw === '?' ? 1 : 0)]) : Number(offsetRaw);
+          if (Number.isFinite(offset) && offset > 0) projected = projected.slice(offset);
+        }
         if (limitRaw) {
           const limit =
             limitRaw === '?' ? Number(boundParams[nextParamIdx]) : Number(limitRaw);
@@ -401,6 +407,48 @@ export class LocalD1Database implements D1Database {
           success: true,
           meta: { changes: 0 },
         };
+      }
+
+      const insertSelectMatch =
+        /^INSERT\s+INTO\s+([a-zA-Z0-9_]+)\s*\((.+?)\)\s+SELECT\s+([?,\s]+)\s+WHERE\s+NOT\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+([a-zA-Z0-9_]+)\s+WHERE\s+(.+)\)$/i.exec(
+          sql
+        );
+      if (insertSelectMatch) {
+        const [, tableNameRaw, colsRaw, selectRaw, existsTableRaw, existsWhereRaw] =
+          insertSelectMatch;
+        const table = db.tables[tableNameRaw as TableName];
+        const existsTable = db.tables[existsTableRaw as TableName];
+        if (!table || !existsTable) throw new Error('Unknown table in INSERT SELECT');
+        const cols = colsRaw.split(',').map((c) => c.trim());
+        const selectCount = selectRaw.split(',').filter((x) => x.trim() === '?').length;
+        const { predicate } = parseWhere(existsWhereRaw, boundParams, selectCount);
+        if (existsTable.some((row) => predicate({ ...row }))) {
+          return { results: [], success: true, meta: { changes: 0 } };
+        }
+        const row: RowRecord = {};
+        cols.forEach((col, i) => {
+          row[col] = boundParams[i] ?? null;
+        });
+        if (tableNameRaw === 'attempts' && row.answers_seq === undefined) row.answers_seq = 0;
+        // Mirror active-attempt partial unique indexes.
+        if (tableNameRaw === 'attempts' && row.status === 'in_progress') {
+          const conflict = table.find(
+            (existing) =>
+              existing.status === 'in_progress' &&
+              existing.exam_id === row.exam_id &&
+              ((row.student_tg_id != null && existing.student_tg_id === row.student_tg_id) ||
+                (row.student_client_id != null &&
+                  existing.student_client_id === row.student_client_id))
+          );
+          if (conflict) {
+            throw new Error(
+              'UNIQUE constraint failed: attempts.exam_id, attempts.student_identity (in_progress)'
+            );
+          }
+        }
+        table.push(row);
+        db.onChange?.();
+        return { results: [], success: true, meta: { changes: 1 } };
       }
 
       const insertMatch =

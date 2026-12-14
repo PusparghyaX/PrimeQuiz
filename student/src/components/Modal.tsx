@@ -46,6 +46,15 @@ function handleTelegramBackButtonClick() {
   }
 }
 
+/**
+ * True while any modal is open. The modal stack owns the Telegram
+ * BackButton then; screen-level Back handlers must stand down so one
+ * press does not both close the modal and navigate underneath it.
+ */
+export function hasOpenModal(): boolean {
+  return modalStack.length > 0;
+}
+
 let backButtonRegistered = false;
 let backButtonWasVisibleBeforeModal = false;
 

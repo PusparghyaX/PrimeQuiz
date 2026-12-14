@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { containsMathDelimiters, tokenizeMath } from '../utils/mathTokens';
 
 type KatexApi = typeof import('katex').default;
@@ -12,11 +12,18 @@ function loadKatex(): Promise<KatexApi> {
     katexPromise = Promise.all([
       import('katex'),
       import('katex/dist/katex.min.css'),
-    ]).then(([mod]) => {
-      const api = (mod.default ?? mod) as KatexApi;
-      cachedKatex = api;
-      return api;
-    });
+    ])
+      .then(([mod]) => {
+        const api = (mod.default ?? mod) as KatexApi;
+        cachedKatex = api;
+        return api;
+      })
+      .catch((err) => {
+        // Never cache a failed chunk load forever: the next attempt
+        // (retry timer below, or a later mount) must re-import.
+        katexPromise = null;
+        throw err;
+      });
   }
   return katexPromise;
 }
@@ -66,21 +73,33 @@ export function MathText({ text, className = '', inline = false }: MathTextProps
   const needsKatex = Boolean(tokens && tokens.some((t) => t.type === 'math'));
 
   const [katexApi, setKatexApi] = useState<KatexApi | null>(() => cachedKatex);
+  const [loadRetryTick, setLoadRetryTick] = useState(0);
+  const loadAttemptsRef = useRef(0);
 
   useEffect(() => {
     if (!needsKatex || katexApi) return;
     let active = true;
+    let retryTimer: number | undefined;
     loadKatex()
       .then((api) => {
         if (active) setKatexApi(() => api);
       })
       .catch(() => {
-        // Keep raw fallback text if KaTeX fails to load
+        // Keep raw fallback text, but retry the chunk a few times with
+        // backoff instead of leaving formulas unrendered all session.
+        loadAttemptsRef.current += 1;
+        if (active && loadAttemptsRef.current <= 3) {
+          retryTimer = window.setTimeout(
+            () => setLoadRetryTick((t) => t + 1),
+            2500 * loadAttemptsRef.current
+          );
+        }
       });
     return () => {
       active = false;
+      if (retryTimer !== undefined) window.clearTimeout(retryTimer);
     };
-  }, [needsKatex, katexApi]);
+  }, [needsKatex, katexApi, loadRetryTick]);
 
   if (!needsKatex || !tokens) {
     return <span className={className}>{safeText}</span>;

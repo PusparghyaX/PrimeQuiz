@@ -6,6 +6,7 @@ import type {
   ExamMeta,
   ExamQuestion,
   ExamStatus,
+  LocalAttemptState,
   NavigationTab,
   OptionKey,
   PaletteStatus,
@@ -600,4 +601,148 @@ export function resolveSelectedBatchId(
 ): string {
   if (!selectedBatchId) return '';
   return batchIds.includes(selectedBatchId) ? selectedBatchId : '';
+}
+
+const OPTION_KEYS: OptionKey[] = ['A', 'B', 'C', 'D'];
+
+/** Keep only valid A-D answers for known question ids (when provided). */
+export function sanitizeAnswers(
+  raw: Record<string, unknown> | null | undefined,
+  validQuestionIds?: Iterable<string>
+): Record<string, OptionKey> {
+  const out: Record<string, OptionKey> = {};
+  if (!raw || typeof raw !== 'object') return out;
+  const valid = validQuestionIds ? new Set(validQuestionIds) : null;
+  for (const [questionId, value] of Object.entries(raw)) {
+    if (valid && !valid.has(questionId)) continue;
+    if (typeof value === 'string' && (OPTION_KEYS as string[]).includes(value)) {
+      out[questionId] = value as OptionKey;
+    }
+  }
+  return out;
+}
+
+/**
+ * Merge server-saved answers (from start/resume) with the local snapshot.
+ * Neither side may wipe the other: keys present on only one side are kept
+ * (a fresh device / cleared snapshot must still show server answers, and
+ * unsynced offline answers must survive a resume). For keys present on
+ * both, the side with the higher answers seq wins; on a tie the local
+ * value wins because it may hold an unsynced offline change.
+ */
+export function mergeResumeAnswers(params: {
+  serverAnswers?: Record<string, unknown> | null;
+  localAnswers?: Record<string, unknown> | null;
+  serverSeq?: number | null;
+  localSeq?: number | null;
+  validQuestionIds?: Iterable<string>;
+}): Record<string, OptionKey> {
+  const server = sanitizeAnswers(params.serverAnswers, params.validQuestionIds);
+  const local = sanitizeAnswers(params.localAnswers, params.validQuestionIds);
+  const serverWins = (params.serverSeq ?? 0) > (params.localSeq ?? 0);
+  return serverWins ? { ...local, ...server } : { ...server, ...local };
+}
+
+/**
+ * Share link for an exam: Telegram-only exams must share the Telegram
+ * direct link, not the website URL (which only shows the Telegram gate).
+ */
+export function buildExamShareLink(params: {
+  deliveryMode: DeliveryMode;
+  publicCode: string;
+  tgLink?: string | null;
+  origin: string;
+}): string {
+  if (params.deliveryMode === 'telegram' && params.tgLink?.trim()) {
+    return params.tgLink.trim();
+  }
+  return `${params.origin.replace(/\/+$/, '')}/exam/${params.publicCode}`;
+}
+
+/**
+ * Live remaining seconds for a saved attempt: ranked attempts count down
+ * to their wall-clock deadline even while the app is closed, so the saved
+ * snapshot value goes stale; practice keeps its saved (pausable) time.
+ */
+export function computeSavedAttemptRemainingSeconds(
+  saved: Pick<
+    LocalAttemptState,
+    'isPractice' | 'attemptMode' | 'remainingSeconds' | 'expiresAt' | 'windowEndsAt'
+  >,
+  now: number = Date.now()
+): number {
+  if (saved.isPractice || saved.attemptMode === 'practice') {
+    return Math.max(0, saved.remainingSeconds);
+  }
+  const deadlines = [saved.expiresAt, saved.windowEndsAt ?? undefined].filter(
+    (v): v is number => typeof v === 'number' && Number.isFinite(v)
+  );
+  if (deadlines.length === 0) return Math.max(0, saved.remainingSeconds);
+  return Math.max(0, Math.ceil((Math.min(...deadlines) - now) / 1000));
+}
+
+/** Older stored results have reviewItems stripped; refetch on review. */
+export function needsReviewRefetch(
+  record: Pick<AttemptResultRecord, 'reviewItems' | 'solutionsHidden'>
+): boolean {
+  return !record.solutionsHidden && (!record.reviewItems || record.reviewItems.length === 0);
+}
+
+export interface OwnLeaderboardRank {
+  rank: number;
+  score: number;
+  maxScore: number;
+  totalParticipants: number | null;
+  /** True when the rank came from the leaderboard payload itself. */
+  inLeaderboard: boolean;
+}
+
+/**
+ * The student's own rank for an exam: from the leaderboard payload when
+ * present (top entries only), otherwise from their stored result so a
+ * rank below the payload cutoff still displays.
+ */
+export function findOwnLeaderboardRank(
+  entries: Array<{
+    rank: number;
+    score: number;
+    maxScore: number;
+    isCurrentUser?: boolean;
+  }>,
+  results: Array<
+    Pick<
+      AttemptResultRecord,
+      'examCode' | 'rank' | 'score' | 'maxScore' | 'totalParticipants' | 'isPractice' | 'submittedAt'
+    >
+  >,
+  examCode: string
+): OwnLeaderboardRank | null {
+  const ownEntry = entries.find((e) => e.isCurrentUser);
+  if (ownEntry) {
+    return {
+      rank: ownEntry.rank,
+      score: ownEntry.score,
+      maxScore: ownEntry.maxScore,
+      totalParticipants: null,
+      inLeaderboard: true,
+    };
+  }
+  const code = (examCode || '').trim().toUpperCase();
+  const ownResults = results
+    .filter(
+      (r) =>
+        !r.isPractice &&
+        typeof r.rank === 'number' &&
+        r.examCode.trim().toUpperCase() === code
+    )
+    .sort((a, b) => b.submittedAt - a.submittedAt);
+  const own = ownResults[0];
+  if (!own || typeof own.rank !== 'number') return null;
+  return {
+    rank: own.rank,
+    score: own.score,
+    maxScore: own.maxScore,
+    totalParticipants: own.totalParticipants > 0 ? own.totalParticipants : null,
+    inLeaderboard: false,
+  };
 }

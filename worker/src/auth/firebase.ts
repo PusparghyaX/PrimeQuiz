@@ -53,9 +53,21 @@ interface JwkKey {
 interface CachedJwks {
   keys: Map<string, CryptoKey>;
   expiresAt: number;
+  fetchedAt: number;
 }
 
 const jwksCacheByUrl = new Map<string, CachedJwks>();
+const jwksInflightByUrl = new Map<string, Promise<CachedJwks>>();
+/** Unknown-kid refetches are throttled: a flood of forged kids must not
+ *  hammer Google's JWKS endpoint. A genuinely rotated key is picked up
+ *  within this interval (or at cache expiry). */
+const JWKS_UNKNOWN_KID_REFETCH_MS = 5 * 60 * 1000;
+
+/** Test hook: JWKS cache is module-global across tests. */
+export function resetFirebaseJwksCacheForTests(): void {
+  jwksCacheByUrl.clear();
+  jwksInflightByUrl.clear();
+}
 
 export function firebaseProjectId(env: WorkerEnv): string {
   return (env.FIREBASE_PROJECT_ID || DEFAULT_FIREBASE_PROJECT_ID).trim();
@@ -105,6 +117,41 @@ async function importJwk(jwk: JwkKey): Promise<CryptoKey | null> {
   return null;
 }
 
+async function fetchFirebaseJwks(fetchFn: typeof fetch): Promise<CachedJwks> {
+  const existing = jwksInflightByUrl.get(FIREBASE_JWKS_URL);
+  if (existing) return existing;
+  const promise = (async (): Promise<CachedJwks> => {
+    let res: Response;
+    try {
+      res = await fetchFn(FIREBASE_JWKS_URL, { signal: AbortSignal.timeout(5000) });
+    } catch {
+      throw new AuthUnavailableError('Could not reach Firebase signing keys');
+    }
+    if (!res.ok) {
+      throw new AuthUnavailableError(`Failed to fetch Firebase JWKS (${res.status})`);
+    }
+    const cacheControl = res.headers.get('cache-control') || '';
+    const maxAgeMatch = /max-age=(\d+)/i.exec(cacheControl);
+    const ttlMs = maxAgeMatch ? Math.max(60, Number(maxAgeMatch[1])) * 1000 : 3600 * 1000;
+    const body = (await res.json()) as { keys?: JwkKey[] };
+    const map = new Map<string, CryptoKey>();
+    for (const jwk of body.keys ?? []) {
+      const key = await importJwk(jwk).catch(() => null);
+      if (key && jwk.kid) map.set(jwk.kid, key);
+    }
+    const now = Date.now();
+    const entry: CachedJwks = { keys: map, expiresAt: now + ttlMs, fetchedAt: now };
+    jwksCacheByUrl.set(FIREBASE_JWKS_URL, entry);
+    return entry;
+  })();
+  jwksInflightByUrl.set(FIREBASE_JWKS_URL, promise);
+  try {
+    return await promise;
+  } finally {
+    jwksInflightByUrl.delete(FIREBASE_JWKS_URL);
+  }
+}
+
 async function getFirebasePublicKey(
   kid: string,
   fetchFn: typeof fetch
@@ -114,32 +161,12 @@ async function getFirebasePublicKey(
   if (cached && cached.expiresAt > now) {
     const key = cached.keys.get(kid);
     if (key) return key;
-    // Unknown kid may be a freshly rotated Google key — refetch below.
+    // Unknown kid against a fresh cache: only refetch occasionally, so
+    // forged-kid floods cannot force a JWKS fetch per request.
+    if (now - cached.fetchedAt < JWKS_UNKNOWN_KID_REFETCH_MS) return null;
   }
-
-  let res: Response;
-  try {
-    res = await fetchFn(FIREBASE_JWKS_URL);
-  } catch {
-    throw new AuthUnavailableError('Could not reach Firebase signing keys');
-  }
-  if (!res.ok) {
-    throw new AuthUnavailableError(`Failed to fetch Firebase JWKS (${res.status})`);
-  }
-
-  const cacheControl = res.headers.get('cache-control') || '';
-  const maxAgeMatch = /max-age=(\d+)/i.exec(cacheControl);
-  const ttlMs = maxAgeMatch ? Math.max(60, Number(maxAgeMatch[1])) * 1000 : 3600 * 1000;
-
-  const body = (await res.json()) as { keys?: JwkKey[] };
-  const map = new Map<string, CryptoKey>();
-  for (const jwk of body.keys ?? []) {
-    const key = await importJwk(jwk).catch(() => null);
-    if (key && jwk.kid) map.set(jwk.kid, key);
-  }
-
-  jwksCacheByUrl.set(FIREBASE_JWKS_URL, { keys: map, expiresAt: now + ttlMs });
-  return map.get(kid) ?? null;
+  const entry = await fetchFirebaseJwks(fetchFn);
+  return entry.keys.get(kid) ?? null;
 }
 
 interface JwtHeader {
@@ -253,26 +280,69 @@ export async function verifyTeacherToken(
 
 /**
  * Resolves a Firebase-authenticated teacher to their existing D1 row id (if any).
- * - If a row already matches by exact uid, returns it immediately.
- * - If a different pre-existing row matches by lower(email), requires
- *   email_verified === true to prevent pre-Firebase account takeover.
+ * An unverified Firebase email proves nothing about mailbox ownership, so
+ * it must never create or link a teacher row: otherwise an attacker could
+ * pre-register a victim's email, and the row (keyed by the attacker's uid)
+ * would stay usable by the attacker after the real owner verifies and
+ * links to it. Verified owners link to the pre-existing row, and any
+ * legacy password on that row is cleared (with session revocation) so a
+ * pre-registered password account cannot keep access either.
  */
 export async function resolveLinkedTeacherId(
   db: WorkerEnv['DB'],
   teacher: AuthenticatedTeacher
 ): Promise<string | null> {
+  if (teacher.authSource === 'firebase' && !teacher.emailVerified) {
+    throw new EmailVerificationRequiredError(
+      'Please verify your email address before signing in to your teacher account.'
+    );
+  }
   const existing = await db
     .prepare(TEACHER_LINK_SQL)
     .bind(teacher.firebaseUid || teacher.uid, teacher.email)
     .first<{ id: string }>();
   if (!existing) return null;
   const ownId = teacher.firebaseUid || teacher.uid;
-  if (existing.id !== ownId && teacher.authSource === 'firebase' && !teacher.emailVerified) {
-    throw new EmailVerificationRequiredError(
-      'Please verify your email address before signing in to link your existing teacher account.'
-    );
+  if (existing.id !== ownId && teacher.authSource === 'firebase' && teacher.emailVerified) {
+    // Verified mailbox owner wins over any pre-registered legacy password.
+    await db
+      .prepare(
+        "UPDATE teachers SET password_hash = ?, token_version = token_version + 1 WHERE id = ? AND password_hash != ?"
+      )
+      .bind('', existing.id, '')
+      .run()
+      .catch(() => undefined);
   }
   return existing.id;
+}
+
+/**
+ * Deleted-account tombstone check. Only the exact deleted Firebase uid
+ * stays blocked (its still-valid ID token must not resurrect the
+ * account). A verified owner arriving under a DIFFERENT uid (new Firebase
+ * account, same mailbox) is a fresh registration: stale email tombstones
+ * from the deleted row are cleared instead of blocking them forever.
+ * Returns true when this identity is blocked.
+ */
+export async function isDeletedTeacherBlocked(
+  db: WorkerEnv['DB'],
+  teacher: Pick<AuthenticatedTeacher, 'uid' | 'firebaseUid' | 'email' | 'emailVerified'>
+): Promise<boolean> {
+  const ownId = teacher.firebaseUid || teacher.uid;
+  const tombstone = await db
+    .prepare('SELECT id FROM deleted_teachers WHERE id = ?')
+    .bind(ownId)
+    .first<{ id: string }>()
+    .catch(() => null);
+  if (tombstone) return true;
+  if (teacher.emailVerified) {
+    await db
+      .prepare('DELETE FROM deleted_teachers WHERE lower(email) = ? AND id != ?')
+      .bind(teacher.email, ownId)
+      .run()
+      .catch(() => undefined);
+  }
+  return false;
 }
 
 export const requireTeacherAuth: MiddlewareHandler<{
@@ -288,15 +358,21 @@ export const requireTeacherAuth: MiddlewareHandler<{
   try {
     const teacher = await verifyTeacherToken(match[1].trim(), c.env);
     if (teacher.authSource === 'firebase') {
-      // Deleted accounts stay deleted even though the Firebase ID token
-      // itself is still valid. Match on the Firebase uid or the email (the
-      // tombstone may carry the pre-migration teacher id).
-      const tombstone = await c.env.DB.prepare(
-        'SELECT id FROM deleted_teachers WHERE id = ? OR lower(email) = ?'
-      )
-        .bind(teacher.uid, teacher.email)
-        .first<{ id: string }>();
-      if (tombstone) {
+      // Unverified email: no teacher row is created or linked (see
+      // resolveLinkedTeacherId). The teacher UI prompts for verification.
+      if (!teacher.emailVerified) {
+        return c.json(
+          {
+            error: 'Please verify your email address before signing in to your teacher account.',
+            code: 'EMAIL_VERIFICATION_REQUIRED',
+          },
+          403
+        );
+      }
+      // Deleted accounts stay deleted for the same Firebase uid even
+      // though its ID token is still valid; a verified different uid
+      // with the same email may register fresh.
+      if (await isDeletedTeacherBlocked(c.env.DB, teacher)) {
         return c.json({ error: 'This account was deleted.' }, 401);
       }
 

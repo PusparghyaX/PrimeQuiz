@@ -8,6 +8,7 @@ import {
   formatRelativeCountdown,
   getDefaultScheduleStart,
   inferEndWindowPreset,
+  liveStartsAt,
   resolveEffectiveStatus,
   splitEpochToLocalParts,
 } from './schedule.ts';
@@ -123,4 +124,21 @@ test('buildCalendarMonthGrid always outputs 42 cells with valid month days', () 
   assert.equal(decDays.length, 31);
   assert.equal(decDays[0].day, 1);
   assert.equal(decDays[30].day, 31);
+});
+
+test('liveStartsAt reopens ended exams from now, keeps live windows', () => {
+  const now = 1_750_000_000_000;
+  // Duration-ended: start 2h ago, 30m duration, no explicit end.
+  assert.equal(liveStartsAt(now - 2 * 3_600_000, null, 30, now), now);
+  // Explicit end already passed.
+  assert.equal(liveStartsAt(now - 2 * 3_600_000, now - 1_000, 30, now), now);
+  // No start / future (scheduled) start: go live now.
+  assert.equal(liveStartsAt(null, null, 30, now), now);
+  assert.equal(liveStartsAt(now + 3_600_000, null, 30, now), now);
+  // Still inside its window: preserve the original start.
+  assert.equal(liveStartsAt(now - 10 * 60_000, null, 30, now), now - 10 * 60_000);
+  assert.equal(
+    liveStartsAt(now - 10 * 60_000, now + 3_600_000, 30, now),
+    now - 10 * 60_000
+  );
 });

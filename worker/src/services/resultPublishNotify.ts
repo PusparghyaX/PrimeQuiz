@@ -1,5 +1,6 @@
-import type { ExamRow, WorkerEnv } from '../types.ts';
+import type { AttemptRow, ExamRow, QuestionRow, WorkerEnv } from '../types.ts';
 import { isExamCompleted } from './schedule.ts';
+import { calculateExamScore, normalizeAnswersMap } from './scoring.ts';
 import { sendTelegramMessage, type FetchFn } from './telegramBot.ts';
 
 export type RankExamCandidate = Pick<
@@ -40,6 +41,77 @@ export interface NotifyPublishedRanksResult {
 
 const SEND_BATCH_SIZE = 20; // stay well under Telegram's ~30 msg/sec limit
 
+/**
+ * Grades ranked attempts that are still in_progress past the exam window
+ * (student never returned to submit) from their autosaved answers, so
+ * ranks/leaderboard include them before the rank-published message goes
+ * out instead of silently excluding them forever.
+ */
+export async function finalizeExpiredRankedAttempts(
+  env: WorkerEnv,
+  examId: string,
+  now: number = Date.now()
+): Promise<number> {
+  const exam = await env.DB.prepare('SELECT * FROM exams WHERE id = ?')
+    .bind(examId)
+    .first<ExamRow>();
+  if (!exam || !isExamCompleted(exam, now)) return 0;
+  const attemptsRes = await env.DB.prepare(
+    "SELECT * FROM attempts WHERE exam_id = ? AND status = 'in_progress' AND attempt_mode != 'practice'"
+  )
+    .bind(examId)
+    .all<AttemptRow>();
+  const pending = (attemptsRes.results ?? []).filter(
+    (a) => exam.status === 'closed' || now >= a.expires_at
+  );
+  if (pending.length === 0) return 0;
+  const questionsRes = await env.DB.prepare(
+    'SELECT * FROM questions WHERE exam_id = ? ORDER BY order_index ASC'
+  )
+    .bind(examId)
+    .all<QuestionRow>();
+  const questions = questionsRes.results ?? [];
+  let finalized = 0;
+  for (const attempt of pending) {
+    let saved: Record<string, string> = {};
+    try {
+      saved = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
+    } catch {
+      saved = {};
+    }
+    const clean = normalizeAnswersMap(saved, new Set(questions.map((q) => q.id)));
+    const calc = calculateExamScore(exam, questions, clean);
+    const maxDurationSeconds = Math.max(1, Math.round((exam.duration_minutes || 1) * 60));
+    const elapsed = Math.min(
+      Math.max(1, Math.round((now - attempt.started_at) / 1000)),
+      maxDurationSeconds
+    );
+    const upd = await env.DB.prepare(
+      `UPDATE attempts SET status = ?, auto_submitted = ?, answers_json = ?, score = ?,
+        max_score = ?, correct_count = ?, wrong_count = ?, skipped_count = ?,
+        submitted_at = ?, time_taken_seconds = ?
+       WHERE id = ? AND status = 'in_progress' AND answers_seq <= ?`
+    )
+      .bind(
+        'submitted',
+        1,
+        JSON.stringify(clean),
+        calc.score,
+        calc.maxScore,
+        calc.correctCount,
+        calc.wrongCount,
+        calc.skippedCount,
+        now,
+        elapsed,
+        attempt.id,
+        attempt.answers_seq ?? 0
+      )
+      .run();
+    if ((upd.meta?.changes ?? 0) > 0) finalized += 1;
+  }
+  return finalized;
+}
+
 async function notifyOneExam(
   env: WorkerEnv,
   exam: RankExamCandidate,
@@ -57,6 +129,11 @@ async function notifyOneExam(
   if ((claim.meta?.changes ?? 0) === 0) {
     return { claimed: false, sent: 0, blocked: 0, failed: 0 };
   }
+
+  // Finalize expired in-progress attempts first so their ranks exist.
+  await finalizeExpiredRankedAttempts(env, exam.id, now).catch((err) => {
+    console.error('[PrimeQuiz Worker] Expired-attempt finalize failed:', err);
+  });
 
   // Message the students who actually submitted a ranked attempt.
   const attempts = await env.DB.prepare(
@@ -82,6 +159,7 @@ async function notifyOneExam(
           chatId,
           text,
           fetchFn,
+          sleep,
         })
       )
     );
@@ -91,6 +169,17 @@ async function notifyOneExam(
       else failed += 1;
     }
     if (i + SEND_BATCH_SIZE < tgIds.length) await sleep(1000);
+  }
+
+  if (sent === 0 && failed > 0) {
+    // All sends failed transiently: release claim for the next cron run.
+    await env.DB.prepare(
+      'UPDATE exams SET results_notified_at = NULL WHERE id = ? AND results_notified_at = ?'
+    )
+      .bind(exam.id, now)
+      .run()
+      .catch(() => undefined);
+    return { claimed: false, sent, blocked, failed };
   }
 
   return { claimed: true, sent, blocked, failed };
@@ -103,7 +192,7 @@ async function notifyOneExam(
  */
 export async function notifyPublishedRanks(
   env: WorkerEnv,
-  options: { examId?: string; now?: number; fetchFn?: FetchFn } = {}
+  options: { examId?: string; now?: number; fetchFn?: FetchFn; sleep?: (ms: number) => Promise<void> } = {}
 ): Promise<NotifyPublishedRanksResult> {
   const result: NotifyPublishedRanksResult = {
     examsNotified: 0,
@@ -122,7 +211,7 @@ export async function notifyPublishedRanks(
        AND (e.status = 'closed' OR COALESCE(e.ends_at, COALESCE(e.starts_at, e.created_at) + e.duration_minutes * 60000) <= ?)
        AND EXISTS (
          SELECT 1 FROM attempts a
-         WHERE a.exam_id = e.id AND a.status = 'submitted'
+         WHERE a.exam_id = e.id AND a.status IN ('submitted', 'in_progress')
            AND a.attempt_mode != 'practice'
            AND a.student_tg_id IS NOT NULL AND a.student_tg_id != ''
        )
@@ -135,7 +224,7 @@ export async function notifyPublishedRanks(
 
   for (const exam of candidatesRes.results) {
     if (!isRankReadyForNotification(exam, now)) continue;
-    const outcome = await notifyOneExam(env, exam, now, options.fetchFn);
+    const outcome = await notifyOneExam(env, exam, now, options.fetchFn, options.sleep);
     if (outcome.claimed) result.examsNotified += 1;
     result.messagesSent += outcome.sent;
     result.messagesBlocked += outcome.blocked;

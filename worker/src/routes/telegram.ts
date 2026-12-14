@@ -31,16 +31,25 @@ async function secretsMatch(provided: string, expected: string): Promise<boolean
 // (Previously no webhook existed at all, so the bot never replied.)
 telegramRoutes.post('/webhook', async (c) => {
   const expectedSecret = await resolveWebhookSecret(c.env);
-  if (expectedSecret) {
-    const provided = c.req.header('x-telegram-bot-api-secret-token') || '';
-    if (!(await secretsMatch(provided, expectedSecret))) {
-      return c.json({ error: 'Invalid webhook secret' }, 401);
-    }
+  // Fail closed: without a configured secret anyone could forge updates.
+  if (!expectedSecret) {
+    return c.json({ error: 'Webhook secret is not configured' }, 503);
+  }
+  const provided = c.req.header('x-telegram-bot-api-secret-token') || '';
+  if (!(await secretsMatch(provided, expectedSecret))) {
+    return c.json({ error: 'Invalid webhook secret' }, 401);
   }
 
+  // Bound the update body before parsing (Telegram updates are small).
+  const declaredLength = Number(c.req.header('content-length') || '');
+  if (Number.isFinite(declaredLength) && declaredLength > 256 * 1024) {
+    return c.json({ ok: true });
+  }
   let update: TelegramUpdate;
   try {
-    update = (await c.req.json()) as TelegramUpdate;
+    const text = await c.req.text();
+    if (text.length > 256 * 1024) return c.json({ ok: true });
+    update = JSON.parse(text) as TelegramUpdate;
   } catch {
     return c.json({ ok: true }); // ack malformed updates so Telegram stops retrying
   }

@@ -22,6 +22,7 @@ import type {
   TelegramUser,
 } from '../../types';
 import {
+  computeSavedAttemptRemainingSeconds,
   formatClock,
   getExamAvailabilityState,
   isRankPending,
@@ -93,14 +94,8 @@ export function HomeScreen({
 
   /** Live remaining seconds: ranked counts down to expiresAt/window end;
    *  practice keeps its saved (pausable) remaining time. */
-  const savedRemainingSeconds = (saved: LocalAttemptState): number => {
-    if (saved.isPractice) return Math.max(0, saved.remainingSeconds);
-    const deadlines = [saved.expiresAt, saved.windowEndsAt ?? undefined].filter(
-      (v): v is number => typeof v === 'number' && Number.isFinite(v)
-    );
-    if (deadlines.length === 0) return Math.max(0, saved.remainingSeconds);
-    return Math.max(0, Math.ceil((Math.min(...deadlines) - nowMs) / 1000));
-  };
+  const savedRemainingSeconds = (saved: LocalAttemptState): number =>
+    computeSavedAttemptRemainingSeconds(saved, nowMs);
 
   /** Batch counts derived from the exams list (same source as the lists
    *  below) when it fully covers the batch; otherwise the feed's grouping. */

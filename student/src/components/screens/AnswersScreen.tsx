@@ -15,6 +15,10 @@ import { MathText } from '../MathText';
 interface AnswersScreenProps {
   result: AttemptResultRecord;
   bookmarkedIds: string[];
+  /** Solutions are being refetched (older results are stripped locally). */
+  reviewLoading?: boolean;
+  reviewError?: string | null;
+  onRetryReview?: () => void;
   onToggleBookmark: (questionId: string) => void;
   onBack: () => void;
 }
@@ -26,6 +30,9 @@ const OPTION_KEYS: OptionKey[] = ['A', 'B', 'C', 'D'];
 export function AnswersScreen({
   result,
   bookmarkedIds,
+  reviewLoading = false,
+  reviewError = null,
+  onRetryReview,
   onToggleBookmark,
   onBack,
 }: AnswersScreenProps) {
@@ -131,7 +138,31 @@ export function AnswersScreen({
         </section>
 
         {/* Solution Cards */}
-        {filteredItems.length === 0 ? (
+        {result.reviewItems.length === 0 ? (
+          <div
+            role={reviewError ? 'alert' : 'status'}
+            className="exam-surface rounded-xl p-6 text-center space-y-2.5"
+          >
+            <p className="text-xs text-stone-600">
+              {reviewLoading
+                ? 'Loading solutions…'
+                : result.solutionsHidden
+                ? 'Solutions are hidden for this exam.'
+                : reviewError
+                ? `Couldn’t load solutions: ${reviewError}`
+                : 'Solutions aren’t available on this device yet.'}
+            </p>
+            {!reviewLoading && !result.solutionsHidden && onRetryReview && (
+              <button
+                type="button"
+                onClick={onRetryReview}
+                className="min-h-10 px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer"
+              >
+                Retry
+              </button>
+            )}
+          </div>
+        ) : filteredItems.length === 0 ? (
           <div className="exam-surface rounded-xl p-6 text-center text-xs text-stone-500">
             No questions match this filter.
           </div>

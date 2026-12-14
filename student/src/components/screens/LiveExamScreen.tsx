@@ -810,7 +810,7 @@ export function LiveExamScreen({
         defaultCategory={defaultFormulaCategory}
       />
 
-      <ScratchpadModal open={scratchpadOpen} onClose={() => setScratchpadOpen(false)} questionId={session.questions[currentIndex]?.id} />
+      <ScratchpadModal open={scratchpadOpen} onClose={() => setScratchpadOpen(false)} questionId={session.questions[currentIndex]?.id} attemptId={session.attemptId} />
     </div>
   );
 }

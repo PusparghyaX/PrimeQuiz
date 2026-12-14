@@ -27,6 +27,10 @@ export function setUnauthorizedHandler(handler: (() => void) | null) {
 }
 
 const AUTH_PATHS_EXEMPT_FROM_401_HANDLER = [
+  // App handles sync failures itself (error + retry / verification on
+  // the Login screen); the central handler would sign Firebase out
+  // before that flow could run.
+  '/api/teacher/sync-profile',
   '/api/auth/login',
   '/api/auth/register',
   '/api/auth/request-reset',
@@ -194,8 +198,11 @@ export async function apiRequest<T = unknown>(
           ? String((payload as { error: unknown }).error)
           : `Request failed (${res.status})`;
       if (res.status === 401) handleUnauthorized(path);
-      const err = new Error(msg) as Error & { status?: number };
+      const err = new Error(msg) as Error & { status?: number; code?: string };
       err.status = res.status;
+      if (typeof payload === 'object' && payload && 'code' in payload) {
+        err.code = String((payload as { code: unknown }).code);
+      }
       throw err;
     }
 
@@ -311,7 +318,12 @@ export async function apiDownloadCsv(
     err.status = res.status;
     throw err;
   }
-  const blob = await res.blob();
+  const rawBlob = await res.blob();
+  // UTF-8 BOM so Excel reads non-Latin (e.g. Bengali) names correctly.
+  const blob =
+    rawBlob.type.includes('csv') || filename.endsWith('.csv')
+      ? new Blob(['\uFEFF', rawBlob], { type: 'text/csv;charset=utf-8' })
+      : rawBlob;
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

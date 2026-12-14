@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Building2,
@@ -8,18 +8,31 @@ import {
   Mail,
   User,
 } from 'lucide-react';
-import { registerWithEmail, signInWithEmail } from '../firebase';
+import {
+  refreshEmailVerification,
+  registerWithEmail,
+  sendVerificationEmail,
+  signInWithEmail,
+} from '../firebase';
 import { toastSuccess } from '../lib/notify';
 import { inpBare, inpIconWrap } from '../styles/ui';
 import type { TeacherProfile } from '../types';
 import { ThemeToggleButton } from './ThemeToggle';
 
-interface LoginProps {
-  onAuthenticated: (teacher: TeacherProfile, botUsername?: string, appShortName?: string) => void;
+export interface AuthSyncError {
+  message: string;
+  code?: string;
+  email?: string;
 }
 
-export function Login(_props: LoginProps) {
-  void _props;
+interface LoginProps {
+  onAuthenticated: (teacher: TeacherProfile, botUsername?: string, appShortName?: string) => void;
+  /** Profile-sync failure after Firebase sign-in succeeded. */
+  syncError?: AuthSyncError | null;
+  onRetrySync?: () => void;
+}
+
+export function Login({ syncError, onRetrySync }: LoginProps) {
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [institute, setInstitute] = useState('');
@@ -29,6 +42,62 @@ export function Login(_props: LoginProps) {
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [errorMsg, setErrorMsg] = useState('');
+  const [needsVerification, setNeedsVerification] = useState(false);
+  const [verificationSent, setVerificationSent] = useState(false);
+  const [sendingVerification, setSendingVerification] = useState(false);
+
+  // Sync failed after Firebase sign-in: un-busy and show why, with the
+  // verification / retry actions below. Without this the form stayed
+  // in its busy state forever.
+  useEffect(() => {
+    if (!syncError) return;
+    setBusy(false);
+    setErrorMsg(syncError.message);
+    setNeedsVerification(syncError.code === 'EMAIL_VERIFICATION_REQUIRED');
+    if (syncError.email) setEmail(syncError.email);
+  }, [syncError]);
+
+  // Backstop: never leave the form busy indefinitely waiting on sync.
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setTimeout(() => {
+      setBusy(false);
+      setErrorMsg('Sign-in is taking longer than usual. Please try again.');
+    }, 30_000);
+    return () => clearTimeout(timer);
+  }, [busy]);
+
+  const handleSendVerification = async () => {
+    setSendingVerification(true);
+    try {
+      await sendVerificationEmail();
+      setVerificationSent(true);
+      toastSuccess('Verification email sent');
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : 'Could not send the verification email.'
+      );
+    } finally {
+      setSendingVerification(false);
+    }
+  };
+
+  const handleRetrySync = async () => {
+    setErrorMsg('');
+    setBusy(true);
+    if (needsVerification) {
+      const verified = await refreshEmailVerification().catch(() => false);
+      if (!verified) {
+        setBusy(false);
+        setErrorMsg(
+          'Your email is not verified yet. Open the verification link in your inbox, then try again.'
+        );
+        return;
+      }
+      setNeedsVerification(false);
+    }
+    onRetrySync?.();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,17 +125,18 @@ export function Login(_props: LoginProps) {
     }
 
     setBusy(true);
+    setNeedsVerification(false);
+    setVerificationSent(false);
     try {
       if (tab === 'register') {
         await registerWithEmail(name.trim(), cleanEmail, password, institute.trim());
       } else {
         await signInWithEmail(cleanEmail, password);
       }
-      toastSuccess(tab === 'register' ? 'Account created' : 'Signed in');
-      // Stay in the busy state: the App-level Firebase subscription is
-      // still syncing the profile, and this screen unmounts when the
-      // workspace enters. Re-enabling the button here caused a visible
-      // "done but still on login" flash before the abrupt swap.
+      // Stay busy while App syncs the profile; it unmounts this screen
+      // on success and reports back via syncError on failure (which
+      // un-busies above). No success toast yet: sync may still fail,
+      // e.g. when email verification is required.
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Authentication failed';
       setErrorMsg(msg);
@@ -121,6 +191,7 @@ export function Login(_props: LoginProps) {
                 onClick={() => {
                   setTab(id);
                   setErrorMsg('');
+                  setNeedsVerification(false);
                 }}
                 className={`relative z-10 min-h-9 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                   tab === id
@@ -136,8 +207,45 @@ export function Login(_props: LoginProps) {
 
         <form onSubmit={handleSubmit} className="p-6 pt-4 space-y-3.5">
           {errorMsg && (
-            <div className="rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300">
-              {errorMsg}
+            <div className="rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300 space-y-2">
+              <p>{errorMsg}</p>
+              {needsVerification && (
+                <div className="flex flex-wrap gap-1.5">
+                  <button
+                    type="button"
+                    disabled={sendingVerification}
+                    onClick={() => void handleSendVerification()}
+                    className="rounded-md bg-teal-700 hover:bg-teal-800 text-white font-semibold px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    {sendingVerification
+                      ? 'Sending…'
+                      : verificationSent
+                        ? 'Resend verification email'
+                        : 'Send verification email'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleRetrySync()}
+                    className="rounded-md border border-teal-700/50 text-teal-800 dark:text-teal-300 font-semibold px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"
+                  >
+                    I've verified — continue
+                  </button>
+                </div>
+              )}
+              {verificationSent && needsVerification && (
+                <p>Check your inbox (and spam folder) for the verification link.</p>
+              )}
+              {!needsVerification && syncError && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void handleRetrySync()}
+                  className="rounded-md bg-teal-700 hover:bg-teal-800 text-white font-semibold px-2.5 py-1.5 disabled:opacity-50 cursor-pointer"
+                >
+                  Try again
+                </button>
+              )}
             </div>
           )}
 

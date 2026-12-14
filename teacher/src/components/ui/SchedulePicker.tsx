@@ -294,18 +294,47 @@ export function SchedulePicker({
   const [endMode, setEndMode] = useState<EndWindowPreset>(() =>
     inferEndWindowPreset(effectiveStart, endsAt, durationMinutes)
   );
+  // The mode the teacher picked must survive the echo of our own
+  // onChange: choosing "custom" sets ends_at = start + duration (when
+  // duration >= 15), which re-inference read back as "duration" and
+  // flipped the picker before a custom time could be chosen. Only
+  // genuinely external changes (another exam's values) re-infer.
+  const lastEmittedRef = useRef<{ starts_at: number; ends_at: number | null } | null>(null);
+  const prevDurationRef = useRef(durationMinutes);
+  const endModeRef = useRef(endMode);
+  endModeRef.current = endMode;
 
-  // Sync preset when switching between exams
+  const emit = (next: { starts_at: number; ends_at: number | null }) => {
+    lastEmittedRef.current = next;
+    onChange(next);
+  };
+
   useEffect(() => {
+    const prevDuration = prevDurationRef.current;
+    prevDurationRef.current = durationMinutes;
+    if (prevDuration !== durationMinutes && startsAt) {
+      // Duration edited elsewhere: keep the chosen mode, moving the
+      // close time only when the mode is duration-based.
+      if (endModeRef.current === 'duration') {
+        emit({
+          starts_at: startsAt,
+          ends_at: computeEndTimeFromPreset(startsAt, 'duration', durationMinutes, endsAt),
+        });
+      }
+      return;
+    }
+    const emitted = lastEmittedRef.current;
+    if (emitted && emitted.starts_at === startsAt && emitted.ends_at === endsAt) return;
     setEndMode(inferEndWindowPreset(startsAt, endsAt, durationMinutes));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [startsAt, endsAt, durationMinutes]);
 
   const endWindowOptions: CustomSelectOption[] = useMemo(
     () => [
       {
         value: 'none',
-        label: 'No auto-close (open after start)',
-        description: 'Students can join anytime after the start time',
+        label: `No set close time (ends after ${durationMinutes}m)`,
+        description: `Auto-closes ${durationMinutes} min after the start time`,
       },
       {
         value: 'duration',
@@ -338,14 +367,14 @@ export function SchedulePicker({
           ? endsAt
           : nextStart + Math.max(15, durationMinutes) * 60 * 1000
         : computeEndTimeFromPreset(nextStart, endMode, durationMinutes, endsAt);
-    onChange({ starts_at: nextStart, ends_at: nextEnd });
+    emit({ starts_at: nextStart, ends_at: nextEnd });
   };
 
   const handleEndModeChange = (mode: string) => {
     const nextMode = mode as EndWindowPreset;
     setEndMode(nextMode);
     const nextEnd = computeEndTimeFromPreset(effectiveStart, nextMode, durationMinutes, endsAt);
-    onChange({ starts_at: effectiveStart, ends_at: nextEnd });
+    emit({ starts_at: effectiveStart, ends_at: nextEnd });
   };
 
   const invalidEnd = endsAt !== null && endsAt <= effectiveStart;
@@ -405,7 +434,7 @@ export function SchedulePicker({
           <CustomDateTimeField
             label="Close date & time"
             value={endsAt ?? effectiveStart + Math.max(15, durationMinutes) * 60 * 1000}
-            onChange={(nextEnd) => onChange({ starts_at: effectiveStart, ends_at: nextEnd })}
+            onChange={(nextEnd) => emit({ starts_at: effectiveStart, ends_at: nextEnd })}
           />
         )}
       </div>
@@ -423,13 +452,9 @@ export function SchedulePicker({
             {formatScheduleCompact(effectiveStart)}
           </span>
           <span className="text-stone-400">
-            {endsAt ? (
-              <>
-                <strong className="text-stone-700 dark:text-stone-200">Auto-submits at:</strong>{' '}
-                {formatScheduleCompact(endsAt)}
-              </>
-            ) : (
-              'Auto-goes Live at start time'
+            <strong className="text-stone-700 dark:text-stone-200">Auto-submits at:</strong>{' '}
+            {formatScheduleCompact(
+              endsAt ?? effectiveStart + Math.max(1, durationMinutes) * 60 * 1000
             )}
           </span>
         </div>

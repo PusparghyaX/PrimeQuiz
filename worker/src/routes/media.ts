@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { requireTeacherAuth } from '../auth/firebase.ts';
-import { readJsonBody } from '../services/http.ts';
+import { clientIp, readJsonBody } from '../services/http.ts';
 import { getMediaStore } from '../services/mediaStore.ts';
 import { rateLimitResponse } from '../services/rateLimit.ts';
 import type { WorkerEnv, WorkerVariables } from '../types.ts';
@@ -64,6 +64,13 @@ teacherMediaRoutes.post('/upload', async (c) => {
 
   const contentTypeHeader = (c.req.header('content-type') || '').toLowerCase();
 
+  // Reject oversized uploads from the declared length before buffering
+  // (multipart overhead / base64 expansion accounted for).
+  const declaredLength = Number(c.req.header('content-length') || '');
+  if (Number.isFinite(declaredLength) && declaredLength > 8 * 1024 * 1024) {
+    return c.json({ error: 'Image exceeds 5MB limit' }, 413);
+  }
+
   let bytes: ArrayBuffer;
   let declaredMime = '';
 
@@ -85,8 +92,8 @@ teacherMediaRoutes.post('/upload', async (c) => {
     }
     bytes = await blob.arrayBuffer();
   } else {
-    const parsed = await readJsonBody<{ dataUrl?: string; mimeType?: string }>(c);
-    if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+    const parsed = await readJsonBody<{ dataUrl?: string; mimeType?: string }>(c, { maxBytes: 8 * 1024 * 1024 });
+    if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
     const body = parsed.body;
     const dataUrl = typeof body.dataUrl === 'string' ? body.dataUrl.trim() : '';
     const match = /^data:(image\/[a-z0-9.+-]+);base64,(.+)$/i.exec(dataUrl);
@@ -94,6 +101,10 @@ teacherMediaRoutes.post('/upload', async (c) => {
       return c.json({ error: 'Expected multipart/form-data file or base64 dataUrl' }, 400);
     }
     declaredMime = match[1].toLowerCase();
+    // Base64 expands by ~4/3: reject before decoding into memory.
+    if (match[2].length > Math.ceil((MAX_UPLOAD_BYTES * 4) / 3) + 4) {
+      return c.json({ error: 'Image exceeds 5MB limit' }, 413);
+    }
     let binary: string;
     try {
       binary = atob(match[2]);
@@ -151,7 +162,18 @@ export const publicMediaRoutes = new Hono<{
 }>();
 
 publicMediaRoutes.get('/:key{.+}', async (c) => {
-  const key = c.req.param('key');
+  // Throttle public diagram fetches (generous for school NAT + many
+  // diagrams per exam; browsers/CDN cache via Cache-Control).
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `media-get:ip:${clientIp(c)}`, limit: 6000, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
+  let key = '';
+  try {
+    key = c.req.param('key');
+  } catch {
+    return c.json({ error: 'Invalid media key' }, 400);
+  }
   if (!key || key.includes('..') || !key.startsWith('diagrams/')) {
     return c.json({ error: 'Invalid media key' }, 400);
   }

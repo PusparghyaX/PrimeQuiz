@@ -9,6 +9,7 @@ import {
   listExams,
   listStudentBatches,
   listStudentResults,
+  refreshResultReview,
   startExamAttempt,
   submitExamAttempt,
   toggleBookmarkedQuestionId,
@@ -18,6 +19,7 @@ import { BootLoadingScreen } from './components/LoadingSkeleton';
 import { Navigation } from './components/Navigation';
 import { TabSkeleton, type SkeletonVariant } from './components/TabSkeleton';
 import { ConfirmModal } from './components/ConfirmModal';
+import { hasOpenModal } from './components/Modal';
 import { TelegramOnlyGate } from './components/TelegramOnlyGate';
 
 const BatchEnrollModal = lazy(() =>
@@ -83,6 +85,7 @@ import type {
 } from './types';
 import {
   computeRemainingSecondsFromDeadline,
+  needsReviewRefetch,
   parseDirectLinkTarget,
   resolveSelectedBatchId,
   shouldBlockWithTelegramGate,
@@ -126,6 +129,11 @@ export default function App() {
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [feedError, setFeedError] = useState<string | null>(null);
   const [leaveAttemptConfirmOpen, setLeaveAttemptConfirmOpen] = useState(false);
+  const [reviewLoadingId, setReviewLoadingId] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState<{ attemptId: string; message: string } | null>(
+    null
+  );
+  const reviewFetchInFlightRef = useRef<Set<string>>(new Set());
   const [openExamError, setOpenExamError] = useState<string | null>(null);
 
   const [activeSession, setActiveSession] = useState<ActiveAttemptSession | null>(null);
@@ -481,6 +489,7 @@ export default function App() {
           candidateName: params.candidateName,
           rollNumber: params.rollNumber,
           isPractice: params.isPractice,
+          metaHint: selectedExam,
         });
         // Only discard the saved attempt once the fresh start succeeded
         clearSavedAttempt(selectedExam.public_code);
@@ -516,6 +525,7 @@ export default function App() {
         candidateName: saved.candidateName,
         rollNumber: saved.rollNumber,
         isPractice: saved.isPractice,
+        metaHint: selectedExam,
         resumeSessionToken: saved.sessionToken,
       });
 
@@ -578,11 +588,17 @@ export default function App() {
         getClockOffset()
       );
       attemptSync.setRemainingSeconds(wallLeft);
-    } else {
-      attemptSync.setRemainingSeconds((prev) => Math.max(0, prev - 1));
     }
+    // Practice remaining time is deadline-derived inside useAttemptSync;
+    // decrementing here as well would double-count and drift.
   }, [activeSession, attemptSync, getClockOffset]);
 
+  // Latest answers/remaining for submit: the auto-submit retry timer must
+  // never resubmit the stale closure snapshot from the failed attempt.
+  const latestAnswersRef = useRef(attemptSync.answers);
+  latestAnswersRef.current = attemptSync.answers;
+  const latestRemainingRef = useRef(attemptSync.remainingSeconds);
+  latestRemainingRef.current = attemptSync.remainingSeconds;
   const submittingRef = useRef(false);
   const submitRetryRef = useRef<{ attempts: number; timer: number | null }>({
     attempts: 0,
@@ -596,7 +612,7 @@ export default function App() {
       try {
         const timeTakenSeconds = Math.max(
           1,
-          activeSession.durationSeconds - attemptSync.remainingSeconds
+          activeSession.durationSeconds - latestRemainingRef.current
         );
         const kickoutReason: KickoutReason = autoSubmitted
           ? activeSession.windowEndsAt &&
@@ -607,7 +623,7 @@ export default function App() {
 
         const result = await submitExamAttempt({
           session: activeSession,
-          answers: attemptSync.answers,
+          answers: latestAnswersRef.current,
           timeTakenSeconds,
           autoSubmitted,
           kickoutReason,
@@ -650,7 +666,7 @@ export default function App() {
             window.clearTimeout(submitRetryRef.current.timer);
           }
           submitRetryRef.current.timer = window.setTimeout(() => {
-            void handleFinalizeSubmit(true);
+            void handleFinalizeSubmitRef.current(true);
           }, delay);
         }
         return false;
@@ -659,14 +675,10 @@ export default function App() {
         setIsSubmittingExam(false);
       }
     },
-    [
-      activeSession,
-      attemptSync.answers,
-      attemptSync.remainingSeconds,
-      refreshPortalFeeds,
-      getClockOffset,
-    ]
+    [activeSession, refreshPortalFeeds, getClockOffset]
   );
+  const handleFinalizeSubmitRef = useRef(handleFinalizeSubmit);
+  handleFinalizeSubmitRef.current = handleFinalizeSubmit;
 
   // Clear pending submit retry when session ends/changes
   useEffect(() => {
@@ -758,7 +770,11 @@ export default function App() {
     }
 
     const onBack = () => {
-      if (screen === 'exam-review') setScreen('live-exam');
+      // An open modal owns the BackButton (Modal's dispatcher closes it);
+      // handling it here too would navigate away underneath the modal.
+      if (hasOpenModal()) return;
+      if (screen === 'live-exam') setLeaveAttemptConfirmOpen(true);
+      else if (screen === 'exam-review') setScreen('live-exam');
       else if (screen === 'exam-details' || screen === 'answers') handleSelectTab('home');
       else if (screen !== 'home' && !inAttempt) handleSelectTab('home');
     };
@@ -786,6 +802,56 @@ export default function App() {
     };
   }, [screen, handleSelectTab]);
 
+
+  // Older results have solutions stripped from localStorage; refetch them
+  // from the server when the student opens the review.
+  const handleReviewSolutions = useCallback(
+    (attemptId: string) => {
+      setSelectedResultId(attemptId);
+      setScreen('answers');
+      const record = results.find((r) => r.attemptId === attemptId);
+      if (!record || !needsReviewRefetch(record)) return;
+      if (reviewFetchInFlightRef.current.has(attemptId)) return;
+      reviewFetchInFlightRef.current.add(attemptId);
+      setReviewLoadingId(attemptId);
+      setReviewError(null);
+      refreshResultReview(record)
+        .then((fresh) => {
+          if (fresh) {
+            setResults((prev) =>
+              prev.map((r) => (r.attemptId === attemptId ? fresh : r))
+            );
+            if (needsReviewRefetch(fresh)) {
+              setReviewError({
+                attemptId,
+                message: 'Solutions could not be loaded for this attempt.',
+              });
+            }
+          } else {
+            setReviewError({
+              attemptId,
+              message: 'Solutions could not be loaded for this attempt.',
+            });
+          }
+        })
+        .catch((err) => {
+          setReviewError({
+            attemptId,
+            message:
+              err instanceof ApiError && (err.status === 401 || err.status === 403)
+                ? 'Solutions for this attempt can only be loaded on the device or Telegram account used to take it.'
+                : err instanceof Error && err.message
+                ? err.message
+                : 'Could not load solutions. Check your connection and try again.',
+          });
+        })
+        .finally(() => {
+          reviewFetchInFlightRef.current.delete(attemptId);
+          setReviewLoadingId((prev) => (prev === attemptId ? null : prev));
+        });
+    },
+    [results]
+  );
 
   const handleToggleBookmark = useCallback((questionId: string) => {
     const next = toggleBookmarkedQuestionId(questionId);
@@ -827,6 +893,28 @@ export default function App() {
     );
   }
 
+  // Rendered in EVERY shell (live exam, review, portal): Back during a
+  // live attempt sets this open, so it must exist outside the portal too.
+  const leaveAttemptConfirm = (
+    <ConfirmModal
+      open={leaveAttemptConfirmOpen}
+      title="Leave this exam?"
+      message="Your answers are saved and you can resume this attempt later, but the timer keeps running for ranked exams."
+      confirmText="Leave exam"
+      cancelText="Stay"
+      danger
+      onClose={() => setLeaveAttemptConfirmOpen(false)}
+      onConfirm={() => {
+        setLeaveAttemptConfirmOpen(false);
+        void attemptSync.syncNow().finally(() => {
+          setActiveSession(null);
+          setRestoredState(null);
+          handleSelectTab('home');
+        });
+      }}
+    />
+  );
+
   // Direct-Link Telegram-Only Gate check
   if (
     screen === 'exam-details' &&
@@ -848,6 +936,7 @@ export default function App() {
   // Focused Fullscreen Exam Flows (no bottom nav clutter)
   if (screen === 'live-exam' && activeSession) {
     return (
+      <>
       <Suspense fallback={<ScreenFallback variant="live-exam" />}>
       <LiveExamScreen
         key={activeSession.attemptId}
@@ -873,6 +962,8 @@ export default function App() {
         onTickSecond={handleTickSecond}
       />
       </Suspense>
+      {leaveAttemptConfirm}
+      </>
     );
   }
 
@@ -908,6 +999,7 @@ export default function App() {
         onReturnToExam={() => setScreen('live-exam')}
         onConfirmSubmit={() => void handleFinalizeSubmit(false)}
       />
+      {leaveAttemptConfirm}
       </>
       </Suspense>
     );
@@ -985,6 +1077,11 @@ export default function App() {
         <AnswersScreen
           result={targetResult}
           bookmarkedIds={bookmarkedIds}
+          reviewLoading={reviewLoadingId === targetResult.attemptId}
+          reviewError={
+            reviewError?.attemptId === targetResult.attemptId ? reviewError.message : null
+          }
+          onRetryReview={() => handleReviewSolutions(targetResult.attemptId)}
           onToggleBookmark={handleToggleBookmark}
           onBack={() => {
             setActiveTab('results');
@@ -1086,10 +1183,7 @@ export default function App() {
               results={results}
               selectedAttemptId={selectedResultId}
               onSelectAttempt={(id) => setSelectedResultId(id)}
-              onReviewSolutions={(id) => {
-                setSelectedResultId(id);
-                setScreen('answers');
-              }}
+              onReviewSolutions={handleReviewSolutions}
               onViewLeaderboard={(code) => {
                 setLeaderboardExamCode(code);
                 setActiveTab('leaderboard');
@@ -1101,7 +1195,11 @@ export default function App() {
           )}
 
           {screen === 'leaderboard' && (
-            <LeaderboardScreen exams={exams} initialExamCode={leaderboardExamCode} />
+            <LeaderboardScreen
+              exams={exams}
+              results={results}
+              initialExamCode={leaderboardExamCode}
+            />
           )}
 
           {screen === 'profile' && (
@@ -1129,22 +1227,7 @@ export default function App() {
           }}
         />
         </Suspense>
-        <ConfirmModal
-          open={leaveAttemptConfirmOpen}
-          title="Leave this exam?"
-          message="Your answers are saved and you can resume this attempt later, but the timer keeps running for ranked exams."
-          confirmText="Leave exam"
-          cancelText="Stay"
-          danger
-          onClose={() => setLeaveAttemptConfirmOpen(false)}
-          onConfirm={() => {
-            setLeaveAttemptConfirmOpen(false);
-            void attemptSync.syncNow().finally(() => {
-              setActiveSession(null);
-              handleSelectTab('home');
-            });
-          }}
-        />
+        {leaveAttemptConfirm}
       </div>
     </MotionConfig>
   );

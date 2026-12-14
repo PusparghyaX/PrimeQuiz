@@ -11,7 +11,7 @@ import {
   Search,
 } from 'lucide-react';
 import type { EnrolledBatchFeed, ExamMeta, LocalAttemptState } from '../../types';
-import { getExamAvailabilityState } from '../../utils/examLogic';
+import { buildExamShareLink, getExamAvailabilityState } from '../../utils/examLogic';
 
 interface ExamsScreenProps {
   exams: ExamMeta[];
@@ -96,8 +96,16 @@ export function ExamsScreen({
       });
   }, [scopedExams, batches, filter, query, nowMs]);
 
-  const handleCopyLink = async (publicCode: string) => {
-    const url = `${window.location.origin}/exam/${publicCode}`;
+  const handleCopyLink = async (exam: ExamMeta) => {
+    const publicCode = exam.public_code;
+    // Telegram-only exams share the Telegram direct link, not the
+    // website URL (which only shows the Telegram gate).
+    const url = buildExamShareLink({
+      deliveryMode: exam.delivery_mode,
+      publicCode,
+      tgLink: exam.tgLink,
+      origin: window.location.origin,
+    });
     try {
       await navigator.clipboard.writeText(url);
       setCopyFailedCode(null);
@@ -293,7 +301,7 @@ export function ExamsScreen({
                 <div className="flex items-center gap-1.5 shrink-0">
                   <button
                     type="button"
-                    onClick={() => handleCopyLink(exam.public_code)}
+                    onClick={() => handleCopyLink(exam)}
                     aria-label={`Copy link for ${exam.title}`}
                     className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 transition-colors whitespace-nowrap cursor-pointer"
                   >

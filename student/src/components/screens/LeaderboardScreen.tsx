@@ -12,8 +12,9 @@ import {
 } from 'lucide-react';
 import { getExamLeaderboard } from '../../api';
 import { LeaderboardBodySkeleton } from '../TabSkeleton';
-import type { ExamMeta, LeaderboardEntry } from '../../types';
+import type { AttemptResultRecord, ExamMeta, LeaderboardEntry } from '../../types';
 import {
+  findOwnLeaderboardRank,
   formatDurationVerbose,
   formatRankPublishTime,
   normalizeCode,
@@ -21,12 +22,14 @@ import {
 
 interface LeaderboardScreenProps {
   exams: ExamMeta[];
+  /** Own results, so a rank below the leaderboard cutoff still shows. */
+  results?: AttemptResultRecord[];
   initialExamCode: string | null;
 }
 
 const normalizeExamCode = (code: string) => code.trim().toUpperCase();
 
-export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenProps) {
+export function LeaderboardScreen({ exams, results = [], initialExamCode }: LeaderboardScreenProps) {
   const [selectedCode, setSelectedCode] = useState<string>(
     initialExamCode || exams[0]?.public_code || ''
   );
@@ -138,6 +141,10 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
   const showLoading = Boolean(selectedCode) && !showError && (loading || !isCurrentLoad);
   const visibleEntries = isCurrentLoad ? entries : [];
   const showPending = isCurrentLoad && rankPending;
+  const ownRank =
+    isCurrentLoad && !rankPending
+      ? findOwnLeaderboardRank(visibleEntries, results, selectedCode)
+      : null;
   const publishLabel = formatRankPublishTime(rankPublishAt);
   const topThree = visibleEntries.slice(0, 3);
 
@@ -233,6 +240,26 @@ export function LeaderboardScreen({ exams, initialExamCode }: LeaderboardScreenP
           </form>
         </div>
       </div>
+
+      {ownRank && !showError && !showLoading && (
+        <section
+          aria-label="Your rank"
+          className="rounded-xl border border-teal-300 bg-teal-50/70 px-3.5 py-2.5 flex flex-wrap items-center gap-x-3 gap-y-1"
+        >
+          <span className="text-xs font-bold text-teal-900">
+            Your rank #{ownRank.rank}
+            {ownRank.totalParticipants ? ` of ${ownRank.totalParticipants}` : ''}
+          </span>
+          <span className="text-[11px] font-mono font-semibold text-teal-800 tabular-nums">
+            {ownRank.score}/{ownRank.maxScore}
+          </span>
+          {!ownRank.inLeaderboard && (
+            <span className="text-[11px] text-teal-800">
+              Outside the top {visibleEntries.length} shown below.
+            </span>
+          )}
+        </section>
+      )}
 
       {!selectedCode ? (
         <div className="exam-surface rounded-xl p-7 text-center space-y-1.5">

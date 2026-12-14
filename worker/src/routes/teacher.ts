@@ -1,10 +1,12 @@
 import { Hono } from 'hono';
 import {
   EmailVerificationRequiredError,
+  isDeletedTeacherBlocked,
   requireTeacherAuth,
   resolveLinkedTeacherId,
 } from '../auth/firebase.ts';
 import {
+  isExamCompleted,
   isPracticeAfterCloseEnabled,
   normalizeExamStatusInput,
   resolveExamLifecycleStatus,
@@ -88,7 +90,12 @@ function mediaKeyFromUrl(url: string | null | undefined): string | null {
   const marker = '/api/media/';
   const idx = trimmed.indexOf(marker);
   if (idx === -1) return null;
-  const key = decodeURIComponent(trimmed.slice(idx + marker.length).split(/[?#]/)[0]);
+  let key = '';
+  try {
+    key = decodeURIComponent(trimmed.slice(idx + marker.length).split(/[?#]/)[0]);
+  } catch {
+    return null; // malformed percent-encoding
+  }
   return key.startsWith('diagrams/') && !key.includes('..') ? key : null;
 }
 
@@ -238,6 +245,13 @@ async function ensureTeacherExists(
   }
 
   const ownId = auth.firebaseUid || auth.uid;
+  // Defense in depth (middleware also enforces): unverified Firebase
+  // users never create or link a teacher row.
+  if (!auth.emailVerified) {
+    throw new EmailVerificationRequiredError(
+      'Please verify your email address before signing in to your teacher account.'
+    );
+  }
   const linkedId = await resolveLinkedTeacherId(db, auth);
   if (linkedId) {
     const existing = await db
@@ -250,14 +264,9 @@ async function ensureTeacherExists(
     }
   }
 
-  // Deleted-account tombstone: a still-valid Firebase token for this user
-  // must not resurrect the account.
-  const tombstone = await db
-    .prepare('SELECT id FROM deleted_teachers WHERE id = ? OR lower(email) = ?')
-    .bind(ownId, auth.email)
-    .first<{ id: string }>()
-    .catch(() => null);
-  if (tombstone) {
+  // Deleted-account tombstone: the same Firebase uid must not resurrect
+  // the account; a verified different uid may register fresh.
+  if (await isDeletedTeacherBlocked(db, auth)) {
     throw new TeacherConflictError('This account was deleted. Please contact support to restore access.');
   }
 
@@ -284,7 +293,7 @@ async function ensureTeacherExists(
       .prepare(
         'INSERT INTO teachers (id, email, name, institute_name, created_at, token_version) VALUES (?, ?, ?, ?, ?, ?)'
       )
-      .bind(auth.uid, auth.email, name, '', now, 0)
+      .bind(ownId, auth.email, name, '', now, 0)
       .run();
   } catch (err) {
     if (isUniqueConstraintError(err)) {
@@ -316,8 +325,9 @@ async function ensureTeacherExists(
     throw err;
   }
 
+  auth.uid = ownId;
   return {
-    id: auth.uid,
+    id: ownId,
     email: auth.email,
     name,
     institute_name: '',
@@ -338,7 +348,7 @@ teacherRoutes.post('/sync-profile', async (c) => {
   const parsed = await readJsonBody<{ name?: string; institute_name?: string }>(c, {
     allowEmpty: true,
   });
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const teacher = await ensureTeacherExists(c.env.DB, auth, body.name || auth.name);
@@ -386,7 +396,7 @@ teacherRoutes.put('/profile', async (c) => {
   const auth = c.get('teacher');
   await ensureTeacherExists(c.env.DB, auth);
   const parsed = await readJsonBody<{ name?: string; institute_name?: string }>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
@@ -433,14 +443,16 @@ teacherRoutes.get('/overview', async (c) => {
         .all<ExamRow>();
 
   const examMap = new Map(examsRes.results.map((e) => [e.id, e]));
-  const filteredAttempts = await queryTeacherSummaryAttempts(
+  const fetchedAttempts = await queryTeacherSummaryAttempts(
     c.env.DB,
     auth.uid,
     batchId ? examsRes.results.map((e) => e.id) : null,
     'started_at DESC',
-    5000
+    5001
   );
-  filteredAttempts.sort((a, b) => (b.started_at || 0) - (a.started_at || 0));
+  fetchedAttempts.sort((a, b) => (b.started_at || 0) - (a.started_at || 0));
+  const attemptsTruncated = fetchedAttempts.length > 5000;
+  const filteredAttempts = fetchedAttempts.slice(0, 5000);
 
   const submitted = filteredAttempts.filter((a) => a.status === 'submitted');
   const rankedSubmitted = submitted.filter((a) => a.attempt_mode !== 'practice');
@@ -555,6 +567,8 @@ teacherRoutes.get('/overview', async (c) => {
       ).length,
       draftExams: examsRes.results.filter((e) => e.status === 'draft').length,
       totalSubmissions: submitted.length,
+      attemptsTruncated,
+      attemptsReturned: filteredAttempts.length,
       totalStudents: students.length,
       avgPercentage: avgPct,
       telegramSubmissions: telegramCount,
@@ -630,7 +644,7 @@ teacherRoutes.post('/batches', async (c) => {
   const auth = c.get('teacher');
   await ensureTeacherExists(c.env.DB, auth);
   const parsed = await readJsonBody<{ name?: string; description?: string }>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const name = typeof body.name === 'string' ? body.name.trim().slice(0, 120) : '';
@@ -680,7 +694,7 @@ teacherRoutes.put('/batches/:id', async (c) => {
   const auth = c.get('teacher');
   const id = c.req.param('id');
   const parsed = await readJsonBody<{ name?: string; description?: string }>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const existing = await c.env.DB.prepare(
@@ -718,16 +732,12 @@ teacherRoutes.delete('/batches/:id', async (c) => {
     return c.json({ error: 'Batch not found' }, 404);
   }
 
-  // Unassign exams and remove enrollments referencing this batch before deletion
-  await c.env.DB.prepare('UPDATE exams SET batch_id = NULL WHERE batch_id = ? AND teacher_id = ?')
-    .bind(id, auth.uid)
-    .run();
-  await c.env.DB.prepare('DELETE FROM batch_enrollments WHERE batch_id = ? AND teacher_id = ?')
-    .bind(id, auth.uid)
-    .run();
-  await c.env.DB.prepare('DELETE FROM batches WHERE id = ? AND teacher_id = ?')
-    .bind(id, auth.uid)
-    .run();
+  // Atomic: unassign exams, remove enrollments, delete the batch.
+  await c.env.DB.batch([
+    c.env.DB.prepare('UPDATE exams SET batch_id = NULL WHERE batch_id = ? AND teacher_id = ?').bind(id, auth.uid),
+    c.env.DB.prepare('DELETE FROM batch_enrollments WHERE batch_id = ? AND teacher_id = ?').bind(id, auth.uid),
+    c.env.DB.prepare('DELETE FROM batches WHERE id = ? AND teacher_id = ?').bind(id, auth.uid),
+  ]);
 
   return c.json({ deleted: true, id });
 });
@@ -758,7 +768,8 @@ teacherRoutes.get('/batches/:id/students', async (c) => {
         ? buildTelegramBatchLink(c.env.BOT_USERNAME, c.env.APP_SHORT_NAME, batch.join_code)
         : undefined,
     },
-    students: studentsRes.results,
+    // Never expose students' client ids (bearer identities) in the roster.
+    students: studentsRes.results.map((en) => ({ ...en, student_client_id: null })),
   });
 });
 
@@ -775,7 +786,7 @@ teacherRoutes.post('/batches/:id/students', async (c) => {
     studentType?: 'telegram' | 'website';
     student_type?: 'telegram' | 'website';
   }>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const batch = await c.env.DB.prepare(
@@ -833,7 +844,7 @@ teacherRoutes.post('/batches/:id/students', async (c) => {
     )
     .run();
 
-  return c.json({ enrollment }, 201);
+  return c.json({ enrollment: { ...enrollment, student_client_id: null } }, 201);
 });
 
 teacherRoutes.delete('/batches/:id/students/:enrollmentId', async (c) => {
@@ -939,6 +950,8 @@ interface ExamPayload {
   require_roll_in_web?: boolean | number;
   allow_practice_after_close?: boolean | number;
   status?: ExamStatus;
+  /** Explicit reopen intent for an ended exam: re-anchor the window at now. */
+  reopen?: boolean;
 }
 
 function toFlag(val: boolean | number | undefined, fallback: number): number {
@@ -970,7 +983,7 @@ teacherRoutes.post('/exams', async (c) => {
   const auth = c.get('teacher');
   await ensureTeacherExists(c.env.DB, auth);
   const parsed = await readJsonBody<ExamPayload>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const title = typeof body.title === 'string' ? body.title.trim().slice(0, 180) : '';
@@ -1127,7 +1140,7 @@ teacherRoutes.put('/exams/:id', async (c) => {
   const auth = c.get('teacher');
   const id = c.req.param('id');
   const parsed = await readJsonBody<ExamPayload>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const existing = await c.env.DB.prepare(
@@ -1210,22 +1223,102 @@ teacherRoutes.put('/exams/:id', async (c) => {
   ) {
     return c.json({ error: 'duration_minutes, marks and schedule must be valid numbers' }, 400);
   }
-  // Publishing a draft/reopening a closed exam with no schedule: anchor
-  // the window at publish time so it ends after its duration, instead of
-  // instantly ending from an old created_at.
-  if (
+  const nowMs = Date.now();
+  const wasCompleted = isExamCompleted(existing, nowMs);
+  let reopened = false;
+
+  // Reopen handling. Publishing a draft / reopening a closed exam with
+  // no schedule anchors the window at publish time so it ends after its
+  // duration instead of instantly ending from an old created_at. The
+  // same applies to a duration-ended published exam when the update
+  // explicitly sets status=published with starts_at/ends_at cleared
+  // (a plain title edit of an ended exam does NOT reopen it), and to
+  // an explicit reopen=true intent.
+  if (body.reopen === true) {
+    updated.status = 'published';
+    if (!updated.ends_at || updated.ends_at <= nowMs) updated.ends_at = null;
+    if (!updated.starts_at || updated.starts_at <= nowMs) {
+      updated.starts_at = updated.ends_at === null ? nowMs : updated.starts_at;
+    }
+    reopened = true;
+  } else if (
     updated.status === 'published' &&
-    existing.status !== 'published' &&
-    existing.status !== 'scheduled' &&
     updated.starts_at === null &&
-    updated.ends_at === null
+    updated.ends_at === null &&
+    ((existing.status !== 'published' && existing.status !== 'scheduled') ||
+      (body.status === 'published' && wasCompleted))
   ) {
-    updated.starts_at = Date.now();
+    updated.starts_at = nowMs;
+    reopened = existing.status === 'closed' || wasCompleted;
   }
+  if (
+    existing.status === 'closed' &&
+    (updated.status === 'published' || updated.status === 'scheduled')
+  ) {
+    reopened = true;
+  }
+
   const scheduleCheck = validateExamSchedule(updated.status, updated.starts_at, updated.ends_at);
   if (!scheduleCheck.valid) {
     return c.json({ error: scheduleCheck.error }, 400);
   }
+
+  // Grading-affecting settings lock once students have submitted (or are
+  // actively attempting): marks/duration/batch/delivery/multiple-attempts
+  // changes would silently re-grade or re-attribute existing results.
+  // Title/description/status and schedule extension remain editable.
+  const gradingFieldChanged =
+    updated.positive_marks !== existing.positive_marks ||
+    updated.negative_marks !== existing.negative_marks ||
+    updated.duration_minutes !== existing.duration_minutes ||
+    updated.batch_id !== existing.batch_id ||
+    updated.delivery_mode !== existing.delivery_mode ||
+    updated.allow_multiple_attempts !== existing.allow_multiple_attempts;
+  if (gradingFieldChanged) {
+    const submittedRes = await c.env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'submitted'"
+    )
+      .bind(id)
+      .first<{ n: number }>();
+    const liveRes = await c.env.DB.prepare(
+      "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'in_progress' AND expires_at > ?"
+    )
+      .bind(id, nowMs)
+      .first<{ n: number }>();
+    if ((submittedRes?.n ?? 0) > 0 || (liveRes?.n ?? 0) > 0) {
+      return c.json(
+        {
+          error:
+            'Marks, duration, batch and delivery settings cannot be changed after students have submitted or are taking this exam. Create a new exam instead.',
+        },
+        409
+      );
+    }
+  }
+
+  // Notification flags reset on reopen/reschedule so students are told
+  // about the new window and the new rank publication.
+  let liveNotifiedAt: number | null = existing.live_notified_at ?? null;
+  let resultsNotifiedAt: number | null = existing.results_notified_at ?? null;
+  const scheduleChanged =
+    updated.starts_at !== existing.starts_at || updated.ends_at !== existing.ends_at;
+  if (reopened) {
+    liveNotifiedAt = null;
+    resultsNotifiedAt = null;
+  } else if (existing.status === 'draft' && updated.status !== 'draft') {
+    liveNotifiedAt = null;
+    resultsNotifiedAt = null;
+  } else if (scheduleChanged) {
+    if (updated.starts_at !== null && updated.starts_at > nowMs) {
+      liveNotifiedAt = null;
+    }
+    if (wasCompleted && !isExamCompleted(updated, nowMs)) {
+      liveNotifiedAt = null;
+      resultsNotifiedAt = null;
+    }
+  }
+  updated.live_notified_at = liveNotifiedAt;
+  updated.results_notified_at = resultsNotifiedAt;
 
   await c.env.DB.prepare(
     `UPDATE exams SET
@@ -1233,7 +1326,8 @@ teacherRoutes.put('/exams/:id', async (c) => {
       duration_minutes = ?, positive_marks = ?, negative_marks = ?,
       starts_at = ?, ends_at = ?, allow_multiple_attempts = ?,
       show_solutions_after = ?, send_tg_receipt = ?, require_roll_in_web = ?,
-      allow_practice_after_close = ?, status = ?, updated_at = ?
+      allow_practice_after_close = ?, status = ?, updated_at = ?,
+      live_notified_at = ?, results_notified_at = ?
      WHERE id = ? AND teacher_id = ?`
   )
     .bind(
@@ -1253,13 +1347,18 @@ teacherRoutes.put('/exams/:id', async (c) => {
       updated.allow_practice_after_close,
       updated.status,
       updated.updated_at,
+      liveNotifiedAt,
+      resultsNotifiedAt,
       id,
       auth.uid
     )
     .run();
 
   notifyIfExamLive(c, updated.id);
-  if (updated.status === 'closed' && existing.status !== 'closed') {
+  if (
+    (updated.status === 'closed' && existing.status !== 'closed') ||
+    (!wasCompleted && isExamCompleted(updated, Date.now()))
+  ) {
     notifyIfRanksPublished(c, updated.id);
   }
   return c.json({
@@ -1285,13 +1384,11 @@ teacherRoutes.delete('/exams/:id', async (c) => {
   }
 
   const mediaKeys = await collectExamMediaKeys(c.env.DB, [id]);
-  await c.env.DB.prepare('DELETE FROM questions WHERE exam_id = ?').bind(id).run();
-  await c.env.DB.prepare('DELETE FROM attempts WHERE exam_id = ? AND teacher_id = ?')
-    .bind(id, auth.uid)
-    .run();
-  await c.env.DB.prepare('DELETE FROM exams WHERE id = ? AND teacher_id = ?')
-    .bind(id, auth.uid)
-    .run();
+  await c.env.DB.batch([
+    c.env.DB.prepare('DELETE FROM questions WHERE exam_id = ?').bind(id),
+    c.env.DB.prepare('DELETE FROM attempts WHERE exam_id = ? AND teacher_id = ?').bind(id, auth.uid),
+    c.env.DB.prepare('DELETE FROM exams WHERE id = ? AND teacher_id = ?').bind(id, auth.uid),
+  ]);
   await deleteMediaKeys(c.env, auth.uid, mediaKeys);
 
   return c.json({ deleted: true, id });
@@ -1320,11 +1417,7 @@ function sanitizeDiagramUrl(url: string | null | undefined): string | null {
   if (!url || typeof url !== 'string') return null;
   const trimmed = url.trim();
   if (!trimmed) return null;
-  if (
-    trimmed.startsWith('/api/media/') ||
-    trimmed.startsWith('https://') ||
-    trimmed.startsWith('http://localhost')
-  ) {
+  if (trimmed.startsWith('/api/media/') || trimmed.startsWith('https://')) {
     return trimmed.slice(0, 500);
   }
   return null;
@@ -1333,8 +1426,8 @@ function sanitizeDiagramUrl(url: string | null | undefined): string | null {
 teacherRoutes.put('/exams/:id/questions', async (c) => {
   const auth = c.get('teacher');
   const examId = c.req.param('id');
-  const parsed = await readJsonBody<{ questions?: QuestionInput[] }>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  const parsed = await readJsonBody<{ questions?: QuestionInput[] }>(c, { maxBytes: 8 * 1024 * 1024 });
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const exam = await c.env.DB.prepare(
@@ -1354,21 +1447,31 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
     return c.json({ error: 'An exam can have at most 200 questions' }, 400);
   }
 
-  // Questions are locked once students have submitted OR while any student has
-  // an active in-progress attempt (editing question IDs mid-exam would silently
-  // drop autosaved answers during grading).
-  const activeOrSubmitted = await c.env.DB.prepare(
-    "SELECT id, status, attempt_mode, expires_at FROM attempts WHERE exam_id = ? AND status IN ('submitted', 'in_progress') LIMIT 50"
+  // Questions are locked once students have submitted OR while any
+  // student has an active in-progress attempt (editing question IDs
+  // mid-exam would silently drop autosaved answers during grading).
+  // COUNT queries, not a capped row scan: a LIMIT scan could miss the
+  // one submitted/live attempt beyond the cap and allow the edit.
+  // Practice attempts count as live only inside their resume window
+  // (7 days past the duration deadline, mirroring student expiry).
+  const nowLockCheck = Date.now();
+  const submittedRes = await c.env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'submitted'"
   )
     .bind(examId)
-    .all<Pick<AttemptRow, 'id' | 'status' | 'attempt_mode' | 'expires_at'>>();
-  const nowLockCheck = Date.now();
-  const hasSubmitted = activeOrSubmitted.results.some((a) => a.status === 'submitted');
-  const hasLiveAttempt = activeOrSubmitted.results.some(
-    (a) =>
-      a.status === 'in_progress' &&
-      (a.attempt_mode === 'practice' || a.expires_at > nowLockCheck)
-  );
+    .first<{ n: number }>();
+  const liveRes = await c.env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'in_progress' AND expires_at > ?"
+  )
+    .bind(examId, nowLockCheck)
+    .first<{ n: number }>();
+  const practiceLiveRes = await c.env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'in_progress' AND attempt_mode = 'practice' AND expires_at > ?"
+  )
+    .bind(examId, nowLockCheck - 7 * 24 * 60 * 60 * 1000)
+    .first<{ n: number }>();
+  const hasSubmitted = (submittedRes?.n ?? 0) > 0;
+  const hasLiveAttempt = (liveRes?.n ?? 0) > 0 || (practiceLiveRes?.n ?? 0) > 0;
   if (hasSubmitted || hasLiveAttempt) {
     return c.json(
       {
@@ -1544,16 +1647,18 @@ teacherRoutes.get('/results', async (c) => {
     scopedExamIds = examsRes.results.filter((e) => e.batch_id === batchId).map((e) => e.id);
   }
 
-  const scopedAttempts = await queryTeacherSummaryAttempts(
+  const fetchedScoped = await queryTeacherSummaryAttempts(
     c.env.DB,
     auth.uid,
     scopedExamIds,
     'submitted_at DESC, started_at DESC',
-    5000
+    5001
   );
-  scopedAttempts.sort(
+  fetchedScoped.sort(
     (a, b) => (b.submitted_at || b.started_at || 0) - (a.submitted_at || a.started_at || 0)
   );
+  const resultsTruncated = fetchedScoped.length > 5000;
+  const scopedAttempts = fetchedScoped.slice(0, 5000);
 
   // Compute rank within each exam BEFORE channel/search filtering so filtered views
   // keep each student's true official rank.
@@ -1600,7 +1705,7 @@ teacherRoutes.get('/results', async (c) => {
     };
   });
 
-  return c.json({ results: rows });
+  return c.json({ results: rows, truncated: resultsTruncated, returnedCount: rows.length });
 });
 
 teacherRoutes.get('/attempts/:attemptId', async (c) => {
@@ -1704,15 +1809,17 @@ teacherRoutes.get('/results/export', async (c) => {
     exportExamIds = examsRes.results.filter((e) => e.batch_id === batchId).map((e) => e.id);
   }
 
-  const filtered = (
+  const fetchedExport = (
     await queryTeacherSummaryAttempts(
       c.env.DB,
       auth.uid,
       exportExamIds,
       'score DESC, time_taken_seconds ASC',
-      10000
+      10001
     )
   ).filter((a) => examMap.has(a.exam_id));
+  const exportTruncated = fetchedExport.length > 10000;
+  const filtered = fetchedExport.slice(0, 10000);
   filtered.sort((a, b) => (b.score - a.score) || (a.time_taken_seconds - b.time_taken_seconds));
 
   const header = [
@@ -1783,6 +1890,8 @@ teacherRoutes.get('/results/export', async (c) => {
     headers: {
       'Content-Type': 'text/csv; charset=utf-8',
       'Content-Disposition': 'attachment; filename="primequiz-results.csv"',
+      'X-Results-Truncated': exportTruncated ? 'true' : 'false',
+      'X-Results-Returned': String(filtered.length),
     },
   });
 });
@@ -1809,13 +1918,19 @@ teacherRoutes.get('/exams/:id/analytics', async (c) => {
     .all<QuestionRow>();
 
   const attemptsRes = await c.env.DB.prepare(
-    "SELECT * FROM attempts WHERE exam_id = ? AND teacher_id = ? AND status = ? AND attempt_mode != 'practice' LIMIT 5000"
+    "SELECT * FROM attempts WHERE exam_id = ? AND teacher_id = ? AND status = ? AND attempt_mode != 'practice' LIMIT 5001"
   )
     .bind(examId, auth.uid, 'submitted')
     .all<AttemptRow>();
 
-  const attempts = attemptsRes.results;
-  const total = attempts.length;
+  const analyticsTruncated = attemptsRes.results.length > 5000;
+  const attempts = attemptsRes.results.slice(0, 5000);
+  const totalRes = await c.env.DB.prepare(
+    "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND teacher_id = ? AND status = 'submitted' AND attempt_mode != 'practice'"
+  )
+    .bind(examId, auth.uid)
+    .first<{ n: number }>();
+  const total = totalRes?.n ?? attempts.length;
 
   // Parse each attempt's answers_json ONCE (O(A)) rather than inside the Q×A inner loop.
   const parsedAnswersList = attempts.map((a) => {
@@ -1846,15 +1961,15 @@ teacherRoutes.get('/exams/:id/analytics', async (c) => {
       orderIndex: q.order_index,
       questionText: q.question_text,
       correctOption: q.correct_option,
-      accuracyPct: total > 0 ? Math.round((correct / total) * 1000) / 10 : 0,
-      skipPct: total > 0 ? Math.round((counts.skipped / total) * 1000) / 10 : 0,
+      accuracyPct: attempts.length > 0 ? Math.round((correct / attempts.length) * 1000) / 10 : 0,
+      skipPct: attempts.length > 0 ? Math.round((counts.skipped / attempts.length) * 1000) / 10 : 0,
       optionCounts: counts,
     };
   });
 
   const avgScore =
-    total > 0
-      ? Math.round((attempts.reduce((s, a) => s + a.score, 0) / total) * 100) / 100
+    attempts.length > 0
+      ? Math.round((attempts.reduce((s, a) => s + a.score, 0) / attempts.length) * 100) / 100
       : 0;
   const highestScore = total > 0 ? Math.max(...attempts.map((a) => a.score)) : 0;
 
@@ -1862,6 +1977,8 @@ teacherRoutes.get('/exams/:id/analytics', async (c) => {
     exam,
     summary: {
       totalSubmissions: total,
+      attemptsReturned: attempts.length,
+      truncated: analyticsTruncated,
       avgScore,
       highestScore,
     },
@@ -1880,36 +1997,33 @@ teacherRoutes.delete('/account', async (c) => {
   const examIds = (examsRes.results ?? []).map((e) => e.id);
   const mediaKeys = await collectExamMediaKeys(c.env.DB, examIds);
 
-  for (const chunk of chunkArray(examIds)) {
-    const placeholders = chunk.map(() => '?').join(', ');
-    await c.env.DB.prepare(`DELETE FROM questions WHERE exam_id IN (${placeholders})`)
-      .bind(...chunk)
-      .run();
-  }
-  await c.env.DB.prepare('DELETE FROM attempts WHERE teacher_id = ?').bind(auth.uid).run();
-  await c.env.DB.prepare('DELETE FROM exams WHERE teacher_id = ?').bind(auth.uid).run();
-  await c.env.DB.prepare('DELETE FROM batch_enrollments WHERE teacher_id = ?')
-    .bind(auth.uid)
-    .run();
-  await c.env.DB.prepare('DELETE FROM batches WHERE teacher_id = ?').bind(auth.uid).run();
-  await c.env.DB.prepare('DELETE FROM teachers WHERE id = ?').bind(auth.uid).run();
-  // Tombstones so a still-valid Firebase token cannot resurrect the
-  // account: one for the teacher row id, one for the Firebase uid (they
-  // differ when the account was linked to a pre-Firebase row by email).
-  await c.env.DB.prepare(
-    'INSERT OR IGNORE INTO deleted_teachers (id, email, deleted_at) VALUES (?, ?, ?)'
-  )
-    .bind(auth.uid, auth.email || null, Date.now())
-    .run()
-    .catch(() => undefined);
-  if (auth.firebaseUid && auth.firebaseUid !== auth.uid) {
-    await c.env.DB.prepare(
+  // One atomic batch: a failure cannot leave orphaned exams/questions
+  // or a deleted teacher without its tombstones. Tombstones (row id +
+  // Firebase uid when linked) stop a still-valid Firebase token from
+  // resurrecting the account.
+  const deleteStatements = [
+    ...chunkArray(examIds).map((chunk) =>
+      c.env.DB.prepare(
+        `DELETE FROM questions WHERE exam_id IN (${chunk.map(() => '?').join(', ')})`
+      ).bind(...chunk)
+    ),
+    c.env.DB.prepare('DELETE FROM attempts WHERE teacher_id = ?').bind(auth.uid),
+    c.env.DB.prepare('DELETE FROM exams WHERE teacher_id = ?').bind(auth.uid),
+    c.env.DB.prepare('DELETE FROM batch_enrollments WHERE teacher_id = ?').bind(auth.uid),
+    c.env.DB.prepare('DELETE FROM batches WHERE teacher_id = ?').bind(auth.uid),
+    c.env.DB.prepare('DELETE FROM teachers WHERE id = ?').bind(auth.uid),
+    c.env.DB.prepare(
       'INSERT OR IGNORE INTO deleted_teachers (id, email, deleted_at) VALUES (?, ?, ?)'
-    )
-      .bind(auth.firebaseUid, auth.email || null, Date.now())
-      .run()
-      .catch(() => undefined);
-  }
+    ).bind(auth.uid, auth.email || null, Date.now()),
+    ...(auth.firebaseUid && auth.firebaseUid !== auth.uid
+      ? [
+          c.env.DB.prepare(
+            'INSERT OR IGNORE INTO deleted_teachers (id, email, deleted_at) VALUES (?, ?, ?)'
+          ).bind(auth.firebaseUid, auth.email || null, Date.now()),
+        ]
+      : []),
+  ];
+  await c.env.DB.batch(deleteStatements);
   await deleteMediaKeys(c.env, auth.uid, mediaKeys);
 
   return c.json({ deleted: true });

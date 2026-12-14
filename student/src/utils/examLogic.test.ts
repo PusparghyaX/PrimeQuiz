@@ -1,21 +1,27 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildExamShareLink,
   buildTelegramBatchLink,
   buildTelegramDirectLink,
   computeExamSummaryCounts,
+  computeSavedAttemptRemainingSeconds,
   computeRemainingSecondsFromDeadline,
   formatClock,
   formatDurationVerbose,
+  findOwnLeaderboardRank,
   formatRankPublishTime,
   getExamAvailabilityState,
   getOptionDiagramUrl,
   getQuestionPaletteStatus,
   isRankPending,
+  mergeResumeAnswers,
+  needsReviewRefetch,
   parseDirectLinkTarget,
   resolveInitialRemainingSeconds,
   resolveMediaUrl,
   resolveSelectedBatchId,
+  sanitizeAnswers,
   shouldRefetchFeeds,
   scoreAttempt,
   shouldBlockWithTelegramGate,
@@ -431,4 +437,231 @@ test('getExamAvailabilityState ends no-ends_at exam after duration from created_
   const ended = getExamAvailabilityState(exam, created + 30 * 60_000);
   assert.equal(ended.status, 'ended');
   assert.equal(ended.startMode, 'practice');
+});
+
+test('mergeResumeAnswers hydrates server answers and never wipes either side', () => {
+  // Fresh device / cleared snapshot: server answers show as-is.
+  assert.deepEqual(
+    mergeResumeAnswers({
+      serverAnswers: { q1: 'A', q2: 'C' },
+      localAnswers: {},
+      serverSeq: 5,
+      localSeq: 0,
+      validQuestionIds: ['q1', 'q2', 'q3'],
+    }),
+    { q1: 'A', q2: 'C' }
+  );
+  // Unsynced local answers survive; server-only keys are kept too.
+  assert.deepEqual(
+    mergeResumeAnswers({
+      serverAnswers: { q1: 'A' },
+      localAnswers: { q2: 'B' },
+      serverSeq: 5,
+      localSeq: 5,
+    }),
+    { q1: 'A', q2: 'B' }
+  );
+  // Conflict: higher seq wins; tie goes to local (possible offline edit).
+  assert.equal(
+    mergeResumeAnswers({
+      serverAnswers: { q1: 'A' },
+      localAnswers: { q1: 'B' },
+      serverSeq: 9,
+      localSeq: 3,
+    }).q1,
+    'A'
+  );
+  assert.equal(
+    mergeResumeAnswers({
+      serverAnswers: { q1: 'A' },
+      localAnswers: { q1: 'B' },
+      serverSeq: 3,
+      localSeq: 9,
+    }).q1,
+    'B'
+  );
+  assert.equal(
+    mergeResumeAnswers({
+      serverAnswers: { q1: 'A' },
+      localAnswers: { q1: 'B' },
+      serverSeq: 4,
+      localSeq: 4,
+    }).q1,
+    'B'
+  );
+  // Invalid values / unknown questions are dropped.
+  assert.deepEqual(
+    sanitizeAnswers({ q1: 'A', q2: 'Z', q9: 'B', q3: 2 }, ['q1', 'q2', 'q3']),
+    { q1: 'A' }
+  );
+  assert.deepEqual(mergeResumeAnswers({ serverAnswers: null, localAnswers: null }), {});
+});
+
+test('buildExamShareLink shares Telegram link for telegram-only exams', () => {
+  assert.equal(
+    buildExamShareLink({
+      deliveryMode: 'telegram',
+      publicCode: 'PHY101',
+      tgLink: 'https://t.me/PrimeQuiz_Bot/app?startapp=exam_PHY101',
+      origin: 'https://primequiz-student.pages.dev',
+    }),
+    'https://t.me/PrimeQuiz_Bot/app?startapp=exam_PHY101'
+  );
+  assert.equal(
+    buildExamShareLink({
+      deliveryMode: 'website',
+      publicCode: 'PHY101',
+      tgLink: 'https://t.me/PrimeQuiz_Bot/app?startapp=exam_PHY101',
+      origin: 'https://primequiz-student.pages.dev/',
+    }),
+    'https://primequiz-student.pages.dev/exam/PHY101'
+  );
+  // Telegram exam without a tgLink falls back to the website URL.
+  assert.equal(
+    buildExamShareLink({
+      deliveryMode: 'telegram',
+      publicCode: 'PHY101',
+      tgLink: null,
+      origin: 'https://example.com',
+    }),
+    'https://example.com/exam/PHY101'
+  );
+});
+
+test('computeSavedAttemptRemainingSeconds counts ranked down to deadline, practice stays saved', () => {
+  const now = 1_700_000_000_000;
+  assert.equal(
+    computeSavedAttemptRemainingSeconds(
+      {
+        isPractice: false,
+        attemptMode: 'ranked',
+        remainingSeconds: 1800,
+        expiresAt: now + 600_000,
+        windowEndsAt: now + 900_000,
+      },
+      now
+    ),
+    600
+  );
+  assert.equal(
+    computeSavedAttemptRemainingSeconds(
+      {
+        isPractice: false,
+        attemptMode: 'ranked',
+        remainingSeconds: 1800,
+        expiresAt: now - 5_000,
+        windowEndsAt: null,
+      },
+      now
+    ),
+    0
+  );
+  assert.equal(
+    computeSavedAttemptRemainingSeconds(
+      {
+        isPractice: true,
+        attemptMode: 'practice',
+        remainingSeconds: 1234,
+        expiresAt: now - 5_000,
+        windowEndsAt: null,
+      },
+      now
+    ),
+    1234
+  );
+  assert.equal(
+    computeSavedAttemptRemainingSeconds(
+      {
+        isPractice: false,
+        attemptMode: 'ranked',
+        remainingSeconds: 777,
+        expiresAt: undefined,
+        windowEndsAt: null,
+      },
+      now
+    ),
+    777
+  );
+});
+
+test('needsReviewRefetch only for stripped, non-hidden solutions', () => {
+  assert.equal(needsReviewRefetch({ reviewItems: [], solutionsHidden: false }), true);
+  assert.equal(needsReviewRefetch({ reviewItems: [], solutionsHidden: true }), false);
+  assert.equal(
+    needsReviewRefetch({
+      reviewItems: [{} as never],
+      solutionsHidden: false,
+    }),
+    false
+  );
+});
+
+test('findOwnLeaderboardRank prefers payload entry, falls back to stored result', () => {
+  const entries = [
+    { rank: 1, score: 90, maxScore: 100, isCurrentUser: false },
+    { rank: 7, score: 70, maxScore: 100, isCurrentUser: true },
+  ];
+  assert.deepEqual(findOwnLeaderboardRank(entries, [], 'PHY101'), {
+    rank: 7,
+    score: 70,
+    maxScore: 100,
+    totalParticipants: null,
+    inLeaderboard: true,
+  });
+  const results = [
+    {
+      examCode: 'phy101',
+      rank: 63,
+      score: 40,
+      maxScore: 100,
+      totalParticipants: 120,
+      isPractice: false,
+      submittedAt: 2000,
+    },
+    {
+      examCode: 'PHY101',
+      rank: 1,
+      score: 99,
+      maxScore: 100,
+      totalParticipants: 120,
+      isPractice: true,
+      submittedAt: 3000,
+    },
+  ];
+  assert.deepEqual(findOwnLeaderboardRank(entries.slice(0, 1), results, 'PHY101'), {
+    rank: 63,
+    score: 40,
+    maxScore: 100,
+    totalParticipants: 120,
+    inLeaderboard: false,
+  });
+  assert.equal(findOwnLeaderboardRank([], [], 'PHY101'), null);
+  assert.equal(
+    findOwnLeaderboardRank([], [{ ...results[0], rank: null }], 'PHY101'),
+    null
+  );
+});
+
+test('tokenizeMath keeps currency amounts as text, real math still parses', () => {
+  assert.deepEqual(tokenizeMath('It costs $5 and $10 total.'), [
+    { type: 'text', value: 'It costs $5 and $10 total.' },
+  ]);
+  assert.deepEqual(tokenizeMath('Fees are $5, $10, and $15.'), [
+    { type: 'text', value: 'Fees are $5, $10, and $15.' },
+  ]);
+  assert.deepEqual(tokenizeMath('Price $5 and formula $x^2$ here'), [
+    { type: 'text', value: 'Price $5 and formula ' },
+    { type: 'math', value: 'x^2', display: false },
+    { type: 'text', value: ' here' },
+  ]);
+  assert.deepEqual(tokenizeMath('Solve $2x + 3y = 7$ now'), [
+    { type: 'text', value: 'Solve ' },
+    { type: 'math', value: '2x + 3y = 7', display: false },
+    { type: 'text', value: ' now' },
+  ]);
+  assert.deepEqual(tokenizeMath('Value is $5 + 3$ units'), [
+    { type: 'text', value: 'Value is ' },
+    { type: 'math', value: '5 + 3', display: false },
+    { type: 'text', value: ' units' },
+  ]);
 });

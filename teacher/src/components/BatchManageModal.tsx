@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BookOpen,
   CalendarClock,
@@ -49,6 +49,9 @@ export function BatchManageModal({
   const [tab, setTab] = useState<'students' | 'exams'>('students');
   const [students, setStudents] = useState<BatchEnrollment[]>([]);
   const [loading, setLoading] = useState(true);
+  const [rosterError, setRosterError] = useState('');
+  const [rosterLoaded, setRosterLoaded] = useState(false);
+  const loadSeqRef = useRef(0);
   const [studentName, setStudentName] = useState('');
   const [studentRoll, setStudentRoll] = useState('');
   const [enrolling, setEnrolling] = useState(false);
@@ -121,16 +124,25 @@ export function BatchManageModal({
   );
 
   const loadStudents = useCallback(async () => {
+    const seq = ++loadSeqRef.current;
     setLoading(true);
     try {
       const res = await apiRequest<{ students: BatchEnrollment[] }>(
         `/api/teacher/batches/${batch.id}/students`
       );
+      if (seq !== loadSeqRef.current) return;
       setStudents(res.students || []);
+      setRosterError('');
+      setRosterLoaded(true);
     } catch (err) {
-      toastError(err instanceof Error ? err.message : 'Failed to load enrolled students');
+      if (seq !== loadSeqRef.current) return;
+      // A failed roster load is not an empty roster: show error+retry.
+      const message =
+        err instanceof Error ? err.message : 'Failed to load enrolled students';
+      setRosterError(message);
+      toastError(message);
     } finally {
-      setLoading(false);
+      if (seq === loadSeqRef.current) setLoading(false);
     }
   }, [batch.id]);
 
@@ -234,7 +246,7 @@ export function BatchManageModal({
   return (
     <Sheet
       title={batch.name}
-      subtitle={`${joinCode ? `#${joinCode} · ` : ''}${students.length} enrolled · ${batchExams.length} exam${batchExams.length === 1 ? '' : 's'}`}
+      subtitle={`${joinCode ? `#${joinCode} · ` : ''}${rosterLoaded ? students.length : '—'} enrolled · ${batchExams.length} exam${batchExams.length === 1 ? '' : 's'}`}
       icon={<Users className="w-4 h-4" />}
       onClose={onClose}
     >
@@ -251,7 +263,7 @@ export function BatchManageModal({
             }`}
           >
             <Users className="w-3.5 h-3.5" />
-            Students &amp; Invite ({students.length})
+            Students &amp; Invite ({rosterLoaded ? students.length : '—'})
           </button>
           <button
             type="button"
@@ -383,12 +395,23 @@ export function BatchManageModal({
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-[11px] font-semibold text-stone-500 dark:text-stone-400">
                 <span>Enrolled students</span>
-                <span className="tabular-nums">{students.length}</span>
+                <span className="tabular-nums">{rosterLoaded ? students.length : '—'}</span>
               </div>
 
-              {loading ? (
+              {loading && !rosterLoaded ? (
                 <div className="rounded-xl border border-stone-200 dark:border-stone-800 p-4 text-center text-xs text-stone-500 dark:text-stone-400">
                   Loading roster…
+                </div>
+              ) : rosterError && !rosterLoaded ? (
+                <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 p-4 text-center text-xs text-red-800 dark:text-red-300 space-y-2">
+                  <p>Could not load enrolled students. {rosterError}</p>
+                  <button
+                    type="button"
+                    onClick={() => void loadStudents()}
+                    className="font-semibold underline underline-offset-2 cursor-pointer"
+                  >
+                    Retry
+                  </button>
                 </div>
               ) : students.length === 0 ? (
                 <div className="rounded-xl border border-dashed border-stone-200 dark:border-stone-800 p-4 text-center text-xs text-stone-500 dark:text-stone-400">

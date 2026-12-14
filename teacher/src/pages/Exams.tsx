@@ -29,9 +29,16 @@ import { Sheet } from '../components/ui/Sheet';
 import { MAX_OCR_FILE_BYTES, prepareImageForOcr } from '../lib/image';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import {
+  mapOcrQuestion,
+  parseJsonQuestions,
+  partitionNewQuestions,
+  publishBlocker,
+} from '../lib/questionImport';
+import {
   formatRelativeCountdown,
   formatScheduleCompact,
   getDefaultScheduleStart,
+  liveStartsAt,
   resolveEffectiveStatus,
 } from '../lib/schedule';
 import {
@@ -79,6 +86,8 @@ interface OcrQueueItem {
   isPdf?: boolean;
   extracted?: ParsedOcrQuestion[];
   model?: string;
+  /** Questions from this page were already added; adding again would duplicate. */
+  added?: boolean;
 }
 
 interface ExamFormState {
@@ -309,11 +318,39 @@ export function ExamsPage({
     const nextStatus: ExamStatus = effective === 'LIVE' ? 'closed' : 'published';
     setTogglingId(exam.id);
     try {
+      if (nextStatus === 'published') {
+        // Reopening must not put placeholder/incomplete questions live.
+        const data = await apiRequest<{ questions: Question[] }>(
+          `/api/teacher/exams/${exam.id}`
+        );
+        const loaded = data.questions || [];
+        const badIdx = loaded.findIndex((q) => publishBlocker(q));
+        if (loaded.length === 0 || badIdx >= 0) {
+          toastError(
+            loaded.length === 0
+              ? 'Add at least one question before making this exam Live'
+              : `Question ${badIdx + 1} is incomplete (${publishBlocker(loaded[badIdx])}) — fix it before making this exam Live`
+          );
+          void startEdit(exam, 'details');
+          return;
+        }
+      }
       await apiRequest(`/api/teacher/exams/${exam.id}`, {
         method: 'PUT',
         body: JSON.stringify(
           nextStatus === 'published'
-            ? { status: 'published', starts_at: null, ends_at: null }
+            ? // Explicit reopen from now: starts_at=null anchored the
+              // window to the old start/creation, so a duration-ended
+              // exam stayed ENDED.
+              {
+                status: 'published',
+                starts_at: liveStartsAt(
+                  exam.starts_at,
+                  exam.ends_at,
+                  exam.duration_minutes
+                ),
+                ends_at: null,
+              }
             : { status: 'closed' }
         ),
       });
@@ -549,38 +586,55 @@ export function ExamsPage({
     }
   };
 
+  /**
+   * Append imported questions, dropping exact duplicates (re-adding the
+   * same OCR page or JSON import) and reporting what was skipped /
+   * still needs fixing. Returns how many were actually added.
+   */
+  const appendImportedQuestions = (
+    incoming: Question[],
+    notes: string[] = []
+  ): number => {
+    const { added, duplicates } = partitionNewQuestions(qs, incoming);
+    if (added.length > 0) setQs((prev) => [...prev, ...added]);
+    const allNotes = [...notes];
+    if (duplicates > 0) {
+      allNotes.push(
+        `${duplicates} duplicate question${duplicates === 1 ? '' : 's'} skipped`
+      );
+    }
+    const incomplete = added.filter((q) => publishBlocker(q)).length;
+    if (incomplete > 0) {
+      allNotes.push(
+        `${incomplete} question${incomplete === 1 ? '' : 's'} need fixing (missing option or answer) before publishing`
+      );
+    }
+    if (added.length > 0) {
+      toastSuccess(
+        `Added ${added.length} question${added.length === 1 ? '' : 's'} to exam`,
+        allNotes.length > 0 ? allNotes.join(' · ') : undefined
+      );
+    } else {
+      toastError(
+        allNotes.length > 0
+          ? `No new questions added — ${allNotes.join(' · ')}`
+          : 'No new questions added'
+      );
+    }
+    return added.length;
+  };
+
+  const markOcrItemAdded = (itemId: string) =>
+    setOcrQueue((prev) =>
+      prev.map((x) => (x.id === itemId ? { ...x, added: true } : x))
+    );
+
   const addOcrDirectly = (item: OcrQueueItem) => {
+    if (item.added) return;
     const extracted = item.extracted || [];
     if (extracted.length === 0) return;
-    const mapped: Question[] = extracted.map((q) => {
-      const validCorrect =
-        q.correct_option && ['A', 'B', 'C', 'D'].includes(q.correct_option)
-          ? q.correct_option
-          : '';
-      return {
-        id: crypto.randomUUID(),
-        question_text: q.question_text,
-        question_diagram_url: null,
-        option_a: q.option_a || 'Option A',
-        option_a_diagram_url: null,
-        option_b: q.option_b || 'Option B',
-        option_b_diagram_url: null,
-        option_c: q.option_c || 'Option C',
-        option_c_diagram_url: null,
-        option_d: q.option_d || 'Option D',
-        option_d_diagram_url: null,
-        correct_option: validCorrect,
-        explanation: q.explanation || '',
-      };
-    });
-    const missingKeys = mapped.filter((q) => !q.correct_option).length;
-    setQs((prev) => [...prev, ...mapped]);
-    toastSuccess(
-      `Added ${mapped.length} question${mapped.length === 1 ? '' : 's'} to exam`,
-      missingKeys > 0
-        ? `${missingKeys} question${missingKeys === 1 ? '' : 's'} need a correct answer selected before saving`
-        : undefined
-    );
+    appendImportedQuestions(extracted.map((q) => mapOcrQuestion(q)));
+    markOcrItemAdded(item.id);
     setQMode('list');
   };
 
@@ -672,6 +726,17 @@ export function ExamsPage({
       toastError(`Option ${emptyOption} is required`);
       return;
     }
+    const placeholderOption = (['A', 'B', 'C', 'D'] as OptionLetter[]).find(
+      (L) =>
+        editQ[`option_${L.toLowerCase()}` as 'option_a'].trim().toLowerCase() ===
+        `option ${L.toLowerCase()}`
+    );
+    if (placeholderOption) {
+      toastError(
+        `Option ${placeholderOption} is still placeholder text — enter the real option`
+      );
+      return;
+    }
     if (!['A', 'B', 'C', 'D'].includes(editQ.correct_option)) {
       toastError('Select the correct answer option (A–D)');
       return;
@@ -721,72 +786,27 @@ export function ExamsPage({
         toastError('Paste a JSON array of questions');
         return;
       }
-      const letters: OptionLetter[] = ['A', 'B', 'C', 'D'];
-      let skipped = 0;
-      let fixedAnswers = 0;
-      let defaultedOptions = 0;
-      const diagramUrl = (value: unknown): string | null =>
-        typeof value === 'string' && value.trim() ? value.trim() : null;
-      const imported: Question[] = [];
-      for (const rawItem of list as Record<string, unknown>[]) {
-        const item = rawItem ?? {};
-        const questionText = String(item.question_text ?? item.question ?? '').trim();
-        if (!questionText) {
-          skipped += 1;
-          continue;
-        }
-        const opts = Array.isArray(item.options) ? item.options : [];
-        const rawAns = item.correct_option ?? item.answer;
-        let correct: OptionLetter = 'A';
-        if (typeof rawAns === 'number' && rawAns >= 0 && rawAns <= 3) {
-          correct = letters[rawAns];
-        } else if (
-          typeof rawAns === 'string' &&
-          ['A', 'B', 'C', 'D'].includes(rawAns.trim().toUpperCase())
-        ) {
-          correct = rawAns.trim().toUpperCase() as OptionLetter;
-        } else {
-          fixedAnswers += 1;
-        }
-        const optionText = (value: unknown, fallback: string) => {
-          const text = String(value ?? '').trim();
-          if (!text) defaultedOptions += 1;
-          return text || fallback;
-        };
-        imported.push({
-          id: crypto.randomUUID(),
-          question_text: questionText,
-          question_diagram_url: diagramUrl(
-            item.question_diagram_url ?? item.diagram_url ?? item.image_url
-          ),
-          option_a: optionText(item.option_a ?? opts[0], 'Option A'),
-          option_a_diagram_url: diagramUrl(item.option_a_diagram_url),
-          option_b: optionText(item.option_b ?? opts[1], 'Option B'),
-          option_b_diagram_url: diagramUrl(item.option_b_diagram_url),
-          option_c: optionText(item.option_c ?? opts[2], 'Option C'),
-          option_c_diagram_url: diagramUrl(item.option_c_diagram_url),
-          option_d: optionText(item.option_d ?? opts[3], 'Option D'),
-          option_d_diagram_url: diagramUrl(item.option_d_diagram_url),
-          correct_option: correct,
-          explanation: String(item.explanation ?? '').trim(),
-        });
-      }
-
-      if (imported.length === 0) {
+      const result = parseJsonQuestions(list);
+      if (result.questions.length === 0) {
         toastError('No valid questions found in JSON');
         return;
       }
-      setQs((prev) => [...prev, ...imported]);
+      const notes: string[] = [];
+      if (result.skipped > 0) notes.push(`${result.skipped} skipped (no question text)`);
+      if (result.oneIndexedAnswers) {
+        notes.push('numeric answers read as 1–4 (1 = A)');
+      }
+      if (result.missingAnswers > 0) {
+        notes.push(
+          `${result.missingAnswers} answer(s) missing or invalid — select the correct answer before publishing`
+        );
+      }
+      if (result.emptyOptions > 0) {
+        notes.push(`${result.emptyOptions} empty option(s) to fill in`);
+      }
+      appendImportedQuestions(result.questions, notes);
       setJsonText('');
       setQMode('list');
-      const notes: string[] = [];
-      if (skipped > 0) notes.push(`${skipped} skipped (no question text)`);
-      if (fixedAnswers > 0) notes.push(`${fixedAnswers} answer(s) defaulted to A`);
-      if (defaultedOptions > 0) notes.push(`${defaultedOptions} empty option(s) filled in`);
-      toastSuccess(
-        `Imported ${imported.length} question${imported.length === 1 ? '' : 's'}`,
-        notes.length > 0 ? notes.join(' · ') : undefined
-      );
     } catch {
       toastError('Invalid JSON format');
     }
@@ -819,17 +839,13 @@ export function ExamsPage({
         setStep('questions');
         return;
       }
-      const incomplete = qs.findIndex(
-        (q) =>
-          !q.question_text.trim() ||
-          !q.option_a.trim() ||
-          !q.option_b.trim() ||
-          !q.option_c.trim() ||
-          !q.option_d.trim()
-      );
+      const incomplete = qs.findIndex((q) => publishBlocker(q));
       if (incomplete >= 0) {
-        toastError(`Question ${incomplete + 1} is incomplete — text and all options are required`);
+        toastError(
+          `Question ${incomplete + 1} cannot go live: ${publishBlocker(qs[incomplete])}`
+        );
         setStep('questions');
+        setQMode('list');
         return;
       }
     }
@@ -853,7 +869,13 @@ export function ExamsPage({
       const payload = {
         ...form,
         batch_id: form.batch_id || null,
-        starts_at: form.status === 'scheduled' ? form.starts_at : null,
+        starts_at:
+          form.status === 'scheduled'
+            ? form.starts_at
+            : form.status === 'published'
+              ? // Reopen ended exams from now; keep a live window's start.
+                liveStartsAt(form.starts_at, form.ends_at, form.duration_minutes)
+              : null,
         ends_at: form.status === 'scheduled' ? form.ends_at : null,
       };
       let examId = editId;
@@ -1159,7 +1181,8 @@ export function ExamsPage({
               pageDataUrl={workbenchItem.pageDataUrl}
               initialQuestions={workbenchItem.extracted}
               onCommitQuestions={(added) => {
-                setQs((prev) => [...prev, ...added]);
+                appendImportedQuestions(added);
+                markOcrItemAdded(workbenchItem.id);
                 setWorkbenchItem(null);
                 setQMode('list');
               }}
@@ -1314,7 +1337,14 @@ export function ExamsPage({
                                 setForm((prev) => ({
                                   ...prev,
                                   status: next,
-                                  starts_at: null,
+                                  starts_at:
+                                    next === 'published'
+                                      ? liveStartsAt(
+                                          prev.starts_at,
+                                          prev.ends_at,
+                                          prev.duration_minutes
+                                        )
+                                      : null,
                                   ends_at: null,
                                 }));
                               }
@@ -1569,7 +1599,14 @@ export function ExamsPage({
                                   setForm((prev) => ({
                                     ...prev,
                                     status: opt.id,
-                                    starts_at: null,
+                                    starts_at:
+                                      opt.id === 'published'
+                                        ? liveStartsAt(
+                                            prev.starts_at,
+                                            prev.ends_at,
+                                            prev.duration_minutes
+                                          )
+                                        : null,
                                     ends_at: null,
                                   }));
                                 }
@@ -1744,6 +1781,12 @@ export function ExamsPage({
                                     · Select correct answer
                                   </span>
                                 )}
+                                {publishBlocker(q) &&
+                                q.correct_option ? (
+                                  <span className="text-amber-700 dark:text-amber-400">
+                                    · Incomplete: {publishBlocker(q)}
+                                  </span>
+                                ) : null}
                                 {q.question_diagram_url ? <span>· Stem Diagram</span> : null}
                                 {(q.option_a_diagram_url ||
                                   q.option_b_diagram_url ||
@@ -1886,21 +1929,29 @@ export function ExamsPage({
                                   </span>
                                   {item.extracted && item.extracted.length > 0 && (
                                     <>
-                                      <button
-                                        type="button"
-                                        onClick={() => addOcrDirectly(item)}
-                                        className="px-2 py-0.5 rounded-md bg-emerald-600 text-white font-semibold text-[10px] hover:bg-emerald-700 cursor-pointer"
-                                      >
-                                        Add all
-                                      </button>
-                                      {!item.isPdf && (
-                                        <button
-                                          type="button"
-                                          onClick={() => setWorkbenchItem(item)}
-                                          className="px-2 py-0.5 rounded-md bg-teal-700 text-white font-semibold text-[10px] hover:bg-teal-800 cursor-pointer"
-                                        >
-                                          Review &amp; Crop
-                                        </button>
+                                      {item.added ? (
+                                        <span className="px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400 font-semibold text-[10px]">
+                                          Added
+                                        </span>
+                                      ) : (
+                                        <>
+                                          <button
+                                            type="button"
+                                            onClick={() => addOcrDirectly(item)}
+                                            className="px-2 py-0.5 rounded-md bg-emerald-600 text-white font-semibold text-[10px] hover:bg-emerald-700 cursor-pointer"
+                                          >
+                                            Add all
+                                          </button>
+                                          {!item.isPdf && (
+                                            <button
+                                              type="button"
+                                              onClick={() => setWorkbenchItem(item)}
+                                              className="px-2 py-0.5 rounded-md bg-teal-700 text-white font-semibold text-[10px] hover:bg-teal-800 cursor-pointer"
+                                            >
+                                              Review &amp; Crop
+                                            </button>
+                                          )}
+                                        </>
                                       )}
                                     </>
                                   )}
@@ -2169,7 +2220,8 @@ export function ExamsPage({
                         Paste a JSON array with <code className="font-mono">question_text</code>,{' '}
                         <code className="font-mono">option_a..d</code> (or{' '}
                         <code className="font-mono">options[]</code>), and{' '}
-                        <code className="font-mono">correct_option</code> (A–D or 0–3).
+                        <code className="font-mono">correct_option</code> (A–D, or 0–3;
+                        1–4 is also detected).
                       </p>
                       <textarea
                         className={inp + ' min-h-[150px] font-mono text-xs'}
@@ -2221,7 +2273,7 @@ export function ExamsPage({
                         <Calendar className="w-3.5 h-3.5 shrink-0" />
                         <span>
                           Opens {formatScheduleCompact(form.starts_at)}
-                          {form.ends_at ? ` · Auto-submits ${formatScheduleCompact(form.ends_at)}` : ''}
+                          {` · Auto-submits ${formatScheduleCompact(form.ends_at ?? form.starts_at + Math.max(1, form.duration_minutes) * 60 * 1000)}`}
                         </span>
                       </div>
                     )}

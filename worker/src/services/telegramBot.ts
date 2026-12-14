@@ -126,32 +126,60 @@ export async function sendTelegramMessage(params: {
   keyboard?: InlineKeyboard | RemoveKeyboardMarkup;
   parseMode?: 'HTML';
   fetchFn?: FetchFn;
+  /** Injectable for tests; defaults to real timers. */
+  sleep?: (ms: number) => Promise<void>;
+  maxAttempts?: number;
 }): Promise<SendMessageResult> {
   const { botToken, chatId, text, keyboard, parseMode } = params;
   if (!botToken || botToken.startsWith('REPLACE_WITH_')) {
     return { ok: false, status: 0, blocked: false };
   }
   const fetchFn = params.fetchFn || fetch;
-  try {
-    const res = await fetchFn(`https://api.telegram.org/bot${botToken}/sendMessage`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        chat_id: chatId,
-        text,
-        ...(parseMode ? { parse_mode: parseMode } : {}),
-        disable_web_page_preview: true,
-        ...(keyboard
-          ? {
-              reply_markup: Array.isArray(keyboard)
-                ? { inline_keyboard: keyboard }
-                : keyboard,
-            }
-          : {}),
-      }),
-    });
-    return { ok: res.ok, status: res.status, blocked: res.status === 403 || res.status === 400 };
-  } catch {
-    return { ok: false, status: 0, blocked: false };
+  const sleep =
+    params.sleep || ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const maxAttempts = Math.max(1, Math.min(4, params.maxAttempts ?? 3));
+  const body = JSON.stringify({
+    chat_id: chatId,
+    text,
+    ...(parseMode ? { parse_mode: parseMode } : {}),
+    disable_web_page_preview: true,
+    ...(keyboard
+      ? {
+          reply_markup: Array.isArray(keyboard)
+            ? { inline_keyboard: keyboard }
+            : keyboard,
+        }
+      : {}),
+  });
+
+  let last: SendMessageResult = { ok: false, status: 0, blocked: false };
+  for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+    let retryAfterMs: number | null = null;
+    try {
+      const res = await fetchFn(`https://api.telegram.org/bot${botToken}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body,
+      });
+      last = { ok: res.ok, status: res.status, blocked: res.status === 403 || res.status === 400 };
+      if (res.ok || last.blocked) return last;
+      if (res.status === 429) {
+        const payload = (await res.json().catch(() => null)) as {
+          parameters?: { retry_after?: number };
+        } | null;
+        const retryAfter = payload?.parameters?.retry_after;
+        if (typeof retryAfter === 'number' && retryAfter > 0) {
+          retryAfterMs = Math.min(retryAfter, 10) * 1000;
+        }
+      } else if (res.status < 500) {
+        return last; // other 4xx will not succeed on retry
+      }
+    } catch {
+      last = { ok: false, status: 0, blocked: false };
+    }
+    if (attempt < maxAttempts) {
+      await sleep(retryAfterMs ?? 500 * 2 ** (attempt - 1));
+    }
   }
+  return last;
 }

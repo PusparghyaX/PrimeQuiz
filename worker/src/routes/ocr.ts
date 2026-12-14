@@ -280,7 +280,8 @@ function normalizeBoxCoordinates(raw: unknown): [number, number, number, number]
     if (nums.some((n) => !Number.isFinite(n))) return null;
     const maxVal = Math.max(...nums.map((n) => Math.abs(n)));
     const scale = maxVal > 0 && maxVal <= 1.05 ? 1000 : 1;
-    const [ymin, xmin, ymax, xmax] = nums.map((n) => Math.round(n * scale));
+    const clamp = (n: number) => Math.max(0, Math.min(1000, Math.round(n * scale)));
+    const [ymin, xmin, ymax, xmax] = nums.map(clamp);
     if (ymax <= ymin || xmax <= xmin) return null;
     return [ymin, xmin, ymax, xmax];
   }
@@ -293,12 +294,14 @@ function normalizeBoxCoordinates(raw: unknown): [number, number, number, number]
     const height = Number(o.height);
     if ([x, y, width, height].every((n) => Number.isFinite(n)) && width > 0 && height > 0) {
       const scale = Math.max(x + width, y + height) <= 1.05 ? 1000 : 1;
-      return [
-        Math.round(y * scale),
-        Math.round(x * scale),
-        Math.round((y + height) * scale),
-        Math.round((x + width) * scale),
+      const clamp = (n: number) => Math.max(0, Math.min(1000, Math.round(n * scale)));
+      const box: [number, number, number, number] = [
+        clamp(y),
+        clamp(x),
+        clamp(y + height),
+        clamp(x + width),
       ];
+      return box[2] > box[0] && box[3] > box[1] ? box : null;
     }
   }
   return null;
@@ -312,6 +315,7 @@ export function normalizeParsedQuestions(raw: unknown): ParsedOcrQuestion[] {
       : [];
 
   return list
+    .slice(0, 100)
     .map((item, qIdx) => {
       const obj = (item || {}) as Record<string, unknown>;
       const legacyOptions = Array.isArray(obj.options)
@@ -329,7 +333,7 @@ export function normalizeParsedQuestions(raw: unknown): ParsedOcrQuestion[] {
       const correct_option = normalizeOcrCorrectOption(obj.correct_option ?? obj.answer);
 
       const diagrams: ParsedDiagramBox[] = [];
-      const rawDiagrams = Array.isArray(obj.diagrams) ? obj.diagrams : [];
+      const rawDiagrams = Array.isArray(obj.diagrams) ? obj.diagrams.slice(0, 10) : [];
       rawDiagrams.forEach((d, dIdx) => {
         const dObj = (d || {}) as Record<string, unknown>;
         const coords = normalizeBoxCoordinates(dObj.box_2d ?? dObj.bbox ?? dObj);
@@ -358,13 +362,13 @@ export function normalizeParsedQuestions(raw: unknown): ParsedOcrQuestion[] {
       }
 
       return {
-        question_text: questionText,
-        option_a: optionA,
-        option_b: optionB,
-        option_c: optionC,
-        option_d: optionD,
+        question_text: questionText.slice(0, 10000),
+        option_a: optionA.slice(0, 2000),
+        option_b: optionB.slice(0, 2000),
+        option_c: optionC.slice(0, 2000),
+        option_d: optionD.slice(0, 2000),
         correct_option,
-        explanation: sanitizeLatexControlChars(String(obj.explanation || '')),
+        explanation: sanitizeLatexControlChars(String(obj.explanation || '')).slice(0, 10000),
         diagrams,
       };
     })
@@ -446,18 +450,14 @@ function extractGeminiJsonText(data: {
 
 ocrRoutes.post('/parse-page', async (c) => {
   const teacher = c.get('teacher');
-  const limited = await rateLimitResponse(c.env.DB, [
-    { key: `ocr:day:${teacher.uid}`, limit: 200, windowSec: 86400 },
-    { key: `ocr:hour:${teacher.uid}`, limit: 60, windowSec: 3600 },
-  ]);
-  if (limited) return limited;
-
+  // Validate the request fully BEFORE consuming OCR quota, so malformed
+  // or oversized uploads do not burn the teacher's daily allowance.
   const parsed = await readJsonBody<{
     imageBase64?: string;
     fileBase64?: string;
     mimeType?: string;
-  }>(c);
-  if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
+  }>(c, { maxBytes: 16 * 1024 * 1024 });
+  if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const rawBase64 =
@@ -475,14 +475,47 @@ ocrRoutes.post('/parse-page', async (c) => {
   if (cleanedBase64.length > 14_000_000) {
     return c.json({ error: 'Page image exceeds 10MB limit' }, 413);
   }
+  if (!/^[A-Za-z0-9+/]+={0,2}$/.test(cleanedBase64.replace(/\s/g, ''))) {
+    return c.json({ error: 'imageBase64 is not valid base64' }, 400);
+  }
 
+  if (
+    body.mimeType !== undefined &&
+    (typeof body.mimeType !== 'string' ||
+      !/^(image\/(png|jpeg|jpg|webp)|application\/pdf)$/i.test(body.mimeType))
+  ) {
+    return c.json({ error: 'Unsupported mimeType for OCR' }, 400);
+  }
   const mimeType =
-    typeof body.mimeType === 'string' &&
-    /^(image\/(png|jpeg|jpg|webp)|application\/pdf)$/i.test(body.mimeType)
+    typeof body.mimeType === 'string'
       ? body.mimeType.toLowerCase() === 'image/jpg'
         ? 'image/jpeg'
         : body.mimeType.toLowerCase()
       : 'image/jpeg';
+
+  // Magic-byte check on the decoded prefix so mislabeled payloads are
+  // rejected before quota/upstream spend.
+  try {
+    const prefix = atob(cleanedBase64.slice(0, 64));
+    const bytes = new Uint8Array(prefix.length);
+    for (let i = 0; i < prefix.length; i += 1) bytes[i] = prefix.charCodeAt(i);
+    const isPng = bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47;
+    const isJpeg = bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const isWebp =
+      bytes[0] === 0x52 && bytes[1] === 0x49 && bytes[2] === 0x46 && bytes[3] === 0x46 &&
+      bytes[8] === 0x57 && bytes[9] === 0x45 && bytes[10] === 0x42 && bytes[11] === 0x50;
+    const isPdf = prefix.startsWith('%PDF');
+    const matches =
+      (mimeType === 'image/png' && isPng) ||
+      (mimeType === 'image/jpeg' && isJpeg) ||
+      (mimeType === 'image/webp' && isWebp) ||
+      (mimeType === 'application/pdf' && isPdf);
+    if (!matches) {
+      return c.json({ error: 'File content does not match the declared image type' }, 400);
+    }
+  } catch {
+    return c.json({ error: 'imageBase64 is not valid base64' }, 400);
+  }
 
   const apiKey = (c.env.GEMINI_API_KEY || '').trim();
   if (!apiKey || /^(MY_|REPLACE_WITH_|DEMO_|YOUR_)/i.test(apiKey)) {
@@ -495,7 +528,17 @@ ocrRoutes.post('/parse-page', async (c) => {
     );
   }
 
-  const models = buildModelCandidates(c.env.GEMINI_MODEL);
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `ocr:day:${teacher.uid}`, limit: 200, windowSec: 86400 },
+    { key: `ocr:hour:${teacher.uid}`, limit: 60, windowSec: 3600 },
+    // Global caps protect the shared Gemini quota from many accounts.
+    { key: 'ocr:global:day', limit: 2000, windowSec: 86400 },
+    { key: 'ocr:global:hour', limit: 500, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
+
+  // Cap upstream calls per request: at most 3 model attempts total.
+  const models = buildModelCandidates(c.env.GEMINI_MODEL).slice(0, 3);
   let lastErrorStatus = 502;
   let lastErrorText = 'Gemini Vision OCR request failed';
 
@@ -550,9 +593,11 @@ ocrRoutes.post('/parse-page', async (c) => {
             429
           );
         }
-        if ([400, 404, 500, 502, 503].includes(res.status)) {
+        if ([404, 500, 502, 503].includes(res.status)) {
           continue;
         }
+        // 400 (bad image/request) will fail on every model: do not
+        // multiply upstream cost by retrying it elsewhere.
         return c.json({ error: 'Gemini Vision OCR failed. Please try again.' }, 502);
       }
 

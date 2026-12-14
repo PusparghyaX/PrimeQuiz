@@ -22,6 +22,7 @@ import {
   formatWindowTimestamp,
   normalizeBatchCode,
   resolveMediaUrl,
+  sanitizeAnswers,
 } from './utils/examLogic';
 
 const RESULTS_STORAGE_KEY = 'qb_student_results_v2';
@@ -425,6 +426,8 @@ interface WorkerExamPayload {
   attempt_count?: number;
   batch_id?: string | null;
   batch_name?: string | null;
+  subject?: string;
+  topic?: string;
   teacher_name?: string;
   institute_name?: string;
   tgLink?: string;
@@ -433,6 +436,9 @@ interface WorkerExamPayload {
 interface WorkerQuestionPayload {
   id: string;
   order_index?: number;
+  subject_topic?: string;
+  topic?: string;
+  subject?: string;
   question_text: string;
   question_diagram_url?: string | null;
   option_a: string;
@@ -524,7 +530,8 @@ function mapWorkerExamToMeta(
     id: raw.id,
     public_code: raw.public_code,
     title: raw.title,
-    subject: batchName || instituteName || 'Assessment',
+    subject:
+      raw.subject?.trim() || raw.topic?.trim() || batchName || instituteName || 'Assessment',
     description:
       raw.description?.trim() ||
       `Timed MCQ assessment by ${teacherName}${instituteName ? ` · ${instituteName}` : ''}.`,
@@ -566,7 +573,8 @@ function mapWorkerQuestion(q: WorkerQuestionPayload, idx: number, fallbackTopic:
   return {
     id: q.id,
     index: typeof q.order_index === 'number' && q.order_index > 0 ? q.order_index - 1 : idx,
-    subject_topic: fallbackTopic,
+    subject_topic:
+      q.subject_topic?.trim() || q.topic?.trim() || q.subject?.trim() || fallbackTopic,
     question_text: q.question_text,
     question_diagram_url: resolveMediaUrl(q.question_diagram_url, APP_CONFIG.apiBaseUrl),
     options: {
@@ -923,21 +931,35 @@ export async function startExamAttempt(params: {
   const mappedMeta = mapWorkerExamToMeta(
     {
       ...res.exam,
-      delivery_mode: params.metaHint?.delivery_mode || 'website',
-      batch_name: params.metaHint?.batch_name,
-      teacher_name: params.metaHint?.created_by,
-      institute_name: params.metaHint?.institute_name,
+      // The start payload carries no batch/teacher/subject fields; fall
+      // back to the meta the student opened (never clobber payload fields
+      // with undefined) so the live exam does not degrade to 'Assessment'.
+      delivery_mode:
+        params.metaHint?.delivery_mode || res.exam.delivery_mode || 'website',
+      batch_name: params.metaHint?.batch_name ?? res.exam.batch_name,
+      teacher_name: params.metaHint?.created_by ?? res.exam.teacher_name,
+      institute_name: params.metaHint?.institute_name ?? res.exam.institute_name,
       question_count: res.questions.length,
       effective_status: res.attemptMode === 'practice' ? 'ENDED' : 'LIVE',
     },
     res.serverNow
   );
+  if (mappedMeta.subject === 'Assessment' && params.metaHint?.subject) {
+    mappedMeta.subject = params.metaHint.subject;
+  }
 
   const mappedQuestions = res.questions.map((q, idx) =>
     mapWorkerQuestion(q, idx, mappedMeta.subject)
   );
 
-  primeAttemptSyncState(res.attemptId, res.savedAnswers ?? {}, res.answersSeq ?? 0);
+  // Answers already saved on the server (resume): carry them on the
+  // session so the UI hydrates from them instead of starting blank and
+  // autosaving the server copy away as "cleared".
+  const savedAnswers = sanitizeAnswers(
+    res.savedAnswers ?? {},
+    mappedQuestions.map((q) => q.id)
+  );
+  primeAttemptSyncState(res.attemptId, savedAnswers, res.answersSeq ?? 0);
 
   const durationSeconds = Math.max(
     1,
@@ -959,6 +981,8 @@ export async function startExamAttempt(params: {
     expiresAt: res.expiresAt,
     windowEndsAt: res.windowEndsAt ?? res.exam.ends_at ?? null,
     durationSeconds,
+    savedAnswers,
+    answersSeq: res.answersSeq ?? 0,
   };
 }
 
@@ -974,6 +998,9 @@ export async function startExamAttempt(params: {
 interface AttemptSyncState {
   seq: number;
   lastSentKeys: Set<string>;
+  /** Highest payload seq whose commit was applied; older commits that
+   *  land late must not regress lastSentKeys. */
+  committedSeq: number;
 }
 const attemptSyncStates = new Map<string, AttemptSyncState>();
 
@@ -985,6 +1012,7 @@ export function primeAttemptSyncState(
   const existing = attemptSyncStates.get(attemptId);
   attemptSyncStates.set(attemptId, {
     seq: Math.max(existing?.seq ?? 0, serverSeq ?? 0),
+    committedSeq: Math.max(existing?.committedSeq ?? 0, serverSeq ?? 0),
     // Union, never shrink: re-priming mid-attempt must not forget keys the
     // server was already told about (their later clearing must be reported).
     lastSentKeys: new Set([...(existing?.lastSentKeys ?? []), ...Object.keys(answers)]),
@@ -1001,7 +1029,7 @@ function buildAnswersPayload(
 ): { seq: number; clearedQuestionIds: string[]; commit: () => void } {
   let state = attemptSyncStates.get(attemptId);
   if (!state) {
-    state = { seq: 0, lastSentKeys: new Set() };
+    state = { seq: 0, lastSentKeys: new Set(), committedSeq: 0 };
     attemptSyncStates.set(attemptId, state);
   }
   state.seq += 1;
@@ -1014,6 +1042,8 @@ function buildAnswersPayload(
     // Call only once the payload was dispatched/accepted, so a failed
     // request re-reports the same cleared keys next time.
     commit: () => {
+      if (seq < state.committedSeq) return;
+      state.committedSeq = seq;
       state.lastSentKeys = currentKeys;
     },
   };
@@ -1124,9 +1154,15 @@ export function syncAttemptProgressBeacon(
         seq: payload.seq,
       }),
       keepalive: true,
-    }).then(() => payload.commit()).catch(() => {
-      // fire-and-forget: nothing can be done with a failure during unload
-    });
+    })
+      .then((res) => {
+        // fetch resolves on HTTP errors too: committing then would mark
+        // cleared keys as reported when the server never applied them.
+        if (res.ok) payload.commit();
+      })
+      .catch(() => {
+        // fire-and-forget: nothing can be done with a failure during unload
+      });
     return true;
   } catch {
     return false;
@@ -1233,6 +1269,22 @@ async function fetchReviewResult(
     solutionsHidden: res.solutions === null || res.solutions === undefined,
     reviewItems,
   };
+}
+
+/**
+ * Refetch scorecard/solutions for a stored record (older records have
+ * reviewItems stripped from localStorage) and persist the fresh copy.
+ * Throws on network/HTTP failure so the caller can show a retry.
+ */
+export async function refreshResultReview(
+  record: AttemptResultRecord
+): Promise<AttemptResultRecord | null> {
+  const fresh = await fetchReviewResult(record);
+  if (!fresh) return null;
+  // Keep the locally held token: the server copy never returns one.
+  const merged = { ...fresh, attemptToken: record.attemptToken };
+  persistResultRecord(merged);
+  return merged;
 }
 
 interface ServerResultPayload {

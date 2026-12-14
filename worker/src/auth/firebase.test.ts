@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FIREBASE_JWKS_URL, verifyTeacherToken } from './firebase.ts';
+import { FIREBASE_JWKS_URL, resetFirebaseJwksCacheForTests, verifyTeacherToken } from './firebase.ts';
 import type { WorkerEnv } from '../types.ts';
 
 const PROJECT_ID = 'primequiz-web';
@@ -17,6 +17,7 @@ function encodePart(value: unknown): string {
 
 let kidSeq = 0;
 async function makeKeys() {
+  resetFirebaseJwksCacheForTests();
   kidSeq += 1;
   const kid = `test-key-${kidSeq}`;
   const pair = await crypto.subtle.generateKey(
@@ -145,7 +146,7 @@ function fakeContext(token: string, db: unknown) {
 
 test('middleware: DB failure during linking returns 503, never proceeds as empty account', async () => {
   const { pair, kid, jwk } = await makeKeys();
-  const token = await signToken(pair.privateKey, kid);
+  const token = await signToken(pair.privateKey, kid, { email_verified: true });
   const realFetch = globalThis.fetch;
   globalThis.fetch = mockFetch(jwk);
   try {
@@ -181,6 +182,7 @@ test('middleware: linking resolves uid to the existing data-bearing row when ema
         bind: () => ({
           first: async () =>
             sql.includes('deleted_teachers') ? null : { id: 'tch_old_data_row' },
+          run: async () => ({ results: [], success: true, meta: { changes: 1 } }),
         }),
       }),
     };

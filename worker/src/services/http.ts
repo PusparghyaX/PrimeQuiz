@@ -4,10 +4,15 @@ export interface JsonBodyContext {
   req: {
     text(): Promise<string>;
     header(name: string): string | undefined;
+    raw?: Request;
   };
 }
 
-export type JsonBodyResult<T> = { ok: true; body: T } | { ok: false; body: null };
+export type JsonBodyResult<T> =
+  | { ok: true; body: T; tooLarge?: false }
+  | { ok: false; body: null; tooLarge?: boolean };
+
+export const DEFAULT_JSON_MAX_BYTES = 2 * 1024 * 1024;
 
 /**
  * Reads a JSON request body without throwing. Malformed JSON returns
@@ -17,11 +22,47 @@ export type JsonBodyResult<T> = { ok: true; body: T } | { ok: false; body: null 
  */
 export async function readJsonBody<T = Record<string, unknown>>(
   c: JsonBodyContext,
-  options: { allowEmpty?: boolean } = {}
+  options: { allowEmpty?: boolean; maxBytes?: number } = {}
 ): Promise<JsonBodyResult<T>> {
+  const maxBytes = options.maxBytes ?? DEFAULT_JSON_MAX_BYTES;
+  // Reject oversized bodies from the declared length before buffering.
+  const declared = Number(c.req.header('content-length') || '');
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    return { ok: false, body: null, tooLarge: true };
+  }
   let text = '';
   try {
-    text = await c.req.text();
+    const stream = c.req.raw?.body;
+    if (stream && typeof stream.getReader === 'function') {
+      // Stream with a hard cap so a missing/lying Content-Length cannot
+      // make the Worker buffer an unbounded body.
+      const reader = stream.getReader();
+      const chunks: Uint8Array[] = [];
+      let total = 0;
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (!value) continue;
+        total += value.byteLength;
+        if (total > maxBytes) {
+          await reader.cancel().catch(() => undefined);
+          return { ok: false, body: null, tooLarge: true };
+        }
+        chunks.push(value);
+      }
+      const bytes = new Uint8Array(total);
+      let offset = 0;
+      for (const chunk of chunks) {
+        bytes.set(chunk, offset);
+        offset += chunk.byteLength;
+      }
+      text = new TextDecoder().decode(bytes);
+    } else {
+      text = await c.req.text();
+      if (new TextEncoder().encode(text).byteLength > maxBytes) {
+        return { ok: false, body: null, tooLarge: true };
+      }
+    }
   } catch {
     return { ok: false, body: null };
   }

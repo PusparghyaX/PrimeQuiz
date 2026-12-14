@@ -77,12 +77,24 @@ async function notifyOneExam(
     return { claimed: false, sent: 0, blocked: 0, failed: 0 };
   }
 
-  const enrollments = await env.DB.prepare(
-    `SELECT DISTINCT student_tg_id FROM batch_enrollments
-     WHERE batch_id = ? AND student_tg_id IS NOT NULL AND student_tg_id != ''`
-  )
-    .bind(exam.batch_id)
-    .all<{ student_tg_id: string }>();
+  let enrollments;
+  try {
+    enrollments = await env.DB.prepare(
+      `SELECT DISTINCT student_tg_id FROM batch_enrollments
+       WHERE batch_id = ? AND student_tg_id IS NOT NULL AND student_tg_id != ''`
+    )
+      .bind(exam.batch_id)
+      .all<{ student_tg_id: string }>();
+  } catch (err) {
+    // Release the claim so the next cron retries instead of losing the alert.
+    await env.DB.prepare(
+      'UPDATE exams SET live_notified_at = NULL WHERE id = ? AND live_notified_at = ?'
+    )
+      .bind(exam.id, now)
+      .run()
+      .catch(() => undefined);
+    throw err;
+  }
 
   const keyboard = buildOpenExamKeyboard(studentAppUrl(env), exam.public_code);
   const text = buildExamLiveMessage(exam);
@@ -101,6 +113,7 @@ async function notifyOneExam(
           text,
           keyboard,
           fetchFn,
+          sleep,
         })
       )
     );
@@ -110,6 +123,19 @@ async function notifyOneExam(
       else failed += 1;
     }
     if (i + SEND_BATCH_SIZE < tgIds.length) await sleep(1000);
+  }
+
+  if (sent === 0 && failed > 0) {
+    // Every send failed transiently (429/5xx/network even after retries):
+    // release the claim so the next cron run retries the whole exam.
+    // Partial success keeps the claim to avoid duplicate messages.
+    await env.DB.prepare(
+      'UPDATE exams SET live_notified_at = NULL WHERE id = ? AND live_notified_at = ?'
+    )
+      .bind(exam.id, now)
+      .run()
+      .catch(() => undefined);
+    return { claimed: false, sent, blocked, failed };
   }
 
   return { claimed: true, sent, blocked, failed };
@@ -122,7 +148,7 @@ async function notifyOneExam(
  */
 export async function notifyLiveExams(
   env: WorkerEnv,
-  options: { examId?: string; now?: number; fetchFn?: FetchFn } = {}
+  options: { examId?: string; now?: number; fetchFn?: FetchFn; sleep?: (ms: number) => Promise<void> } = {}
 ): Promise<NotifyLiveExamsResult> {
   const result: NotifyLiveExamsResult = {
     examsNotified: 0,
@@ -153,7 +179,7 @@ export async function notifyLiveExams(
 
   for (const exam of candidatesRes.results) {
     if (!isExamLiveForNotification(exam, now)) continue;
-    const outcome = await notifyOneExam(env, exam, now, options.fetchFn);
+    const outcome = await notifyOneExam(env, exam, now, options.fetchFn, options.sleep);
     if (outcome.claimed) result.examsNotified += 1;
     result.messagesSent += outcome.sent;
     result.messagesBlocked += outcome.blocked;
