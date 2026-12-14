@@ -503,7 +503,7 @@ export function DiagramWorkbench({
         <div className="lg:col-span-6 space-y-4 max-h-[58vh] overflow-y-auto pr-0.5">
           {/* Live KaTeX Preview Card */}
           <div className="rounded-[11px] border border-[var(--separator)] bg-[var(--fill-quaternary)] p-3.5">
-            <div className="text-[12px] font-semibold uppercase tracking-[0.04em] text-[var(--label-2)] mb-1.5 flex items-center gap-1.5">
+            <div className="text-[12px] font-semibold text-[var(--label-2)] mb-1.5 flex items-center gap-1.5">
               <Eye className="w-6 h-6" /> Live KaTeX Preview
             </div>
             <MathText

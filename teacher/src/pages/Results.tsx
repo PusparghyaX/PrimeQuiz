@@ -523,7 +523,7 @@ export function ResultsPage({
       ) : (
         <div className="grouped-list">
           <div
-            className="flex items-center gap-3 px-4 sm:px-5 py-2.5 bg-[var(--fill-tertiary)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--label-2)]"
+            className="flex items-center gap-3 px-4 sm:px-5 py-2.5 bg-[var(--fill-tertiary)] text-[11px] font-semibold text-[var(--label-2)]"
             aria-hidden="true"
           >
             <span className="w-8 shrink-0">Rank</span>

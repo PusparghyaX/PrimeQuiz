@@ -176,7 +176,7 @@ export function SettingsPage({
 
       {/* Apple ID-style Profile Card */}
       <section className={`${card} p-5 flex items-center gap-4`}>
-        <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#007aff] to-[#0051d5] text-white font-bold text-[14px] flex items-center justify-center shrink-0 shadow-[0_4px_14px_rgba(0,122,255,0.28)]">
+        <div className="w-14 h-14 rounded-full bg-[var(--accent-fill)] text-[var(--on-accent)] font-bold text-[14px] flex items-center justify-center shrink-0 shadow-[0_4px_14px_var(--accent-tint)]">
           {(teacher.name || '?').trim().charAt(0).toUpperCase()}
         </div>
         <div className="min-w-0 flex-1">
@@ -383,7 +383,7 @@ export function SettingsPage({
       <section className="space-y-3">
         <SectionTitle icon={<Code2 className="w-[22px] h-[22px]" />} title="Developer & Contacts" />
         <div className={`${card} p-5 space-y-4`}>
-          <div className="relative overflow-hidden rounded-[13px] bg-gradient-to-br from-[#0071ec] via-[#0056d6] to-[#3634a3] px-5 py-5 text-center shadow-[0_8px_24px_-10px_rgba(0,113,236,0.45)]">
+          <div className="relative overflow-hidden rounded-[13px] bg-[#0f766e] px-5 py-5 text-center shadow-[0_8px_24px_-10px_rgba(15,118,110,0.45)]">
             <div className="pointer-events-none absolute -top-12 -right-10 h-32 w-32 rounded-full bg-white/10" />
             <div className="pointer-events-none absolute -bottom-14 -left-10 h-32 w-32 rounded-full bg-white/10" />
             <div className="relative flex flex-col items-center gap-2">
@@ -580,7 +580,7 @@ export function SettingsPage({
                   }
                   void handleDeleteAccount();
                 }}
-                className={`flex-1 rounded-full py-2.5 text-[12.5px] font-semibold transition-all cursor-pointer ${
+                className={`flex-1 rounded-full py-2.5 text-[12.5px] font-semibold transition-[background-color,color,border-color,box-shadow,transform,opacity] cursor-pointer ${
                   !deleteAgreed || deleteTyped.trim() !== 'DELETE' || deletingAccount
                     ? 'bg-[var(--fill-secondary)] text-[var(--label-3)] cursor-not-allowed'
                     : 'bg-[#ff3b30] hover:bg-[#e02d22] text-white'

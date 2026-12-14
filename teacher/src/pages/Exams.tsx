@@ -1238,7 +1238,7 @@ export function ExamsPage({
                         className="relative z-[1] flex-1 flex flex-col items-center text-center min-w-0 cursor-pointer"
                       >
                         <span
-                          className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-semibold transition-all duration-200 ${
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-semibold transition-[background-color,color,border-color,box-shadow,transform,opacity] duration-200 ${
                             active
                               ? 'bg-[var(--accent-fill)] text-white shadow-[0_2px_8px_rgba(0,113,236,0.3)]'
                               : done
@@ -1429,7 +1429,7 @@ export function ExamsPage({
                           <button
                             type="button"
                             onClick={() => setForm({ ...form, delivery_mode: 'telegram' })}
-                            className={`rounded-[11px] p-3.5 text-left transition-all cursor-pointer ${
+                            className={`rounded-[11px] p-3.5 text-left transition-[background-color,color,border-color,box-shadow,transform,opacity] cursor-pointer ${
                               form.delivery_mode === 'telegram'
                                 ? 'bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]'
                                 : 'bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] hover:bg-[var(--fill-secondary)]'
@@ -1447,7 +1447,7 @@ export function ExamsPage({
                           <button
                             type="button"
                             onClick={() => setForm({ ...form, delivery_mode: 'website' })}
-                            className={`rounded-[11px] p-3.5 text-left transition-all cursor-pointer ${
+                            className={`rounded-[11px] p-3.5 text-left transition-[background-color,color,border-color,box-shadow,transform,opacity] cursor-pointer ${
                               form.delivery_mode === 'website'
                                 ? 'bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]'
                                 : 'bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] hover:bg-[var(--fill-secondary)]'
@@ -1606,7 +1606,7 @@ export function ExamsPage({
                                   }));
                                 }
                               }}
-                              className={`rounded-[11px] p-3 text-left transition-all cursor-pointer ${
+                              className={`rounded-[11px] p-3 text-left transition-[background-color,color,border-color,box-shadow,transform,opacity] cursor-pointer ${
                                 active
                                   ? 'bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]'
                                   : 'bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] hover:bg-[var(--fill-secondary)]'
@@ -2080,7 +2080,7 @@ export function ExamsPage({
                             return (
                               <div
                                 key={L}
-                                className={`w-full rounded-[11px] border px-3.5 py-2.5 transition-all space-y-2 ${
+                                className={`w-full rounded-[11px] border px-3.5 py-2.5 transition-[background-color,color,border-color,box-shadow,transform,opacity] space-y-2 ${
                                   selected
                                     ? 'border-[#28cd41] bg-[#28cd41]/10'
                                     : 'border-[var(--separator)] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e]'
