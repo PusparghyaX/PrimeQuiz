@@ -1,5 +1,6 @@
-import React, { useEffect, useRef } from 'react';
-import { Building2, LogOut } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Building2, LogOut, Settings } from 'lucide-react';
 import type { TeacherProfile } from '../types';
 import { profileInitials } from '../lib/profile';
 import { type ThemeMode, useTheme } from '../lib/theme';
@@ -7,9 +8,6 @@ import { AnimatedThemeIcon } from './ui/AnimatedIcons';
 
 interface ProfileMenuProps {
   teacher: TeacherProfile;
-  open: boolean;
-  onToggle: () => void;
-  onClose: () => void;
   onLogout: () => void;
 }
 
@@ -19,7 +17,8 @@ const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
   { id: 'dark', label: 'Dark' },
 ];
 
-export function ProfileMenu({ teacher, open, onToggle, onClose, onLogout }: ProfileMenuProps) {
+export function ProfileMenu({ teacher, onLogout }: ProfileMenuProps) {
+  const [open, setOpen] = useState(false);
   const { mode, setMode } = useTheme();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
   const initials = profileInitials(teacher.name, teacher.email);
@@ -29,68 +28,64 @@ export function ProfileMenu({ teacher, open, onToggle, onClose, onLogout }: Prof
     if (!open) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        onClose();
+        setOpen(false);
         buttonRef.current?.focus();
       }
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [open, onClose]);
+  }, [open]);
 
   return (
     <div className="relative">
       <button
         ref={buttonRef}
         type="button"
-        onClick={onToggle}
+        onClick={() => setOpen((o) => !o)}
         aria-label={`Account: ${teacher.name}`}
         aria-haspopup="dialog"
         aria-expanded={open}
         title={teacher.name}
-        className="w-9 h-9 rounded-full bg-gradient-to-b from-[#1a8cff] to-[#0066dc] text-white text-[12.5px] font-semibold tracking-wide flex items-center justify-center shrink-0 shadow-[0_2px_6px_rgba(0,113,236,0.28)] transition-[transform,opacity] duration-150 hover:opacity-92 active:scale-[0.94] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-black"
+        className="w-8 h-8 rounded-[8px] bg-[var(--surface-subtle)] border border-[var(--border-strong)] text-[var(--ink)] text-[11.5px] font-semibold tracking-wide flex items-center justify-center shrink-0 hover:bg-[var(--surface-hover)] transition-colors active:scale-[0.96] cursor-pointer"
       >
         {initials}
       </button>
 
       {open && (
         <>
-          <div className="fixed inset-0 z-40" onClick={onClose} aria-hidden="true" />
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} aria-hidden="true" />
           <div
             role="dialog"
             aria-label="Account"
-            className="animate-notif-in absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-[16px] apple-glass-popover overflow-hidden"
+            className="animate-pop-in absolute right-0 top-10 z-50 w-[264px] max-w-[calc(100vw-2rem)] rounded-[12px] studio-popover overflow-hidden"
           >
-            {/* Identity Header */}
-            <div className="px-5 pt-5 pb-4 flex flex-col items-center text-center">
+            <div className="px-3.5 py-3 flex items-center gap-2.5 border-b border-[var(--border)]">
               <span
                 aria-hidden="true"
-                className="w-14 h-14 rounded-full bg-gradient-to-b from-[#1a8cff] to-[#0066dc] text-white text-lg font-semibold tracking-wide flex items-center justify-center shadow-[0_4px_12px_rgba(0,113,236,0.3)]"
+                className="w-9 h-9 rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-text)] text-[13px] font-semibold flex items-center justify-center shrink-0"
               >
                 {initials}
               </span>
-              <p className="mt-3 text-[12.5px] font-semibold tracking-[-0.015em] text-[#1d1d1f] dark:text-white break-words max-w-full">
-                {teacher.name}
-              </p>
-              <p className="text-[12.5px] text-[var(--label-2)] break-all max-w-full">
-                {teacher.email}
-              </p>
-              {teacher.institute_name && !/^developer$/i.test(teacher.institute_name.trim()) && (
-                <p className="mt-1.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--label-2)]">
-                  <Building2 className="w-6 h-6 text-[#0062ce] dark:text-[#409cff] shrink-0" />
-                  <span className="break-words">{teacher.institute_name}</span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[13px] font-semibold text-[var(--ink)] truncate">
+                  {teacher.name}
                 </p>
-              )}
+                <p className="text-[11.5px] text-[var(--ink-3)] truncate">{teacher.email}</p>
+                {teacher.institute_name && !/^developer$/i.test(teacher.institute_name.trim()) && (
+                  <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-[var(--ink-2)] truncate max-w-full">
+                    <Building2 className="w-3 h-3 shrink-0 text-[var(--ink-3)]" />
+                    <span className="truncate">{teacher.institute_name}</span>
+                  </p>
+                )}
+              </div>
             </div>
 
-            {/* Appearance Sliding Apple Segmented Control */}
-            <div className="border-t border-[var(--separator)] px-4 py-3.5">
-              <p className="text-[12px] font-medium text-[var(--label-2)] mb-2">
-                Appearance
-              </p>
+            <div className="px-3.5 py-2.5 border-b border-[var(--border)]">
+              <p className="text-[11px] font-medium text-[var(--ink-3)] mb-1.5">Theme</p>
               <div
                 role="radiogroup"
                 aria-label="Theme preference"
-                className="apple-segmented w-full grid-cols-3"
+                className="apple-segmented grid w-full grid-cols-3"
               >
                 <span
                   aria-hidden="true"
@@ -109,13 +104,11 @@ export function ProfileMenu({ teacher, open, onToggle, onClose, onLogout }: Prof
                       role="radio"
                       aria-checked={active}
                       onClick={() => setMode(id)}
-                      className={`relative z-10 flex items-center justify-center gap-1.5 py-1.5 min-h-8 px-2 rounded-[6px] text-[12px] font-semibold transition-colors whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] ${
-                        active
-                          ? 'text-[#1d1d1f] dark:text-white'
-                          : 'text-[var(--label-2)] hover:text-[var(--label)]'
+                      className={`relative z-10 flex items-center justify-center gap-1 h-7 px-1.5 rounded-[6.5px] text-[11.5px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+                        active ? 'text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                       }`}
                     >
-                      <AnimatedThemeIcon mode={id} className="w-6 h-6 shrink-0" />
+                      <AnimatedThemeIcon mode={id} className="w-3 h-3 shrink-0" />
                       <span>{label}</span>
                     </button>
                   );
@@ -123,17 +116,24 @@ export function ProfileMenu({ teacher, open, onToggle, onClose, onLogout }: Prof
               </div>
             </div>
 
-            {/* Sign out */}
-            <div className="border-t border-[var(--separator)] p-2">
+            <div className="p-1.5 space-y-0.5">
+              <Link
+                to="/settings"
+                onClick={() => setOpen(false)}
+                className="w-full flex items-center gap-2 h-8 px-2.5 rounded-[7px] text-[12.5px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors"
+              >
+                <Settings className="w-3.5 h-3.5" />
+                Account settings
+              </Link>
               <button
                 type="button"
                 onClick={() => {
-                  onClose();
+                  setOpen(false);
                   onLogout();
                 }}
-                className="w-full flex items-center gap-2 min-h-10 px-3 rounded-[9px] text-[12.5px] font-semibold text-[#d70015] dark:text-[#ff6961] hover:bg-[#ff3b30]/10 dark:hover:bg-[#ff453a]/16 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]"
+                className="w-full flex items-center gap-2 h-8 px-2.5 rounded-[7px] text-[12.5px] font-medium text-[var(--crimson)] hover:bg-[var(--crimson-tint)] transition-colors cursor-pointer"
               >
-                <LogOut className="w-7 h-7" />
+                <LogOut className="w-3.5 h-3.5" />
                 Sign out
               </button>
             </div>

@@ -229,6 +229,7 @@ function AuthenticatedWorkspace({
     <DashboardLayout
       teacher={teacher}
       batches={batches}
+      exams={exams}
       activeBatchId={activeBatchId}
       onSelectBatch={setActiveBatchId}
       recentAttempts={overviewForBatch?.recentAttempts || []}

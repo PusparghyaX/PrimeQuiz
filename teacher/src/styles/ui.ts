@@ -1,57 +1,71 @@
-/**
- * Apple HIG Shared UI Tokens for PrimeQuiz Teacher Portal.
- *
- * Principles:
- * - Content surfaces are crisp opaque cells (#FFFFFF light / #1C1C1E dark)
- *   with concentric radii (18px card, 12px control, 10px nested element).
- * - Accent uses Apple System Blue verified >= 4.5:1 AA contrast in both modes.
- * - Metadata statuses render as clean, high-contrast semantic text (zero pill clutter).
- * - Tactile press feedback (`active:scale-[0.97]`) settles in 150ms.
- */
+import type { EffectiveExamStatus } from '../lib/schedule';
 
-export const card = 'apple-card';
+/** Primary structured panel — crisp single-elevation 1px hairline */
+export const card = 'studio-panel';
 
-export const cardInteractive = 'apple-card-interactive';
+/** Interactive panel — hairline hover elevation */
+export const cardInteractive = 'studio-panel-interactive';
 
+/** Compact Studio Button Base — crisp 8px radius, horizontal ~2x vertical padding */
 export const btn =
-  'inline-flex items-center justify-center gap-1.5 rounded-[10px] font-semibold text-[12.5px] leading-4 min-h-10 sm:min-h-9 px-3.5 whitespace-nowrap shrink-0 transition-[background-color,border-color,color,transform,opacity] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.97] disabled:opacity-45 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff]';
+  'inline-flex items-center justify-center gap-1.5 rounded-[8px] font-medium text-[13px] leading-none transition-[background-color,border-color,color,transform,box-shadow] duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 select-none active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--surface)]';
 
+/** Primary CTA — Focused Studio Cobalt */
 export const btnP =
   btn +
-  ' bg-[#0071ec] text-white hover:bg-[#0060cc] dark:bg-[#0974df] dark:hover:bg-[#1e88f5] shadow-[0_1px_2px_rgba(0,113,236,0.22)]';
+  ' bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)] px-3.5 py-2 h-[34px] shadow-[0_1px_2px_rgba(37,99,235,0.22)]';
 
+/** Subtle Tinted Action */
 export const btnTinted =
   btn +
-  ' bg-[#007aff]/10 text-[#0062ce] hover:bg-[#007aff]/16 dark:bg-[#0a84ff]/18 dark:text-[#409cff] dark:hover:bg-[#0a84ff]/26';
+  ' bg-[var(--accent-tint)] text-[var(--accent-text)] hover:bg-[var(--accent)]/15 px-3 py-1.5 h-[32px]';
 
+/** Secondary Hairline Button */
 export const btnS =
   btn +
-  ' bg-white dark:bg-[#2c2c2e] text-[#1d1d1f] dark:text-white border border-black/10 dark:border-white/12 hover:bg-[#f2f2f7] dark:hover:bg-[#3a3a3c] shadow-[0_1px_2px_rgba(0,0,0,0.03)]';
+  ' bg-[var(--surface)] text-[var(--ink)] border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] px-3 py-1.5 h-[34px]';
 
+/** Destructive Action */
 export const btnD =
   btn +
-  ' text-[#d70015] dark:text-[#ff6961] bg-[#ff3b30]/8 hover:bg-[#ff3b30]/14 dark:bg-[#ff453a]/14 dark:hover:bg-[#ff453a]/22';
+  ' bg-[var(--crimson-tint)] text-[var(--crimson)] border border-[var(--crimson)]/20 hover:bg-[var(--crimson)]/16 px-3 py-1.5 h-[34px]';
 
+/** Compact Studio Input */
 export const inp =
-  'w-full min-h-10 sm:min-h-9 rounded-[10px] border border-black/[0.08] dark:border-white/[0.1] bg-[#787880]/[0.09] dark:bg-[#787880]/[0.22] px-3.5 py-2 text-[12.5px] text-[#1d1d1f] dark:text-white placeholder:text-[#3c3c43]/60 dark:placeholder:text-[#ebebf5]/50 outline-none transition-[background-color,border-color,box-shadow] duration-150 focus:bg-white dark:focus:bg-[#2c2c2e] focus:border-[#007aff] dark:focus:border-[#0a84ff] focus:ring-3 focus:ring-[#007aff]/18 dark:focus:ring-[#0a84ff]/25';
+  'w-full rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1.5 h-[36px] text-[13.5px] text-[var(--ink)] placeholder:text-[var(--ink-4)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/18 outline-none transition-[border-color,box-shadow,background-color] duration-150';
 
+/** Compact Icon-Prefixed Input Wrapper */
 export const inpIconWrap =
-  'flex items-center gap-2.5 min-h-11 sm:min-h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.1] bg-[#787880]/[0.09] dark:bg-[#787880]/[0.22] px-3.5 py-2 transition-[background-color,border-color,box-shadow] duration-150 focus-within:bg-white dark:focus-within:bg-[#2c2c2e] focus-within:border-[#007aff] dark:focus-within:border-[#0a84ff] focus-within:ring-3 focus-within:ring-[#007aff]/18 dark:focus-within:ring-[#0a84ff]/25';
+  'flex items-center gap-2 rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 h-[36px] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/18 transition-[border-color,box-shadow,background-color] duration-150';
 
+/** Bare Input inside Icon Wrapper */
 export const inpBare =
-  'flex-1 min-w-0 bg-transparent text-[12.5px] text-[#1d1d1f] dark:text-white placeholder:text-[#3c3c43]/60 dark:placeholder:text-[#ebebf5]/50 outline-none border-0 p-0';
+  'w-full min-w-0 bg-transparent text-[13.5px] text-[var(--ink)] placeholder:text-[var(--ink-4)] outline-none';
 
+/** Required Field Label */
 export const labelReq =
-  'block text-[12.5px] font-medium text-[#3c3c43]/85 dark:text-[#ebebf5]/80 mb-1.5';
+  'block text-[12px] font-medium text-[var(--ink-2)] mb-1.5';
 
-/* Clean unboxed semantic status typography (zero pill clutter) */
-export const STATUS_STYLE: Record<string, string> = {
-  published: 'text-[#248a3d] dark:text-[#30d158] font-semibold',
-  LIVE: 'text-[#248a3d] dark:text-[#30d158] font-semibold',
-  scheduled: 'text-[#b25000] dark:text-[#ff9f0a] font-semibold',
-  SCHEDULED: 'text-[#b25000] dark:text-[#ff9f0a] font-semibold',
-  draft: 'text-[#0062ce] dark:text-[#409cff] font-semibold',
-  DRAFT: 'text-[#0062ce] dark:text-[#409cff] font-semibold',
-  closed: 'text-[#3c3c43]/70 dark:text-[#ebebf5]/60 font-medium',
-  ENDED: 'text-[#3c3c43]/70 dark:text-[#ebebf5]/60 font-medium',
+/** Unboxed Semantic Status Labels (Zero-Pill Discipline — clean text + icon/marker, never candy capsules) */
+export const STATUS_STYLE: Record<EffectiveExamStatus, { cls: string; dot: string; label: string }> = {
+  LIVE: {
+    cls: 'text-[#047857] dark:text-[#34d399]',
+    dot: 'bg-[#10b981]',
+    label: 'Live',
+  },
+  SCHEDULED: {
+    cls: 'text-[#b45309] dark:text-[#fbbf24]',
+    dot: 'bg-[#f59e0b]',
+    label: 'Scheduled',
+  },
+  DRAFT: {
+    cls: 'text-[var(--ink-3)]',
+    dot: 'bg-[var(--ink-4)]',
+    label: 'Draft',
+  },
+  ENDED: {
+    cls: 'text-[var(--ink-2)]',
+    dot: 'bg-[var(--ink-3)]',
+    label: 'Ended',
+  },
 };

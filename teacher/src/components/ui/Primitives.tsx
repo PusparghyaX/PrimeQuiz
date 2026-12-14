@@ -1,47 +1,29 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
+import type { EffectiveExamStatus } from '../../lib/schedule';
 import { STATUS_STYLE } from '../../styles/ui';
+import { HomeSkeleton as MatchedHomeSkeleton } from './Skeletons';
 
-export function Badge({ s }: { s: string }) {
-  // Callers pass the EFFECTIVE status (resolveEffectiveStatus), which
-  // already accounts for the duration-end rule. Raw DB status must not
-  // be mapped here: 'published' would render Live even after the exam
-  // window ended.
-  const normalized =
-    s === 'scheduled'
-      ? 'SCHEDULED'
-      : s === 'closed'
-        ? 'ENDED'
-        : s === 'draft'
-          ? 'DRAFT'
-          : s;
-  const label =
-    normalized === 'LIVE'
-      ? 'Live'
-      : normalized === 'SCHEDULED'
-        ? 'Scheduled'
-        : normalized === 'DRAFT'
-          ? 'Draft'
-          : normalized === 'ENDED'
-            ? 'Ended'
-            : normalized.replace(/_/g, ' ');
-
-  const dotColor =
-    normalized === 'LIVE'
-      ? 'bg-[#28cd41] dark:bg-[#30d158]'
-      : normalized === 'SCHEDULED'
-        ? 'bg-[#007aff] dark:bg-[#0a84ff]'
-        : normalized === 'DRAFT'
-          ? 'bg-[#ff9500] dark:bg-[#ff9f0a]'
-          : 'bg-[var(--label-3)]';
+/**
+ * Unboxed semantic status readout (Zero-Pill Discipline).
+ * Supports either `<Badge s="LIVE" />` or `<Badge cls="..." dot="...">Label</Badge>`.
+ */
+export function Badge(
+  props:
+    | { s: EffectiveExamStatus; children?: React.ReactNode; cls?: string; dot?: string }
+    | { s?: undefined; children: React.ReactNode; cls: string; dot?: string }
+) {
+  const preset = props.s ? STATUS_STYLE[props.s] : null;
+  const cls = props.cls ?? preset?.cls ?? 'text-[var(--ink-2)]';
+  const dot = props.dot ?? preset?.dot;
+  const content = props.children ?? preset?.label ?? props.s;
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 text-[12px] font-semibold leading-4 whitespace-nowrap ${
-        STATUS_STYLE[normalized] || STATUS_STYLE[s] || STATUS_STYLE.ENDED
-      }`}
+      className={`inline-flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap shrink-0 ${cls}`}
     >
-      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dotColor}`} aria-hidden="true" />
-      {label}
+      {dot && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} aria-hidden="true" />}
+      {content}
     </span>
   );
 }
@@ -49,111 +31,99 @@ export function Badge({ s }: { s: string }) {
 export function SectionTitle({
   icon,
   title,
+  count,
   sub,
+  right,
 }: {
   icon?: React.ReactNode;
   title: string;
+  count?: number | string;
   sub?: string;
+  right?: React.ReactNode;
 }) {
   return (
-    <div className="flex items-baseline justify-between gap-3">
+    <div className="flex items-center justify-between gap-3">
       <div className="flex items-center gap-2 min-w-0">
-        {icon && <span className="text-[var(--label-2)] shrink-0">{icon}</span>}
-        <h2 className="text-[12px] font-semibold tracking-[-0.02em] text-[var(--label)] truncate">
+        {icon && <span className="text-[var(--ink-3)] shrink-0">{icon}</span>}
+        <h2 className="text-[14.5px] font-semibold tracking-[-0.015em] text-[var(--ink)] truncate">
           {title}
         </h2>
+        {count !== undefined && (
+          <span className="text-[12px] font-mono text-[var(--ink-3)] tabular-nums">
+            {count}
+          </span>
+        )}
+        {sub && (
+          <span className="text-[12px] text-[var(--ink-3)] truncate">
+            · {sub}
+          </span>
+        )}
       </div>
-      {sub && (
-        <span className="text-[12.5px] text-[var(--label-2)] shrink-0 tabular-nums">
-          {sub}
-        </span>
-      )}
+      {right}
     </div>
   );
 }
 
-export function Field({ label, children }: { label: string; children: React.ReactNode }) {
+export function Field({
+  label,
+  hint,
+  required,
+  children,
+}: {
+  label: string;
+  hint?: string;
+  required?: boolean;
+  children: React.ReactNode;
+}) {
   return (
-    <label className="block space-y-1.5">
-      <span className="text-[12.5px] font-medium text-[var(--label)]">{label}</span>
+    <div className="space-y-1.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <label className="text-[12px] font-medium text-[var(--ink-2)]">
+          {label}
+          {required && <span className="text-[var(--crimson)] ml-0.5">*</span>}
+        </label>
+        {hint && <span className="text-[11px] text-[var(--ink-3)]">{hint}</span>}
+      </div>
       {children}
-    </label>
+    </div>
   );
 }
 
 export function ActionOverlay({
+  open,
   show,
-  label = 'Loading…',
+  message,
+  label,
 }: {
-  show: boolean;
+  open?: boolean;
+  show?: boolean;
+  message?: string;
   label?: string;
 }) {
-  if (!show) return null;
-  return (
+  const visible = Boolean(open ?? show);
+  if (!visible) return null;
+  const text = message ?? label ?? 'Working…';
+  const content = (
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center bg-black/35 backdrop-blur-sm"
+      className="fixed inset-0 z-[210] bg-slate-950/35 dark:bg-black/60 backdrop-blur-[4px] flex items-center justify-center p-4"
       role="status"
-      aria-live="polite"
+      aria-live="assertive"
       aria-busy="true"
-      aria-label={label}
     >
-      <div className="animate-sheet-in apple-glass-popover mx-4 w-full max-w-[182px] rounded-[18px] px-6 py-6">
-        <div className="mx-auto w-7 h-7 border-[2.5px] border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
-        <p className="mt-3.5 text-center text-[12.5px] font-medium text-[var(--label)]">
-          {label}
-        </p>
+      <div className="animate-sheet-in rounded-[12px] bg-[var(--surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] px-5 py-4 flex items-center gap-3 max-w-xs w-full">
+        <span
+          aria-hidden="true"
+          className="w-4 h-4 rounded-full border-2 border-[var(--accent)]/25 border-t-[var(--accent)] animate-spin shrink-0"
+        />
+        <span className="text-[13px] font-medium text-[var(--ink)] leading-snug">
+          {text}
+        </span>
       </div>
     </div>
   );
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }
 
 export function HomeSkeleton() {
-  return (
-    <div className="space-y-7" aria-busy="true" aria-label="Loading dashboard">
-      <div className="flex items-end justify-between gap-3">
-        <div className="space-y-2">
-          <div className="h-8 w-44 skeleton-bar rounded-[8px]" />
-          <div className="h-4 w-72 max-w-full skeleton-bar rounded-[6px]" />
-        </div>
-        <div className="h-10 w-28 skeleton-bar rounded-full shrink-0" />
-      </div>
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        {[1, 2, 3, 4].map((i) => (
-          <div key={i} className="apple-card p-5 space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="h-3.5 w-20 skeleton-bar rounded" />
-              <div className="w-8 h-8 skeleton-bar rounded-[8px]" />
-            </div>
-            <div className="h-8 w-16 skeleton-bar rounded-[6px]" />
-            <div className="h-3 w-24 skeleton-bar rounded" />
-          </div>
-        ))}
-      </div>
-      <div className="apple-card p-5 sm:p-6 space-y-4">
-        <div className="h-4 w-36 skeleton-bar rounded" />
-        <div className="flex flex-col sm:flex-row items-center gap-6">
-          <div className="w-24 h-24 rounded-full skeleton-bar shrink-0" />
-          <div className="flex-1 w-full space-y-3">
-            <div className="h-20 w-full skeleton-bar rounded-[10px]" />
-            <div className="h-3 w-2/3 skeleton-bar rounded" />
-          </div>
-        </div>
-      </div>
-      <div className="space-y-3">
-        <div className="h-5 w-40 skeleton-bar rounded" />
-        <div className="grouped-list">
-          {[1, 2, 3, 4].map((i) => (
-            <div key={i} className="apple-row px-5 py-4 flex items-center gap-3.5">
-              <div className="w-9 h-9 rounded-full skeleton-bar shrink-0" />
-              <div className="min-w-0 flex-1 space-y-2">
-                <div className="h-3.5 w-40 max-w-full skeleton-bar rounded" />
-                <div className="h-3 w-56 max-w-full skeleton-bar rounded" />
-              </div>
-              <div className="h-4 w-12 skeleton-bar rounded shrink-0" />
-            </div>
-          ))}
-        </div>
-      </div>
-    </div>
-  );
+  return <MatchedHomeSkeleton />;
 }

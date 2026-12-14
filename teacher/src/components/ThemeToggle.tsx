@@ -1,91 +1,72 @@
 import React from 'react';
+import { Monitor, Moon, Sun } from 'lucide-react';
 import { type ThemeMode, useTheme } from '../lib/theme';
-import { AnimatedThemeIcon } from './ui/AnimatedIcons';
 
-const MODE_LABELS: Record<ThemeMode, string> = {
-  system: 'Auto',
-  light: 'Light',
-  dark: 'Dark',
-};
+const MODES: { id: ThemeMode; label: string; icon: React.ComponentType<{ className?: string }> }[] =
+  [
+    { id: 'system', label: 'System', icon: Monitor },
+    { id: 'light', label: 'Light', icon: Sun },
+    { id: 'dark', label: 'Dark', icon: Moon },
+  ];
 
-export function ThemeToggleButton({ className = '' }: { className?: string }) {
-  const { mode, resolved, cycle } = useTheme();
-  const nextHint =
-    mode === 'system'
-      ? `Theme: Auto (${resolved}). Switch to Light`
-      : mode === 'light'
-        ? 'Theme: Light. Switch to Dark'
-        : 'Theme: Dark. Switch to Auto';
+export function ThemeToggleButton({ compact = false }: { compact?: boolean }) {
+  const { mode, cycle } = useTheme();
+  const current = MODES.find((m) => m.id === mode) ?? MODES[0];
+  const Icon = current.icon;
 
   return (
     <button
       type="button"
-      onClick={() => cycle()}
-      aria-label={nextHint}
-      title={nextHint}
-      className={`h-9 px-3 rounded-full apple-glass inline-flex items-center justify-center gap-1.5 text-[var(--label)] hover:bg-[var(--bg-cell)] transition-[background-color,transform] duration-150 active:scale-[0.96] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${className}`}
+      onClick={cycle}
+      aria-label={`Theme: ${current.label}. Click to cycle`}
+      title={`Theme: ${current.label}`}
+      className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[12px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors cursor-pointer active:scale-[0.97]"
     >
-      <AnimatedThemeIcon mode={mode} className="w-6 h-6 shrink-0 text-[var(--accent-text)]" />
-      <span className="text-[12px] font-medium hidden sm:inline whitespace-nowrap">
-        {MODE_LABELS[mode]}
-      </span>
+      <Icon className="w-3.5 h-3.5 shrink-0" />
+      {!compact && <span>{current.label}</span>}
     </button>
   );
 }
 
 export function ThemeSegmentedControl() {
-  const { mode, resolved, setMode } = useTheme();
-  const options: { id: ThemeMode; label: string }[] = [
-    { id: 'system', label: 'Auto' },
-    { id: 'light', label: 'Light' },
-    { id: 'dark', label: 'Dark' },
-  ];
-  const activeIdx = Math.max(0, options.findIndex((o) => o.id === mode));
+  const { mode, setMode } = useTheme();
+  const activeIdx = Math.max(
+    0,
+    MODES.findIndex((m) => m.id === mode)
+  );
 
   return (
-    <div className="space-y-2.5">
-      <div
-        role="radiogroup"
-        aria-label="Theme preference"
-        className="apple-segmented grid grid-cols-3"
-      >
-        <span
-          aria-hidden="true"
-          className="apple-segmented-thumb"
-          style={{
-            width: 'calc((100% - 6px) / 3)',
-            transform: `translateX(${activeIdx * 100}%)`,
-          }}
-        />
-        {options.map(({ id, label }) => {
-          const active = mode === id;
-          return (
-            <button
-              key={id}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              onClick={() => setMode(id)}
-              className={`relative z-10 flex items-center justify-center gap-1.5 py-2 min-h-9 px-3 rounded-[7px] text-[12.5px] font-medium transition-colors duration-200 whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
-                active
-                  ? 'text-[var(--label)]'
-                  : 'text-[var(--label-2)] hover:text-[var(--label)]'
-              }`}
-            >
-              <AnimatedThemeIcon
-                mode={id}
-                className={`w-6 h-6 shrink-0 ${active ? 'text-[var(--accent-text)]' : ''}`}
-              />
-              <span>{label}</span>
-            </button>
-          );
-        })}
-      </div>
-      <p className="text-[12px] text-[var(--label-2)]">
-        {mode === 'system'
-          ? `Following your device preference (currently ${resolved} mode).`
-          : `Always using ${mode} mode across this browser.`}
-      </p>
+    <div
+      role="radiogroup"
+      aria-label="Appearance theme"
+      className="apple-segmented grid w-full max-w-[300px] grid-cols-3"
+    >
+      <span
+        aria-hidden="true"
+        className="apple-segmented-thumb"
+        style={{
+          width: 'calc((100% - 6px) / 3)',
+          transform: `translateX(${activeIdx * 100}%)`,
+        }}
+      />
+      {MODES.map(({ id, label, icon: Icon }) => {
+        const active = mode === id;
+        return (
+          <button
+            key={id}
+            type="button"
+            role="radio"
+            aria-checked={active}
+            onClick={() => setMode(id)}
+            className={`relative z-10 flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-[6.5px] text-[12.5px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+              active ? 'text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+            }`}
+          >
+            <Icon className="w-3.5 h-3.5 shrink-0" />
+            <span>{label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

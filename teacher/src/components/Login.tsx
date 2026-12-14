@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
+  ArrowRight,
   Building2,
   Eye,
   EyeOff,
@@ -28,7 +29,6 @@ export interface AuthSyncError {
 
 interface LoginProps {
   onAuthenticated: (teacher: TeacherProfile, botUsername?: string, appShortName?: string) => void;
-  /** Profile-sync failure after Firebase sign-in succeeded. */
   syncError?: AuthSyncError | null;
   onRetrySync?: () => void;
 }
@@ -170,51 +170,39 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
             : null;
 
   return (
-    <div className="min-h-dvh bg-[var(--bg-grouped)] flex flex-col items-center justify-center px-4 py-12 relative overflow-hidden">
-      {/* Subtle Apple ambient spotlight behind the card */}
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute -top-40 left-1/2 -translate-x-1/2 w-[476px] h-[266px] rounded-full opacity-45 dark:opacity-25 blur-3xl"
-        style={{
-          background:
-            'radial-gradient(closest-side, rgba(0, 122, 255, 0.22), rgba(0, 122, 255, 0) 75%)',
-        }}
-      />
-
-      <div className="absolute top-5 right-5 z-20">
-        <ThemeToggleButton />
-      </div>
-
-      <div className="animate-rise-in relative z-10 w-full max-w-[291px] rounded-[19px] bg-[var(--bg-cell)] border border-[var(--separator)] shadow-[var(--shadow-md)] overflow-hidden">
-        {/* Brand Header */}
-        <div className="px-7 pt-9 pb-6 text-center">
-          <img
-            src="/icon.svg"
-            alt="PrimeQuiz"
-            className="mx-auto w-14 h-14 rounded-[13px] mb-4 shadow-[var(--shadow-card)] ring-1 ring-black/5 dark:ring-white/10"
-            draggable={false}
-          />
-          <h1 className="text-[17px] font-bold tracking-[-0.03em] text-[var(--label)] leading-tight">
-            Prime<span className="text-[var(--accent-text)]">Quiz</span>
-          </h1>
-          <p className="text-[12.5px] text-[var(--label-2)] mt-1.5">
-            Teacher Studio · Telegram &amp; Web Exams
-          </p>
+    <div className="min-h-dvh bg-[var(--canvas)] flex flex-col justify-between px-4 sm:px-6 py-5">
+      {/* Top Bar */}
+      <header className="w-full max-w-[1120px] mx-auto flex items-center justify-between gap-4">
+        <div className="flex items-center gap-2.5">
+          <img src="/icon.svg" alt="PrimeQuiz" className="w-8 h-8 rounded-[8px]" draggable={false} />
+          <span className="font-[family-name:var(--font-display)] text-[17px] font-bold tracking-[-0.03em] text-[var(--ink)]">
+            PrimeQuiz
+          </span>
         </div>
+        <ThemeToggleButton />
+      </header>
 
-        {/* Sliding Apple Segmented Control */}
-        <div className="px-7">
+      {/* Centered Auth Card */}
+      <main className="w-full max-w-[400px] mx-auto my-auto py-8 animate-rise-in">
+        <div className="studio-panel p-6 sm:p-7 space-y-5">
+          <div className="text-center">
+            <h1 className="font-[family-name:var(--font-display)] text-[22px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
+              {tab === 'login' ? 'Teacher Sign In' : 'Create Account'}
+            </h1>
+          </div>
+
+          {/* Sliding Segmented Switcher */}
           <div
             role="tablist"
             aria-label="Authentication"
-            className="apple-segmented grid grid-cols-2"
+            className="apple-segmented grid w-full grid-cols-2"
           >
             <span
               aria-hidden="true"
               className="apple-segmented-thumb"
               style={{
                 width: 'calc((100% - 6px) / 2)',
-                transform: `translateX(${tab === 'register' ? 100 : 0}%)`,
+                transform: `translate3d(${tab === 'register' ? 100 : 0}%, 0, 0)`,
               }}
             />
             {(
@@ -234,227 +222,227 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                   setErrorMsg('');
                   setNeedsVerification(false);
                 }}
-                className={`relative z-10 min-h-9 py-1.5 rounded-[7px] text-[12.5px] font-medium transition-colors duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
-                  tab === id
-                    ? 'text-[var(--label)]'
-                    : 'text-[var(--label-2)] hover:text-[var(--label)]'
+                className={`relative z-10 h-8 rounded-[6.5px] text-[12.5px] font-medium transition-colors duration-150 cursor-pointer ${
+                  tab === id ? 'text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                 }`}
               >
                 {label}
               </button>
             ))}
           </div>
-        </div>
 
-        <form ref={formRef} onSubmit={handleSubmit} className="p-7 pt-5 space-y-4">
-          {errorMsg && (
-            <div className="rounded-[11px] bg-[#ff3b30]/10 dark:bg-[#ff453a]/15 border border-[#ff3b30]/25 px-3.5 py-3 text-[12.5px] font-medium text-[#d70015] dark:text-[#ff6961] space-y-2.5">
-              <p className="leading-relaxed">{errorMsg}</p>
-              {needsVerification && (
-                <div className="flex flex-wrap gap-2">
-                  <button
-                    type="button"
-                    disabled={sendingVerification}
-                    onClick={() => void handleSendVerification()}
-                    className="rounded-full bg-[var(--accent-fill)] hover:brightness-105 text-white font-medium text-[12px] px-3.5 py-1.5 disabled:opacity-50 cursor-pointer"
-                  >
-                    {sendingVerification
-                      ? 'Sending…'
-                      : verificationSent
-                        ? 'Resend verification email'
-                        : 'Send verification email'}
-                  </button>
+          <form ref={formRef} onSubmit={handleSubmit} className="space-y-3.5">
+            {errorMsg && (
+              <div className="rounded-[10px] bg-[var(--crimson-tint)] border border-[var(--crimson)]/25 px-3.5 py-2.5 text-[12.5px] font-medium text-[var(--crimson)] space-y-2">
+                <p className="leading-relaxed">{errorMsg}</p>
+                {needsVerification && (
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      disabled={sendingVerification}
+                      onClick={() => void handleSendVerification()}
+                      className="rounded-[7px] bg-[var(--accent-fill)] text-white font-medium text-[12px] px-3 py-1.5 disabled:opacity-50 cursor-pointer"
+                    >
+                      {sendingVerification
+                        ? 'Sending…'
+                        : verificationSent
+                          ? 'Resend verification email'
+                          : 'Send verification email'}
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleRetrySync()}
+                      className="rounded-[7px] bg-[var(--accent-tint)] text-[var(--accent-text)] font-medium text-[12px] px-3 py-1.5 disabled:opacity-50 cursor-pointer"
+                    >
+                      I&apos;ve verified — continue
+                    </button>
+                  </div>
+                )}
+                {verificationSent && needsVerification && (
+                  <p className="text-[11.5px] text-[var(--ink-2)]">
+                    Check your inbox (and spam folder) for the verification link.
+                  </p>
+                )}
+                {!needsVerification && syncError && (
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void handleRetrySync()}
-                    className="rounded-full bg-[var(--accent-tint)] text-[var(--accent-text)] font-medium text-[12px] px-3.5 py-1.5 disabled:opacity-50 cursor-pointer"
+                    className="rounded-[7px] bg-[var(--accent-fill)] text-white font-medium text-[12px] px-3 py-1.5 disabled:opacity-50 cursor-pointer"
                   >
-                    I&apos;ve verified — continue
+                    Try again
                   </button>
-                </div>
-              )}
-              {verificationSent && needsVerification && (
-                <p className="text-[12px] text-[var(--label-2)]">
-                  Check your inbox (and spam folder) for the verification link.
-                </p>
-              )}
-              {!needsVerification && syncError && (
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleRetrySync()}
-                  className="rounded-full bg-[var(--accent-fill)] hover:brightness-105 text-white font-medium text-[12px] px-3.5 py-1.5 disabled:opacity-50 cursor-pointer"
-                >
-                  Try again
-                </button>
-              )}
-            </div>
-          )}
-
-          {tab === 'register' && (
-            <>
-              <div>
-                <label
-                  htmlFor="login-name"
-                  className="block text-[12.5px] font-medium text-[var(--label)] mb-1.5"
-                >
-                  Full name
-                </label>
-                <div className={inpIconWrap}>
-                  <User className="w-7 h-7 text-[var(--label-2)] shrink-0" />
-                  <input
-                    id="login-name"
-                    type="text"
-                    required
-                    autoComplete="name"
-                    placeholder="Dr. Ananya Sharma"
-                    value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    className={inpBare}
-                  />
-                </div>
+                )}
               </div>
+            )}
 
-              <div>
-                <label
-                  htmlFor="login-institute"
-                  className="block text-[12.5px] font-medium text-[var(--label)] mb-1.5"
-                >
-                  Institute / Coaching <span className="text-[var(--label-2)] font-normal">(optional)</span>
-                </label>
-                <div className={inpIconWrap}>
-                  <Building2 className="w-7 h-7 text-[var(--label-2)] shrink-0" />
-                  <input
-                    id="login-institute"
-                    type="text"
-                    placeholder="Prime Physics Academy"
-                    value={institute}
-                    onChange={(e) => setInstitute(e.target.value)}
-                    className={inpBare}
-                  />
+            {tab === 'register' && (
+              <>
+                <div>
+                  <label
+                    htmlFor="login-name"
+                    className="block text-[12px] font-medium text-[var(--ink-2)] mb-1"
+                  >
+                    Full name
+                  </label>
+                  <div className={inpIconWrap}>
+                    <User className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" />
+                    <input
+                      id="login-name"
+                      type="text"
+                      required
+                      autoComplete="name"
+                      placeholder="Full name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className={inpBare}
+                    />
+                  </div>
                 </div>
-              </div>
-            </>
-          )}
 
-          <div>
-            <label
-              htmlFor="login-email"
-              className="block text-[12.5px] font-medium text-[var(--label)] mb-1.5"
-            >
-              Email
-            </label>
-            <div className={inpIconWrap}>
-              <Mail className="w-7 h-7 text-[var(--label-2)] shrink-0" />
-              <input
-                id="login-email"
-                type="email"
-                required
-                autoComplete="email"
-                placeholder="teacher@institute.edu"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                className={inpBare}
-              />
-            </div>
-          </div>
+                <div>
+                  <label
+                    htmlFor="login-institute"
+                    className="block text-[12px] font-medium text-[var(--ink-2)] mb-1"
+                  >
+                    Institute <span className="text-[var(--ink-3)] font-normal">(optional)</span>
+                  </label>
+                  <div className={inpIconWrap}>
+                    <Building2 className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" />
+                    <input
+                      id="login-institute"
+                      type="text"
+                      placeholder="Institute name"
+                      value={institute}
+                      onChange={(e) => setInstitute(e.target.value)}
+                      className={inpBare}
+                    />
+                  </div>
+                </div>
+              </>
+            )}
 
-          <div>
-            <div className="flex items-center justify-between mb-1.5">
-              <label
-                htmlFor="login-password"
-                className="text-[12.5px] font-medium text-[var(--label)]"
-              >
-                Password
-              </label>
-              {tab === 'login' && (
-                <Link
-                  to="/auth-recovery"
-                  className="text-[12px] font-medium text-[var(--accent-text)] hover:underline"
-                >
-                  Forgot password?
-                </Link>
-              )}
-            </div>
-            <div className={inpIconWrap}>
-              <Lock className="w-7 h-7 text-[var(--label-2)] shrink-0" />
-              <input
-                id="login-password"
-                type={showPw ? 'text' : 'password'}
-                required
-                autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className={inpBare}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPw((s) => !s)}
-                className="text-[var(--label-2)] hover:text-[var(--label)] p-1 rounded-full transition-colors cursor-pointer"
-                aria-label={showPw ? 'Hide password' : 'Show password'}
-              >
-                {showPw ? <EyeOff className="w-7 h-7" /> : <Eye className="w-7 h-7" />}
-              </button>
-            </div>
-          </div>
-
-          {tab === 'register' && (
             <div>
               <label
-                htmlFor="login-confirm-password"
-                className="block text-[12.5px] font-medium text-[var(--label)] mb-1.5"
+                htmlFor="login-email"
+                className="block text-[12px] font-medium text-[var(--ink-2)] mb-1"
               >
-                Confirm password
+                Email
               </label>
               <div className={inpIconWrap}>
-                <Lock className="w-7 h-7 text-[var(--label-2)] shrink-0" />
+                <Mail className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" />
                 <input
-                  id="login-confirm-password"
-                  type={showPw ? 'text' : 'password'}
+                  id="login-email"
+                  type="email"
                   required
-                  autoComplete="new-password"
-                  placeholder="••••••••"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  autoComplete="email"
+                  placeholder="teacher@institute.edu"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
                   className={inpBare}
                 />
               </div>
             </div>
-          )}
 
-          <AsyncButton
-            type="submit"
-            status={submit.status}
-            disabledReason={submitDisabledReason}
-            onDisabledTap={(reason) => {
-              toastInfo(reason);
-              shake();
-            }}
-            loadingLabel={tab === 'login' ? 'Signing in…' : 'Creating account…'}
-            successLabel={tab === 'login' ? 'Signed in' : 'Account created'}
-            errorLabel={tab === 'login' ? 'Sign in' : 'Create account'}
-            className="w-full mt-2 min-h-[36px] inline-flex items-center justify-center gap-2 rounded-full bg-[var(--accent-fill)] hover:brightness-[1.06] text-white font-semibold text-[12.5px] py-2.5 shadow-[0_2px_8px_rgba(0,113,236,0.22)] transition-[filter,transform] duration-150 active:scale-[0.98] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-cell)]"
-          >
-            {tab === 'login' ? 'Sign in' : 'Create account'}
-          </AsyncButton>
-        </form>
-      </div>
+            <div>
+              <div className="flex items-center justify-between mb-1">
+                <label
+                  htmlFor="login-password"
+                  className="text-[12px] font-medium text-[var(--ink-2)]"
+                >
+                  Password
+                </label>
+                {tab === 'login' && (
+                  <Link
+                    to="/auth-recovery"
+                    className="text-[12px] font-medium text-[var(--accent-text)] hover:underline"
+                  >
+                    Forgot password?
+                  </Link>
+                )}
+              </div>
+              <div className={inpIconWrap}>
+                <Lock className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" />
+                <input
+                  id="login-password"
+                  type={showPw ? 'text' : 'password'}
+                  required
+                  autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={inpBare}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPw((s) => !s)}
+                  className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
+                  aria-label={showPw ? 'Hide password' : 'Show password'}
+                >
+                  {showPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                </button>
+              </div>
+            </div>
 
-      <div className="relative z-10 mt-7 flex items-center gap-2.5 text-[12px] text-[var(--label-2)]">
-        <Link to="/privacy" className="hover:text-[var(--label)] transition-colors">
-          Privacy Policy
+            {tab === 'register' && (
+              <div>
+                <label
+                  htmlFor="login-confirm-password"
+                  className="block text-[12px] font-medium text-[var(--ink-2)] mb-1"
+                >
+                  Confirm password
+                </label>
+                <div className={inpIconWrap}>
+                  <Lock className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" />
+                  <input
+                    id="login-confirm-password"
+                    type={showPw ? 'text' : 'password'}
+                    required
+                    autoComplete="new-password"
+                    placeholder="••••••••"
+                    value={confirmPassword}
+                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    className={inpBare}
+                  />
+                </div>
+              </div>
+            )}
+
+            <AsyncButton
+              type="submit"
+              status={submit.status}
+              disabledReason={submitDisabledReason}
+              onDisabledTap={(reason) => {
+                toastInfo(reason);
+                shake();
+              }}
+              loadingLabel={tab === 'login' ? 'Signing in…' : 'Creating account…'}
+              successLabel={tab === 'login' ? 'Signed in' : 'Account created'}
+              errorLabel={tab === 'login' ? 'Sign in' : 'Create account'}
+              className="w-full mt-1 h-[38px] inline-flex items-center justify-center gap-2 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white font-semibold text-[13.5px] shadow-[0_2px_6px_rgba(37,99,235,0.25)] transition-[background-color,transform] duration-150 active:scale-[0.985] cursor-pointer"
+            >
+              <span>{tab === 'login' ? 'Sign in' : 'Create account'}</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </AsyncButton>
+          </form>
+        </div>
+      </main>
+
+      {/* Footer Links */}
+      <footer className="flex items-center justify-center gap-2.5 text-[12px] text-[var(--ink-3)]">
+        <Link to="/privacy" className="hover:text-[var(--ink)] transition-colors">
+          Privacy
         </Link>
-        <span aria-hidden="true" className="opacity-40">·</span>
-        <Link to="/terms" className="hover:text-[var(--label)] transition-colors">
-          Terms of Service
+        <span aria-hidden="true">·</span>
+        <Link to="/terms" className="hover:text-[var(--ink)] transition-colors">
+          Terms
         </Link>
-        <span aria-hidden="true" className="opacity-40">·</span>
-        <Link to="/contact" className="hover:text-[var(--label)] transition-colors">
+        <span aria-hidden="true">·</span>
+        <Link to="/contact" className="hover:text-[var(--ink)] transition-colors">
           Contact
         </Link>
-      </div>
+      </footer>
     </div>
   );
 }

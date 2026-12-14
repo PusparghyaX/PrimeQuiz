@@ -1,145 +1,80 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Copy, Plus } from 'lucide-react';
-import { toastInfo } from '../../lib/notify';
-
-/**
- * Apple-calibrated micro-interactions for the teacher portal.
- * Transform/opacity/stroke only, spring-damped, respecting prefers-reduced-motion.
- */
-
-/* ------------------------------------------------------------------ */
-/* AsyncButton: idle -> spinner -> check morph (or error)              */
-/* ------------------------------------------------------------------ */
+import { Check, Copy, Plus } from 'lucide-react';
+import { btnP } from '../../styles/ui';
 
 export type AsyncStatus = 'idle' | 'loading' | 'success' | 'error';
 
-export function useAsyncStatus(resetMs = 1600) {
-  const [status, setStatus] = useState<AsyncStatus>('idle');
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+export function useAsyncStatus(initial: AsyncStatus = 'idle') {
+  const [status, setStatus] = useState<AsyncStatus>(initial);
+  const timerRef = useRef<number | null>(null);
 
-  const clearTimer = useCallback(() => {
-    if (timerRef.current) {
-      clearTimeout(timerRef.current);
+  const setTransient = useCallback((next: AsyncStatus, ms = 1800) => {
+    if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    setStatus(next);
+    timerRef.current = window.setTimeout(() => {
+      setStatus('idle');
       timerRef.current = null;
-    }
+    }, ms);
   }, []);
 
-  const setTransient = useCallback(
-    (next: AsyncStatus) => {
-      clearTimer();
-      setStatus(next);
-      if (next === 'success' || next === 'error') {
-        timerRef.current = setTimeout(() => setStatus('idle'), resetMs);
-      }
-    },
-    [clearTimer, resetMs]
-  );
+  useEffect(() => {
+    return () => {
+      if (timerRef.current !== null) window.clearTimeout(timerRef.current);
+    };
+  }, []);
 
-  const setPersistent = useCallback(
-    (next: AsyncStatus) => {
-      clearTimer();
-      setStatus(next);
-    },
-    [clearTimer]
-  );
-
-  useEffect(() => clearTimer, [clearTimer]);
-
-  return { status, setStatus: setPersistent, setTransient };
+  return { status, setStatus, setTransient };
 }
 
-function StatusIcon({ status, idleIcon }: { status: AsyncStatus; idleIcon?: React.ReactNode }) {
-  if (status === 'loading') {
-    return (
-      <span
-        aria-hidden="true"
-        className="w-6 h-6 shrink-0 rounded-full border-2 border-current/30 border-t-current animate-spin"
-      />
-    );
-  }
-  if (status === 'success') {
-    return (
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={3}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        className="w-7 h-7 shrink-0 pq-pop"
-      >
-        <path d="M20 6 9 17l-5-5" className="pq-check-path" />
-      </svg>
-    );
-  }
-  if (status === 'error') {
-    return (
-      <svg
-        aria-hidden="true"
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={3}
-        strokeLinecap="round"
-        className="w-7 h-7 shrink-0 pq-pop"
-      >
-        <path d="M18 6 6 18M6 6l12 12" className="pq-check-path" />
-      </svg>
-    );
-  }
-  return idleIcon ? <>{idleIcon}</> : null;
-}
-
-export interface AsyncButtonProps {
-  status: AsyncStatus;
-  children: React.ReactNode;
-  loadingLabel?: React.ReactNode;
-  successLabel?: React.ReactNode;
-  errorLabel?: React.ReactNode;
-  idleIcon?: React.ReactNode;
-  type?: 'button' | 'submit';
-  className?: string;
-  onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
-  disabledReason?: string | null;
-  onDisabledTap?: (reason: string) => void;
-  ariaLabel?: string;
+export function useShake<T extends HTMLElement = HTMLDivElement>() {
+  const ref = useRef<T | null>(null);
+  const shake = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.classList.remove('animate-shake');
+    void el.offsetWidth;
+    el.classList.add('animate-shake');
+  }, []);
+  return { ref, shake, trigger: shake };
 }
 
 export function AsyncButton({
-  status,
-  children,
+  status = 'idle',
+  busy,
+  busyText,
   loadingLabel,
   successLabel,
   errorLabel,
   idleIcon,
-  type = 'button',
-  className = '',
-  onClick,
   disabledReason,
   onDisabledTap,
-  ariaLabel,
-}: AsyncButtonProps) {
-  const busy = status === 'loading';
-  const explained = Boolean(disabledReason) && !busy && status === 'idle';
-  const label =
-    status === 'loading'
-      ? (loadingLabel ?? children)
-      : status === 'success'
-        ? (successLabel ?? children)
-        : status === 'error'
-          ? (errorLabel ?? children)
-          : children;
+  onClick,
+  children,
+  className = '',
+  disabled,
+  type = 'button',
+  ...rest
+}: React.ButtonHTMLAttributes<HTMLButtonElement> & {
+  status?: AsyncStatus;
+  busy?: boolean;
+  busyText?: string;
+  loadingLabel?: string;
+  successLabel?: string;
+  errorLabel?: string;
+  idleIcon?: React.ReactNode;
+  disabledReason?: string | null;
+  onDisabledTap?: (reason: string) => void;
+}) {
+  const isLoading = busy || status === 'loading';
+  const isSuccess = status === 'success';
+  const isError = status === 'error';
+  const isSoftDisabled = Boolean(disabledReason) && !isLoading;
+  const hardDisabled = Boolean(disabled) || isLoading;
 
   const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (busy || status === 'success') {
+    if (isSoftDisabled && disabledReason) {
       e.preventDefault();
-      return;
-    }
-    if (explained && disabledReason) {
-      e.preventDefault();
-      if (onDisabledTap) onDisabledTap(disabledReason);
-      else toastInfo(disabledReason);
+      onDisabledTap?.(disabledReason);
       return;
     }
     onClick?.(e);
@@ -147,346 +82,269 @@ export function AsyncButton({
 
   return (
     <button
+      {...rest}
       type={type}
+      disabled={hardDisabled || (isSoftDisabled && !onDisabledTap)}
+      aria-disabled={hardDisabled || isSoftDisabled || undefined}
+      aria-busy={isLoading || undefined}
+      title={disabledReason || rest.title}
       onClick={handleClick}
-      aria-disabled={busy || explained || undefined}
-      aria-busy={busy || undefined}
-      aria-label={ariaLabel}
-      title={explained ? disabledReason ?? undefined : undefined}
-      className={`${className} ${
-        status === 'success' ? 'pq-btn-success' : status === 'error' ? 'pq-btn-error pq-shake-sm' : ''
-      } ${explained ? 'opacity-50 cursor-not-allowed' : ''} ${busy ? 'cursor-wait' : ''}`}
+      className={`${className} ${isSoftDisabled ? 'opacity-55' : ''}`}
     >
-      <StatusIcon status={status} idleIcon={idleIcon} />
-      <span key={status} className="pq-label-in">
-        {label}
-      </span>
+      {isLoading ? (
+        <>
+          <span
+            aria-hidden="true"
+            className="w-3.5 h-3.5 rounded-full border-2 border-current/25 border-t-current animate-spin shrink-0"
+          />
+          <span>{loadingLabel || busyText || 'Working…'}</span>
+        </>
+      ) : isSuccess && successLabel ? (
+        <>
+          <Check className="w-3.5 h-3.5 shrink-0" />
+          <span>{successLabel}</span>
+        </>
+      ) : isError && errorLabel ? (
+        <span>{errorLabel}</span>
+      ) : (
+        <>
+          {idleIcon}
+          {children}
+        </>
+      )}
     </button>
   );
-}
-
-/* ------------------------------------------------------------------ */
-/* Shake on error                                                      */
-/* ------------------------------------------------------------------ */
-
-export function useShake<T extends HTMLElement = HTMLFormElement>() {
-  const ref = useRef<T | null>(null);
-  const shake = useCallback(() => {
-    const el = ref.current;
-    if (!el) return;
-    el.classList.remove('pq-shake');
-    void el.offsetWidth;
-    el.classList.add('pq-shake');
-    el.addEventListener('animationend', () => el.classList.remove('pq-shake'), { once: true });
-  }, []);
-  return { ref, shake };
-}
-
-/* ------------------------------------------------------------------ */
-/* Hold-to-fill destructive confirm                                    */
-/* ------------------------------------------------------------------ */
-
-export interface HoldToConfirmButtonProps {
-  label: string;
-  onConfirm: () => void;
-  className?: string;
-  holdMs?: number;
-  autoFocus?: boolean;
-}
-
-export function HoldToConfirmButton({
-  label,
-  onConfirm,
-  className = '',
-  holdMs = 900,
-  autoFocus,
-}: HoldToConfirmButtonProps) {
-  const [holding, setHolding] = useState(false);
-  const [armed, setArmed] = useState(false);
-  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const armTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const confirmedRef = useRef(false);
-
-  const clearTimers = () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    if (armTimerRef.current) clearTimeout(armTimerRef.current);
-    timerRef.current = null;
-    armTimerRef.current = null;
-  };
-
-  useEffect(() => clearTimers, []);
-
-  const confirm = useCallback(() => {
-    if (confirmedRef.current) return;
-    confirmedRef.current = true;
-    clearTimers();
-    setHolding(false);
-    onConfirm();
-  }, [onConfirm]);
-
-  const startHold = () => {
-    if (confirmedRef.current || timerRef.current) return;
-    setHolding(true);
-    timerRef.current = setTimeout(confirm, holdMs);
-  };
-
-  const cancelHold = () => {
-    if (timerRef.current) clearTimeout(timerRef.current);
-    timerRef.current = null;
-    setHolding(false);
-  };
-
-  const armFallback = () => {
-    setArmed(true);
-    if (armTimerRef.current) clearTimeout(armTimerRef.current);
-    armTimerRef.current = setTimeout(() => setArmed(false), 4000);
-  };
-
-  return (
-    <button
-      type="button"
-      autoFocus={autoFocus}
-      aria-label={
-        armed
-          ? `${label} — press Enter or Space again to confirm`
-          : `${label} — press and hold to confirm`
-      }
-      className={`relative overflow-hidden select-none touch-none ${className}`}
-      onPointerDown={(e) => {
-        if (e.button !== undefined && e.button !== 0) return;
-        e.currentTarget.setPointerCapture?.(e.pointerId);
-        startHold();
-      }}
-      onPointerUp={cancelHold}
-      onPointerCancel={cancelHold}
-      onPointerLeave={cancelHold}
-      onContextMenu={(e) => e.preventDefault()}
-      onClick={(e) => e.preventDefault()}
-      onKeyDown={(e) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        e.preventDefault();
-        if (e.repeat) return;
-        if (armed) {
-          confirm();
-          return;
-        }
-        startHold();
-      }}
-      onKeyUp={(e) => {
-        if (e.key !== 'Enter' && e.key !== ' ') return;
-        e.preventDefault();
-        if (confirmedRef.current) return;
-        const wasHolding = Boolean(timerRef.current);
-        cancelHold();
-        if (wasHolding && !armed) armFallback();
-      }}
-      onBlur={() => {
-        cancelHold();
-        setArmed(false);
-      }}
-    >
-      <span
-        aria-hidden="true"
-        className="pq-hold-fill absolute inset-0 origin-left bg-black/25"
-        style={{
-          transform: holding ? 'scaleX(1)' : 'scaleX(0)',
-          transitionDuration: holding ? `${holdMs}ms` : '180ms',
-          ['--pq-hold-ms' as string]: holding ? `${holdMs}ms` : '180ms',
-        }}
-      />
-      <span className="relative z-10">
-        {armed ? 'Press again to confirm' : holding ? 'Keep holding…' : label}
-      </span>
-    </button>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Copied feedback                                                     */
-/* ------------------------------------------------------------------ */
-
-export interface CopyButtonProps {
-  copied: boolean;
-  label: string;
-  copiedLabel?: string;
-  className?: string;
-  onClick: () => void;
-  disabledReason?: string | null;
 }
 
 export function CopyButton({
-  copied,
-  label,
+  copied = false,
+  text,
+  label = 'Copy',
   copiedLabel = 'Copied',
-  className = '',
-  onClick,
   disabledReason,
-}: CopyButtonProps) {
-  const explained = Boolean(disabledReason);
+  onClick,
+  onCopied,
+  className = '',
+}: {
+  copied?: boolean;
+  text?: string;
+  label?: string;
+  copiedLabel?: string;
+  disabledReason?: string | null;
+  onClick?: () => void;
+  onCopied?: () => void;
+  className?: string;
+}) {
+  const [localCopied, setLocalCopied] = useState(false);
+  const isCopied = copied || localCopied;
+
+  const handleClick = async () => {
+    if (disabledReason) return;
+    if (onClick) {
+      onClick();
+      return;
+    }
+    if (text) {
+      try {
+        await navigator.clipboard.writeText(text);
+        setLocalCopied(true);
+        onCopied?.();
+        window.setTimeout(() => setLocalCopied(false), 1800);
+      } catch {
+        // Ignore
+      }
+    }
+  };
+
   return (
     <button
       type="button"
-      aria-disabled={explained || undefined}
-      aria-live="polite"
-      title={explained ? disabledReason ?? undefined : undefined}
-      className={`${className} ${explained ? 'opacity-50 cursor-not-allowed' : ''}`}
-      onClick={() => {
-        if (explained && disabledReason) {
-          toastInfo(disabledReason);
-          return;
-        }
-        onClick();
-      }}
+      disabled={Boolean(disabledReason)}
+      title={disabledReason || undefined}
+      onClick={() => void handleClick()}
+      className={`inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-[8px] text-[12.5px] font-medium border transition-colors cursor-pointer active:scale-[0.98] whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${
+        isCopied
+          ? 'bg-[var(--emerald-tint)] border-[var(--emerald)]/30 text-[var(--emerald)]'
+          : 'bg-[var(--surface)] border-[var(--border-strong)] text-[var(--ink)] hover:bg-[var(--surface-hover)]'
+      } ${className}`}
     >
-      {copied ? (
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={3}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          className="w-6 h-6 shrink-0 pq-pop text-[#1d8338] dark:text-[#30d158]"
-        >
-          <path d="M20 6 9 17l-5-5" className="pq-check-path" />
-        </svg>
-      ) : (
-        <Copy className="w-6 h-6 shrink-0" />
-      )}
-      <span key={copied ? 'copied' : 'idle'} className="pq-label-in">
-        {copied ? copiedLabel : label}
-      </span>
+      {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+      <span>{isCopied ? copiedLabel : label}</span>
     </button>
   );
-}
-
-/* ------------------------------------------------------------------ */
-/* Bouncy switch (Authentic iOS toggle)                                */
-/* ------------------------------------------------------------------ */
-
-export interface BouncySwitchProps {
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-  label: React.ReactNode;
-  description?: React.ReactNode;
-  className?: string;
-  disabled?: boolean;
 }
 
 export function BouncySwitch({
   checked,
   onChange,
+  disabled,
+  ariaLabel,
   label,
   description,
-  className = '',
-  disabled,
-}: BouncySwitchProps) {
-  return (
-    <label
-      className={`flex items-center justify-between gap-4 cursor-pointer ${
-        disabled ? 'opacity-50 cursor-not-allowed' : ''
-      } ${className}`}
+  className,
+}: {
+  checked: boolean;
+  onChange: (next: boolean) => void;
+  disabled?: boolean;
+  ariaLabel?: string;
+  label?: React.ReactNode;
+  description?: React.ReactNode;
+  className?: string;
+}) {
+  const switchBtn = (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel || (typeof label === 'string' ? label : undefined)}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="pq-switch shrink-0"
     >
-      <span className="min-w-0">
-        <span className="block text-[12.5px] font-medium text-[var(--label)]">
-          {label}
-        </span>
-        {description && (
-          <span className="block text-[12px] text-[var(--label-2)] mt-0.5 leading-snug">
-            {description}
-          </span>
-        )}
-      </span>
-      <span className="pq-switch shrink-0">
-        <input
-          type="checkbox"
-          checked={checked}
-          disabled={disabled}
-          onChange={(e) => onChange(e.target.checked)}
-        />
-        <span aria-hidden="true" className="pq-switch-track">
-          <span className="pq-switch-thumb" />
-        </span>
-      </span>
-    </label>
+      <span className="pq-switch-thumb" />
+    </button>
+  );
+
+  if (label !== undefined) {
+    return (
+      <div
+        className={`flex items-center justify-between gap-3 ${className ?? ''}`}
+      >
+        <div className="min-w-0 flex-1">
+          <div className="text-[13px] font-medium text-[var(--ink)] leading-snug">
+            {label}
+          </div>
+          {description && (
+            <div className="text-[11.5px] text-[var(--ink-3)] mt-0.5 leading-snug">
+              {description}
+            </div>
+          )}
+        </div>
+        {switchBtn}
+      </div>
+    );
+  }
+
+  return switchBtn;
+}
+
+export function HoldToConfirmButton({
+  label = 'Delete',
+  onConfirm,
+  durationMs = 750,
+  className = '',
+}: {
+  label?: string;
+  onConfirm: () => void;
+  durationMs?: number;
+  className?: string;
+}) {
+  const [holding, setHolding] = useState(false);
+  const timerRef = useRef<number | null>(null);
+
+  const cancel = () => {
+    setHolding(false);
+    if (timerRef.current !== null) {
+      window.clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+  };
+
+  const start = () => {
+    cancel();
+    setHolding(true);
+    timerRef.current = window.setTimeout(() => {
+      setHolding(false);
+      timerRef.current = null;
+      onConfirm();
+    }, durationMs);
+  };
+
+  useEffect(() => cancel, []);
+
+  return (
+    <button
+      type="button"
+      onPointerDown={start}
+      onPointerUp={cancel}
+      onPointerLeave={cancel}
+      onPointerCancel={cancel}
+      onKeyDown={(e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && !holding) start();
+      }}
+      onKeyUp={cancel}
+      className={`relative overflow-hidden select-none ${className}`}
+    >
+      <span
+        aria-hidden="true"
+        className="absolute inset-0 bg-black/20 origin-left"
+        style={{
+          transform: holding ? 'scaleX(1)' : 'scaleX(0)',
+          transition: holding ? `transform ${durationMs}ms linear` : 'transform 120ms ease-out',
+        }}
+      />
+      <span className="relative z-10">{holding ? 'Hold…' : label}</span>
+    </button>
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* Plus menu (Apple Prominent CTA + Liquid Glass popover)              */
-/* ------------------------------------------------------------------ */
-
-export interface PlusMenuItem {
-  label: string;
-  icon?: React.ReactNode;
-  onClick: () => void;
-}
-
 export function PlusMenu({
+  label = 'New',
   items,
-  label = 'Create',
-  className = '',
 }: {
-  items: PlusMenuItem[];
   label?: string;
-  className?: string;
+  items: Array<{ label: string; icon?: React.ReactNode; onClick: () => void }>;
 }) {
   const [open, setOpen] = useState(false);
-  const rootRef = useRef<HTMLDivElement | null>(null);
+  const ref = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
+    const onDoc = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    };
+    const onEsc = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
     };
-    const onPointer = (e: PointerEvent) => {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onPointer);
+    document.addEventListener('mousedown', onDoc);
+    document.addEventListener('keydown', onEsc);
     return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onPointer);
+      document.removeEventListener('mousedown', onDoc);
+      document.removeEventListener('keydown', onEsc);
     };
   }, [open]);
 
   return (
-    <div ref={rootRef} className={`relative ${className}`}>
+    <div ref={ref} className="relative shrink-0">
       <button
         type="button"
+        onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center justify-center gap-1.5 rounded-full font-medium text-[12.5px] min-h-[36px] md:min-h-[36px] whitespace-nowrap bg-[var(--accent-fill)] text-white hover:brightness-[1.06] px-4 py-2 shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition-[transform,filter] duration-150 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-grouped)]"
+        className={btnP}
       >
-        <Plus
-          className="w-7 h-7 pq-plus-icon"
-          strokeWidth={2.25}
-          style={{ transform: open ? 'rotate(45deg)' : 'rotate(0deg)' }}
-        />
-        {label}
+        <Plus className="w-3.5 h-3.5 stroke-[2.3]" />
+        <span>{label}</span>
       </button>
+
       {open && (
         <div
           role="menu"
-          aria-label={label}
-          className="animate-pop-in apple-glass-popover absolute right-0 top-full mt-2 z-30 w-48 rounded-[13px] p-1.5"
+          className="animate-pop-in absolute right-0 mt-1.5 w-44 rounded-[10px] studio-popover p-1 z-40"
         >
-          {items.map((item, i) => (
+          {items.map((item) => (
             <button
               key={item.label}
               type="button"
               role="menuitem"
-              style={{ animationDelay: `${i * 40}ms` }}
-              className="pq-plus-item w-full flex items-center gap-2.5 rounded-[9px] px-3 py-2.5 min-h-10 text-left text-[12.5px] font-medium text-[var(--label)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent-text)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               onClick={() => {
                 setOpen(false);
                 item.onClick();
               }}
+              className="w-full flex items-center gap-2 h-8 px-2.5 rounded-[7px] text-[12.5px] font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
             >
-              <span className="text-[var(--accent-text)]">{item.icon}</span>
-              {item.label}
+              {item.icon && <span className="text-[var(--ink-3)]">{item.icon}</span>}
+              <span>{item.label}</span>
             </button>
           ))}
         </div>

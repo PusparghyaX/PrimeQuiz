@@ -1,103 +1,254 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import type { ScoreBucket } from '../../lib/analytics';
 
-/**
- * Smooth Apple-calibrated numeric counter (fast 360ms ease-out, skips animation
- * under prefers-reduced-motion or when value is 0).
- */
+/** Smooth number counter with tabular numerals */
 export function AnimatedCounter({
   value,
   suffix = '',
   className = '',
+  duration = 420,
 }: {
   value: number;
   suffix?: string;
   className?: string;
+  duration?: number;
 }) {
-  const target = Number.isFinite(value) ? value : 0;
-  const [display, setDisplay] = useState(target);
-  const prevRef = useRef(target);
+  const [display, setDisplay] = useState(value);
 
   useEffect(() => {
-    const startVal = prevRef.current;
-    prevRef.current = target;
-    if (startVal === target) {
-      setDisplay(target);
-      return;
-    }
-    const reduced =
+    const startVal = display;
+    const endVal = value;
+    if (startVal === endVal) return;
+
+    const prefersReduced =
       typeof window !== 'undefined' &&
       window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (reduced) {
-      setDisplay(target);
+    if (prefersReduced) {
+      setDisplay(endVal);
       return;
     }
 
-    const duration = 360;
     const startTime = performance.now();
-    let raf = 0;
+    let frameId = 0;
 
     const tick = (now: number) => {
-      const t = Math.min(1, (now - startTime) / duration);
-      // Cubic ease-out
-      const eased = 1 - Math.pow(1 - t, 3);
-      const next = Math.round(startVal + (target - startVal) * eased);
-      setDisplay(next);
-      if (t < 1) {
-        raf = requestAnimationFrame(tick);
+      const elapsed = now - startTime;
+      const progress = Math.min(1, elapsed / duration);
+      const eased = 1 - Math.pow(1 - progress, 3);
+      const current = Math.round(startVal + (endVal - startVal) * eased);
+      setDisplay(current);
+      if (progress < 1) {
+        frameId = requestAnimationFrame(tick);
       }
     };
 
-    raf = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(raf);
-  }, [target]);
+    frameId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frameId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
 
   return (
     <span className={`tabular-nums ${className}`}>
-      {display}
+      {display.toLocaleString()}
       {suffix}
     </span>
   );
 }
 
-/**
- * Apple Activity / Health-inspired radial ring gauge with smooth stroke animation.
- */
-export function RadialGauge({
-  percentage,
-  size = 104,
-  strokeWidth = 9,
-  label = 'Avg score',
+/** Interactive Multi-Segment Performance Pie / Donut Chart */
+export function PerformancePieChart({
+  buckets,
+  avgPercentage,
+  size = 136,
+  strokeWidth = 18,
 }: {
-  percentage: number;
+  buckets: ScoreBucket[];
+  avgPercentage: number;
+  size?: number;
+  strokeWidth?: number;
+}) {
+  const [activeIdx, setActiveIdx] = useState<number | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setMounted(true));
+    return () => cancelAnimationFrame(raf);
+  }, []);
+
+  const colors = ['#dc2626', '#f59e0b', '#38bdf8', '#2563eb', '#10b981'];
+  const total = buckets.reduce((s, b) => s + b.count, 0);
+  const radius = (size - strokeWidth) / 2;
+  const circumference = 2 * Math.PI * radius;
+
+  // Build cumulative slice offsets
+  const slices = buckets.reduce<
+    Array<{
+      idx: number;
+      label: string;
+      count: number;
+      pct: number;
+      color: string;
+      dashLength: number;
+      dashOffset: number;
+    }>
+  >((acc, bucket, idx) => {
+    const pct = total > 0 ? (bucket.count / total) * 100 : 0;
+    const prevUsed = acc.reduce((sum, item) => sum + item.dashLength, 0);
+    const dashLength = total > 0 ? (bucket.count / total) * circumference : 0;
+    acc.push({
+      idx,
+      label: bucket.label,
+      count: bucket.count,
+      pct: Math.round(pct),
+      color: colors[idx % colors.length],
+      dashLength,
+      dashOffset: -prevUsed,
+    });
+    return acc;
+  }, []);
+
+  const hovered = activeIdx !== null ? slices[activeIdx] : null;
+
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <div
+        className="relative inline-flex items-center justify-center shrink-0"
+        style={{ width: size, height: size }}
+      >
+        <svg
+          width={size}
+          height={size}
+          viewBox={`0 0 ${size} ${size}`}
+          className="-rotate-90 overflow-visible"
+          role="img"
+          aria-label={`Performance pie chart, average ${Math.round(avgPercentage)}%`}
+        >
+          {/* Base track */}
+          <circle
+            cx={size / 2}
+            cy={size / 2}
+            r={radius}
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={strokeWidth}
+            className="text-[var(--surface-active)]"
+          />
+
+          {total > 0 &&
+            slices.map((s) => {
+              if (s.count <= 0) return null;
+              const isActive = activeIdx === s.idx;
+              const isDimmed = activeIdx !== null && !isActive;
+              const gap = slices.filter((x) => x.count > 0).length > 1 ? 2.5 : 0;
+              const segLen = Math.max(1, s.dashLength - gap);
+              return (
+                <circle
+                  key={s.label}
+                  cx={size / 2}
+                  cy={size / 2}
+                  r={radius}
+                  fill="none"
+                  stroke={s.color}
+                  strokeWidth={isActive ? strokeWidth + 3.5 : strokeWidth}
+                  strokeDasharray={`${mounted ? segLen : 0} ${circumference}`}
+                  strokeDashoffset={s.dashOffset}
+                  onMouseEnter={() => setActiveIdx(s.idx)}
+                  onMouseLeave={() => setActiveIdx(null)}
+                  className="cursor-pointer transition-all duration-300"
+                  style={{
+                    opacity: isDimmed ? 0.35 : 1,
+                    transformOrigin: 'center',
+                  }}
+                />
+              );
+            })}
+        </svg>
+
+        {/* Center Readout */}
+        <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-2">
+          <span className="font-mono text-[20px] font-bold tracking-[-0.03em] text-[var(--ink)] tabular-nums leading-none">
+            {hovered ? `${hovered.pct}%` : `${Math.round(avgPercentage)}%`}
+          </span>
+          <span className="text-[10.5px] font-medium text-[var(--ink-3)] mt-1 leading-none">
+            {hovered ? hovered.label : total > 0 ? 'Avg score' : 'No attempts'}
+          </span>
+        </div>
+      </div>
+
+      {/* Interactive Legend Chips */}
+      <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+        {slices.map((s) => {
+          const isActive = activeIdx === s.idx;
+          return (
+            <button
+              key={s.label}
+              type="button"
+              onMouseEnter={() => setActiveIdx(s.idx)}
+              onMouseLeave={() => setActiveIdx(null)}
+              onFocus={() => setActiveIdx(s.idx)}
+              onBlur={() => setActiveIdx(null)}
+              className={`inline-flex items-center gap-1 text-[10.5px] font-mono tabular-nums transition-opacity cursor-pointer ${
+                activeIdx !== null && !isActive ? 'opacity-40' : 'opacity-100'
+              }`}
+            >
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: s.color }}
+                aria-hidden="true"
+              />
+              <span className="text-[var(--ink-2)]">{s.label}</span>
+              <span className="font-semibold text-[var(--ink)]">{s.count}</span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/** Compact Precision Radial Score Ring */
+export function RadialGauge({
+  value,
+  percentage,
+  size = 84,
+  strokeWidth = 7,
+  label = 'Average',
+}: {
+  value?: number;
+  percentage?: number;
   size?: number;
   strokeWidth?: number;
   label?: string;
 }) {
-  const clamped = Math.max(0, Math.min(100, Math.round(percentage)));
+  const clamped = Math.max(0, Math.min(100, value ?? percentage ?? 0));
+  const [animated, setAnimated] = useState(0);
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => setAnimated(clamped));
+    return () => cancelAnimationFrame(raf);
+  }, [clamped]);
+
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
-  const targetOffset = circumference - (clamped / 100) * circumference;
+  const offset = circumference - (animated / 100) * circumference;
 
   const strokeColor =
-    clamped >= 75
-      ? '#28cd41'
-      : clamped >= 50
-        ? '#007aff'
-        : clamped >= 35
-          ? '#ff9500'
-          : '#ff3b30';
+    clamped >= 70 ? '#10b981' : clamped >= 50 ? '#2563eb' : clamped >= 35 ? '#d97706' : '#dc2626';
 
   return (
-    <div className="relative inline-flex flex-col items-center justify-center shrink-0">
-      <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className="-rotate-90">
+    <div
+      className="relative inline-flex items-center justify-center shrink-0"
+      style={{ width: size, height: size }}
+    >
+      <svg width={size} height={size} className="-rotate-90" aria-hidden="true">
         <circle
           cx={size / 2}
           cy={size / 2}
           r={radius}
           fill="none"
+          stroke="currentColor"
           strokeWidth={strokeWidth}
-          stroke="var(--fill-secondary)"
+          className="text-[var(--surface-active)]"
         />
         <circle
           cx={size / 2}
@@ -108,15 +259,15 @@ export function RadialGauge({
           strokeWidth={strokeWidth}
           strokeLinecap="round"
           strokeDasharray={circumference}
-          strokeDashoffset={targetOffset}
-          className="transition-[stroke-dashoffset,stroke] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]"
+          strokeDashoffset={offset}
+          style={{ transition: 'stroke-dashoffset 600ms cubic-bezier(0.16, 1, 0.3, 1)' }}
         />
       </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        <span className="text-[15.5px] font-bold tracking-[-0.025em] text-[var(--label)] leading-none tabular-nums">
-          <AnimatedCounter value={clamped} suffix="%" />
+      <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
+        <span className="text-[18px] font-bold tracking-[-0.02em] text-[var(--ink)] font-mono tabular-nums leading-none">
+          {Math.round(clamped)}%
         </span>
-        <span className="text-[11px] font-medium text-[var(--label-2)] mt-1">
+        <span className="text-[10px] font-medium text-[var(--ink-3)] mt-1 leading-none">
           {label}
         </span>
       </div>
@@ -124,19 +275,7 @@ export function RadialGauge({
   );
 }
 
-const BUCKET_BAR_CLASS: Record<ScoreBucket['tone'], string> = {
-  rose: 'bg-[#ff3b30] dark:bg-[#ff453a]',
-  amber: 'bg-[#ff9500] dark:bg-[#ff9f0a]',
-  sky: 'bg-[#8e8e93] dark:bg-[#98989d]',
-  blue: 'bg-[#007aff] dark:bg-[#0a84ff]',
-  emerald: 'bg-[#28cd41] dark:bg-[#30d158]',
-};
-
-/**
- * Interactive Apple Health-style 5-band score distribution histogram.
- * Hovering or focusing a bar highlights the band and displays its exact
- * range, student count, and share in the header readout.
- */
+/** Compact Interactive Score Distribution Chart with hover readout */
 export function ScoreDistributionChart({
   buckets,
   title = 'Score distribution',
@@ -144,65 +283,71 @@ export function ScoreDistributionChart({
   buckets: ScoreBucket[];
   title?: string;
 }) {
-  const [activeLabel, setActiveLabel] = useState<string | null>(null);
   const maxCount = Math.max(1, ...buckets.map((b) => b.count));
-  const activeBucket = buckets.find((b) => b.label === activeLabel) || null;
+  const total = buckets.reduce((s, b) => s + b.count, 0);
+  const [hovered, setHovered] = useState<string | null>(null);
+
+  const barColors = [
+    'bg-[#dc2626]',
+    'bg-[#f59e0b]',
+    'bg-[#38bdf8]',
+    'bg-[#2563eb]',
+    'bg-[#10b981]',
+  ];
+
+  const activeBucket = hovered ? buckets.find((b) => b.label === hovered) : null;
 
   return (
-    <div className="flex-1 min-w-0">
-      <div className="flex items-center justify-between gap-2 mb-3">
-        <span className="text-[12.5px] font-semibold text-[var(--label)]">{title}</span>
-        <span className="text-[12px] font-medium text-[var(--label-2)] tabular-nums truncate">
+    <div className="space-y-2.5">
+      <div className="flex items-center justify-between gap-2 text-[12px]">
+        <span className="font-medium text-[var(--ink-2)]">{title}</span>
+        <span className="font-mono text-[11.5px] text-[var(--ink-3)] tabular-nums">
           {activeBucket
-            ? `${activeBucket.range}: ${activeBucket.count} (${activeBucket.pct}%)`
-            : 'Hover a band for details'}
+            ? `${activeBucket.label}: ${activeBucket.count} (${Math.round(
+                (activeBucket.count / Math.max(1, total)) * 100
+              )}%)`
+            : `${total} ${total === 1 ? 'attempt' : 'attempts'}`}
         </span>
       </div>
-      <div
-        className="grid grid-cols-5 gap-2 items-end h-[62px]"
-        onMouseLeave={() => setActiveLabel(null)}
-      >
-        {buckets.map((bucket) => {
-          const heightRatio = bucket.count > 0 ? Math.max(0.18, bucket.count / maxCount) : 0.08;
-          const isActive = activeLabel === bucket.label;
-          const isDimmed = activeLabel !== null && !isActive;
 
+      <div className="grid grid-cols-5 gap-2.5 items-end h-[108px] pt-2">
+        {buckets.map((bucket, idx) => {
+          const pctHeight =
+            total > 0 ? Math.max(bucket.count > 0 ? 18 : 6, (bucket.count / maxCount) * 100) : 6;
+          const isHovered = hovered === bucket.label;
           return (
-            <button
+            <div
               key={bucket.label}
-              type="button"
-              onMouseEnter={() => setActiveLabel(bucket.label)}
-              onFocus={() => setActiveLabel(bucket.label)}
-              onBlur={() => setActiveLabel(null)}
-              onClick={() => setActiveLabel((prev) => (prev === bucket.label ? null : bucket.label))}
-              aria-label={`${bucket.range}: ${bucket.count} submissions (${bucket.pct}%)`}
-              className="flex flex-col items-center justify-end h-full group cursor-pointer focus:outline-none"
+              tabIndex={0}
+              onMouseEnter={() => setHovered(bucket.label)}
+              onMouseLeave={() => setHovered(null)}
+              onFocus={() => setHovered(bucket.label)}
+              onBlur={() => setHovered(null)}
+              className="group flex flex-col items-center gap-1 h-full justify-end outline-none cursor-pointer"
             >
               <span
-                className={`h-4 text-[11px] font-semibold mb-1 tabular-nums leading-none flex items-center transition-colors ${
-                  isActive ? 'text-[var(--label)]' : 'text-[var(--label-2)]'
+                className={`text-[10.5px] font-mono tabular-nums transition-transform duration-200 ${
+                  isHovered
+                    ? 'text-[var(--ink)] font-semibold -translate-y-0.5'
+                    : 'text-[var(--ink-3)]'
                 }`}
               >
-                {bucket.count > 0 ? bucket.count : '\u00A0'}
+                {bucket.count}
               </span>
-              <div className="w-full flex-1 flex items-end justify-center">
+              <div className="w-full flex-1 flex items-end bg-[var(--surface-subtle)] rounded-[6px] overflow-hidden">
                 <div
-                  style={{ transform: `scaleY(${heightRatio})`, transformOrigin: 'bottom' }}
-                  className={`w-full max-w-[24px] h-full rounded-t-[7px] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                    bucket.count > 0
-                      ? BUCKET_BAR_CLASS[bucket.tone]
-                      : 'bg-[var(--fill-secondary)]'
-                  } ${isDimmed ? 'opacity-40' : 'opacity-100'}`}
+                  className={`w-full rounded-t-[5px] transition-[height,opacity,transform] duration-300 will-change-transform ${
+                    bucket.count > 0 ? barColors[idx % barColors.length] : 'bg-[var(--border)]'
+                  } ${hovered && !isHovered ? 'opacity-35' : 'opacity-100'} ${
+                    isHovered ? 'scale-x-105' : ''
+                  }`}
+                  style={{ height: `${pctHeight}%` }}
                 />
               </div>
-              <span
-                className={`text-[11px] font-medium mt-1.5 tabular-nums leading-none transition-colors ${
-                  isActive ? 'text-[var(--accent-text)] font-semibold' : 'text-[var(--label-2)]'
-                }`}
-              >
+              <span className="text-[10px] font-mono text-[var(--ink-3)] tabular-nums whitespace-nowrap">
                 {bucket.label}
               </span>
-            </button>
+            </div>
           );
         })}
       </div>
@@ -210,9 +355,7 @@ export function ScoreDistributionChart({
   );
 }
 
-/**
- * Proportional Telegram vs Website Channel Split Bar.
- */
+/** Slim Channel Split Bar */
 export function ChannelSplitBar({
   telegram,
   website,
@@ -225,62 +368,53 @@ export function ChannelSplitBar({
   const webPct = total > 0 ? 100 - tgPct : 0;
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between text-[12.5px] tabular-nums">
-        <span className="inline-flex items-center gap-2 font-medium text-[var(--label)]">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#007aff] dark:bg-[#0a84ff]" />
-          Telegram
-          <span className="text-[var(--label-2)] font-normal">
-            {telegram} {total > 0 ? `(${tgPct}%)` : ''}
-          </span>
+    <div className="space-y-1.5">
+      <div className="flex items-center justify-between text-[11.5px] tabular-nums">
+        <span className="text-[var(--ink-2)] font-medium">
+          Telegram <span className="font-mono text-[var(--ink)] ml-1">{telegram}</span>
+          <span className="text-[var(--ink-3)] ml-1">({tgPct}%)</span>
         </span>
-        <span className="inline-flex items-center gap-2 font-medium text-[var(--label)]">
-          <span className="w-2.5 h-2.5 rounded-full bg-[#28cd41] dark:bg-[#30d158]" />
-          Website
-          <span className="text-[var(--label-2)] font-normal">
-            {website} {total > 0 ? `(${webPct}%)` : ''}
-          </span>
+        <span className="text-[var(--ink-2)] font-medium">
+          Website <span className="font-mono text-[var(--ink)] ml-1">{website}</span>
+          <span className="text-[var(--ink-3)] ml-1">({webPct}%)</span>
         </span>
       </div>
-      <div className="h-2 w-full rounded-full bg-[var(--fill-secondary)] overflow-hidden flex gap-0.5">
-        {total > 0 ? (
-          <>
-            {tgPct > 0 && (
-              <div
-                style={{ width: `${tgPct}%` }}
-                className="h-full rounded-full bg-[#007aff] dark:bg-[#0a84ff] transition-[width] duration-400 ease-[cubic-bezier(0.32,0.72,0,1)]"
-              />
-            )}
-            {webPct > 0 && (
-              <div
-                style={{ width: `${webPct}%` }}
-                className="h-full rounded-full bg-[#28cd41] dark:bg-[#30d158] transition-[width] duration-400 ease-[cubic-bezier(0.32,0.72,0,1)]"
-              />
-            )}
-          </>
-        ) : null}
+      <div className="h-[6px] w-full rounded-full bg-[var(--surface-subtle)] overflow-hidden flex gap-0.5">
+        {telegram > 0 && (
+          <div
+            className="h-full bg-[var(--accent)] rounded-l-full transition-[width] duration-300"
+            style={{ width: `${tgPct}%` }}
+          />
+        )}
+        {website > 0 && (
+          <div
+            className="h-full bg-[#10b981] rounded-r-full transition-[width] duration-300"
+            style={{ width: `${webPct}%` }}
+          />
+        )}
       </div>
     </div>
   );
 }
 
-/**
- * Horizontal accuracy bar for per-question breakdown.
- */
-export function AccuracyBar({ percentage }: { percentage: number; delay?: number }) {
-  const clamped = Math.max(0, Math.min(100, Math.round(percentage)));
-  const toneClass =
-    clamped >= 70
-      ? 'bg-[#28cd41] dark:bg-[#30d158]'
-      : clamped >= 40
-        ? 'bg-[#ff9500] dark:bg-[#ff9f0a]'
-        : 'bg-[#ff3b30] dark:bg-[#ff453a]';
+/** Compact Inline Accuracy Bar */
+export function AccuracyBar({
+  pct,
+  percentage,
+}: {
+  pct?: number;
+  percentage?: number;
+  delay?: number;
+}) {
+  const clamped = Math.max(0, Math.min(100, pct ?? percentage ?? 0));
+  const color =
+    clamped >= 70 ? 'bg-[#10b981]' : clamped >= 45 ? 'bg-[#d97706]' : 'bg-[#dc2626]';
 
   return (
-    <div className="h-1.5 rounded-full bg-[var(--fill-secondary)] overflow-hidden">
+    <div className="w-full h-[5px] rounded-full bg-[var(--surface-subtle)] overflow-hidden">
       <div
-        style={{ transform: `scaleX(${clamped / 100})`, transformOrigin: 'left' }}
-        className={`h-full w-full rounded-full transition-transform duration-400 ease-[cubic-bezier(0.32,0.72,0,1)] ${toneClass}`}
+        className={`h-full rounded-full transition-[width] duration-300 ${color}`}
+        style={{ width: `${clamped}%` }}
       />
     </div>
   );

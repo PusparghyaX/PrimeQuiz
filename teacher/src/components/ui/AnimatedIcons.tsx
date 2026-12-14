@@ -2,9 +2,8 @@ import React from 'react';
 import type { ThemeMode } from '../../lib/theme';
 
 /**
- * Nav/utility icons — plain SVGs (student portal style: stroke weight
- * 2.2 active / 1.8 inactive). No JS animation; state changes are instant
- * color/stroke transitions handled by the parent.
+ * Nav/utility icons — crisp SVGs with GPU-accelerated spring animations
+ * when active or hovered inside the floating liquid-glass pill footer.
  */
 interface IconProps {
   active?: boolean;
@@ -16,7 +15,7 @@ function base(active: boolean, className: string) {
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    strokeWidth: active ? 2.2 : 1.8,
+    strokeWidth: active ? 2.25 : 1.85,
     strokeLinecap: 'round' as const,
     strokeLinejoin: 'round' as const,
     className,
@@ -26,7 +25,15 @@ function base(active: boolean, className: string) {
 
 export function AnimatedHomeIcon({ active = false, className = 'w-[22px] h-[22px]' }: IconProps) {
   return (
-    <svg {...base(active, className)}>
+    <svg
+      key={active ? 'home-on' : 'home-off'}
+      {...base(
+        active,
+        `${className} transition-transform duration-200 will-change-transform group-hover:-translate-y-0.5 group-hover:scale-110 ${
+          active ? 'animate-nav-pop' : ''
+        }`
+      )}
+    >
       <path d="M3 10.5 12 3l9 7.5" />
       <path d="M5.5 9.5V20a1 1 0 0 0 1 1h11a1 1 0 0 0 1-1V9.5" />
       <path d="M9.5 21v-6a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6" />
@@ -36,7 +43,15 @@ export function AnimatedHomeIcon({ active = false, className = 'w-[22px] h-[22px
 
 export function AnimatedExamsIcon({ active = false, className = 'w-[22px] h-[22px]' }: IconProps) {
   return (
-    <svg {...base(active, className)}>
+    <svg
+      key={active ? 'exams-on' : 'exams-off'}
+      {...base(
+        active,
+        `${className} transition-transform duration-200 will-change-transform group-hover:-translate-y-0.5 group-hover:-rotate-3 group-hover:scale-110 ${
+          active ? 'animate-nav-tilt' : ''
+        }`
+      )}
+    >
       <rect x="5" y="4" width="14" height="17" rx="2.2" />
       <path d="M9 4.5h6V3a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v1.5Z" />
       <path d="M9 10.5h6" />
@@ -47,7 +62,15 @@ export function AnimatedExamsIcon({ active = false, className = 'w-[22px] h-[22p
 
 export function AnimatedTrophyIcon({ active = false, className = 'w-[22px] h-[22px]' }: IconProps) {
   return (
-    <svg {...base(active, className)}>
+    <svg
+      key={active ? 'trophy-on' : 'trophy-off'}
+      {...base(
+        active,
+        `${className} transition-transform duration-200 will-change-transform group-hover:-translate-y-0.5 group-hover:rotate-3 group-hover:scale-110 ${
+          active ? 'animate-nav-tilt' : ''
+        }`
+      )}
+    >
       <path d="M8 21h8" />
       <path d="M12 17v4" />
       <path d="M7 4h10v5a5 5 0 0 1-10 0V4Z" />
@@ -62,7 +85,15 @@ export function AnimatedSettingsIcon({
   className = 'w-[22px] h-[22px]',
 }: IconProps) {
   return (
-    <svg {...base(active, className)}>
+    <svg
+      key={active ? 'settings-on' : 'settings-off'}
+      {...base(
+        active,
+        `${className} transition-transform duration-300 will-change-transform group-hover:rotate-45 group-hover:scale-110 ${
+          active ? 'animate-nav-gear' : ''
+        }`
+      )}
+    >
       <circle cx="12" cy="12" r="3" />
       <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z" />
     </svg>

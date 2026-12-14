@@ -3,12 +3,18 @@ import { DetailSkeleton, ListRowsSkeleton } from '../components/ui/Skeletons';
 import { useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft,
+  BarChart3,
   CheckCircle2,
   ChevronRight,
   Download,
+  Globe,
+  Layers,
   MinusCircle,
+  Search,
+  Send,
   Trash2,
   Trophy,
+  X,
   XCircle,
 } from 'lucide-react';
 import { apiRequest, resolveMediaUrl } from '../api';
@@ -16,6 +22,7 @@ import { MathText } from '../components/MathText';
 import {
   AccuracyBar,
   AnimatedCounter,
+  ChannelSplitBar,
   RadialGauge,
   ScoreDistributionChart,
 } from '../components/ui/Charts';
@@ -56,6 +63,7 @@ export function ResultsPage({
   const [selectedExamId, setSelectedExamId] = useState<string>(
     () => searchParams.get('examId') || ''
   );
+  const [examQuery, setExamQuery] = useState('');
   const [channelFilter, setChannelFilter] = useState<'all' | 'telegram' | 'website'>('all');
   const [modeFilter, setModeFilter] = useState<'ranked' | 'practice' | 'all'>('ranked');
   const [results, setResults] = useState<AttemptSummary[]>([]);
@@ -75,6 +83,17 @@ export function ResultsPage({
     () => exams.filter((e) => !activeBatchId || e.batch_id === activeBatchId),
     [exams, activeBatchId]
   );
+
+  const filteredExams = useMemo(() => {
+    const q = examQuery.trim().toLowerCase();
+    if (!q) return visibleExams;
+    return visibleExams.filter(
+      (e) =>
+        e.title.toLowerCase().includes(q) ||
+        e.public_code.toLowerCase().includes(q) ||
+        (e.batch_name || '').toLowerCase().includes(q)
+    );
+  }, [visibleExams, examQuery]);
 
   const selectedExam = useMemo(
     () => visibleExams.find((e) => e.id === selectedExamId) || null,
@@ -181,7 +200,9 @@ export function ResultsPage({
     const passRate = computePassRate(pcts, 40);
     const buckets = computeScoreBuckets(pcts);
     const highestPct = pcts.length > 0 ? Math.max(...pcts) : 0;
-    return { avgPct, passRate, buckets, highestPct };
+    const tgCount = filteredResults.filter((r) => r.student_type === 'telegram').length;
+    const webCount = filteredResults.filter((r) => r.student_type !== 'telegram').length;
+    return { avgPct, passRate, buckets, highestPct, tgCount, webCount };
   }, [filteredResults]);
 
   const detailSeqRef = useRef(0);
@@ -303,60 +324,126 @@ export function ResultsPage({
     toastSuccess('CSV exported');
   };
 
-  // VIEW 1: Exam List Drill-Down
+  // VIEW 1: Exam Index Table
   if (!selectedExam) {
     return (
-      <div className="space-y-6">
-        <div>
-          <h1 className="text-[19.5px] sm:text-[22.5px] font-bold tracking-[-0.03em] text-[var(--label)] leading-[1.12]">
-            Results
-          </h1>
-          <p className="text-[12.5px] text-[var(--label-2)] mt-1">
-            Select an exam to inspect leaderboards, question accuracy, and export CSV
-          </p>
+      <div className="space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <div className="w-9 h-9 rounded-[10px] bg-[var(--amber-tint)] text-[var(--amber)] flex items-center justify-center shrink-0">
+              <Trophy className="w-4.5 h-4.5" />
+            </div>
+            <div className="flex items-baseline gap-2">
+              <h1 className="font-display text-[22px] sm:text-[24px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
+                Results
+              </h1>
+              <span className="text-[12.5px] font-mono text-[var(--ink-3)] tabular-nums">
+                {visibleExams.length}
+              </span>
+            </div>
+          </div>
+          {visibleExams.length > 0 && (
+            <div className="relative w-full sm:w-[240px]">
+              <Search className="w-3.5 h-3.5 text-[var(--ink-3)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                className="w-full h-[34px] rounded-[8px] bg-[var(--surface)] border border-[var(--border)] pl-8 pr-8 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
+                placeholder="Filter exams…"
+                value={examQuery}
+                onChange={(e) => setExamQuery(e.target.value)}
+              />
+              {examQuery && (
+                <button
+                  type="button"
+                  onClick={() => setExamQuery('')}
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+                  aria-label="Clear filter"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              )}
+            </div>
+          )}
         </div>
 
         {visibleExams.length === 0 ? (
-          <div className={`${card} p-10 text-center`}>
-            <div className="mx-auto w-12 h-12 rounded-[11px] bg-[var(--accent-tint)] flex items-center justify-center text-[var(--accent-text)] mb-3.5">
-              <Trophy className="w-8 h-8" />
+          <div className={`${card} p-8 text-center flex flex-col items-center justify-center gap-2.5`}>
+            <div className="w-11 h-11 rounded-[12px] bg-[var(--amber-tint)] text-[var(--amber)] flex items-center justify-center">
+              <Trophy className="w-5 h-5" />
             </div>
-            <p className="text-[12.5px] font-semibold text-[var(--label)]">
-              {workspaceLoading ? 'Loading exams…' : 'No exams available yet'}
-            </p>
-            {!workspaceLoading && (
-              <p className="text-[12.5px] text-[var(--label-2)] mt-1">
-                Create an exam first to review submissions and analytics.
-              </p>
-            )}
+            <h2 className="font-display text-[17px] font-semibold text-[var(--ink)] tracking-[-0.02em]">
+              {workspaceLoading ? 'Loading exams…' : 'No exam results yet'}
+            </h2>
+          </div>
+        ) : filteredExams.length === 0 ? (
+          <div className={`${card} p-8 text-center text-[13px] text-[var(--ink-2)]`}>
+            No exams match “{examQuery}”.
           </div>
         ) : (
-          <div className="grouped-list">
-            {visibleExams.map((exam) => (
-              <button
-                key={exam.id}
-                type="button"
-                onClick={() => {
-                  setSelectedExamId(exam.id);
-                  setSearchParams({ examId: exam.id }, { replace: true });
-                }}
-                className="apple-row w-full text-left px-4 sm:px-5 py-4 flex items-center gap-3.5 hover:bg-[var(--fill-tertiary)] transition-colors cursor-pointer"
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="text-[12.5px] font-semibold text-[var(--label)] truncate">
-                    {exam.title}
-                  </div>
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] text-[var(--label-2)] mt-1 tabular-nums">
-                    <Badge s={resolveEffectiveStatus(exam)} />
-                    <span aria-hidden="true" className="opacity-40">·</span>
-                    <span>{exam.attempt_count ?? 0} submission{(exam.attempt_count ?? 0) === 1 ? '' : 's'}</span>
-                    <span aria-hidden="true" className="opacity-40">·</span>
-                    <span>{exam.delivery_mode === 'telegram' ? 'Telegram' : 'Website'}</span>
-                  </div>
-                </div>
-                <ChevronRight className="w-7 h-7 text-[var(--label-3)] shrink-0" />
-              </button>
-            ))}
+          <div className="studio-panel overflow-hidden">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left border-collapse">
+                <thead>
+                  <tr className="border-b border-[var(--border)] bg-[var(--surface-2)]/70 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
+                    <th className="py-2.5 pl-4 pr-3 font-semibold">Exam</th>
+                    <th className="py-2.5 px-3 font-semibold hidden sm:table-cell">Batch</th>
+                    <th className="py-2.5 px-3 font-semibold hidden md:table-cell">Channel</th>
+                    <th className="py-2.5 px-3 font-semibold text-right">Submissions</th>
+                    <th className="py-2.5 px-3 font-semibold">Status</th>
+                    <th className="py-2.5 pl-2 pr-4 w-8" />
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border)]">
+                  {filteredExams.map((exam) => (
+                    <tr
+                      key={exam.id}
+                      onClick={() => {
+                        setSelectedExamId(exam.id);
+                        setSearchParams({ examId: exam.id }, { replace: true });
+                      }}
+                      className="group hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                    >
+                      <td className="py-3 pl-4 pr-3 max-w-[300px]">
+                        <div className="text-[13.5px] font-medium text-[var(--ink)] group-hover:text-[var(--accent-text)] truncate transition-colors">
+                          {exam.title}
+                        </div>
+                        <div className="text-[11.5px] font-mono text-[var(--ink-3)] mt-0.5 tabular-nums">
+                          #{exam.public_code} · {exam.question_count ?? 0} Qs
+                        </div>
+                      </td>
+                      <td className="py-3 px-3 text-[12.5px] text-[var(--ink-2)] hidden sm:table-cell whitespace-nowrap">
+                        {exam.batch_name ? (
+                          <span className="inline-flex items-center gap-1.5">
+                            <Layers className="w-3.5 h-3.5 text-[var(--ink-3)]" />
+                            {exam.batch_name}
+                          </span>
+                        ) : (
+                          <span className="text-[var(--ink-3)]">—</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-3 text-[12.5px] text-[var(--ink-2)] hidden md:table-cell whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5">
+                          {exam.delivery_mode === 'telegram' ? (
+                            <Send className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                          ) : (
+                            <Globe className="w-3.5 h-3.5 text-[var(--emerald)]" />
+                          )}
+                          {exam.delivery_mode === 'telegram' ? 'Telegram' : 'Website'}
+                        </span>
+                      </td>
+                      <td className="py-3 px-3 text-right text-[13px] font-semibold text-[var(--ink)] tabular-nums whitespace-nowrap">
+                        {exam.attempt_count ?? 0}
+                      </td>
+                      <td className="py-3 px-3 whitespace-nowrap">
+                        <Badge s={resolveEffectiveStatus(exam)} />
+                      </td>
+                      <td className="py-3 pl-2 pr-4 text-right">
+                        <ChevronRight className="w-4 h-4 text-[var(--ink-3)] group-hover:text-[var(--ink)] inline-block transition-colors" />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         )}
       </div>
@@ -376,9 +463,9 @@ export function ResultsPage({
 
   // VIEW 2: Selected Exam Ranked Student Results + Analytics
   return (
-    <div className="space-y-6">
+    <div className="space-y-4">
       {loadError && loadErrorExamId === selectedExamId && !loading ? (
-        <div className="flex items-center justify-between gap-3 rounded-[11px] border border-[#ff3b30]/25 bg-[#ff3b30]/10 px-4 py-3 text-[12.5px] text-[#d70015] dark:text-[#ff6961]">
+        <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--crimson)]/25 bg-[var(--crimson)]/10 px-3.5 py-2.5 text-[12.5px] text-[var(--crimson)]">
           <span>Could not load results. {loadError}</span>
           <button
             type="button"
@@ -390,7 +477,8 @@ export function ResultsPage({
         </div>
       ) : null}
 
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      {/* Header Row */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div className="min-w-0">
           <button
             type="button"
@@ -398,15 +486,19 @@ export function ResultsPage({
               setSelectedExamId('');
               setSearchParams({}, { replace: true });
             }}
-            className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[var(--accent-text)] hover:underline mb-2 cursor-pointer"
+            className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent-text)] hover:underline mb-1 cursor-pointer"
           >
-            <ArrowLeft className="w-7 h-7" /> All exams
+            <ArrowLeft className="w-3.5 h-3.5" /> Back to results
           </button>
-          <h1 className="text-[17px] sm:text-[19.5px] font-bold tracking-[-0.03em] text-[var(--label)] truncate leading-tight">
-            {selectedExam.title}
-          </h1>
-          <p className="text-[12.5px] text-[var(--label-2)] mt-1 tabular-nums">
-            {filteredResults.length} attempt{filteredResults.length === 1 ? '' : 's'}
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h1 className="font-display text-[20px] sm:text-[23px] font-semibold tracking-[-0.025em] text-[var(--ink)] truncate leading-tight">
+              {selectedExam.title}
+            </h1>
+            <Badge s={resolveEffectiveStatus(selectedExam)} />
+          </div>
+          <p className="text-[12.5px] text-[var(--ink-2)] mt-0.5 tabular-nums">
+            <span className="font-mono">#{selectedExam.public_code}</span> · {filteredResults.length} attempt
+            {filteredResults.length === 1 ? '' : 's'}
             {!resultsStale && analytics && analytics.summary.totalSubmissions > 0
               ? ` · Avg ${analytics.summary.avgScore} · Highest ${analytics.summary.highestScore}`
               : ''}
@@ -427,37 +519,68 @@ export function ResultsPage({
             onClick={exportCsv}
             className={btnS}
           >
-            <Download className="w-7 h-7" /> Export CSV
+            <Download className="w-3.5 h-3.5" /> Export CSV
           </button>
         </div>
       </div>
 
-      {/* Exam Analytics Visual Summary */}
+      {/* Unified 4-Column Metric Strip + Analytics Panel */}
       {filteredResults.length > 0 && (
-        <div className={`${card} p-5 sm:p-6`}>
-          <div className="flex flex-col sm:flex-row items-center gap-6 sm:gap-8">
-            <RadialGauge percentage={visualStats.avgPct} size={104} strokeWidth={9} label="Average" />
-            <ScoreDistributionChart buckets={visualStats.buckets} title="Score distribution" />
-            <div className="grid grid-cols-2 sm:grid-cols-1 gap-2.5 w-full sm:w-36 shrink-0">
-              <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] px-3.5 py-3 text-center">
-                <div className="text-[14px] font-bold text-[var(--label)] tabular-nums leading-none">
-                  <AnimatedCounter value={visualStats.passRate} suffix="%" />
-                </div>
-                <div className="text-[11px] text-[var(--label-2)] mt-1">Pass rate (&ge;40%)</div>
+        <div className="space-y-3">
+          <div className="studio-panel grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)] overflow-hidden">
+            <div className="px-4 py-3">
+              <div className="text-[11px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
+                Submissions
               </div>
-              <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] px-3.5 py-3 text-center">
-                <div className="text-[14px] font-bold text-[#1d8338] dark:text-[#30d158] tabular-nums leading-none">
-                  <AnimatedCounter value={visualStats.highestPct} suffix="%" />
-                </div>
-                <div className="text-[11px] text-[var(--label-2)] mt-1">Highest score</div>
+              <div className="font-display text-[22px] font-semibold text-[var(--ink)] tabular-nums mt-0.5 leading-none">
+                <AnimatedCounter value={filteredResults.length} />
+              </div>
+            </div>
+            <div className="px-4 py-3">
+              <div className="text-[11px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
+                Mean Score
+              </div>
+              <div className="font-display text-[22px] font-semibold text-[var(--accent-text)] tabular-nums mt-0.5 leading-none">
+                <AnimatedCounter value={visualStats.avgPct} suffix="%" />
+              </div>
+            </div>
+            <div className="px-4 py-3">
+              <div className="text-[11px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
+                Pass Rate (&ge;40%)
+              </div>
+              <div className="font-display text-[22px] font-semibold text-[var(--ink)] tabular-nums mt-0.5 leading-none">
+                <AnimatedCounter value={visualStats.passRate} suffix="%" />
+              </div>
+            </div>
+            <div className="px-4 py-3">
+              <div className="text-[11px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
+                Highest Score
+              </div>
+              <div className="font-display text-[22px] font-semibold text-[var(--emerald)] tabular-nums mt-0.5 leading-none">
+                <AnimatedCounter value={visualStats.highestPct} suffix="%" />
+              </div>
+            </div>
+          </div>
+
+          <div className={`${card} p-4 sm:p-5`}>
+            <div className="flex flex-col md:flex-row md:items-center gap-5 md:gap-7">
+              <RadialGauge percentage={visualStats.avgPct} size={96} strokeWidth={8} label="Average" />
+              <div className="flex-1 min-w-0">
+                <ScoreDistributionChart buckets={visualStats.buckets} title="Score distribution" />
+              </div>
+              <div className="w-full md:w-56 shrink-0 md:border-l md:border-[var(--border)] md:pl-6">
+                <ChannelSplitBar
+                  telegram={visualStats.tgCount}
+                  website={visualStats.webCount}
+                />
               </div>
             </div>
           </div>
         </div>
       )}
 
-      {/* Apple Sliding Segmented Filter Controls */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+      {/* Compact Dual Segmented Filter Bar */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
         <div className="apple-segmented grid grid-cols-3">
           <span
             aria-hidden="true"
@@ -474,8 +597,8 @@ export function ResultsPage({
                 key={m.id}
                 type="button"
                 onClick={() => setModeFilter(m.id)}
-                className={`relative z-10 px-2 py-1.5 min-h-9 rounded-[7px] text-[12px] font-medium tabular-nums transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] whitespace-nowrap ${
-                  active ? 'text-[var(--label)]' : 'text-[var(--label-2)] hover:text-[var(--label)]'
+                className={`relative z-10 px-2 h-[28px] rounded-[6px] text-[12px] font-medium tabular-nums transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] whitespace-nowrap ${
+                  active ? 'text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                 }`}
               >
                 {m.label}
@@ -500,8 +623,8 @@ export function ResultsPage({
                 key={c.id}
                 type="button"
                 onClick={() => setChannelFilter(c.id)}
-                className={`relative z-10 px-2 py-1.5 min-h-9 rounded-[7px] text-[12px] font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
-                  active ? 'text-[var(--label)]' : 'text-[var(--label-2)] hover:text-[var(--label)]'
+                className={`relative z-10 px-2 h-[28px] rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                  active ? 'text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                 }`}
               >
                 {c.label}
@@ -511,71 +634,102 @@ export function ResultsPage({
         </div>
       </div>
 
-      {/* Ranked / Practice Attempts List */}
+      {/* High-Density Leaderboard Table */}
       {loading && resultsStale ? (
         <ListRowsSkeleton rows={5} label="Loading submissions" />
       ) : filteredResults.length === 0 ? (
-        <div className={`${card} p-10 text-center text-[12.5px] text-[var(--label-2)]`}>
+        <div className={`${card} p-8 text-center text-[13px] text-[var(--ink-2)]`}>
           {modeFilter === 'practice'
             ? 'No practice attempts for this exam yet.'
             : 'No student submissions for this exam yet.'}
         </div>
       ) : (
-        <div className="grouped-list">
-          <div
-            className="flex items-center gap-3 px-4 sm:px-5 py-2.5 bg-[var(--fill-tertiary)] text-[11px] font-semibold text-[var(--label-2)]"
-            aria-hidden="true"
-          >
-            <span className="w-8 shrink-0">Rank</span>
-            <span className="flex-1 min-w-0">Student</span>
-            <span className="w-20 shrink-0 text-right">Score</span>
-            <span className="w-[45px] shrink-0 text-right">Percent</span>
-            <span className="w-4 shrink-0" />
+        <div className="studio-panel overflow-hidden">
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[var(--border)] bg-[var(--surface-2)]/70 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
+                  <th className="py-2.5 pl-4 pr-2 w-14 font-semibold">Rank</th>
+                  <th className="py-2.5 px-3 font-semibold">Student</th>
+                  <th className="py-2.5 px-3 font-semibold hidden md:table-cell">Breakdown</th>
+                  <th className="py-2.5 px-3 font-semibold hidden sm:table-cell text-right">Time</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Score</th>
+                  <th className="py-2.5 pl-2 pr-4 font-semibold text-right">Accuracy</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {filteredResults.map((r, idx) => {
+                  const isPractice = r.attempt_mode === 'practice';
+                  const rankNum = r.rank ?? idx + 1;
+                  return (
+                    <tr
+                      key={r.id}
+                      onClick={() => void openAttemptDetail(r)}
+                      className="group hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+                    >
+                      <td className="py-2.5 pl-4 pr-2 font-mono text-[12.5px] font-semibold tabular-nums whitespace-nowrap">
+                        {isPractice ? (
+                          <span className="text-[var(--ink-3)]">—</span>
+                        ) : (
+                          <span
+                            className={
+                              rankNum === 1
+                                ? 'text-[var(--amber)]'
+                                : rankNum <= 3
+                                  ? 'text-[var(--accent-text)]'
+                                  : 'text-[var(--ink-3)]'
+                            }
+                          >
+                            #{rankNum}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-2.5 px-3 max-w-[260px]">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <span className="text-[13.5px] font-medium text-[var(--ink)] group-hover:text-[var(--accent-text)] truncate transition-colors">
+                            {r.student_name}
+                          </span>
+                          {isPractice && (
+                            <span className="text-[10.5px] font-semibold text-[var(--amber)] bg-[var(--amber)]/12 px-1.5 py-0.5 rounded-[5px] shrink-0">
+                              Practice
+                            </span>
+                          )}
+                          {Boolean(r.auto_submitted) && (
+                            <span className="text-[10.5px] font-medium text-[var(--ink-2)] bg-[var(--surface-2)] px-1.5 py-0.5 rounded-[5px] shrink-0">
+                              Auto
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-[11.5px] text-[var(--ink-3)] truncate mt-0.5 tabular-nums">
+                          {r.student_type === 'telegram' ? 'Telegram' : 'Website'}
+                          {r.student_roll ? ` · Roll ${r.student_roll}` : ''}
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 hidden md:table-cell text-[12px] text-[var(--ink-2)] tabular-nums whitespace-nowrap">
+                        <span className="text-[var(--emerald)] font-medium">{r.correct_count}✓</span>
+                        <span className="mx-1.5 opacity-30">·</span>
+                        <span className="text-[var(--crimson)] font-medium">{r.wrong_count}✗</span>
+                        <span className="mx-1.5 opacity-30">·</span>
+                        <span className="text-[var(--ink-3)]">{r.skipped_count} skip</span>
+                      </td>
+                      <td className="py-2.5 px-3 hidden sm:table-cell text-right font-mono text-[12px] text-[var(--ink-2)] tabular-nums whitespace-nowrap">
+                        {formatDuration(r.time_taken_seconds)}
+                      </td>
+                      <td className="py-2.5 px-3 text-right text-[13px] font-semibold text-[var(--ink)] tabular-nums whitespace-nowrap">
+                        {r.score}/{r.max_score}
+                      </td>
+                      <td className="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-semibold text-[var(--ink)] tabular-nums">
+                          {r.percentage}%
+                          <ChevronRight className="w-3.5 h-3.5 text-[var(--ink-3)] group-hover:text-[var(--ink)] transition-colors" />
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
-          {filteredResults.map((r, idx) => {
-            const isPractice = r.attempt_mode === 'practice';
-            return (
-              <button
-                key={r.id}
-                type="button"
-                onClick={() => void openAttemptDetail(r)}
-                className="apple-row w-full text-left px-4 sm:px-5 py-3.5 flex items-center gap-3 hover:bg-[var(--fill-tertiary)] transition-colors cursor-pointer"
-              >
-                <span className="w-8 text-[12.5px] font-semibold text-[var(--label-2)] shrink-0 tabular-nums">
-                  {isPractice ? '—' : (r.rank ?? idx + 1)}
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[12.5px] font-semibold text-[var(--label)] truncate">
-                      {r.student_name}
-                    </span>
-                    {isPractice && (
-                      <span className="text-[11px] font-semibold text-[#b25000] dark:text-[#ff9f0a] bg-[#ff9500]/12 px-2 py-0.5 rounded-full shrink-0">
-                        Practice
-                      </span>
-                    )}
-                    {Boolean(r.auto_submitted) && (
-                      <span className="text-[11px] font-medium text-[var(--label-2)] bg-[var(--fill-tertiary)] px-2 py-0.5 rounded-full shrink-0">
-                        Auto-submitted
-                      </span>
-                    )}
-                  </div>
-                  <div className="text-[12px] text-[var(--label-2)] truncate mt-0.5 tabular-nums">
-                    {r.student_type === 'telegram' ? 'Telegram' : 'Website'}
-                    {r.student_roll ? ` · Roll ${r.student_roll}` : ''}
-                    {` · ${r.correct_count} correct · ${r.wrong_count} wrong · ${r.skipped_count} skipped · ${formatDuration(r.time_taken_seconds)}`}
-                  </div>
-                </div>
-                <div className="w-20 shrink-0 text-right text-[12.5px] font-semibold text-[var(--label)] tabular-nums">
-                  {r.score}/{r.max_score}
-                </div>
-                <div className="w-[45px] shrink-0 text-right text-[12.5px] font-medium text-[var(--label-2)] tabular-nums">
-                  {r.percentage}%
-                </div>
-                <ChevronRight className="w-7 h-7 text-[var(--label-3)] shrink-0" />
-              </button>
-            );
-          })}
         </div>
       )}
 
@@ -584,12 +738,13 @@ export function ResultsPage({
         analytics &&
         analytics.questionStats.length > 0 &&
         analytics.summary.totalSubmissions > 0 && (
-          <section className="space-y-3 pt-2">
+          <section className="space-y-2.5 pt-1">
             <SectionTitle
+              icon={<BarChart3 className="w-4 h-4 text-[var(--accent-text)]" />}
               title="Question accuracy"
-              sub={`${analytics.questionStats.length} questions`}
+              count={analytics.questionStats.length}
             />
-            <div className="grouped-list">
+            <div className="studio-panel divide-y divide-[var(--border)] overflow-hidden">
               {analytics.questionStats.map((qs, idx) => {
                 const correctCount = qs.optionCounts[qs.correctOption] ?? 0;
                 const skippedCount = qs.optionCounts.skipped ?? 0;
@@ -601,32 +756,35 @@ export function ResultsPage({
                 const wrongCount = Math.max(0, totalAnswers - correctCount);
 
                 return (
-                  <div key={qs.questionId} className="apple-row px-4 sm:px-5 py-3.5 flex items-center gap-3.5">
-                    <span className="text-[12.5px] font-semibold text-[var(--label-2)] w-8 shrink-0 tabular-nums">
+                  <div
+                    key={qs.questionId}
+                    className="px-4 py-3 flex items-center gap-3.5 hover:bg-[var(--surface-hover)] transition-colors"
+                  >
+                    <span className="font-mono text-[12px] font-semibold text-[var(--ink-3)] w-8 shrink-0 tabular-nums">
                       Q{qs.orderIndex}
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="text-[12.5px] text-[var(--label)] truncate">
+                        <div className="text-[13px] text-[var(--ink)] truncate">
                           <MathText text={qs.questionText} inline />
                         </div>
-                        <span className="text-[12px] text-[var(--label-2)] shrink-0 tabular-nums hidden sm:inline">
+                        <span className="text-[11.5px] text-[var(--ink-3)] shrink-0 tabular-nums hidden sm:inline">
                           {correctCount} correct · {wrongCount} wrong · {skippedCount} skipped
                         </span>
                       </div>
-                      <div className="mt-2">
+                      <div className="mt-1.5">
                         <AccuracyBar percentage={qs.accuracyPct} delay={Math.min(idx * 0.03, 0.3)} />
                       </div>
                     </div>
-                    <span className="flex items-center justify-end gap-1.5 w-16 shrink-0 text-[12.5px] font-semibold text-[var(--label)] tabular-nums">
+                    <span className="flex items-center justify-end gap-1.5 w-14 shrink-0 font-mono text-[12.5px] font-semibold text-[var(--ink)] tabular-nums">
                       <span
                         aria-hidden="true"
-                        className={`w-2 h-2 rounded-full shrink-0 ${
+                        className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                           qs.accuracyPct >= 70
-                            ? 'bg-[#28cd41] dark:bg-[#30d158]'
+                            ? 'bg-[var(--emerald)]'
                             : qs.accuracyPct >= 40
-                              ? 'bg-[#ff9500] dark:bg-[#ff9f0a]'
-                              : 'bg-[#ff3b30] dark:bg-[#ff453a]'
+                              ? 'bg-[var(--amber)]'
+                              : 'bg-[var(--crimson)]'
                         }`}
                       />
                       {qs.accuracyPct}%
@@ -643,7 +801,7 @@ export function ResultsPage({
         <Sheet
           title={detailAttempt.student_name}
           subtitle={`${selectedExam.title}${detailAttempt.student_roll ? ` · Roll ${detailAttempt.student_roll}` : ''}`}
-          icon={<Trophy className="w-7 h-7" />}
+          icon={<Trophy className="w-4 h-4" />}
           onClose={() => setDetailOpen(false)}
           footer={
             <button
@@ -651,60 +809,60 @@ export function ResultsPage({
               onClick={() => void deleteAttempt(detailAttempt)}
               className={btnD + ' w-full justify-center'}
             >
-              <Trash2 className="w-7 h-7" /> Remove attempt
+              <Trash2 className="w-3.5 h-3.5" /> Remove attempt
             </button>
           }
         >
           <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-2.5">
-              <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
-                <div className="text-[12.5px] font-bold text-[var(--label)] tabular-nums">
+            <div className="studio-panel grid grid-cols-3 divide-x divide-[var(--border)] overflow-hidden">
+              <div className="p-3 text-center">
+                <div className="font-display text-[17px] font-semibold text-[var(--ink)] tabular-nums">
                   {detailAttempt.score}/{detailAttempt.max_score}
                 </div>
-                <div className="text-[12px] text-[var(--label-2)] mt-0.5">Score</div>
+                <div className="text-[11px] text-[var(--ink-3)] mt-0.5">Score</div>
               </div>
-              <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
-                <div className="text-[12.5px] font-bold text-[var(--label)] tabular-nums">
+              <div className="p-3 text-center">
+                <div className="font-display text-[17px] font-semibold text-[var(--ink)] tabular-nums">
                   {detailAttempt.percentage}%
                 </div>
-                <div className="text-[12px] text-[var(--label-2)] mt-0.5">Percentage</div>
+                <div className="text-[11px] text-[var(--ink-3)] mt-0.5">Accuracy</div>
               </div>
-              <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
-                <div className="text-[12.5px] font-bold text-[var(--label)] tabular-nums">
+              <div className="p-3 text-center">
+                <div className="font-display text-[17px] font-semibold text-[var(--ink)] tabular-nums">
                   {formatDuration(detailAttempt.time_taken_seconds)}
                 </div>
-                <div className="text-[12px] text-[var(--label-2)] mt-0.5">Time taken</div>
+                <div className="text-[11px] text-[var(--ink-3)] mt-0.5">Duration</div>
               </div>
             </div>
 
             {detailLoading ? (
               <DetailSkeleton label="Loading breakdown" />
             ) : (
-              <div className="space-y-3">
+              <div className="space-y-2.5">
                 {detailQuestions.map((q, idx) => (
                   <div
                     key={q.id}
-                    className="rounded-[13px] border border-[var(--separator)] bg-[var(--bg-grouped)]/60 dark:bg-[#2c2c2e]/50 p-4 space-y-3"
+                    className="rounded-[10px] border border-[var(--border)] bg-[var(--surface-2)]/50 p-3.5 space-y-2.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12px] font-semibold text-[var(--label-2)] tabular-nums">
-                        Question {idx + 1}
+                      <span className="font-mono text-[11.5px] font-semibold text-[var(--ink-3)] tabular-nums">
+                        Q{idx + 1}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1.5 text-[12.5px] font-semibold tabular-nums ${
+                        className={`inline-flex items-center gap-1 font-mono text-[12px] font-semibold tabular-nums ${
                           q.result_status === 'correct'
-                            ? 'text-[#1d8338] dark:text-[#30d158]'
+                            ? 'text-[var(--emerald)]'
                             : q.result_status === 'wrong'
-                              ? 'text-[#d70015] dark:text-[#ff453a]'
-                              : 'text-[var(--label-2)]'
+                              ? 'text-[var(--crimson)]'
+                              : 'text-[var(--ink-3)]'
                         }`}
                       >
                         {q.result_status === 'correct' ? (
-                          <CheckCircle2 className="w-6 h-6" />
+                          <CheckCircle2 className="w-3.5 h-3.5" />
                         ) : q.result_status === 'wrong' ? (
-                          <XCircle className="w-6 h-6" />
+                          <XCircle className="w-3.5 h-3.5" />
                         ) : (
-                          <MinusCircle className="w-6 h-6" />
+                          <MinusCircle className="w-3.5 h-3.5" />
                         )}
                         {q.marks_awarded > 0 ? `+${q.marks_awarded}` : q.marks_awarded}
                       </span>
@@ -714,13 +872,13 @@ export function ResultsPage({
                       <img
                         src={resolveMediaUrl(q.question_diagram_url)}
                         alt={`Q${idx + 1} diagram`}
-                        className="max-h-36 object-contain rounded-[8px] border border-[var(--separator)] bg-white p-1.5"
+                        className="max-h-32 object-contain rounded-[8px] border border-[var(--border)] bg-white p-1.5"
                       />
                     )}
 
                     <MathText
                       text={q.question_text}
-                      className="text-[12.5px] font-medium text-[var(--label)]"
+                      className="text-[13.5px] font-medium text-[var(--ink)]"
                     />
 
                     <div className="space-y-1.5">
@@ -744,27 +902,27 @@ export function ResultsPage({
                         return (
                           <div
                             key={L}
-                            className={`rounded-[9px] border px-3 py-2 text-[12.5px] flex items-start gap-2.5 ${
+                            className={`rounded-[8px] border px-3 py-2 text-[13px] flex items-start gap-2 ${
                               isCorrect
-                                ? 'border-[#28cd41]/40 bg-[#28cd41]/10 text-[#1d8338] dark:text-[#30d158] font-medium'
+                                ? 'border-[var(--emerald)]/40 bg-[var(--emerald)]/10 text-[var(--emerald)] font-medium'
                                 : isPicked
-                                  ? 'border-[#ff3b30]/40 bg-[#ff3b30]/10 text-[#d70015] dark:text-[#ff6961]'
-                                  : 'border-[var(--separator)] bg-[var(--bg-cell)] text-[var(--label)]'
+                                  ? 'border-[var(--crimson)]/40 bg-[var(--crimson)]/10 text-[var(--crimson)]'
+                                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink)]'
                             }`}
                           >
-                            <span className="font-semibold w-4 shrink-0">{L}.</span>
+                            <span className="font-mono font-semibold w-4 shrink-0">{L}.</span>
                             <div className="flex-1 min-w-0 space-y-1">
                               <MathText text={text} inline />
                               {optDiagram && (
                                 <img
                                   src={resolveMediaUrl(optDiagram)}
                                   alt={`Option ${L} diagram`}
-                                  className="max-h-20 object-contain rounded-[6px] border border-[var(--separator)] bg-white p-1"
+                                  className="max-h-20 object-contain rounded-[6px] border border-[var(--border)] bg-white p-1"
                                 />
                               )}
                             </div>
                             {isPicked && (
-                              <span className="inline-flex items-center rounded-full bg-black/8 dark:bg-white/12 px-2 py-0.5 text-[11px] font-medium shrink-0">
+                              <span className="inline-flex items-center rounded-[5px] bg-black/8 dark:bg-white/12 px-1.5 py-0.5 text-[10.5px] font-medium shrink-0">
                                 Chosen
                               </span>
                             )}

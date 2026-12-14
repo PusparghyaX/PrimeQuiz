@@ -11,18 +11,16 @@ type Props = {
   children: React.ReactNode;
   footer?: React.ReactNode;
   wide?: boolean;
-  /** Small centered popup box (all screen sizes) instead of bottom sheet. */
   popup?: boolean;
 };
 
 /**
- * Apple HIG Modal Sheet:
- * - Mobile: iOS bottom sheet with grabber pill and concentric 24px top radius.
- * - Desktop: Centered macOS sheet with spring presentation and crisp opaque interior.
+ * Compact Precision Studio Modal / Drawer Sheet (portaled to document.body)
  */
 export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, popup }: Props) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   useModalA11y(true, onClose, panelRef);
+
   const content = (
     <div
       className={`fixed inset-0 z-[120] flex justify-center ${
@@ -33,7 +31,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
       aria-label={title}
     >
       <div
-        className="animate-fade-in absolute inset-0 bg-black/38 dark:bg-black/62 backdrop-blur-[6px]"
+        className="animate-fade-in absolute inset-0 bg-slate-950/45 dark:bg-black/68 backdrop-blur-[4px]"
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -43,33 +41,28 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
       <div
         ref={panelRef}
         className={`animate-sheet-in relative w-full ${
-          popup ? 'max-w-[308px]' : wide ? 'sm:max-w-5xl' : 'sm:max-w-md md:max-w-lg'
-        } flex flex-col bg-white dark:bg-[#1c1c1e] ${
-          popup ? 'rounded-[18px]' : 'rounded-t-[24px] sm:rounded-[18px]'
-        } border border-black/[0.08] dark:border-white/[0.12] shadow-[var(--shadow-sheet)] overflow-hidden`}
+          popup ? 'max-w-[420px]' : wide ? 'sm:max-w-5xl' : 'sm:max-w-[540px]'
+        } flex flex-col bg-[var(--surface)] ${
+          popup ? 'rounded-[14px]' : 'rounded-t-[16px] sm:rounded-[14px]'
+        } border border-[var(--border-strong)] shadow-[var(--shadow-lg)] overflow-hidden focus:outline-none`}
         style={{
           maxHeight: popup ? 'min(88dvh, 88vh)' : 'min(92dvh, 92vh)',
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        {popup ? null : (
-          <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0" aria-hidden="true">
-            <span className="w-9 h-[22px] rounded-full bg-black/15 dark:bg-white/20" />
-          </div>
-        )}
-        <div className="flex items-center gap-3 border-b border-[var(--separator)] px-5 py-4 shrink-0">
+        <div className="flex items-center gap-2.5 border-b border-[var(--border)] px-4 py-3 shrink-0">
           {icon ? (
-            <div className="w-9 h-9 rounded-[9px] bg-[#007aff]/10 dark:bg-[#0a84ff]/18 text-[#0062ce] dark:text-[#409cff] flex items-center justify-center shrink-0">
+            <div className="w-8 h-8 rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
               {icon}
             </div>
           ) : null}
           <div className="min-w-0 flex-1">
-            <h2 className="text-[11px] font-semibold tracking-[-0.02em] text-[#1d1d1f] dark:text-white leading-tight truncate">
+            <h2 className="text-[15px] font-semibold tracking-[-0.02em] text-[var(--ink)] leading-tight truncate">
               {title}
             </h2>
             {subtitle ? (
-              <p className="text-[12.5px] text-[var(--label-2)] leading-snug truncate mt-0.5">
+              <p className="text-[12px] text-[var(--ink-3)] leading-snug truncate mt-0.5">
                 {subtitle}
               </p>
             ) : null}
@@ -81,24 +74,25 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
               e.stopPropagation();
               onClose();
             }}
-            className="w-8 h-8 rounded-full bg-[#787880]/12 dark:bg-[#787880]/28 hover:bg-[#787880]/20 dark:hover:bg-[#787880]/40 flex items-center justify-center text-[var(--label-2)] hover:text-[var(--label)] shrink-0 cursor-pointer transition-[background-color,transform] duration-150 active:scale-[0.92] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]"
+            className="w-7 h-7 rounded-[7px] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] shrink-0 cursor-pointer transition-colors"
             aria-label="Close"
           >
-            <X className="w-7 h-7 stroke-[2.25]" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-5 overflow-y-auto flex-1 overscroll-contain min-h-0">
+        <div className="p-4 sm:p-5 overflow-y-auto flex-1 overscroll-contain min-h-0">
           {children}
         </div>
 
         {footer ? (
-          <div className="shrink-0 border-t border-[var(--separator)] px-5 py-4 bg-white dark:bg-[#1c1c1e]">
+          <div className="shrink-0 border-t border-[var(--border)] px-4 py-3 bg-[var(--surface)]">
             {footer}
           </div>
         ) : null}
       </div>
     </div>
   );
+
   return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }
