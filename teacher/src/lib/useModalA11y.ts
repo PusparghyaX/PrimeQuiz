@@ -50,14 +50,12 @@ export function useModalA11y(
             (el) => el.offsetParent !== null || el === document.activeElement
           )
         : [];
-    const all = focusables();
-    const initial =
-      all.find((el) => ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)) ?? all[0];
-    if (initial) {
-      initial.focus();
-    } else if (container) {
+    // Never focus a text field on open: the on-screen keyboard must only
+    // appear after the user taps a field. Focus the dialog container so
+    // Escape/Tab still work without opening the keyboard.
+    if (container) {
       container.tabIndex = -1;
-      container.focus();
+      container.focus({ preventScroll: true });
     }
 
     const onKeyDown = (e: KeyboardEvent) => {

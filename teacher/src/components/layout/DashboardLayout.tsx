@@ -129,8 +129,8 @@ export function DashboardLayout({
   return (
     <div className="min-h-dvh flex flex-col bg-pq-paper dark:bg-pq-dark-paper text-stone-900 dark:text-stone-100">
       {/* Full-width top bar */}
-      <header className="sticky top-0 z-30 bg-white dark:bg-pq-dark-surface border-b border-stone-200 dark:border-stone-800">
-        <div className="max-w-6xl mx-auto px-4 sm:px-6 h-14 flex items-center gap-3">
+      <header className="sticky top-0 z-30 bg-white/85 dark:bg-pq-dark-surface/85 backdrop-blur-md border-b border-stone-200 dark:border-stone-800">
+        <div className="max-w-6xl mx-auto px-3 sm:px-5 h-12 flex items-center gap-3">
           <Link
             to="/"
             {...prefetchProps('/')}
@@ -170,7 +170,7 @@ export function DashboardLayout({
                       : 'text-stone-600 dark:text-stone-400 border-transparent hover:text-stone-900 dark:hover:text-stone-100'
                   }`}
                 >
-                  <Icon active={active} className="w-4 h-4 shrink-0" />
+                  <span className={`pq-nav-icon shrink-0 ${active ? 'pq-nav-icon-active' : ''}`}><Icon active={active} className="w-4 h-4" /></span>
                   <span>{label}</span>
                 </Link>
               );
@@ -287,12 +287,12 @@ export function DashboardLayout({
       )}
 
       {/* Content; instant swaps. Bottom padding clears the mobile bar. */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 py-5 sm:py-6 pb-24 md:pb-8">
-        {children}
+      <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-5 py-3.5 sm:py-4 pb-20 md:pb-6">
+        <div key={pathname} className="animate-page-in">{children}</div>
       </main>
 
       {/* Mobile bottom bar: full width, active tab is teal text + icon */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white dark:bg-pq-dark-surface border-t border-stone-200 dark:border-stone-800 safe-pb">
+      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/85 dark:bg-pq-dark-surface/85 backdrop-blur-md border-t border-stone-200 dark:border-stone-800 safe-pb">
         <nav aria-label="Mobile navigation" className="grid grid-cols-4 max-w-6xl mx-auto">
           {NAV_ITEMS.map(({ to, label, Icon }) => {
             const active = isActive(to);
@@ -302,13 +302,13 @@ export function DashboardLayout({
                 to={to}
                 {...prefetchProps(to)}
                 aria-current={active ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center gap-0.5 py-2 min-h-14 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600 ${
+                className={`flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-12 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600 ${
                   active
                     ? 'text-teal-700 dark:text-teal-400'
                     : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
                 }`}
               >
-                <Icon active={active} className="w-5 h-5" />
+                <span className={`pq-nav-icon ${active ? 'pq-nav-icon-active' : ''}`}><Icon active={active} className="w-5 h-5" /></span>
                 <span className={`text-xs leading-none ${active ? 'font-semibold' : 'font-medium'}`}>{label}</span>
               </Link>
             );

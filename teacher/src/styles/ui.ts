@@ -9,7 +9,7 @@ export const cardInteractive =
   card + ' hover:border-stone-300 dark:hover:border-stone-700';
 
 export const btn =
-  'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium text-[13px] leading-5 min-h-10 sm:min-h-9 px-3.5 whitespace-nowrap transition-[background-color,border-color,color] duration-150 active:scale-[0.99] disabled:opacity-50 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600';
+  'inline-flex items-center justify-center gap-1.5 rounded-lg font-medium text-xs leading-4 min-h-9 sm:min-h-8 px-3 whitespace-nowrap transition-[background-color,border-color,color] duration-150 active:scale-[0.99] disabled:opacity-50 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600';
 
 export const btnP =
   btn + ' bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600';
@@ -23,16 +23,16 @@ export const btnD =
   ' text-red-600 dark:text-red-400 border border-transparent hover:bg-red-50 dark:hover:bg-red-950/40';
 
 export const inp =
-  'w-full min-h-10 sm:min-h-9 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-input px-3 py-2 text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none transition-shadow focus:ring-2 focus:ring-teal-600';
+  'w-full min-h-9 sm:min-h-8 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-input px-2.5 py-1.5 text-[13px] text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none transition-shadow focus:ring-2 focus:ring-teal-600';
 
 export const inpIconWrap =
-  'flex items-center gap-2 min-h-10 sm:min-h-9 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-input px-3 py-2 transition-shadow focus-within:ring-2 focus-within:ring-teal-600';
+  'flex items-center gap-2 min-h-9 sm:min-h-8 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-input px-3 py-2 transition-shadow focus-within:ring-2 focus-within:ring-teal-600';
 
 export const inpBare =
-  'flex-1 min-w-0 bg-transparent text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none border-0 p-0';
+  'flex-1 min-w-0 bg-transparent text-[13px] text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500 outline-none border-0 p-0';
 
 export const labelReq =
-  'block text-[13px] font-medium text-stone-700 dark:text-stone-300 mb-1.5';
+  'block text-xs font-semibold text-stone-700 dark:text-stone-300 mb-1';
 
 export const STATUS_STYLE: Record<string, string> = {
   published: 'text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/70 dark:border-emerald-900/60 px-1.5 py-0.5 rounded-md',

@@ -81,7 +81,7 @@ export function ActionOverlay({
   if (!show) return null;
   return (
     <div
-      className="fixed inset-0 z-[200] flex items-center justify-center bg-stone-950/50"
+      className="fixed inset-0 z-[200] flex items-center justify-center bg-stone-950/45 backdrop-blur-sm"
       role="status"
       aria-live="polite"
       aria-busy="true"

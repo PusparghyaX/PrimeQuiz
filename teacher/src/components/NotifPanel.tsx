@@ -21,7 +21,7 @@ export function NotifPanel({
   return (
     <>
       <div className="fixed inset-0 z-40" onClick={onClose} />
-      <div className="animate-notif-in absolute right-0 top-12 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-xl bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 shadow-lg shadow-stone-900/5 dark:shadow-black/40 overflow-hidden">
+      <div className="animate-notif-in absolute right-0 top-12 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-xl bg-white/95 dark:bg-pq-dark-surface/95 backdrop-blur-md border border-stone-200 dark:border-stone-800 shadow-lg shadow-stone-900/5 dark:shadow-black/40 overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3 border-b border-stone-200/70 dark:border-stone-800/90">
           <div className="flex items-center gap-1.5 text-[13px] font-semibold text-stone-900 dark:text-stone-100">
             <Bell className="w-4 h-4 text-teal-700 dark:text-teal-500" />

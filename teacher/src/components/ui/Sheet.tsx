@@ -28,7 +28,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
       aria-label={title}
     >
       <div
-        className="animate-fade-in absolute inset-0 bg-stone-950/50"
+        className="animate-fade-in absolute inset-0 bg-stone-950/45 backdrop-blur-sm"
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -39,7 +39,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
         ref={panelRef}
         className={`animate-sheet-in relative w-full ${
           popup ? 'max-w-[440px]' : wide ? 'sm:max-w-5xl' : 'sm:max-w-md md:max-w-lg'
-        } flex flex-col bg-white dark:bg-pq-dark-surface ${popup ? 'rounded-xl' : 'rounded-t-xl sm:rounded-xl'} shadow-xl border border-stone-200 dark:border-stone-800`}
+        } flex flex-col bg-white/95 dark:bg-pq-dark-surface/95 backdrop-blur-md ${popup ? 'rounded-xl' : 'rounded-t-xl sm:rounded-xl'} shadow-xl border border-stone-200 dark:border-stone-800`}
         style={{
           maxHeight: popup ? 'min(88dvh, 88vh)' : 'min(95dvh, 95vh)',
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',

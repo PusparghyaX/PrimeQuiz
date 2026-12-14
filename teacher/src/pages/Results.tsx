@@ -315,9 +315,9 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
   // VIEW 1: Exam List Drill-Down
   if (!selectedExam) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-3">
         <div>
-          <h1 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">
+          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100">
             Results
           </h1>
           <p className="text-[13px] text-stone-500 dark:text-stone-400 mt-1">
@@ -344,7 +344,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
                   setSelectedExamId(exam.id);
                   setSearchParams({ examId: exam.id }, { replace: true });
                 }}
-                className="w-full text-left px-4 sm:px-5 py-3.5 flex items-center gap-3 hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors cursor-pointer"
+                className="w-full text-left px-3.5 py-2.5.5 flex items-center gap-3 hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors cursor-pointer"
               >
                 <div className="min-w-0 flex-1">
                   <div className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
@@ -369,7 +369,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
 
   // VIEW 2: Selected Exam Ranked Student Results + Analytics
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {loadError && loadErrorExamId === selectedExamId && !loading ? (
         <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-4 py-3 text-[13px] text-red-800 dark:text-red-300">
           <span>Could not load results. {loadError}</span>
@@ -394,7 +394,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
           >
             <ArrowLeft className="w-4 h-4" /> All exams
           </button>
-          <h1 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 truncate">
+          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 truncate">
             {selectedExam.title}
           </h1>
           <p className="text-[13px] text-stone-500 dark:text-stone-400 mt-1 tabular-nums">
@@ -428,9 +428,9 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
 
       {/* Exam Analytics Visual Summary */}
       {filteredResults.length > 0 && (
-        <div className={`${card} p-4 sm:p-5`}>
+        <div className={`${card} p-3.5`}>
           <div className="flex flex-col sm:flex-row items-center gap-5 sm:gap-6">
-            <RadialGauge percentage={visualStats.avgPct} size={96} label="Average" />
+            <RadialGauge percentage={visualStats.avgPct} size={64} label="Average" />
             <ScoreDistributionChart
               buckets={visualStats.buckets}
               title="Score distribution"
@@ -543,7 +543,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
                 key={r.id}
                 type="button"
                 onClick={() => void openAttemptDetail(r)}
-                className="w-full text-left px-4 sm:px-5 py-3 flex items-center gap-3 hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors cursor-pointer"
+                className="w-full text-left px-3.5 py-2.5 flex items-center gap-3 hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors cursor-pointer"
               >
                 <span className="w-8 text-sm font-medium text-stone-500 dark:text-stone-400 shrink-0 tabular-nums">
                   {isPractice ? '—' : (r.rank ?? idx + 1)}
@@ -599,7 +599,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
               const wrongCount = Math.max(0, totalAnswers - correctCount);
 
               return (
-                <div key={qs.questionId} className="px-4 sm:px-5 py-3 flex items-center gap-3">
+                <div key={qs.questionId} className="px-3.5 py-2.5 flex items-center gap-3">
                   <span className="text-[13px] font-medium text-stone-500 dark:text-stone-400 w-8 shrink-0 tabular-nums">
                     Q{qs.orderIndex}
                   </span>
@@ -653,7 +653,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
             </button>
           }
         >
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="grid grid-cols-3 gap-2">
               <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-3 text-center">
                 <div className="text-lg font-semibold text-stone-900 dark:text-stone-100 tabular-nums">

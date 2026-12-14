@@ -173,15 +173,15 @@ export function HomePage({
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3.5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 leading-7">Home</h1>
-          <p className="text-[13px] text-stone-600 dark:text-stone-400 mt-1">
-            {activeBatchId
-              ? `Filtered: ${batches.find((b) => b.id === activeBatchId)?.name || 'Batch'}`
-              : 'Overview of your exams and student performance'}
-          </p>
+          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-7">Home</h1>
+          {activeBatchId && (
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
+              {`Filtered: ${batches.find((b) => b.id === activeBatchId)?.name || 'Batch'}`}
+            </p>
+          )}
         </div>
         <PlusMenu
           label="New"
@@ -200,16 +200,16 @@ export function HomePage({
         />
       </div>
 
-      <div className="grid grid-cols-4 gap-2 sm:gap-3">
+      <div className="grid grid-cols-2 gap-2.5">
         {stats.map((st) => (
-          <div key={st.label} className={`${card} min-w-0 p-3 sm:p-5`}>
+          <div key={st.label} className={`${card} min-w-0 px-3.5 py-3`}>
             <div className="flex items-center gap-1.5 text-stone-400 dark:text-stone-500">
-              <span className="hidden sm:inline-flex shrink-0">{st.icon}</span>
-              <span className="text-[11px] sm:text-[13px] font-medium text-stone-600 dark:text-stone-400 truncate">
+              <span className="inline-flex shrink-0 text-teal-700 dark:text-teal-500">{st.icon}</span>
+              <span className="text-[11px] font-semibold text-stone-600 dark:text-stone-400 truncate">
                 {st.label}
               </span>
             </div>
-            <div className={`mt-1 sm:mt-2 text-lg sm:text-[22px] font-semibold tabular-nums leading-7 ${st.tone}`}>
+            <div className={`mt-1.5 text-xl font-extrabold font-mono tracking-tight leading-none tabular-nums ${st.tone}`}>
               <AnimatedCounter value={st.value} />
             </div>
           </div>
@@ -218,11 +218,11 @@ export function HomePage({
 
       {/* Performance & Channel Visualizations */}
       {metrics && metrics.totalSubmissions > 0 && (
-        <div className={`${card} p-4 sm:p-5 space-y-4`}>
+        <div className={`${card} p-3.5 space-y-2.5`}>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-stone-600 dark:text-stone-400" />
-              <h2 className="text-[15px] font-semibold tracking-tight text-stone-900 dark:text-stone-100">
+              <h2 className="text-sm font-bold tracking-tight text-stone-900 dark:text-stone-100">
                 Performance
               </h2>
             </div>
@@ -231,9 +231,9 @@ export function HomePage({
             </span>
           </div>
 
-          <div className="flex flex-col sm:flex-row items-center gap-4">
-            <RadialGauge percentage={metrics.avgPercentage} size={90} label="Average score" />
-            <div className="w-full flex-1 space-y-3 min-w-0">
+          <div className="flex flex-row items-center gap-3">
+            <RadialGauge percentage={metrics.avgPercentage} size={64} label="Avg score" />
+            <div className="w-full flex-1 space-y-2 min-w-0">
               <ScoreDistributionChart buckets={scoreBuckets} title="Score distribution" />
               <ChannelSplitBar
                 telegram={metrics.telegramSubmissions}
@@ -245,11 +245,11 @@ export function HomePage({
       )}
 
       {/* Batches / Classes Section */}
-      <div className="space-y-3">
-        <div className="flex items-center justify-between gap-3">
+      <div className="space-y-2">
+        <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
             <Layers className="w-4 h-4 text-stone-600 dark:text-stone-400" />
-            <h2 className="text-[15px] font-semibold tracking-tight text-stone-900 dark:text-stone-100">Batches</h2>
+            <h2 className="text-sm font-bold tracking-tight text-stone-900 dark:text-stone-100">Batches</h2>
             <span className="text-[13px] text-stone-600 dark:text-stone-400 tabular-nums">
               {batches.length}
             </span>
@@ -347,13 +347,13 @@ export function HomePage({
           title="Students by performance"
           sub={
             metrics && metrics.totalSubmissions > 0
-              ? `Average ${metrics.avgPercentage}% · ${metrics.telegramSubmissions} Telegram · ${metrics.websiteSubmissions} Website`
+              ? `Average ${metrics.avgPercentage}%`
               : 'Ranked by average score'
           }
         />
 
         {students.length === 0 ? (
-          <div className={card + ' p-6 sm:p-8 text-center'}>
+          <div className={card + ' p-4 text-center'}>
             <div className="mx-auto w-10 h-10 rounded-lg bg-stone-50 dark:bg-pq-dark-control border border-stone-200 dark:border-stone-700 flex items-center justify-center text-stone-600 dark:text-stone-400 mb-3">
               <Users className="w-5 h-5" />
             </div>
@@ -384,7 +384,7 @@ export function HomePage({
                   key={st.key}
                   type="button"
                   onClick={() => setSelectedStudent(st)}
-                  className="w-full text-left px-4 sm:px-5 py-3 flex items-center gap-3 hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors cursor-pointer"
+                  className="w-full text-left px-3.5 py-2.5 flex items-center gap-3 hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors cursor-pointer"
                 >
                   <span className="w-6 text-[13px] font-medium text-stone-600 dark:text-stone-400 text-center shrink-0 tabular-nums">
                     {rank}

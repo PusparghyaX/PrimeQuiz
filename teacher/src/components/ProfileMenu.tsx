@@ -62,7 +62,7 @@ export function ProfileMenu({ teacher, open, onToggle, onClose, onLogout }: Prof
           <div
             role="dialog"
             aria-label="Account"
-            className="animate-notif-in absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-xl bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 shadow-lg shadow-stone-900/5 dark:shadow-black/40 overflow-hidden"
+            className="animate-notif-in absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-xl bg-white/95 dark:bg-pq-dark-surface/95 backdrop-blur-md border border-stone-200 dark:border-stone-800 shadow-lg shadow-stone-900/5 dark:shadow-black/40 overflow-hidden"
           >
             {/* Basic profile */}
             <div className="px-5 pt-5 pb-4 flex flex-col items-center text-center">

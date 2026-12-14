@@ -944,11 +944,11 @@ export function ExamsPage({
     <>
       <ActionOverlay show={saving} label={busyLabel} />
 
-      <div className="space-y-5">
+      <div className="space-y-3.5">
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100 leading-7">
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-7">
               Exams
             </h1>
             <p className="text-[13px] text-stone-600 dark:text-stone-400 mt-1 tabular-nums">
@@ -961,7 +961,7 @@ export function ExamsPage({
         </div>
 
         {/* Search + status filters, aligned on one row on desktop */}
-        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
+        <div className="flex flex-col lg:flex-row lg:items-center gap-2">
           <div className="relative flex-1 min-w-0">
             <Search className="w-4 h-4 text-stone-500 dark:text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -1009,7 +1009,7 @@ export function ExamsPage({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setStatusFilter(tab.id)}
-                  className={`px-3.5 min-h-10 sm:min-h-9 rounded-lg text-[13px] font-medium transition-colors cursor-pointer tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                  className={`px-3 min-h-8 rounded-full text-xs font-semibold transition-colors cursor-pointer tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                     active
                       ? 'bg-teal-700 text-white'
                       : 'bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800'
@@ -1028,12 +1028,12 @@ export function ExamsPage({
         {/* Exam Cards List */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
           {loading && exams.length === 0 && (
-            <div className={card + ' lg:col-span-2 p-6 sm:p-8 text-center text-[13px] text-stone-600 dark:text-stone-400'} role="status">
+            <div className={card + ' lg:col-span-2 p-4 text-center text-[13px] text-stone-600 dark:text-stone-400'} role="status">
               Loading exams…
             </div>
           )}
           {!loading && filtered.length === 0 && (
-            <div className={card + ' lg:col-span-2 p-6 sm:p-8 text-center'}>
+            <div className={card + ' lg:col-span-2 p-4 text-center'}>
               <div className="mx-auto w-10 h-10 rounded-lg bg-stone-50 dark:bg-pq-dark-control border border-stone-200 dark:border-stone-700 flex items-center justify-center text-stone-500 dark:text-stone-400 mb-3">
                 <FileText className="w-5 h-5" />
               </div>
@@ -1054,10 +1054,10 @@ export function ExamsPage({
                 : '';
 
             return (
-              <div key={exam.id} className={cardInteractive + ' p-4 sm:p-5'}>
+              <div key={exam.id} className={cardInteractive + ' p-3.5'}>
                 <div className="flex items-start gap-3">
                   <div className="flex-1 min-w-0">
-                    <div className="text-[15px] font-semibold tracking-tight text-stone-900 dark:text-stone-100 leading-snug">
+                    <div className="text-sm font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-snug">
                       {exam.title}
                     </div>
                     <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-stone-600 dark:text-stone-400 mt-1.5 tabular-nums">
@@ -1203,7 +1203,7 @@ export function ExamsPage({
           ) : (
             <>
               {/* 3-Step Progress Header */}
-              <div className="mb-5">
+              <div className="mb-3.5">
                 <div className="flex items-start justify-between gap-2 relative">
                   {(
                     [
@@ -1224,7 +1224,7 @@ export function ExamsPage({
                         className="relative z-[1] flex-1 flex flex-col items-center text-center min-w-0 cursor-pointer"
                       >
                         <span
-                          className={`w-8 h-8 rounded-full flex items-center justify-center text-[13px] font-medium border transition-colors ${
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border transition-colors ${
                             active
                               ? 'bg-teal-50 dark:bg-teal-950/40 border-teal-700 dark:border-teal-600 text-teal-700 dark:text-teal-500'
                               : done
@@ -1235,7 +1235,7 @@ export function ExamsPage({
                           {done && !active ? <Check className="w-4 h-4" /> : s.n}
                         </span>
                         <span
-                          className={`mt-2 text-[13px] font-medium truncate w-full ${
+                          className={`mt-1.5 text-xs font-bold truncate w-full ${
                             active
                               ? 'text-teal-700 dark:text-teal-500'
                               : 'text-stone-600 dark:text-stone-400'
@@ -1262,7 +1262,7 @@ export function ExamsPage({
 
               {/* STEP 1: INFO (Details + Schedule Time Selection Tabs) */}
               {step === 'info' && (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {/* Details vs Schedule Time Selection Tab Switcher */}
                   <div className="flex gap-1 bg-stone-100 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700 p-1 rounded-lg">
                     {(
@@ -1277,7 +1277,7 @@ export function ExamsPage({
                           key={t.id}
                           type="button"
                           onClick={() => setInfoTab(t.id)}
-                          className={`relative flex-1 min-h-10 sm:min-h-9 px-3 rounded-md text-[13px] font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 inline-flex items-center justify-center gap-2 ${
+                          className={`relative flex-1 min-h-9 sm:min-h-8 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 inline-flex items-center justify-center gap-2 ${
                             active
                               ? 'text-teal-800 dark:text-teal-400'
                               : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
@@ -1301,7 +1301,7 @@ export function ExamsPage({
                   </div>
 
                   {infoTab === 'details' ? (
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                       <div>
                         <label className={labelReq}>
                           Exam title <span className="text-red-500">*</span>
@@ -1530,7 +1530,7 @@ export function ExamsPage({
                     </div>
                   ) : (
                     /* SCHEDULE TIME SELECTION TAB */
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {(
                           [
@@ -1665,7 +1665,7 @@ export function ExamsPage({
 
               {/* STEP 2: QUESTIONS */}
               {step === 'questions' && (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {editingHasSubmissions && (
                     <div className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 px-4 py-3 text-[13px] leading-5 text-amber-900 dark:text-amber-300">
                       Questions are locked because students have already attempted this exam. You can still update exam title, batch, status, or schedule.
@@ -1690,7 +1690,7 @@ export function ExamsPage({
                             setQMode(m.id);
                             if (m.id === 'manual' && !editQ) setEditQ(emptyQuestion());
                           }}
-                          className={`relative flex-1 min-h-10 sm:min-h-9 px-3 rounded-md text-[13px] font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 whitespace-nowrap ${
+                          className={`relative flex-1 min-h-9 sm:min-h-8 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 whitespace-nowrap ${
                             active
                               ? 'text-teal-800 dark:text-teal-400'
                               : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
@@ -2228,8 +2228,8 @@ export function ExamsPage({
 
               {/* STEP 3: REVIEW */}
               {step === 'review' && (
-                <div className="space-y-4">
-                  <div className={card + ' p-4 sm:p-5 space-y-1.5 text-[13px]'}>
+                <div className="space-y-3">
+                  <div className={card + ' p-3.5 space-y-1.5 text-[13px]'}>
                     <div className="font-semibold tracking-tight text-[15px] text-stone-900 dark:text-stone-100">
                       {form.title || '(Untitled)'}
                     </div>

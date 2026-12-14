@@ -11,6 +11,10 @@ import {
   KeyRound,
   Send,
   User,
+  Code2,
+  Copy,
+  Mail,
+  ShieldCheck,
 } from 'lucide-react';
 import { apiChangePassword, apiRequest } from '../api';
 import { useModalA11y } from '../lib/useModalA11y';
@@ -48,6 +52,7 @@ export function SettingsPage({
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useState(false);
   const deleteModalRef = useRef<HTMLDivElement | null>(null);
   const saveStatus = useAsyncStatus();
   const passwordStatus = useAsyncStatus();
@@ -157,9 +162,9 @@ export function SettingsPage({
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-3.5">
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">
+        <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100">
           Settings
         </h1>
         <p className="text-[13px] text-stone-500 dark:text-stone-400 mt-1">
@@ -167,10 +172,29 @@ export function SettingsPage({
         </p>
       </div>
 
+      {/* Profile header — same design as student Profile tab */}
+      <section className="exam-surface rounded-xl p-3.5 sm:p-4">
+        <div className="flex items-center gap-3">
+          <div className="w-11 h-11 rounded-full bg-teal-700 text-white font-bold text-sm flex items-center justify-center shrink-0">
+            {(teacher.name || '?').trim().charAt(0).toUpperCase()}
+          </div>
+          <div className="min-w-0">
+            <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>Teacher account</span>
+            </div>
+            <h2 className="text-sm font-bold text-stone-900 dark:text-stone-100 truncate">{teacher.name}</h2>
+            <p className="text-[11px] font-mono text-stone-500 dark:text-stone-400 truncate">
+              {teacher.institute_name ? `${teacher.institute_name} · ` : ''}{teacher.email}
+            </p>
+          </div>
+        </div>
+      </section>
+
       {/* Teacher Profile */}
       <div className="space-y-2.5">
         <SectionTitle icon={<User className="w-4 h-4" />} title="Account & Institute" />
-        <form ref={profileFormRef} onSubmit={handleSaveProfile} className={card + ' p-4 sm:p-5 space-y-4'}>
+        <form ref={profileFormRef} onSubmit={handleSaveProfile} className={card + ' p-3.5 space-y-4'}>
           <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-4">
             <label className={labelReq + ' sm:mb-0'} htmlFor="settings-email">Email</label>
             <input
@@ -228,7 +252,7 @@ export function SettingsPage({
       {/* Change password */}
       <div className="space-y-2.5">
         <SectionTitle icon={<KeyRound className="w-4 h-4" />} title="Change password" />
-        <form ref={passwordFormRef} onSubmit={handleChangePassword} className={card + ' p-4 sm:p-5 space-y-4'}>
+        <form ref={passwordFormRef} onSubmit={handleChangePassword} className={card + ' p-3.5 space-y-4'}>
           <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-4">
             <label className={labelReq + ' sm:mb-0'} htmlFor="settings-current-password">
               Current password
@@ -300,7 +324,7 @@ export function SettingsPage({
       {/* Appearance — Auto / Light / Dark */}
       <div className="space-y-2.5">
         <SectionTitle icon={<Monitor className="w-4 h-4" />} title="Appearance" />
-        <div className={card + ' p-4 sm:p-5'}>
+        <div className={card + ' p-3.5'}>
           <ThemeSegmentedControl />
         </div>
       </div>
@@ -339,6 +363,51 @@ export function SettingsPage({
         </div>
       </div>
 
+      {/* Developer Credit & Contacts — same as student site */}
+      <section className="space-y-2">
+        <h2 className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 px-0.5">
+          Developer &amp; Contacts
+        </h2>
+        <div className="exam-surface rounded-xl p-3.5 space-y-3">
+          <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-teal-800 via-teal-700 to-emerald-700 px-4 py-4 text-center shadow-sm">
+            <div className="pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full bg-white/10" />
+            <div className="pointer-events-none absolute -bottom-12 -left-8 h-28 w-28 rounded-full bg-white/10" />
+            <div className="relative flex flex-col items-center gap-1.5">
+              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/30">
+                <Code2 className="w-4 h-4" />
+              </span>
+              <h3 className="whitespace-nowrap text-[13px] min-[400px]:text-[15px] font-bold tracking-tight text-white">
+                Built &amp; Maintained by Pusparghya Manna
+              </h3>
+            </div>
+          </div>
+          <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-900/40 p-2.5 flex items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <div className="w-7 h-7 rounded-md bg-white dark:bg-pq-dark-control border border-stone-200 dark:border-stone-700 text-teal-700 dark:text-teal-400 flex items-center justify-center shrink-0">
+                <Mail className="w-3.5 h-3.5" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[10px] font-semibold text-stone-500 dark:text-stone-400">Email</div>
+                <div className="text-[11px] font-semibold text-stone-900 dark:text-stone-100 truncate select-all">
+                  pusparghyamanna26@gmail.com
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              aria-label="Copy developer email"
+              onClick={() => { void navigator.clipboard?.writeText('pusparghyamanna26@gmail.com').then(() => { setCopiedEmail(true); window.setTimeout(() => setCopiedEmail(false), 1800); }).catch(() => {}); }}
+              className="w-7 h-7 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-600 dark:text-stone-300 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+            >
+              {copiedEmail ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+            </button>
+          </div>
+          <div className="pt-2.5 border-t border-stone-100 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500 dark:text-stone-400">
+            <span>© {new Date().getFullYear()} PrimeQuiz · Pusparghya Manna</span>
+          </div>
+        </div>
+      </section>
+
       <div>
         <button
           type="button"
@@ -349,7 +418,7 @@ export function SettingsPage({
         </button>
       </div>
 
-      <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/60 dark:bg-red-950/20 p-4 sm:p-5">
+      <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/60 dark:bg-red-950/20 p-3.5">
         <button
           type="button"
           onClick={openDeleteModal}
@@ -369,7 +438,7 @@ export function SettingsPage({
           aria-label="Delete account confirmation"
         >
           <div
-            className="animate-fade-in absolute inset-0 bg-stone-950/60"
+            className="animate-fade-in absolute inset-0 bg-stone-950/50 backdrop-blur-sm"
             onClick={() => !deletingAccount && setDeleteModalOpen(false)}
           />
           <div ref={(el) => { deleteModalRef.current = el; deleteShakeRef.current = el; }} className="relative w-full max-w-sm rounded-xl bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 p-5 shadow-xl space-y-4">
@@ -378,7 +447,7 @@ export function SettingsPage({
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-[15px] font-semibold text-stone-900 dark:text-stone-100">
+                <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">
                   Delete your account?
                 </h3>
                 <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed mt-1.5">

@@ -90,7 +90,7 @@ export const NotifyHost: React.FC = () => {
           aria-modal="true"
         >
           <div
-            className="animate-fade-in absolute inset-0 bg-stone-950/60"
+            className="animate-fade-in absolute inset-0 bg-stone-950/50 backdrop-blur-sm"
             onClick={() => resolveConfirm(false)}
           />
           <div ref={confirmRef} className="animate-sheet-in relative w-full max-w-sm rounded-2xl bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 p-5 shadow-2xl space-y-4">
