@@ -26,8 +26,7 @@ class ErrorBoundary extends React.Component<
               Something went wrong
             </h1>
             <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
-              The Teacher Portal hit an unexpected error. Reloading usually fixes it —
-              your saved exams and results are safe on the server.
+              Something went wrong. Reload the page. Your exams and results are safe.
             </p>
             <button
               type="button"

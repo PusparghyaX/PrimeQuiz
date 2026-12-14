@@ -55,7 +55,7 @@ export function ShareExamModal({
     if (ok) {
       setCopiedMsg(true);
       setTimeout(() => setCopiedMsg(false), 1800);
-      toastSuccess('Full share message copied');
+      toastSuccess('Message copied');
     } else {
       toastError('Could not copy automatically — select the text above');
     }
@@ -80,9 +80,9 @@ export function ShareExamModal({
     setSharedNow(true);
     setTimeout(() => setSharedNow(false), 1800);
     if (ok) {
-      toastSuccess('Full message ready — send via Telegram or WhatsApp below');
+      toastSuccess('Message ready. Send it below.');
     } else {
-      toastSuccess('Use Telegram or WhatsApp below to send the full message');
+      toastSuccess('Send it below');
     }
   };
 
@@ -108,7 +108,7 @@ export function ShareExamModal({
         {/* Full Message Preview */}
         <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-3">
           <div className="text-[11px] font-semibold text-stone-500 dark:text-stone-400 mb-1.5">
-            Full student invitation message
+            Invite message
           </div>
           <pre className="whitespace-pre-wrap break-words font-sans text-xs text-stone-800 dark:text-stone-200 leading-relaxed select-all">
             {fullMessage}
@@ -141,7 +141,7 @@ export function ShareExamModal({
         {/* One-tap Direct Full-Message Send Channels */}
         <div className="pt-1 border-t border-stone-100 dark:border-stone-800 space-y-2">
           <div className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">
-            Send full message directly
+            Send message
           </div>
           <div className="grid grid-cols-2 gap-2">
             <a

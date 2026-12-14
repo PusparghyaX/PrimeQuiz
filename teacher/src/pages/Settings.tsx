@@ -163,7 +163,7 @@ export function SettingsPage({
           Settings
         </h1>
         <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-          Teacher profile, appearance &amp; student delivery channels
+          Profile, appearance and delivery
         </p>
       </div>
 
@@ -305,9 +305,9 @@ export function SettingsPage({
         </div>
       </div>
 
-      {/* Delivery Channels */}
+      {/* Delivery */}
       <div className="space-y-2">
-        <SectionTitle icon={<Send className="w-3.5 h-3.5" />} title="Delivery Channels" />
+        <SectionTitle icon={<Send className="w-3.5 h-3.5" />} title="Delivery" />
         <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800 text-xs'}>
           <div className="p-4 flex items-start gap-3">
             <div className="w-8 h-8 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 flex items-center justify-center shrink-0 mt-0.5">
@@ -329,7 +329,7 @@ export function SettingsPage({
             </div>
             <div className="min-w-0 flex-1">
               <div className="font-semibold text-stone-900 dark:text-stone-100">
-                Open Website Exam Link
+                Open exam link
               </div>
               <div className="text-[11px] text-stone-500 dark:text-stone-400 font-mono mt-0.5 break-all">
                 {getStudentAppOrigin(window.location.origin)}/exam/&lt;code&gt;

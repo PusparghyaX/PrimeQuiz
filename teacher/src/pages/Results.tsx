@@ -321,7 +321,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
             Results
           </h1>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-            Select an exam to view ranked scores, question breakdown &amp; CSV export
+            Select an exam to see scores and export CSV.
           </p>
         </div>
 

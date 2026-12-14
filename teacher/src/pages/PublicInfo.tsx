@@ -30,8 +30,7 @@ export function PublicInfoPage({ kind }: { kind: 'privacy' | 'terms' | 'contact'
           {kind === 'privacy' && (
             <>
               <p>
-                PrimeQuiz stores teacher accounts, batches, exams, question diagrams, and student
-                attempt records isolated per teacher account.
+                Your batches, exams, diagrams and results are private to your account.
               </p>
               <p>
                 Uploaded exam paper photos are processed via vision OCR to extract structured LaTeX
@@ -46,15 +45,13 @@ export function PublicInfoPage({ kind }: { kind: 'privacy' | 'terms' | 'contact'
                 shared through Telegram Mini App (@PrimeQuiz_Bot) or Website Exam URLs.
               </p>
               <p>
-                Exam grading is calculated authoritatively on the server from submitted answers and
-                configured positive/negative marking rules.
+                Scores are calculated on the server from submitted answers and your marking rules.
               </p>
             </>
           )}
           {kind === 'contact' && (
             <p>
-              For technical support or Telegram Mini App bot setup, reach out via your Telegram Bot
-              admin panel (@PrimeQuiz_Bot).
+              For help, contact @PrimeQuiz_Bot on Telegram.
             </p>
           )}
         </div>

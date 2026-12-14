@@ -388,7 +388,7 @@ export function SchedulePicker({
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-xs font-bold text-stone-900 dark:text-stone-100">
             <Clock className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
-            Exam Schedule Window
+            Schedule
           </div>
           {countdown && (
             <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-amber-700 dark:text-amber-400 tabular-nums">
@@ -422,13 +422,13 @@ export function SchedulePicker({
       {/* End Window Mode Selector */}
       <div className="space-y-2">
         <div className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">
-          Closing window
+          Close time
         </div>
         <CustomSelect
           value={endMode}
           onChange={handleEndModeChange}
           options={endWindowOptions}
-          ariaLabel="Exam closing window"
+          ariaLabel="Close time"
         />
 
         {endMode === 'custom' && (
@@ -465,7 +465,7 @@ export function SchedulePicker({
       <BouncySwitch
         className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-pq-dark-surface/90 px-3 py-2.5 hover:border-teal-600/40 transition-colors"
         label="Allow practice after window closes (unranked)"
-        description="Students attempting during the open window appear on the leaderboard and are auto-submitted when time ends. After close, anyone can take the exam as practice without appearing on the leaderboard."
+        description="Ranked attempts appear on the leaderboard and auto-submit when time ends. After close, attempts are practice only."
         checked={allowPracticeAfterClose}
         onChange={onTogglePracticeAfterClose}
       />

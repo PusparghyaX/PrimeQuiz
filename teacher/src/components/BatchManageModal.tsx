@@ -189,9 +189,9 @@ export function BatchManageModal({
     setSharedInvite(true);
     setTimeout(() => setSharedInvite(false), 1800);
     if (ok) {
-      toastSuccess('Invite message copied — send via Telegram or WhatsApp below');
+      toastSuccess('Invite copied.');
     } else {
-      toastSuccess('Use Telegram or WhatsApp below to share the batch invite');
+      toastSuccess('Share the invite below');
     }
   };
 
@@ -302,7 +302,7 @@ export function BatchManageModal({
               </div>
 
               <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-relaxed">
-                Students who enroll with this code or invite link automatically see all live, scheduled, and past practice exams in this batch.
+                Enrolled students see this batch's exams.
               </p>
 
               <div className="grid grid-cols-2 gap-2">
@@ -354,7 +354,7 @@ export function BatchManageModal({
             <form onSubmit={handleEnrollStudent} className="space-y-2">
               <div className="text-[11px] font-semibold text-stone-600 dark:text-stone-300 flex items-center gap-1.5">
                 <UserPlus className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500" />
-                Enroll student directly
+                Add student
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-[1fr_115px_auto] gap-2">
                 <input
@@ -441,7 +441,7 @@ export function BatchManageModal({
         ) : (
           <div className="space-y-3">
             <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-relaxed">
-              Preview of what enrolled students see for <span className="font-semibold text-stone-800 dark:text-stone-200">{batch.name}</span>. Scheduled exams unlock automatically at start time; past exams stay open for unranked practice when enabled.
+              Students see <span className="font-semibold text-stone-800 dark:text-stone-200">{batch.name}</span>. Scheduled exams unlock automatically at start time; past exams stay open for unranked practice when enabled.
             </p>
 
             {batchExams.length === 0 ? (

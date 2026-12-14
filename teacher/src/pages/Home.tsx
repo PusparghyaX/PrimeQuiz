@@ -217,7 +217,7 @@ export function HomePage({
             <div className="flex items-center gap-1.5">
               <BarChart3 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500" />
               <h2 className="font-bold text-sm text-stone-900 dark:text-stone-100">
-                Performance &amp; channel insights
+                Performance
               </h2>
             </div>
             <span className="text-[11px] text-stone-500 dark:text-stone-400 tabular-nums">
@@ -260,7 +260,7 @@ export function HomePage({
         {batches.length === 0 ? (
           <div className={card + ' p-4 flex items-center justify-between gap-3'}>
             <div className="text-xs text-stone-500 dark:text-stone-400">
-              Group exams by class or batch (e.g. Class 12 Physics, NEET 2026).
+              Group exams by class or batch.
             </div>
             <button
               type="button"
@@ -357,7 +357,7 @@ export function HomePage({
             <div className="mx-auto w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-100 dark:border-teal-900/60 flex items-center justify-center text-teal-700 dark:text-teal-500 mb-2">
               <Users className="w-4 h-4" />
             </div>
-            No student attempts yet. Share an exam link to see ranked performance here.
+            No attempts yet. Share the exam link.
           </div>
         ) : (
           <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800 overflow-hidden'}>
@@ -407,7 +407,7 @@ export function HomePage({
       {batchModalOpen && (
         <Sheet
           title={editingBatch ? 'Edit batch' : 'New batch'}
-          subtitle="Organize exams and results by class or group"
+          subtitle="Group exams by class"
           icon={<Layers className="w-4 h-4" />}
           onClose={() => setBatchModalOpen(false)}
         >
@@ -516,7 +516,7 @@ export function HomePage({
                 navigate('/results');
               }}
             >
-              Open full Results sheet
+              Open results
             </button>
           </div>
         </Sheet>

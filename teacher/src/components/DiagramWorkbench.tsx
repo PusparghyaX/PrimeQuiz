@@ -401,7 +401,7 @@ export function DiagramWorkbench({
                 ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border-emerald-200 dark:border-emerald-800'
                 : 'bg-white dark:bg-pq-dark-control text-stone-600 dark:text-stone-400 border-stone-200 dark:border-stone-700'
             }`}
-            title="Convert scanned shadows into crisp pure-white diagram backgrounds"
+            title="Make diagram backgrounds white"
           >
             <Wand2 className="w-3.5 h-3.5" />
             Whiteboard {cleanWhiteboard ? 'On' : 'Off'}

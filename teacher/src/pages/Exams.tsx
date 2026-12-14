@@ -1631,8 +1631,7 @@ export function ExamsPage({
                                 : 'This exam is marked as Ended (closed to students)'}
                           </div>
                           <p className="text-[11px] text-stone-500 dark:text-stone-400 max-w-xs mx-auto">
-                            Switch to Schedule to set an exact start date, time, and optional
-                            auto-closing window.
+                            Use Schedule to set start and close times.
                           </p>
                           <button
                             type="button"
@@ -1865,7 +1864,7 @@ export function ExamsPage({
                               />
                             </div>
                             <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                              Extracting LaTeX formulas, options, answer keys, and diagram boxes.
+                              Reading questions, options and answers…
                             </p>
                           </div>
                         ) : (
@@ -1874,7 +1873,7 @@ export function ExamsPage({
                               Drop photos or PDFs here, or paste screenshot (Ctrl+V)
                             </p>
                             <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
-                              Supports PNG, JPG, WebP &amp; PDF · extracts LaTeX math and diagram crops.
+                              PNG, JPG, WebP or PDF. Math and diagrams are extracted.
                             </p>
                           </>
                         )}

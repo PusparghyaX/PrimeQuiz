@@ -112,7 +112,7 @@ export function AuthRecoveryPage() {
                 Set a new password
               </h1>
               <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-                Choose a strong password for your Teacher Portal account.
+                Choose a new password.
               </p>
             </div>
 
@@ -196,7 +196,7 @@ export function AuthRecoveryPage() {
                 Reset password
               </h1>
               <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-                Enter your email address to receive a password recovery link.
+                Enter your email. We'll send a reset link.
               </p>
             </div>
 
