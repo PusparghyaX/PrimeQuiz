@@ -11,6 +11,7 @@ import {
   type ToastItem,
 } from '../lib/notify';
 import { useModalA11y } from '../lib/useModalA11y';
+import { HoldToConfirmButton } from './ui/MicroInteractions';
 
 export const NotifyHost: React.FC = () => {
   const [items, setItems] = useState<ToastItem[]>([]);
@@ -120,18 +121,28 @@ export const NotifyHost: React.FC = () => {
               >
                 {confirmReq.cancelText || 'Cancel'}
               </button>
-              <button
-                type="button"
-                onClick={() => resolveConfirm(true)}
-                className={`min-h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-                  confirmReq.danger
-                    ? 'bg-red-600 hover:bg-red-700'
-                    : 'bg-teal-700 hover:bg-teal-800 dark:hover:bg-teal-600'
-                }`}
-              >
-                {confirmReq.confirmText || 'Confirm'}
-              </button>
+              {confirmReq.danger ? (
+                <HoldToConfirmButton
+                  key={`${confirmReq.title}-${confirmReq.message}`}
+                  label={confirmReq.confirmText || 'Confirm'}
+                  onConfirm={() => resolveConfirm(true)}
+                  className="min-h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold text-white bg-red-600 hover:bg-red-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => resolveConfirm(true)}
+                  className="min-h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 bg-teal-700 hover:bg-teal-800 dark:hover:bg-teal-600"
+                >
+                  {confirmReq.confirmText || 'Confirm'}
+                </button>
+              )}
             </div>
+            {confirmReq.danger && (
+              <p className="text-[11px] text-stone-500 dark:text-stone-400 text-right">
+                Press and hold {confirmReq.confirmText || 'Confirm'} to confirm.
+              </p>
+            )}
           </div>
         </div>
       )}

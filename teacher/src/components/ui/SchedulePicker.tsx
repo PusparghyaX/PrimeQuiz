@@ -22,6 +22,7 @@ import {
   type SchedulePreset,
 } from '../../lib/schedule';
 import { CustomSelect, type CustomSelectOption } from './CustomSelect';
+import { BouncySwitch } from './MicroInteractions';
 
 const MONTH_NAMES = [
   'January',
@@ -461,24 +462,13 @@ export function SchedulePicker({
       )}
 
       {/* Default-ON Practice After Close Setting */}
-      <label className="flex items-start gap-2.5 rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-pq-dark-surface/90 px-3 py-2.5 cursor-pointer hover:border-teal-600/40 transition-colors">
-        <input
-          type="checkbox"
-          checked={allowPracticeAfterClose}
-          onChange={(e) => onTogglePracticeAfterClose(e.target.checked)}
-          className="accent-teal-700 mt-0.5 shrink-0"
-        />
-        <div className="min-w-0">
-          <div className="text-xs font-semibold text-stone-900 dark:text-stone-100">
-            Allow practice after window closes (unranked)
-          </div>
-          <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5 leading-snug">
-            Students attempting during the open window appear on the leaderboard and are
-            auto-submitted when time ends. After close, anyone can take the exam as practice
-            without appearing on the leaderboard.
-          </p>
-        </div>
-      </label>
+      <BouncySwitch
+        className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-pq-dark-surface/90 px-3 py-2.5 hover:border-teal-600/40 transition-colors"
+        label="Allow practice after window closes (unranked)"
+        description="Students attempting during the open window appear on the leaderboard and are auto-submitted when time ends. After close, anyone can take the exam as practice without appearing on the leaderboard."
+        checked={allowPracticeAfterClose}
+        onChange={onTogglePracticeAfterClose}
+      />
     </div>
   );
 }

@@ -25,6 +25,7 @@ import { AnimatedScanIcon } from '../components/ui/AnimatedIcons';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { ActionOverlay, Badge } from '../components/ui/Primitives';
 import { SchedulePicker } from '../components/ui/SchedulePicker';
+import { AsyncButton, BouncySwitch, useAsyncStatus } from '../components/ui/MicroInteractions';
 import { Sheet } from '../components/ui/Sheet';
 import { MAX_OCR_FILE_BYTES, prepareImageForOcr } from '../lib/image';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
@@ -241,6 +242,7 @@ export function ExamsPage({
   const [dragOverOcr, setDragOverOcr] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  const saveStatus = useAsyncStatus();
   const [busyLabel, setBusyLabel] = useState('Saving…');
   const [uploadingImg, setUploadingImg] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
@@ -814,6 +816,7 @@ export function ExamsPage({
 
   const handleSaveExam = async () => {
     if (!form.title.trim()) {
+      saveStatus.setTransient('error');
       toastError('Exam title is required');
       setStep('info');
       setInfoTab('details');
@@ -821,12 +824,14 @@ export function ExamsPage({
     }
     if (form.status === 'scheduled') {
       if (!form.starts_at) {
+        saveStatus.setTransient('error');
         toastError('Select a start date & time for the scheduled exam');
         setStep('info');
         setInfoTab('schedule');
         return;
       }
       if (form.ends_at && form.ends_at <= form.starts_at) {
+        saveStatus.setTransient('error');
         toastError('Close time must be later than start time');
         setStep('info');
         setInfoTab('schedule');
@@ -835,12 +840,14 @@ export function ExamsPage({
     }
     if (form.status === 'published' || form.status === 'scheduled') {
       if (qs.length === 0) {
+        saveStatus.setTransient('error');
         toastError('Add at least one question before publishing — or save as Draft');
         setStep('questions');
         return;
       }
       const incomplete = qs.findIndex((q) => publishBlocker(q));
       if (incomplete >= 0) {
+        saveStatus.setTransient('error');
         toastError(
           `Question ${incomplete + 1} cannot go live: ${publishBlocker(qs[incomplete])}`
         );
@@ -856,6 +863,7 @@ export function ExamsPage({
         (q) => !['A', 'B', 'C', 'D'].includes(q.correct_option)
       );
       if (missingKeyIdx >= 0) {
+        saveStatus.setTransient('error');
         toastError(`Select the correct answer (A–D) for Question ${missingKeyIdx + 1}`);
         setStep('questions');
         setQMode('list');
@@ -864,6 +872,7 @@ export function ExamsPage({
     }
     setBusyLabel(editId ? 'Saving exam…' : 'Creating exam…');
     setSaving(true);
+    saveStatus.setStatus('loading');
     let createdThisAttempt = false;
     try {
       const payload = {
@@ -908,6 +917,7 @@ export function ExamsPage({
       }
 
       toastSuccess(createdThisAttempt ? 'Exam created' : 'Exam updated');
+      saveStatus.setTransient('success');
       initialSnapshotRef.current = JSON.stringify({ form, qs });
       initialQuestionsSnapshotRef.current = JSON.stringify(qs);
       cancelOcr();
@@ -916,6 +926,7 @@ export function ExamsPage({
       onRefresh();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to save exam';
+      saveStatus.setTransient('error');
       toastError(
         createdThisAttempt
           ? `${msg} — the exam was created; press Save again to retry saving questions.`
@@ -1481,73 +1492,38 @@ export function ExamsPage({
 
                       {/* Toggles */}
                       <div className="space-y-1.5">
-                        <label className="flex items-center gap-2 rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50">
-                          <input
-                            type="checkbox"
-                            checked={form.show_solutions_after}
-                            onChange={(e) =>
-                              setForm({ ...form, show_solutions_after: e.target.checked })
-                            }
-                            className="accent-teal-700"
-                          />
-                          <span className="text-xs font-medium text-stone-700 dark:text-stone-200">
-                            Show solutions after submission
-                          </span>
-                        </label>
-                        <label className="flex items-center gap-2 rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50">
-                          <input
-                            type="checkbox"
-                            checked={form.allow_multiple_attempts}
-                            onChange={(e) =>
-                              setForm({ ...form, allow_multiple_attempts: e.target.checked })
-                            }
-                            className="accent-teal-700"
-                          />
-                          <span className="text-xs font-medium text-stone-700 dark:text-stone-200">
-                            Allow multiple attempts
-                          </span>
-                        </label>
-                        <label className="flex items-center gap-2 rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50">
-                          <input
-                            type="checkbox"
-                            checked={form.allow_practice_after_close}
-                            onChange={(e) =>
-                              setForm({ ...form, allow_practice_after_close: e.target.checked })
-                            }
-                            className="accent-teal-700"
-                          />
-                          <span className="text-xs font-medium text-stone-700 dark:text-stone-200">
-                            Allow practice after exam closes (unranked)
-                          </span>
-                        </label>
+                        <BouncySwitch
+                          className="rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 hover:bg-stone-50 dark:hover:bg-stone-800/50"
+                          label="Show solutions after submission"
+                          checked={form.show_solutions_after}
+                          onChange={(checked) => setForm({ ...form, show_solutions_after: checked })}
+                        />
+                        <BouncySwitch
+                          className="rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 hover:bg-stone-50 dark:hover:bg-stone-800/50"
+                          label="Allow multiple attempts"
+                          checked={form.allow_multiple_attempts}
+                          onChange={(checked) => setForm({ ...form, allow_multiple_attempts: checked })}
+                        />
+                        <BouncySwitch
+                          className="rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 hover:bg-stone-50 dark:hover:bg-stone-800/50"
+                          label="Allow practice after exam closes (unranked)"
+                          checked={form.allow_practice_after_close}
+                          onChange={(checked) => setForm({ ...form, allow_practice_after_close: checked })}
+                        />
                         {form.delivery_mode === 'telegram' ? (
-                          <label className="flex items-center gap-2 rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50">
-                            <input
-                              type="checkbox"
-                              checked={form.send_tg_receipt}
-                              onChange={(e) =>
-                                setForm({ ...form, send_tg_receipt: e.target.checked })
-                              }
-                              className="accent-teal-700"
-                            />
-                            <span className="text-xs font-medium text-stone-700 dark:text-stone-200">
-                              Send Telegram score receipt via @{botUsername}
-                            </span>
-                          </label>
+                          <BouncySwitch
+                            className="rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 hover:bg-stone-50 dark:hover:bg-stone-800/50"
+                            label={<>Send Telegram score receipt via @{botUsername}</>}
+                            checked={form.send_tg_receipt}
+                            onChange={(checked) => setForm({ ...form, send_tg_receipt: checked })}
+                          />
                         ) : (
-                          <label className="flex items-center gap-2 rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 cursor-pointer hover:bg-stone-50 dark:hover:bg-stone-800/50">
-                            <input
-                              type="checkbox"
-                              checked={form.require_roll_in_web}
-                              onChange={(e) =>
-                                setForm({ ...form, require_roll_in_web: e.target.checked })
-                              }
-                              className="accent-teal-700"
-                            />
-                            <span className="text-xs font-medium text-stone-700 dark:text-stone-200">
-                              Require student Roll Number on website entry
-                            </span>
-                          </label>
+                          <BouncySwitch
+                            className="rounded-lg border border-stone-200 dark:border-stone-800 px-3 py-2 hover:bg-stone-50 dark:hover:bg-stone-800/50"
+                            label="Require student Roll Number on website entry"
+                            checked={form.require_roll_in_web}
+                            onChange={(checked) => setForm({ ...form, require_roll_in_web: checked })}
+                          />
                         )}
                       </div>
                     </div>
@@ -2370,20 +2346,15 @@ export function ExamsPage({
                     >
                       ← Edit questions
                     </button>
-                    <button
-                      type="button"
-                      className={btnP + ' flex-1'}
-                      disabled={saving}
+                    <AsyncButton
+                      status={saving ? 'loading' : saveStatus.status}
+                      loadingLabel={editId ? 'Saving…' : 'Creating…'}
+                      successLabel={editId ? 'Saved' : 'Created'}
                       onClick={() => void handleSaveExam()}
+                      className={btnP + ' flex-1'}
                     >
-                      {saving
-                        ? editId
-                          ? 'Saving…'
-                          : 'Creating…'
-                        : editId
-                          ? 'Save exam'
-                          : 'Create exam'}
-                    </button>
+                      {editId ? 'Save exam' : 'Create exam'}
+                    </AsyncButton>
                   </div>
                 </div>
               )}

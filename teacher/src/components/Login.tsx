@@ -14,7 +14,8 @@ import {
   sendVerificationEmail,
   signInWithEmail,
 } from '../firebase';
-import { toastSuccess } from '../lib/notify';
+import { toastInfo, toastSuccess } from '../lib/notify';
+import { AsyncButton, useAsyncStatus, useShake } from './ui/MicroInteractions';
 import { inpBare, inpIconWrap } from '../styles/ui';
 import type { TeacherProfile } from '../types';
 import { ThemeToggleButton } from './ThemeToggle';
@@ -45,6 +46,8 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
   const [needsVerification, setNeedsVerification] = useState(false);
   const [verificationSent, setVerificationSent] = useState(false);
   const [sendingVerification, setSendingVerification] = useState(false);
+  const submit = useAsyncStatus();
+  const { ref: formRef, shake } = useShake<HTMLFormElement>();
 
   // Sync failed after Firebase sign-in: un-busy and show why, with the
   // verification / retry actions below. Without this the form stayed
@@ -52,9 +55,12 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
   useEffect(() => {
     if (!syncError) return;
     setBusy(false);
+    submit.setTransient('error');
+    shake();
     setErrorMsg(syncError.message);
     setNeedsVerification(syncError.code === 'EMAIL_VERIFICATION_REQUIRED');
     if (syncError.email) setEmail(syncError.email);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncError]);
 
   // Backstop: never leave the form busy indefinitely waiting on sync.
@@ -62,9 +68,12 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
     if (!busy) return;
     const timer = setTimeout(() => {
       setBusy(false);
+      submit.setTransient('error');
+      shake();
       setErrorMsg('Sign-in is taking longer than usual. Please try again.');
     }, 30_000);
     return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [busy]);
 
   const handleSendVerification = async () => {
@@ -85,10 +94,13 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
   const handleRetrySync = async () => {
     setErrorMsg('');
     setBusy(true);
+    submit.setStatus('loading');
     if (needsVerification) {
       const verified = await refreshEmailVerification().catch(() => false);
       if (!verified) {
         setBusy(false);
+        submit.setTransient('error');
+        shake();
         setErrorMsg(
           'Your email is not verified yet. Open the verification link in your inbox, then try again.'
         );
@@ -102,29 +114,35 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg('');
+    const fail = (msg: string) => {
+      setErrorMsg(msg);
+      submit.setTransient('error');
+      shake();
+    };
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
-      setErrorMsg('Please enter your email and password.');
+      fail('Please enter your email and password.');
       return;
     }
 
     if (tab === 'register') {
       if (name.trim().length < 2) {
-        setErrorMsg('Please enter your full name.');
+        fail('Please enter your full name.');
         return;
       }
       if (password.length < 6) {
-        setErrorMsg('Password must be at least 6 characters.');
+        fail('Password must be at least 6 characters.');
         return;
       }
       if (password !== confirmPassword) {
-        setErrorMsg('Passwords do not match.');
+        fail('Passwords do not match.');
         return;
       }
     }
 
     setBusy(true);
+    submit.setStatus('loading');
     setNeedsVerification(false);
     setVerificationSent(false);
     try {
@@ -133,16 +151,32 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
       } else {
         await signInWithEmail(cleanEmail, password);
       }
-      // Stay busy while App syncs the profile; it unmounts this screen
+      submit.setStatus('success');
+      // Auth succeeded: morph spinner -> check while App syncs the
+      // profile. Stay busy; it unmounts this screen
       // on success and reports back via syncError on failure (which
       // un-busies above). No success toast yet: sync may still fail,
       // e.g. when email verification is required.
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Authentication failed';
       setErrorMsg(msg);
+      submit.setTransient('error');
+      shake();
       setBusy(false);
     }
   };
+
+  const submitDisabledReason = busy
+    ? null
+    : !email.trim() || !password
+      ? 'Enter your email and password to continue.'
+      : tab === 'register' && name.trim().length < 2
+        ? 'Enter your full name to create your account.'
+        : tab === 'register' && password.length < 6
+          ? 'Password must be at least 6 characters.'
+          : tab === 'register' && password !== confirmPassword
+            ? 'Passwords do not match yet.'
+            : null;
 
   return (
     <div className="min-h-dvh flex flex-col items-center justify-center px-4 py-8 relative bg-pq-paper dark:bg-pq-dark-paper">
@@ -190,6 +224,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                 aria-selected={tab === id}
                 onClick={() => {
                   setTab(id);
+                  submit.setStatus('idle');
                   setErrorMsg('');
                   setNeedsVerification(false);
                 }}
@@ -205,7 +240,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
           </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="p-6 pt-4 space-y-3.5">
+        <form ref={formRef} onSubmit={handleSubmit} className="p-6 pt-4 space-y-3.5">
           {errorMsg && (
             <div className="rounded-lg bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900/60 px-3 py-2 text-xs font-medium text-red-700 dark:text-red-300 space-y-2">
               <p>{errorMsg}</p>
@@ -381,27 +416,21 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
             </div>
           )}
 
-          <button
+          <AsyncButton
             type="submit"
-            disabled={busy}
-            className="w-full mt-1 min-h-10 rounded-lg bg-teal-700 hover:bg-teal-800 dark:hover:bg-teal-600 text-white font-semibold text-xs py-2.5 active:scale-[0.99] transition-colors disabled:opacity-50 disabled:pointer-events-none cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            status={submit.status}
+            disabledReason={submitDisabledReason}
+            onDisabledTap={(reason) => {
+              toastInfo(reason);
+              shake();
+            }}
+            loadingLabel={tab === 'login' ? 'Signing in…' : 'Creating account…'}
+            successLabel={tab === 'login' ? 'Signed in' : 'Account created'}
+            errorLabel={tab === 'login' ? 'Sign in' : 'Create account'}
+            className="w-full mt-1 min-h-10 inline-flex items-center justify-center gap-2 rounded-lg bg-teal-700 hover:bg-teal-800 dark:hover:bg-teal-600 text-white font-semibold text-xs py-2.5 active:scale-[0.99] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
           >
-            <span className="inline-flex items-center justify-center gap-2">
-              {busy && (
-                <span
-                  aria-hidden="true"
-                  className="w-3.5 h-3.5 rounded-full border-2 border-white/40 border-t-white animate-spin"
-                />
-              )}
-              {busy
-                ? tab === 'login'
-                  ? 'Signing in…'
-                  : 'Creating account…'
-                : tab === 'login'
-                  ? 'Sign in'
-                  : 'Create account'}
-            </span>
-          </button>
+            {tab === 'login' ? 'Sign in' : 'Create account'}
+          </AsyncButton>
 
         </form>
       </div>

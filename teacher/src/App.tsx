@@ -417,11 +417,12 @@ export default function App() {
           }>('/api/teacher/sync-profile', {
             method: 'POST',
             body: JSON.stringify({
-              name:
-                pending?.name ||
-                fbUser.displayName ||
-                email.split('@')[0] ||
-                'Teacher',
+              // Only a pending registration may set the name. On an
+              // ordinary login send no name at all, so the name saved in
+              // Settings (D1) is never overwritten by the Firebase
+              // displayName or, when that is empty, the email prefix.
+              name: pending?.name || undefined,
+              name_source: pending?.name ? 'registration' : undefined,
               // Only send institute when registration provided one, so an
               // existing teacher's institute is never blanked on re-login.
               institute_name: pending?.instituteName || undefined,

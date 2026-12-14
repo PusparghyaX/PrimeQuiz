@@ -20,6 +20,7 @@ import {
 } from '../components/ui/Charts';
 import { HomeSkeleton, SectionTitle } from '../components/ui/Primitives';
 import { Sheet } from '../components/ui/Sheet';
+import { PlusMenu } from '../components/ui/MicroInteractions';
 import { computeScoreBuckets } from '../lib/analytics';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import { formatIST } from '../lib/time';
@@ -176,13 +177,21 @@ export function HomePage({
               : 'Overview of your exams and student performance'}
           </p>
         </div>
-        <button
-          type="button"
-          className={btnP + ' !py-2 !px-3'}
-          onClick={() => navigate('/exams?new=1')}
-        >
-          <Plus className="w-3.5 h-3.5" /> New exam
-        </button>
+        <PlusMenu
+          label="New"
+          items={[
+            {
+              label: 'New exam',
+              icon: <Plus className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500" />,
+              onClick: () => navigate('/exams?new=1'),
+            },
+            {
+              label: 'New batch',
+              icon: <Layers className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500" />,
+              onClick: openNewBatch,
+            },
+          ]}
+        />
       </div>
 
       {/* Crisp 4-Column GPU Metric Strip with Animated Counters */}

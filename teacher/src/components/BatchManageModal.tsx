@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   BookOpen,
   CalendarClock,
-  Copy,
   ExternalLink,
   MessageCircle,
   Send,
@@ -28,6 +27,7 @@ import { btnP, btnS, inp } from '../styles/ui';
 import type { Batch, BatchEnrollment, Exam } from '../types';
 import { AnimatedCheckIcon } from './ui/AnimatedIcons';
 import { Sheet } from './ui/Sheet';
+import { CopyButton } from './ui/MicroInteractions';
 
 interface BatchManageModalProps {
   batch: Batch;
@@ -292,18 +292,13 @@ export function BatchManageModal({
                     {joinCode || '------'}
                   </div>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => void handleCopyCode()}
+                <CopyButton
+                  copied={copiedCode}
+                  label="Copy code"
+                  disabledReason={joinCode ? null : 'This batch has no join code yet.'}
                   className={btnS + ' !py-1.5 !px-2.5 text-[11px]'}
-                >
-                  {copiedCode ? (
-                    <AnimatedCheckIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                  {copiedCode ? 'Copied' : 'Copy code'}
-                </button>
+                  onClick={() => void handleCopyCode()}
+                />
               </div>
 
               <p className="text-[11px] text-stone-500 dark:text-stone-400 leading-relaxed">
@@ -311,18 +306,12 @@ export function BatchManageModal({
               </p>
 
               <div className="grid grid-cols-2 gap-2">
-                <button
-                  type="button"
-                  onClick={() => void handleCopyInvite()}
+                <CopyButton
+                  copied={copiedInvite}
+                  label="Copy invite"
                   className={btnS + ' w-full !py-2 text-xs'}
-                >
-                  {copiedInvite ? (
-                    <AnimatedCheckIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-                  ) : (
-                    <Copy className="w-3.5 h-3.5" />
-                  )}
-                  {copiedInvite ? 'Copied' : 'Copy invite'}
-                </button>
+                  onClick={() => void handleCopyInvite()}
+                />
                 <button
                   type="button"
                   onClick={() => void handleShareInvite()}

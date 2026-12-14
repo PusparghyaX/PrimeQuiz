@@ -345,7 +345,11 @@ teacherRoutes.onError((err, c) => {
 // 1. Profile Sync & Settings
 teacherRoutes.post('/sync-profile', async (c) => {
   const auth = c.get('teacher');
-  const parsed = await readJsonBody<{ name?: string; institute_name?: string }>(c, {
+  const parsed = await readJsonBody<{
+    name?: string;
+    name_source?: string;
+    institute_name?: string;
+  }>(c, {
     allowEmpty: true,
   });
   if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
@@ -353,12 +357,24 @@ teacherRoutes.post('/sync-profile', async (c) => {
 
   const teacher = await ensureTeacherExists(c.env.DB, auth, body.name || auth.name);
 
-  if (
-    (typeof body.name === 'string' && body.name.trim()) ||
-    typeof body.institute_name === 'string'
-  ) {
-    const nextName =
-      typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 120) : teacher.name;
+  // The D1 name (edited in Settings) is authoritative. An ordinary login
+  // sync must never overwrite a real saved name with whatever the client
+  // derived (Firebase displayName, or the email prefix when that is
+  // empty). Only a pending-registration name may replace it; an ordinary
+  // sync may merely fill a blank/placeholder name.
+  const incomingName =
+    typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 120) : '';
+  const existingName = (teacher.name || '').trim();
+  const emailPrefix = (teacher.email || auth.email || '').split('@')[0].trim().toLowerCase();
+  const existingIsPlaceholder =
+    !existingName ||
+    existingName === 'Instructor' ||
+    (emailPrefix !== '' && existingName.toLowerCase() === emailPrefix);
+  const maySetName =
+    incomingName !== '' && (body.name_source === 'registration' || existingIsPlaceholder);
+
+  if (maySetName || typeof body.institute_name === 'string') {
+    const nextName = maySetName ? incomingName : teacher.name;
     const nextInst =
       typeof body.institute_name === 'string'
         ? body.institute_name.trim().slice(0, 160)
@@ -394,7 +410,10 @@ teacherRoutes.get('/profile', async (c) => {
 
 teacherRoutes.put('/profile', async (c) => {
   const auth = c.get('teacher');
-  await ensureTeacherExists(c.env.DB, auth);
+  // ensureTeacherExists resolves a Firebase uid to the linked teacher row
+  // (mutating auth.uid); update that row explicitly so a Settings edit
+  // always persists to the data-bearing record.
+  const teacher = await ensureTeacherExists(c.env.DB, auth);
   const parsed = await readJsonBody<{ name?: string; institute_name?: string }>(c);
   if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
@@ -408,13 +427,13 @@ teacherRoutes.put('/profile', async (c) => {
   }
 
   await c.env.DB.prepare('UPDATE teachers SET name = ?, institute_name = ? WHERE id = ?')
-    .bind(name, instituteName, auth.uid)
+    .bind(name, instituteName, teacher.id)
     .run();
 
   const updated = await c.env.DB.prepare(
     'SELECT id, email, name, institute_name, created_at FROM teachers WHERE id = ?'
   )
-    .bind(auth.uid)
+    .bind(teacher.id)
     .first<TeacherRow>();
 
   return c.json({ teacher: updated });

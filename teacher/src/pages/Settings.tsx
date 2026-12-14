@@ -16,7 +16,8 @@ import { apiChangePassword, apiRequest } from '../api';
 import { useModalA11y } from '../lib/useModalA11y';
 import { ThemeSegmentedControl } from '../components/ThemeToggle';
 import { SectionTitle } from '../components/ui/Primitives';
-import { toastError, toastSuccess } from '../lib/notify';
+import { toastError, toastInfo, toastSuccess } from '../lib/notify';
+import { AsyncButton, useAsyncStatus, useShake } from '../components/ui/MicroInteractions';
 import { getStudentAppOrigin } from '../lib/share';
 import { btnD, btnP, card, inp, labelReq } from '../styles/ui';
 import type { TeacherProfile } from '../types';
@@ -48,6 +49,11 @@ export function SettingsPage({
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [changingPassword, setChangingPassword] = useState(false);
   const deleteModalRef = useRef<HTMLDivElement | null>(null);
+  const saveStatus = useAsyncStatus();
+  const passwordStatus = useAsyncStatus();
+  const { ref: profileFormRef, shake: shakeProfile } = useShake<HTMLFormElement>();
+  const { ref: passwordFormRef, shake: shakePassword } = useShake<HTMLFormElement>();
+  const { ref: deleteShakeRef, shake: shakeDelete } = useShake<HTMLDivElement>();
   useModalA11y(
     deleteModalOpen,
     () => {
@@ -86,25 +92,35 @@ export function SettingsPage({
     e.preventDefault();
     if (!currentPassword) {
       toastError('Enter your current password');
+      passwordStatus.setTransient('error');
+      shakePassword();
       return;
     }
     if (newPassword.length < 6) {
       toastError('New password must be at least 6 characters');
+      passwordStatus.setTransient('error');
+      shakePassword();
       return;
     }
     if (newPassword !== confirmNewPassword) {
       toastError('New passwords do not match');
+      passwordStatus.setTransient('error');
+      shakePassword();
       return;
     }
     setChangingPassword(true);
+    passwordStatus.setStatus('loading');
     try {
       await apiChangePassword({ currentPassword, newPassword });
       setCurrentPassword('');
       setNewPassword('');
       setConfirmNewPassword('');
       toastSuccess('Password changed');
+      passwordStatus.setTransient('success');
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Failed to change password');
+      passwordStatus.setTransient('error');
+      shakePassword();
     } finally {
       setChangingPassword(false);
     }
@@ -114,9 +130,12 @@ export function SettingsPage({
     e.preventDefault();
     if (!name.trim()) {
       toastError('Name is required');
+      saveStatus.setTransient('error');
+      shakeProfile();
       return;
     }
     setSaving(true);
+    saveStatus.setStatus('loading');
     try {
       const res = await apiRequest<{ teacher: TeacherProfile }>('/api/teacher/profile', {
         method: 'PUT',
@@ -127,8 +146,11 @@ export function SettingsPage({
       });
       onProfileUpdated(res.teacher);
       toastSuccess('Profile updated');
+      saveStatus.setTransient('success');
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Failed to update profile');
+      saveStatus.setTransient('error');
+      shakeProfile();
     } finally {
       setSaving(false);
     }
@@ -148,7 +170,7 @@ export function SettingsPage({
       {/* Teacher Profile */}
       <div className="space-y-2">
         <SectionTitle icon={<User className="w-3.5 h-3.5" />} title="Account & Institute" />
-        <form onSubmit={handleSaveProfile} className={card + ' p-4 space-y-3'}>
+        <form ref={profileFormRef} onSubmit={handleSaveProfile} className={card + ' p-4 space-y-3'}>
           <div>
             <label className={labelReq} htmlFor="settings-email">Email</label>
             <input
@@ -185,17 +207,28 @@ export function SettingsPage({
               />
             </div>
           </div>
-          <button type="submit" disabled={saving} className={btnP + ' w-full py-2.5'}>
-            <Check className="w-3.5 h-3.5" />
-            {saving ? 'Saving…' : 'Save profile'}
-          </button>
+          <AsyncButton
+            type="submit"
+            status={saving ? 'loading' : saveStatus.status}
+            idleIcon={<Check className="w-3.5 h-3.5" />}
+            loadingLabel="Saving…"
+            successLabel="Saved"
+            disabledReason={!name.trim() ? 'Enter your teacher name to save your profile.' : null}
+            onDisabledTap={(reason) => {
+              toastInfo(reason);
+              shakeProfile();
+            }}
+            className={btnP + ' w-full py-2.5'}
+          >
+            Save profile
+          </AsyncButton>
         </form>
       </div>
 
       {/* Change password */}
       <div className="space-y-2">
         <SectionTitle icon={<KeyRound className="w-3.5 h-3.5" />} title="Change password" />
-        <form onSubmit={handleChangePassword} className={card + ' p-4 space-y-3'}>
+        <form ref={passwordFormRef} onSubmit={handleChangePassword} className={card + ' p-4 space-y-3'}>
           <div>
             <label className={labelReq} htmlFor="settings-current-password">
               Current password
@@ -238,10 +271,29 @@ export function SettingsPage({
               placeholder="Repeat new password"
             />
           </div>
-          <button type="submit" disabled={changingPassword} className={btnP + ' w-full py-2.5'}>
-            <KeyRound className="w-3.5 h-3.5" />
-            {changingPassword ? 'Changing…' : 'Change password'}
-          </button>
+          <AsyncButton
+            type="submit"
+            status={changingPassword ? 'loading' : passwordStatus.status}
+            idleIcon={<KeyRound className="w-3.5 h-3.5" />}
+            loadingLabel="Changing…"
+            successLabel="Password changed"
+            disabledReason={
+              !currentPassword
+                ? 'Enter your current password first.'
+                : newPassword.length < 6
+                  ? 'New password must be at least 6 characters.'
+                  : newPassword !== confirmNewPassword
+                    ? 'New passwords do not match yet.'
+                    : null
+            }
+            onDisabledTap={(reason) => {
+              toastInfo(reason);
+              shakePassword();
+            }}
+            className={btnP + ' w-full py-2.5'}
+          >
+            Change password
+          </AsyncButton>
         </form>
       </div>
 
@@ -323,7 +375,7 @@ export function SettingsPage({
             className="animate-fade-in absolute inset-0 bg-stone-950/60"
             onClick={() => !deletingAccount && setDeleteModalOpen(false)}
           />
-          <div ref={deleteModalRef} className="relative w-full max-w-sm rounded-xl bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 p-5 shadow-2xl space-y-4">
+          <div ref={(el) => { deleteModalRef.current = el; deleteShakeRef.current = el; }} className="relative w-full max-w-sm rounded-xl bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 p-5 shadow-2xl space-y-4">
             <div className="flex items-start gap-3">
               <div className="w-9 h-9 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-4.5 h-4.5" />
@@ -397,9 +449,28 @@ export function SettingsPage({
               </button>
               <button
                 type="button"
-                onClick={() => void handleDeleteAccount()}
-                disabled={!deleteAgreed || deleteTyped.trim() !== 'DELETE' || deletingAccount}
-                className="flex-1 rounded-lg py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                aria-disabled={
+                  deletingAccount || !deleteAgreed || deleteTyped.trim() !== 'DELETE' || undefined
+                }
+                onClick={() => {
+                  if (deletingAccount) return;
+                  if (!deleteAgreed) {
+                    toastInfo('Tick the agreement box to continue.');
+                    shakeDelete();
+                    return;
+                  }
+                  if (deleteTyped.trim() !== 'DELETE') {
+                    toastInfo('Type DELETE to confirm account deletion.');
+                    shakeDelete();
+                    return;
+                  }
+                  void handleDeleteAccount();
+                }}
+                className={`flex-1 rounded-lg py-2 text-xs font-semibold text-white bg-red-600 hover:bg-red-700 cursor-pointer ${
+                  !deleteAgreed || deleteTyped.trim() !== 'DELETE' || deletingAccount
+                    ? 'opacity-50 cursor-not-allowed'
+                    : ''
+                }`}
               >
                 {deletingAccount ? 'Deleting…' : 'Delete account'}
               </button>

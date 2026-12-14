@@ -301,6 +301,138 @@ html.dark {
   padding-bottom: 0.2rem;
 }
 
+/* ---- Micro-interactions (teacher) ----
+   Transform/opacity/stroke only; no backdrop-filter anywhere. All of these
+   collapse under the prefers-reduced-motion block below. */
+
+/* AsyncButton terminal states (unlayered, so they win over utility bg-*) */
+.pq-btn-success { background-color: #059669; }
+.pq-btn-error { background-color: #dc2626; }
+
+/* Spinner -> check morph: the check stroke draws itself in */
+.pq-check-path {
+  stroke-dasharray: 30;
+  stroke-dashoffset: 30;
+  animation: pq-check-draw 320ms var(--pq-ease) 40ms forwards;
+}
+@keyframes pq-check-draw {
+  to { stroke-dashoffset: 0; }
+}
+@keyframes pq-pop {
+  0% { transform: scale(0.6); }
+  60% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+.pq-pop { animation: pq-pop 280ms var(--pq-ease) both; }
+
+/* Label crossfade when a button changes state */
+@keyframes pq-label-in {
+  from { opacity: 0; transform: translateY(2px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.pq-label-in { display: inline-block; animation: pq-label-in 160ms var(--pq-ease) both; }
+
+/* Shake on error (form) and a smaller one for the button itself */
+@keyframes pq-shake {
+  10%, 90% { transform: translateX(-1px); }
+  20%, 80% { transform: translateX(2px); }
+  30%, 50%, 70% { transform: translateX(-4px); }
+  40%, 60% { transform: translateX(4px); }
+}
+.pq-shake { animation: pq-shake 420ms ease both; }
+.pq-shake-sm { animation: pq-shake 320ms ease both; }
+
+/* Hold-to-fill: linear scaleX progress (functional, see reduced-motion) */
+.pq-hold-fill {
+  transition-property: transform;
+  transition-timing-function: linear;
+  will-change: transform;
+}
+
+/* Bouncy switch: spring-overshoot thumb, native checkbox underneath */
+.pq-switch { position: relative; display: inline-flex; }
+.pq-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.pq-switch-track {
+  display: inline-flex;
+  align-items: center;
+  width: 42px;
+  height: 24px;
+  padding: 2px;
+  border-radius: 9999px;
+  background-color: #d6d3d1;
+  box-shadow: inset 0 1px 2px rgba(28, 25, 23, 0.18);
+  transition: background-color 200ms ease;
+  pointer-events: none;
+}
+html.dark .pq-switch-track { background-color: #44403c; }
+.pq-switch-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 9999px;
+  background-color: #ffffff;
+  box-shadow: 0 1px 3px rgba(28, 25, 23, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  /* Overshoot easing = the bounce; transform only */
+  transition: transform 340ms cubic-bezier(0.34, 1.8, 0.64, 1);
+}
+.pq-switch input:checked + .pq-switch-track { background-color: #0f766e; }
+.pq-switch input:checked + .pq-switch-track .pq-switch-thumb {
+  transform: translateX(18px);
+}
+.pq-switch input:active + .pq-switch-track .pq-switch-thumb {
+  transform: scaleX(1.15);
+}
+.pq-switch input:checked:active + .pq-switch-track .pq-switch-thumb {
+  transform: translateX(15px) scaleX(1.15);
+}
+.pq-switch input:focus-visible + .pq-switch-track {
+  outline: 2px solid var(--pq-focus);
+  outline-offset: 2px;
+}
+.pq-switch input:disabled { cursor: not-allowed; }
+
+/* Plus menu: icon rotates to an x, items stagger in */
+.pq-plus-icon { transition: transform 220ms cubic-bezier(0.34, 1.56, 0.64, 1); }
+@keyframes pq-plus-item-in {
+  from { opacity: 0; transform: translateY(-4px) scale(0.97); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.pq-plus-item { animation: pq-plus-item-in 200ms var(--pq-ease) both; }
+
+/* Liquid glass, subtle: gradient sheen + top edge highlight + inner shadow.
+   Solid underneath, NO backdrop-filter — scrolling stays jank-free. */
+.pq-glass {
+  background-image: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.92) 0%,
+    rgba(250, 249, 246, 0.72) 48%,
+    rgba(204, 251, 241, 0.38) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.95),
+    inset 0 -1px 0 rgba(15, 118, 110, 0.08),
+    0 6px 18px -10px rgba(28, 25, 23, 0.12);
+}
+html.dark .pq-glass {
+  background-image: linear-gradient(
+    135deg,
+    rgba(28, 32, 41, 0.96) 0%,
+    rgba(20, 23, 29, 0.88) 52%,
+    rgba(19, 78, 74, 0.34) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.09),
+    inset 0 -1px 0 rgba(45, 212, 191, 0.07),
+    0 10px 24px -12px rgba(0, 0, 0, 0.7);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -312,6 +444,14 @@ html.dark {
   }
   .skeleton-bar {
     animation: none;
+  }
+  /* Hold-to-confirm fill is progress feedback, not decoration: keep its
+     real duration so it never looks complete before the hold finishes. */
+  .pq-hold-fill {
+    transition-duration: var(--pq-hold-ms, 900ms) !important;
+  }
+  .pq-check-path {
+    stroke-dashoffset: 0;
   }
   button:not(:disabled):active,
   a[href]:active {

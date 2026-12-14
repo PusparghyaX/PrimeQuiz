@@ -1,7 +1,8 @@
 import React, { useMemo, useState } from 'react';
-import { Copy, ExternalLink, Globe, MessageCircle, Send, Share2 } from 'lucide-react';
+import { ExternalLink, Globe, MessageCircle, Send, Share2 } from 'lucide-react';
 import { AnimatedCheckIcon } from './ui/AnimatedIcons';
 import { Sheet } from './ui/Sheet';
+import { CopyButton } from './ui/MicroInteractions';
 import {
   buildExamShareMessage,
   buildExamShareUrl,
@@ -116,18 +117,12 @@ export function ShareExamModal({
 
         {/* Primary Action Row: Copy message + Actual Share button (sends full message) */}
         <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
+          <CopyButton
+            copied={copiedMsg}
+            label="Copy message"
             className={btnS + ' w-full py-2.5 text-xs'}
             onClick={() => void handleCopyMessage()}
-          >
-            {copiedMsg ? (
-              <AnimatedCheckIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            ) : (
-              <Copy className="w-3.5 h-3.5" />
-            )}
-            {copiedMsg ? 'Copied' : 'Copy message'}
-          </button>
+          />
 
           <button
             type="button"

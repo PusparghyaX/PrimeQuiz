@@ -5,7 +5,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   ChevronRight,
-  Copy,
   Download,
   MinusCircle,
   Trash2,
@@ -14,7 +13,6 @@ import {
 } from 'lucide-react';
 import { apiRequest, resolveMediaUrl } from '../api';
 import { MathText } from '../components/MathText';
-import { AnimatedCheckIcon } from '../components/ui/AnimatedIcons';
 import {
   AccuracyBar,
   AnimatedCounter,
@@ -23,6 +21,7 @@ import {
 } from '../components/ui/Charts';
 import { Badge, SectionTitle } from '../components/ui/Primitives';
 import { Sheet } from '../components/ui/Sheet';
+import { CopyButton } from '../components/ui/MicroInteractions';
 import { computePassRate, computeScoreBuckets } from '../lib/analytics';
 import { buildCsv } from '../lib/csv';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
@@ -407,19 +406,15 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            disabled={filteredResults.length === 0}
-            onClick={() => void copyLeaderboardText()}
+          <CopyButton
+            copied={copiedBoard}
+            label="Copy text"
+            disabledReason={
+              filteredResults.length === 0 ? 'No results to copy yet.' : null
+            }
             className={btnS + ' !py-1.5 !px-2.5 text-[11px]'}
-          >
-            {copiedBoard ? (
-              <AnimatedCheckIcon className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
-            ) : (
-              <Copy className="w-3.5 h-3.5" />
-            )}
-            {copiedBoard ? 'Copied' : 'Copy text'}
-          </button>
+            onClick={() => void copyLeaderboardText()}
+          />
           <button
             type="button"
             disabled={filteredResults.length === 0}

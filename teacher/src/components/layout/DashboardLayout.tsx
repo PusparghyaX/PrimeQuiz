@@ -154,7 +154,7 @@ export function DashboardLayout({
     <div className="min-h-dvh flex flex-col bg-pq-paper dark:bg-pq-dark-paper text-stone-900 dark:text-stone-100">
       {/* Floating pill header (student portal style) */}
       <header className="sticky top-0 z-30 px-2.5 sm:px-5 pt-2 pb-1 pointer-events-none">
-        <div className="pointer-events-auto max-w-4xl mx-auto rounded-full bg-white dark:bg-pq-dark-surface border border-stone-200/90 dark:border-stone-800 shadow-pq-header dark:shadow-pq-header-dark px-2.5 sm:px-3 h-14 flex items-center justify-between gap-2">
+        <div className="pq-glass pointer-events-auto max-w-4xl mx-auto rounded-full bg-white dark:bg-pq-dark-surface border border-stone-200/90 dark:border-stone-800 shadow-pq-header dark:shadow-pq-header-dark px-2.5 sm:px-3 h-14 flex items-center justify-between gap-2">
           <Link
             to="/"
             {...prefetchProps('/')}
@@ -332,7 +332,7 @@ export function DashboardLayout({
       <div className="md:hidden fixed bottom-2 inset-x-2.5 z-30 flex justify-center pointer-events-none safe-pb">
         <nav
           aria-label="Mobile navigation"
-          className="pointer-events-auto w-full max-w-sm rounded-full bg-white dark:bg-pq-dark-surface border border-stone-200/90 dark:border-stone-800 shadow-pq-dock dark:shadow-pq-dock-dark p-1"
+          className="pq-glass pointer-events-auto w-full max-w-sm rounded-full bg-white dark:bg-pq-dark-surface border border-stone-200/90 dark:border-stone-800 shadow-pq-dock dark:shadow-pq-dock-dark p-1"
         >
           <div className="relative grid grid-cols-4">
             <span
