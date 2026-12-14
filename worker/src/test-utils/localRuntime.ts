@@ -164,9 +164,18 @@ function parseWhere(
       const inMatch = /^([a-zA-Z0-9_.]+)\s+IN\s*\(([^)]+)\)$/i.exec(cond);
       if (inMatch) {
         const col = inMatch[1].split('.').pop() as string;
-        const count = inMatch[2].split(',').filter((x) => x.trim() === '?').length;
-        const values = params.slice(idx, idx + count);
-        idx += count;
+        const rawItems = inMatch[2].split(',').map((x) => x.trim()).filter(Boolean);
+        const values: unknown[] = [];
+        for (const item of rawItems) {
+          if (item === '?') {
+            values.push(params[idx]);
+            idx += 1;
+          } else if (item.startsWith("'") && item.endsWith("'")) {
+            values.push(item.slice(1, -1));
+          } else if (/^[0-9]+(?:\.[0-9]+)?$/.test(item)) {
+            values.push(Number(item));
+          }
+        }
         checks.push((row) => values.includes(row[col]));
         continue;
       }
@@ -180,6 +189,23 @@ function parseWhere(
       if (isNull) {
         const col = isNull[1].split('.').pop() as string;
         checks.push((row) => row[col] === null || row[col] === undefined);
+        continue;
+      }
+      const lowerCmp = /^lower\(\s*([a-zA-Z0-9_.]+)\s*\)\s*(=|!=|<>)\s*(\?|'[^']*')$/i.exec(cond);
+      if (lowerCmp) {
+        const col = lowerCmp[1].split('.').pop() as string;
+        const op = lowerCmp[2];
+        let expected: string;
+        if (lowerCmp[3] === '?') {
+          expected = String(params[idx] ?? '').toLowerCase();
+          idx += 1;
+        } else {
+          expected = lowerCmp[3].slice(1, -1).toLowerCase();
+        }
+        checks.push((row) => {
+          const actual = String(row[col] ?? '').toLowerCase();
+          return op === '=' ? actual === expected : actual !== expected;
+        });
         continue;
       }
       const cmp = /^([a-zA-Z0-9_.]+)\s*(=|!=|<>|<=|>=|<|>)\s*(\?|'[^']*'|[0-9]+)$/.exec(cond);

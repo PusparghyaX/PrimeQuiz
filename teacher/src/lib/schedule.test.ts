@@ -74,6 +74,14 @@ test('schedule presets and end window calculations produce valid future timestam
 test('resolveEffectiveStatus and formatRelativeCountdown handle lifecycle transitions', () => {
   const now = 1_750_000_000_000;
   assert.equal(
+    resolveEffectiveStatus({ status: 'draft', starts_at: null, ends_at: null }, now),
+    'DRAFT'
+  );
+  assert.equal(
+    resolveEffectiveStatus({ status: 'draft', starts_at: now - 10_000, ends_at: null }, now),
+    'DRAFT'
+  );
+  assert.equal(
     resolveEffectiveStatus({ status: 'scheduled', starts_at: now + 3_600_000, ends_at: null }, now),
     'SCHEDULED'
   );

@@ -1,6 +1,6 @@
 import type { Exam } from '../types';
 
-export type EffectiveExamStatus = 'LIVE' | 'SCHEDULED' | 'ENDED';
+export type EffectiveExamStatus = 'LIVE' | 'SCHEDULED' | 'DRAFT' | 'ENDED';
 
 export interface LocalDateTimeParts {
   year: number;
@@ -34,7 +34,7 @@ export function resolveEffectiveStatus(
     return 'SCHEDULED';
   }
   if (exam.status === 'draft') {
-    return 'SCHEDULED';
+    return 'DRAFT';
   }
   return 'LIVE';
 }

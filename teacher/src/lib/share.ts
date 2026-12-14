@@ -1,13 +1,32 @@
 import type { Exam } from '../types';
 import { formatScheduleCompact, resolveEffectiveStatus } from './schedule';
 
-export function getStudentAppOrigin(fallbackOrigin: string): string {
+export function getStudentAppOrigin(
+  fallbackOrigin: string,
+  configuredOverride?: string
+): string {
   const configured =
-    typeof import.meta !== 'undefined' &&
-    (import.meta as unknown as { env?: Record<string, string | undefined> }).env
-      ?.VITE_STUDENT_APP_URL;
+    configuredOverride !== undefined
+      ? configuredOverride
+      : typeof import.meta !== 'undefined'
+        ? (import.meta as unknown as { env?: Record<string, string | undefined> }).env
+            ?.VITE_STUDENT_APP_URL
+        : undefined;
   const trimmed = (configured || '').trim().replace(/\/+$/, '');
-  return trimmed || fallbackOrigin.replace(/\/+$/, '');
+  if (trimmed) return trimmed;
+  const cleanFallback = fallbackOrigin.replace(/\/+$/, '');
+  try {
+    const parsed = new URL(cleanFallback);
+    if (
+      parsed.hostname === 'primequiz-teacher.pages.dev' ||
+      parsed.hostname.endsWith('.primequiz-teacher.pages.dev')
+    ) {
+      return 'https://primequiz-student.pages.dev';
+    }
+  } catch {
+    // Ignore invalid URL strings and fall back directly
+  }
+  return cleanFallback;
 }
 
 export function buildExamShareUrl(

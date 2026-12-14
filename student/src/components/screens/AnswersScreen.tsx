@@ -10,6 +10,7 @@ import {
 import type { AttemptResultRecord, OptionKey } from '../../types';
 import { getOptionDiagramUrl } from '../../utils/examLogic';
 import { DiagramRenderer } from '../DiagramRenderer';
+import { MathText } from '../MathText';
 
 interface AnswersScreenProps {
   result: AttemptResultRecord;
@@ -199,7 +200,7 @@ export function AnswersScreen({
                   </div>
 
                   <p className="text-sm font-medium text-stone-900 leading-relaxed whitespace-pre-line">
-                    {question.question_text}
+                    <MathText text={question.question_text} />
                   </p>
 
                   {question.question_diagram_url && (
@@ -246,7 +247,7 @@ export function AnswersScreen({
 
                             <div className="flex-1 min-w-0 space-y-0.5">
                               <div className="text-xs sm:text-[13px] font-medium text-stone-900 leading-snug">
-                                {question.options[key]}
+                                <MathText text={question.options[key]} />
                               </div>
                               {isCorrectOpt && (
                                 <div className="text-[10.5px] font-bold text-emerald-800">
@@ -280,7 +281,7 @@ export function AnswersScreen({
                         <span>Explanation</span>
                       </div>
                       <p className="text-xs text-stone-700 leading-relaxed whitespace-pre-line">
-                        {question.explanation}
+                        <MathText text={question.explanation} />
                       </p>
                     </div>
                   )}

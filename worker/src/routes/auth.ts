@@ -89,7 +89,7 @@ authRoutes.post('/register', async (c) => {
     );
   }
 
-  const existing = await c.env.DB.prepare('SELECT id FROM teachers WHERE email = ?')
+  const existing = await c.env.DB.prepare('SELECT id FROM teachers WHERE lower(email) = ?')
     .bind(email)
     .first<{ id: string }>();
   if (existing) {
@@ -111,7 +111,7 @@ authRoutes.post('/register', async (c) => {
   // persist or a still-valid Firebase token could resurrect that account
   // after this new account is itself deleted.
   const staleTombstones = await c.env.DB.prepare(
-    'SELECT id FROM deleted_teachers WHERE email = ?'
+    'SELECT id FROM deleted_teachers WHERE lower(email) = ?'
   )
     .bind(email)
     .all<{ id: string }>()
@@ -163,7 +163,7 @@ authRoutes.post('/login', async (c) => {
   if (limited) return limited;
 
   const teacher = await c.env.DB.prepare(
-    'SELECT id, email, password_hash, name, institute_name, created_at, token_version FROM teachers WHERE email = ?'
+    'SELECT id, email, password_hash, name, institute_name, created_at, token_version FROM teachers WHERE lower(email) = ?'
   )
     .bind(email)
     .first<TeacherRow>();
@@ -308,7 +308,7 @@ authRoutes.post('/request-reset', async (c) => {
   if (limited) return limited;
 
   const teacher = await c.env.DB.prepare(
-    'SELECT id, email, password_hash, name FROM teachers WHERE email = ?'
+    'SELECT id, email, password_hash, name FROM teachers WHERE lower(email) = ?'
   )
     .bind(email)
     .first<TeacherRow>();

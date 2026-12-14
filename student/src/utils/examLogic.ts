@@ -212,6 +212,33 @@ export function computeRemainingSecondsFromDeadline(
   return Math.max(0, Math.ceil((expiresAt - adjustedNow) / 1000));
 }
 
+/**
+ * Resolves the initial remaining countdown seconds when starting or resuming an attempt.
+ * Practice attempts have no hard wall-clock cutoff: if localStorage was cleared or
+ * the server's nominal expiresAt is already in the past, fall back to the full exam
+ * duration instead of 0 (which would otherwise auto-submit immediately).
+ */
+export function resolveInitialRemainingSeconds(params: {
+  isPractice: boolean;
+  restoredRemainingSeconds?: number | null;
+  deadlineSeconds: number;
+  durationSeconds: number;
+}): number {
+  if (params.isPractice) {
+    if (
+      typeof params.restoredRemainingSeconds === 'number' &&
+      params.restoredRemainingSeconds > 0
+    ) {
+      return params.restoredRemainingSeconds;
+    }
+    if (params.deadlineSeconds > 0) {
+      return params.deadlineSeconds;
+    }
+    return Math.max(60, Math.floor(params.durationSeconds || 0));
+  }
+  return Math.max(0, params.deadlineSeconds);
+}
+
 export function formatWindowTimestamp(ts: number | null | undefined): string {
   if (!ts) return '';
   return new Date(ts).toLocaleString('en-IN', {

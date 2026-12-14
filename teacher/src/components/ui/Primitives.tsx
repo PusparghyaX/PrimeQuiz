@@ -10,16 +10,18 @@ export function Badge({ s }: { s: string }) {
         : s === 'closed'
           ? 'ENDED'
           : s === 'draft'
-            ? 'SCHEDULED'
+            ? 'DRAFT'
             : s;
   const label =
     normalized === 'LIVE'
       ? 'Live'
       : normalized === 'SCHEDULED'
         ? 'Scheduled'
-        : normalized === 'ENDED'
-          ? 'Ended'
-          : normalized.replace(/_/g, ' ');
+        : normalized === 'DRAFT'
+          ? 'Draft'
+          : normalized === 'ENDED'
+            ? 'Ended'
+            : normalized.replace(/_/g, ' ');
 
   return (
     <span

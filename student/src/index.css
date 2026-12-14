@@ -69,8 +69,8 @@
   background: #a8a29e;
 }
 
-/* Non-selectable UI text and images (inputs stay editable/selectable) */
-body {
+/* Prevent accidental text selection only inside the live exam question stage */
+.exam-no-select {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;

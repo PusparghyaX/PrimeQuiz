@@ -13,6 +13,14 @@ export class AuthUnavailableError extends Error {
   }
 }
 
+/** Raised when an unverified Firebase user attempts to link to an existing teacher email. */
+export class EmailVerificationRequiredError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'EmailVerificationRequiredError';
+  }
+}
+
 /**
  * Deterministic teacher-row resolution for a Firebase identity. Migration
  * history (D1 password -> Firebase -> Supabase -> Firebase) can leave two
@@ -54,21 +62,33 @@ export function firebaseProjectId(env: WorkerEnv): string {
 }
 
 function base64UrlToUint8Array(input: string): Uint8Array {
-  const padded = input.replace(/-/g, '+').replace(/_/g, '/');
-  const padLen = (4 - (padded.length % 4)) % 4;
-  const base64 = padded + '='.repeat(padLen);
-  const binary = atob(base64);
-  const bytes = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    bytes[i] = binary.charCodeAt(i);
+  try {
+    const padded = input.replace(/-/g, '+').replace(/_/g, '/');
+    const padLen = (4 - (padded.length % 4)) % 4;
+    const base64 = padded + '='.repeat(padLen);
+    const binary = atob(base64);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return bytes;
+  } catch {
+    throw new Error('Malformed authorization token');
   }
-  return bytes;
 }
 
 function decodeJwtPart<T>(part: string): T {
-  const bytes = base64UrlToUint8Array(part);
-  const json = new TextDecoder().decode(bytes);
-  return JSON.parse(json) as T;
+  try {
+    const bytes = base64UrlToUint8Array(part);
+    const json = new TextDecoder().decode(bytes);
+    const parsed = JSON.parse(json);
+    if (!parsed || typeof parsed !== 'object') {
+      throw new Error('Malformed authorization token');
+    }
+    return parsed as T;
+  } catch {
+    throw new Error('Malformed authorization token');
+  }
 }
 
 async function importJwk(jwk: JwkKey): Promise<CryptoKey | null> {
@@ -224,10 +244,35 @@ export async function verifyTeacherToken(
     uid,
     firebaseUid: uid,
     email,
+    emailVerified: Boolean(payload.email_verified),
     name: payload.name || email.split('@')[0] || 'Instructor',
     picture: payload.picture,
     authSource: 'firebase',
   };
+}
+
+/**
+ * Resolves a Firebase-authenticated teacher to their existing D1 row id (if any).
+ * - If a row already matches by exact uid, returns it immediately.
+ * - If a different pre-existing row matches by lower(email), requires
+ *   email_verified === true to prevent pre-Firebase account takeover.
+ */
+export async function resolveLinkedTeacherId(
+  db: WorkerEnv['DB'],
+  teacher: AuthenticatedTeacher
+): Promise<string | null> {
+  const existing = await db
+    .prepare(TEACHER_LINK_SQL)
+    .bind(teacher.firebaseUid || teacher.uid, teacher.email)
+    .first<{ id: string }>();
+  if (!existing) return null;
+  const ownId = teacher.firebaseUid || teacher.uid;
+  if (existing.id !== ownId && teacher.authSource === 'firebase' && !teacher.emailVerified) {
+    throw new EmailVerificationRequiredError(
+      'Please verify your email address before signing in to link your existing teacher account.'
+    );
+  }
+  return existing.id;
 }
 
 export const requireTeacherAuth: MiddlewareHandler<{
@@ -256,16 +301,11 @@ export const requireTeacherAuth: MiddlewareHandler<{
       }
 
       // Link to the existing teacher row (pre-Firebase accounts keep all
-      // their batches/exams/results). TEACHER_LINK_SQL prefers the row
-      // holding data over an empty migration-era row. Downstream routes
-      // key everything by auth.uid, so resolve it to that row id here.
-      // DB failures throw and become 503 below — never proceed with the
-      // raw Firebase uid, which queries as an empty account.
-      const existing = await c.env.DB.prepare(TEACHER_LINK_SQL)
-        .bind(teacher.uid, teacher.email)
-        .first<{ id: string }>();
-      if (existing) {
-        teacher.uid = existing.id;
+      // their batches/exams/results). Linking to a different pre-existing
+      // row by email strictly requires a verified Firebase email.
+      const linkedId = await resolveLinkedTeacherId(c.env.DB, teacher);
+      if (linkedId) {
+        teacher.uid = linkedId;
       }
     }
     if (teacher.authSource === 'session') {
@@ -286,6 +326,9 @@ export const requireTeacherAuth: MiddlewareHandler<{
     }
     c.set('teacher', teacher);
   } catch (err) {
+    if (err instanceof EmailVerificationRequiredError) {
+      return c.json({ error: err.message, code: 'EMAIL_VERIFICATION_REQUIRED' }, 403);
+    }
     if (err instanceof AuthUnavailableError) {
       console.error('[PrimeQuiz Worker] Auth unavailable:', err.message);
       return c.json({ error: 'Authentication is temporarily unavailable. Please retry.' }, 503);

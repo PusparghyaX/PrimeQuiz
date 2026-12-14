@@ -25,6 +25,8 @@ import {
 } from '../../utils/examLogic';
 import { DiagramRenderer } from '../DiagramRenderer';
 import { FormulaSheetModal } from '../FormulaSheetModal';
+import { MathText } from '../MathText';
+import { Modal } from '../Modal';
 import { ScratchpadModal } from '../ScratchpadModal';
 
 interface LiveExamScreenProps {
@@ -128,7 +130,7 @@ export function LiveExamScreen({
       return;
     }
     autoSubmitFiredRef.current = false;
-    if (remainingSeconds > 0 || isSubmitting) return;
+    if (session.isPractice || remainingSeconds > 0 || isSubmitting) return;
     const delaysMs = [5_000, 10_000, 20_000];
     const delay = delaysMs[Math.min(retryAttemptRef.current, delaysMs.length - 1)];
     retryAttemptRef.current += 1;
@@ -139,18 +141,19 @@ export function LiveExamScreen({
     // fireSubmit reads refs only; retryNonce re-arms after a manual retry
     // whose failure reuses the same error string.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submitError, remainingSeconds, isSubmitting, retryNonce]);
+  }, [submitError, remainingSeconds, isSubmitting, retryNonce, session.isPractice]);
 
   const handleRetrySubmit = () => {
     setRetryNonce((n) => n + 1);
     fireSubmit();
   };
 
-  // Countdown tick (hard cutoff auto-submit fires once at 0)
+  // Countdown tick (hard cutoff auto-submit fires once at 0 for ranked exams only;
+  // practice attempts never auto-submit when the local timer reaches 00:00).
   useEffect(() => {
     if (isPaused && session.isPractice) return;
     if (remainingSeconds <= 0) {
-      if (!autoSubmitFiredRef.current) {
+      if (!session.isPractice && !autoSubmitFiredRef.current) {
         autoSubmitFiredRef.current = true;
         onAutoSubmit();
       }
@@ -162,11 +165,13 @@ export function LiveExamScreen({
     return () => window.clearInterval(id);
   }, [isPaused, session.isPractice, remainingSeconds, onAutoSubmit, onTickSecond]);
 
-  // Low-time chime at 60 seconds
-  useEffect(() => {
-    if (remainingSeconds === 60 && !isPaused) {
-    }
-  }, [remainingSeconds, isPaused]);
+  // Accessible screen-reader time milestone announcements
+  const timerMilestoneMessage =
+    !isPaused && remainingSeconds === 300
+      ? '5 minutes remaining'
+      : !isPaused && remainingSeconds === 60
+      ? '1 minute remaining'
+      : '';
 
   // Keyboard shortcuts
   useEffect(() => {
@@ -221,6 +226,14 @@ export function LiveExamScreen({
 
   const isCriticalTime = remainingSeconds <= 60;
   const isWarningTime = remainingSeconds > 60 && remainingSeconds <= 180;
+  const questionPositiveMarks =
+    typeof currentQuestion.marks === 'number'
+      ? currentQuestion.marks
+      : session.exam.marks_per_question;
+  const questionNegativeMarks =
+    typeof currentQuestion.negative_marks === 'number'
+      ? currentQuestion.negative_marks
+      : session.exam.negative_marks;
 
   const renderPaletteGrid = (closeAfterSelect: boolean) => (
     <div className="space-y-3">
@@ -308,7 +321,7 @@ export function LiveExamScreen({
               </span>
               <span className="text-stone-300">·</span>
               {session.isPractice ? (
-                <span className="font-semibold text-indigo-700 shrink-0">Practice</span>
+                <span className="font-semibold text-teal-700 shrink-0">Practice</span>
               ) : (
                 <span className="font-semibold text-emerald-700 shrink-0">
                   Ranked
@@ -383,9 +396,9 @@ export function LiveExamScreen({
                   onTogglePause();
                 }}
                 aria-label={isPaused ? 'Resume timer' : 'Pause timer'}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
+                className="inline-flex items-center justify-center gap-1 min-h-8 min-w-8 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
               >
-                {isPaused ? <Play className="w-3 h-3" /> : <Pause className="w-3 h-3" />}
+                {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
                 <span className="hidden sm:inline">{isPaused ? 'Resume' : 'Pause'}</span>
               </button>
             )}
@@ -397,7 +410,7 @@ export function LiveExamScreen({
               }}
               aria-label="Open Formula Sheet"
               title="Formula Sheet"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
+              className="inline-flex items-center justify-center gap-1 min-h-8 min-w-8 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
             >
               <BookMarked className="w-3.5 h-3.5 text-teal-700" />
               <span className="hidden md:inline">Formulas</span>
@@ -410,7 +423,7 @@ export function LiveExamScreen({
               }}
               aria-label="Open Scratchpad"
               title="Rough Scratchpad"
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
+              className="inline-flex items-center justify-center gap-1 min-h-8 min-w-8 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
             >
               <Pencil className="w-3.5 h-3.5 text-stone-600" />
               <span className="hidden md:inline">Scratchpad</span>
@@ -422,7 +435,7 @@ export function LiveExamScreen({
                 setPaletteOpen(true);
               }}
               aria-label="Open Question Palette"
-              className="lg:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
+              className="lg:hidden inline-flex items-center justify-center gap-1 min-h-8 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
             >
               <LayoutGrid className="w-3.5 h-3.5" />
               <span className="font-mono tabular-nums">
@@ -435,13 +448,16 @@ export function LiveExamScreen({
               onClick={() => {
                 onOpenReview();
               }}
-              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+              className="inline-flex items-center justify-center gap-1 min-h-8 px-2.5 py-1 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors whitespace-nowrap"
             >
               <Send className="w-3 h-3" />
               <span>Submit</span>
             </button>
           </div>
         </div>
+        <span className="sr-only" role="status" aria-live="polite">
+          {timerMilestoneMessage}
+        </span>
       </header>
 
       {submitError ? (
@@ -487,7 +503,7 @@ export function LiveExamScreen({
       <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-5 py-3.5 pb-18 lg:pb-6">
         <div className="grid grid-cols-1 lg:grid-cols-[1fr_250px] gap-4 items-start">
           {/* Question Stage */}
-          <section className="exam-surface rounded-xl p-4 sm:p-5 space-y-4">
+          <section className="exam-surface exam-no-select rounded-xl p-4 sm:p-5 space-y-4">
             {/* Question Header */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-stone-100">
               <div className="flex items-center gap-2">
@@ -503,17 +519,17 @@ export function LiveExamScreen({
               </div>
 
               <div className="flex items-center gap-2 text-[11px] font-mono font-semibold tabular-nums">
-                <span className="text-emerald-700">+{session.exam.marks_per_question}</span>
+                <span className="text-emerald-700">+{questionPositiveMarks}</span>
                 <span className="text-stone-300">/</span>
                 <span className="text-red-600">
-                  {session.exam.negative_marks > 0 ? `-${session.exam.negative_marks}` : '0'}
+                  {questionNegativeMarks > 0 ? `-${questionNegativeMarks}` : '0'}
                 </span>
               </div>
             </div>
 
             {/* Question Text */}
             <div className="text-sm sm:text-[15px] font-medium text-stone-900 leading-relaxed whitespace-pre-line">
-              {currentQuestion.question_text}
+              <MathText text={currentQuestion.question_text} />
             </div>
 
             {/* Question-level Diagram */}
@@ -545,25 +561,21 @@ export function LiveExamScreen({
                 return (
                   <div
                     key={key}
-                    role="radio"
-                    aria-checked={isSelected}
-                    tabIndex={0}
-                    onClick={() => {
-                      onSelectAnswer(currentQuestion.id, key);
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        onSelectAnswer(currentQuestion.id, key);
-                      }
-                    }}
-                    className={`rounded-lg border p-2.5 sm:p-3 cursor-pointer transition-colors select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                    className={`rounded-lg border p-2.5 sm:p-3 transition-colors select-none ${
                       isSelected
                         ? 'border-teal-700 bg-teal-50/70 ring-1 ring-teal-700'
                         : 'border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50/70'
                     }`}
                   >
-                    <div className="flex items-start gap-2.5">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={isSelected}
+                      onClick={() => {
+                        onSelectAnswer(currentQuestion.id, key);
+                      }}
+                      className="w-full text-left flex items-start gap-2.5 rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                    >
                       <span
                         className={`w-6 h-6 rounded-md font-mono text-[11px] font-bold flex items-center justify-center shrink-0 transition-colors ${
                           isSelected
@@ -573,20 +585,20 @@ export function LiveExamScreen({
                       >
                         {isSelected ? <Check className="w-3.5 h-3.5" /> : key}
                       </span>
-                      <div className="flex-1 min-w-0">
-                        <div className="text-[13px] sm:text-sm font-medium text-stone-900 leading-snug whitespace-pre-line">
-                          {optionText}
-                        </div>
-                        {optionDiagram && (
-                          <DiagramRenderer
-                            src={optionDiagram}
-                            alt={`Option ${key} diagram`}
-                            variant="option"
-                            onLightboxChange={handleLightboxChange}
-                          />
-                        )}
+                      <div className="flex-1 min-w-0 text-[13px] sm:text-sm font-medium text-stone-900 leading-snug whitespace-pre-line">
+                        <MathText text={optionText} />
                       </div>
-                    </div>
+                    </button>
+                    {optionDiagram && (
+                      <div className="pl-8.5">
+                        <DiagramRenderer
+                          src={optionDiagram}
+                          alt={`Option ${key} diagram`}
+                          variant="option"
+                          onLightboxChange={handleLightboxChange}
+                        />
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -729,74 +741,68 @@ export function LiveExamScreen({
         </div>
       </footer>
 
-      {/* Mobile Question Palette Drawer */}
-      {paletteOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Question Palette"
-          onClick={() => setPaletteOpen(false)}
-          className="fixed inset-0 z-50 bg-stone-950/60 flex items-end sm:items-center justify-center p-0 sm:p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full sm:max-w-sm bg-white rounded-t-xl sm:rounded-xl p-4 space-y-3 shadow-2xl"
+      {/* Mobile Question Palette Modal */}
+      <Modal
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        label="Question Palette"
+        maxWidthClass="max-w-sm"
+      >
+        <div className="p-4 space-y-3 overflow-y-auto">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-bold text-stone-900">Question Palette</h2>
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(false)}
+              aria-label="Close palette"
+              className="w-8 h-8 rounded-lg border border-stone-200 text-stone-600 hover:bg-stone-50 flex items-center justify-center"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </div>
+          {renderPaletteGrid(true)}
+          <button
+            type="button"
+            onClick={() => {
+              setPaletteOpen(false);
+              onOpenReview();
+            }}
+            className="w-full py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
           >
-            <div className="flex items-center justify-between">
-              <h2 className="text-sm font-bold text-stone-900">Question Palette</h2>
-              <button
-                type="button"
-                onClick={() => setPaletteOpen(false)}
-                aria-label="Close palette"
-                className="w-7 h-7 rounded-lg border border-stone-200 text-stone-600 flex items-center justify-center"
-              >
-                <X className="w-3.5 h-3.5" />
-              </button>
-            </div>
-            {renderPaletteGrid(true)}
-            <button
-              type="button"
-              onClick={() => {
-                setPaletteOpen(false);
-                onOpenReview();
-              }}
-              className="w-full py-2 rounded-lg bg-teal-700 text-white text-xs font-semibold"
-            >
-              Proceed to Review &amp; Submit
-            </button>
-          </div>
+            Proceed to Review &amp; Submit
+          </button>
         </div>
-      )}
+      </Modal>
 
-      {/* Practice Pause Overlay */}
-      {isPaused && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Exam Paused"
-          className="fixed inset-0 z-40 bg-stone-950/70 flex items-center justify-center p-4"
-        >
-          <div className="w-full max-w-xs bg-white rounded-xl p-5 text-center space-y-3 shadow-2xl">
-            <div className="w-9 h-9 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center mx-auto">
-              <Pause className="w-4 h-4" />
-            </div>
-            <div className="space-y-1">
-              <h2 className="text-sm font-bold text-stone-900">Practice Timer Paused</h2>
-              <p className="text-xs text-stone-600">
-                Your answers are saved. Resume whenever you are ready.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={onTogglePause}
-              className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
-            >
-              <Play className="w-3.5 h-3.5 fill-current" />
-              <span>Resume Practice</span>
-            </button>
+      {/* Practice Pause Modal */}
+      <Modal
+        open={isPaused}
+        onClose={onTogglePause}
+        closeOnBackdrop={false}
+        closeOnEscape={false}
+        label="Exam Paused"
+        maxWidthClass="max-w-xs"
+      >
+        <div className="p-5 text-center space-y-3">
+          <div className="w-9 h-9 rounded-lg bg-teal-50 text-teal-700 flex items-center justify-center mx-auto">
+            <Pause className="w-4 h-4" />
           </div>
+          <div className="space-y-1">
+            <h2 className="text-sm font-bold text-stone-900">Practice Timer Paused</h2>
+            <p className="text-xs text-stone-600">
+              Your answers are saved. Resume whenever you are ready.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onTogglePause}
+            className="w-full inline-flex items-center justify-center gap-1.5 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
+          >
+            <Play className="w-3.5 h-3.5 fill-current" />
+            <span>Resume Practice</span>
+          </button>
         </div>
-      )}
+      </Modal>
 
       <FormulaSheetModal
         open={formulaOpen}

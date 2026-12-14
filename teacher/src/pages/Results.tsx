@@ -210,7 +210,7 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
       ...source.map((r, i) =>
         r.attempt_mode === 'practice'
           ? `• ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} [Practice] — ${r.score}/${r.max_score} (${r.percentage}%)`
-          : `${i + 1}. ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} — ${r.score}/${r.max_score} (${r.percentage}%)`
+          : `${r.rank ?? i + 1}. ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} — ${r.score}/${r.max_score} (${r.percentage}%)`
       ),
     ];
     try {
@@ -257,7 +257,7 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
       const isPractice = r.attempt_mode === 'practice';
       lines.push(
         [
-          isPractice ? '' : i + 1,
+          isPractice ? '' : (r.rank ?? i + 1),
           isPractice ? 'Practice' : 'Ranked',
           r.student_name,
           r.student_roll || '',
@@ -703,12 +703,19 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
                             | 'option_c'
                             | 'option_d'
                         ];
+                        const optDiagram = q[
+                          `option_${L.toLowerCase()}_diagram_url` as
+                            | 'option_a_diagram_url'
+                            | 'option_b_diagram_url'
+                            | 'option_c_diagram_url'
+                            | 'option_d_diagram_url'
+                        ];
                         const isCorrect = q.correct_option === L;
                         const isPicked = q.selected_option === L;
                         return (
                           <div
                             key={L}
-                            className={`rounded-md border px-2.5 py-1.5 text-xs flex items-center gap-2 ${
+                            className={`rounded-md border px-2.5 py-1.5 text-xs flex items-start gap-2 ${
                               isCorrect
                                 ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/35 text-emerald-900 dark:text-emerald-200 font-semibold'
                                 : isPicked
@@ -716,8 +723,17 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
                                   : 'border-stone-200/80 dark:border-stone-800 bg-stone-50/50 dark:bg-pq-dark-input text-stone-700 dark:text-stone-300'
                             }`}
                           >
-                            <span className="font-mono font-bold w-4 shrink-0">{L}.</span>
-                            <MathText text={text} inline className="flex-1" />
+                            <span className="font-mono font-bold w-4 shrink-0 mt-0.5">{L}.</span>
+                            <div className="flex-1 min-w-0 space-y-1">
+                              <MathText text={text} inline />
+                              {optDiagram && (
+                                <img
+                                  src={resolveMediaUrl(optDiagram)}
+                                  alt={`Option ${L} diagram`}
+                                  className="max-h-20 object-contain rounded border border-stone-200 dark:border-stone-700 bg-white p-0.5"
+                                />
+                              )}
+                            </div>
                             {isPicked && (
                               <span className="text-[10px] font-semibold shrink-0">Chosen</span>
                             )}

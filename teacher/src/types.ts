@@ -78,7 +78,7 @@ export interface Question {
   option_c_diagram_url?: string | null;
   option_d: string;
   option_d_diagram_url?: string | null;
-  correct_option: OptionLetter;
+  correct_option: OptionLetter | '';
   explanation?: string;
   marks_override?: number | null;
   negative_override?: number | null;
@@ -96,7 +96,7 @@ export interface ParsedOcrQuestion {
   option_b: string;
   option_c: string;
   option_d: string;
-  correct_option: OptionLetter;
+  correct_option: OptionLetter | null;
   explanation: string;
   diagrams: ParsedDiagramBox[];
 }

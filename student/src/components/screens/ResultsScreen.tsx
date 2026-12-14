@@ -121,7 +121,7 @@ export function ResultsScreen({
               <span
                 className={`px-1.5 py-0.5 rounded border ${
                   isUnrankedPractice
-                    ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                    ? 'bg-teal-50 text-teal-800 border-teal-200'
                     : 'bg-emerald-50 text-emerald-800 border-emerald-200'
                 }`}
               >
@@ -208,7 +208,7 @@ export function ResultsScreen({
               <span>Rank</span>
             </div>
             {isUnrankedPractice ? (
-              <div className="text-xs font-bold text-indigo-700 mt-0.5">Unranked</div>
+              <div className="text-xs font-bold text-stone-700 mt-0.5">Unranked</div>
             ) : rankPending ? (
               <div className="text-xs font-bold text-amber-700 mt-0.5">
                 Rank will be published after the exam ends

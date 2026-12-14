@@ -170,9 +170,9 @@ test('middleware: DB failure during linking returns 503, never proceeds as empty
   }
 });
 
-test('middleware: linking resolves uid to the existing data-bearing row', async () => {
+test('middleware: linking resolves uid to the existing data-bearing row when email is verified', async () => {
   const { pair, kid, jwk } = await makeKeys();
-  const token = await signToken(pair.privateKey, kid);
+  const token = await signToken(pair.privateKey, kid, { email_verified: true });
   const realFetch = globalThis.fetch;
   globalThis.fetch = mockFetch(jwk);
   try {
@@ -196,4 +196,49 @@ test('middleware: linking resolves uid to the existing data-bearing row', async 
   } finally {
     globalThis.fetch = realFetch;
   }
+});
+
+test('middleware: unverified Firebase email cannot take over an existing teacher row', async () => {
+  const { pair, kid, jwk } = await makeKeys();
+  const token = await signToken(pair.privateKey, kid, { email_verified: false });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = mockFetch(jwk);
+  try {
+    const db = {
+      prepare: (sql: string) => ({
+        bind: () => ({
+          first: async () =>
+            sql.includes('deleted_teachers') ? null : { id: 'tch_existing_victim' },
+        }),
+      }),
+    };
+    const c = fakeContext(token, db);
+    let nextCalled = false;
+    const res = (await requireTeacherAuth(c as never, async () => {
+      nextCalled = true;
+    })) as Response;
+    assert.equal(nextCalled, false);
+    assert.equal(res.status, 403);
+    const body = (await res.json()) as { code?: string };
+    assert.equal(body.code, 'EMAIL_VERIFICATION_REQUIRED');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('middleware: malformed Bearer token returns 401, not 503', async () => {
+  const db = {
+    prepare: () => ({
+      bind: () => ({
+        first: async () => null,
+      }),
+    }),
+  };
+  const c = fakeContext('not.a.valid-base64-json-jwt!!!', db);
+  let nextCalled = false;
+  const res = (await requireTeacherAuth(c as never, async () => {
+    nextCalled = true;
+  })) as Response;
+  assert.equal(nextCalled, false);
+  assert.equal(res.status, 401);
 });

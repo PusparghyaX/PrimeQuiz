@@ -211,11 +211,13 @@ export function ExamsPage({
 }: ExamsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'LIVE' | 'SCHEDULED' | 'DRAFT' | 'ENDED'>('all');
   const [shareExam, setShareExam] = useState<Exam | null>(null);
 
   // Sheet wizard state (3-step flow: Info -> Questions -> Review)
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [editingHasSubmissions, setEditingHasSubmissions] = useState(false);
   const [step, setStep] = useState<'info' | 'questions' | 'review'>('info');
   const [infoTab, setInfoTab] = useState<'details' | 'schedule'>('details');
   const [form, setForm] = useState<ExamFormState>(() => emptyForm(activeBatchId));
@@ -236,6 +238,7 @@ export function ExamsPage({
   const searchInputRef = useRef<HTMLInputElement | null>(null);
   // Snapshot of form+questions when the wizard opened, for dirty checking.
   const initialSnapshotRef = useRef<string>('');
+  const initialQuestionsSnapshotRef = useRef<string>('[]');
   // OCR cancellation: bumping the generation invalidates in-flight work.
   const ocrGenerationRef = useRef(0);
   const ocrAbortRef = useRef<Set<AbortController>>(new Set());
@@ -250,7 +253,9 @@ export function ExamsPage({
     cancelOcr();
     const initialForm = emptyForm(activeBatchId);
     initialSnapshotRef.current = JSON.stringify({ form: initialForm, qs: [] });
+    initialQuestionsSnapshotRef.current = JSON.stringify([]);
     setEditId(null);
+    setEditingHasSubmissions(false);
     setForm(initialForm);
     setQs([]);
     setStep('info');
@@ -297,6 +302,10 @@ export function ExamsPage({
       void startEdit(exam, 'schedule');
       return;
     }
+    if (effective === 'DRAFT') {
+      void startEdit(exam, 'details');
+      return;
+    }
     const nextStatus: ExamStatus = effective === 'LIVE' ? 'closed' : 'published';
     setTogglingId(exam.id);
     try {
@@ -326,7 +335,12 @@ export function ExamsPage({
       );
       cancelOcr();
       const normalizedStatus: ExamStatus = data.exam.status;
+      const loadedQuestions = data.questions || [];
       setEditId(data.exam.id);
+      setEditingHasSubmissions(
+        (exam.attempt_count ?? data.exam.attempt_count ?? 0) > 0 ||
+          (exam.practice_count ?? data.exam.practice_count ?? 0) > 0
+      );
       const loadedForm: ExamFormState = {
         title: data.exam.title,
         description: data.exam.description || '',
@@ -349,10 +363,11 @@ export function ExamsPage({
       };
       initialSnapshotRef.current = JSON.stringify({
         form: loadedForm,
-        qs: data.questions || [],
+        qs: loadedQuestions,
       });
+      initialQuestionsSnapshotRef.current = JSON.stringify(loadedQuestions);
       setForm(loadedForm);
-      setQs(data.questions || []);
+      setQs(loadedQuestions);
       setStep('info');
       setInfoTab(initialTab);
       setQMode('list');
@@ -411,10 +426,22 @@ export function ExamsPage({
   };
 
   const deferredSearch = useDeferredValue(search);
+  const statusCounts = useMemo(() => {
+    const counts = { all: 0, LIVE: 0, SCHEDULED: 0, DRAFT: 0, ENDED: 0 };
+    for (const e of exams) {
+      if (activeBatchId && e.batch_id !== activeBatchId) continue;
+      counts.all += 1;
+      const eff = resolveEffectiveStatus(e);
+      counts[eff] += 1;
+    }
+    return counts;
+  }, [exams, activeBatchId]);
+
   const filtered = useMemo(() => {
     const q = deferredSearch.trim().toLowerCase();
     return exams.filter((e) => {
       if (activeBatchId && e.batch_id !== activeBatchId) return false;
+      if (statusFilter !== 'all' && resolveEffectiveStatus(e) !== statusFilter) return false;
       if (!q) return true;
       return (
         e.title.toLowerCase().includes(q) ||
@@ -422,7 +449,7 @@ export function ExamsPage({
         (e.batch_name || '').toLowerCase().includes(q)
       );
     });
-  }, [exams, activeBatchId, deferredSearch]);
+  }, [exams, activeBatchId, statusFilter, deferredSearch]);
 
   const isDirty =
     open &&
@@ -525,23 +552,35 @@ export function ExamsPage({
   const addOcrDirectly = (item: OcrQueueItem) => {
     const extracted = item.extracted || [];
     if (extracted.length === 0) return;
-    const mapped: Question[] = extracted.map((q) => ({
-      id: crypto.randomUUID(),
-      question_text: q.question_text,
-      question_diagram_url: null,
-      option_a: q.option_a || 'Option A',
-      option_a_diagram_url: null,
-      option_b: q.option_b || 'Option B',
-      option_b_diagram_url: null,
-      option_c: q.option_c || 'Option C',
-      option_c_diagram_url: null,
-      option_d: q.option_d || 'Option D',
-      option_d_diagram_url: null,
-      correct_option: q.correct_option,
-      explanation: q.explanation || '',
-    }));
+    const mapped: Question[] = extracted.map((q) => {
+      const validCorrect =
+        q.correct_option && ['A', 'B', 'C', 'D'].includes(q.correct_option)
+          ? q.correct_option
+          : '';
+      return {
+        id: crypto.randomUUID(),
+        question_text: q.question_text,
+        question_diagram_url: null,
+        option_a: q.option_a || 'Option A',
+        option_a_diagram_url: null,
+        option_b: q.option_b || 'Option B',
+        option_b_diagram_url: null,
+        option_c: q.option_c || 'Option C',
+        option_c_diagram_url: null,
+        option_d: q.option_d || 'Option D',
+        option_d_diagram_url: null,
+        correct_option: validCorrect,
+        explanation: q.explanation || '',
+      };
+    });
+    const missingKeys = mapped.filter((q) => !q.correct_option).length;
     setQs((prev) => [...prev, ...mapped]);
-    toastSuccess(`Added ${mapped.length} question${mapped.length === 1 ? '' : 's'} to exam`);
+    toastSuccess(
+      `Added ${mapped.length} question${mapped.length === 1 ? '' : 's'} to exam`,
+      missingKeys > 0
+        ? `${missingKeys} question${missingKeys === 1 ? '' : 's'} need a correct answer selected before saving`
+        : undefined
+    );
     setQMode('list');
   };
 
@@ -631,6 +670,10 @@ export function ExamsPage({
     );
     if (emptyOption) {
       toastError(`Option ${emptyOption} is required`);
+      return;
+    }
+    if (!['A', 'B', 'C', 'D'].includes(editQ.correct_option)) {
+      toastError('Select the correct answer option (A–D)');
       return;
     }
     setQs((prev) => {
@@ -790,6 +833,19 @@ export function ExamsPage({
         return;
       }
     }
+    const questionsChanged =
+      !editId || JSON.stringify(qs) !== initialQuestionsSnapshotRef.current;
+    if (questionsChanged && qs.length > 0) {
+      const missingKeyIdx = qs.findIndex(
+        (q) => !['A', 'B', 'C', 'D'].includes(q.correct_option)
+      );
+      if (missingKeyIdx >= 0) {
+        toastError(`Select the correct answer (A–D) for Question ${missingKeyIdx + 1}`);
+        setStep('questions');
+        setQMode('list');
+        return;
+      }
+    }
     setBusyLabel(editId ? 'Saving exam…' : 'Creating exam…');
     setSaving(true);
     let createdThisAttempt = false;
@@ -822,13 +878,16 @@ export function ExamsPage({
         setEditId(savedExam.id);
       }
 
-      await apiRequest(`/api/teacher/exams/${examId}/questions`, {
-        method: 'PUT',
-        body: JSON.stringify({ questions: qs }),
-      });
+      if (createdThisAttempt || questionsChanged) {
+        await apiRequest(`/api/teacher/exams/${examId}/questions`, {
+          method: 'PUT',
+          body: JSON.stringify({ questions: qs }),
+        });
+      }
 
       toastSuccess(createdThisAttempt ? 'Exam created' : 'Exam updated');
       initialSnapshotRef.current = JSON.stringify({ form, qs });
+      initialQuestionsSnapshotRef.current = JSON.stringify(qs);
       cancelOcr();
       setOpen(false);
       setShareExam(savedExam);
@@ -896,6 +955,44 @@ export function ExamsPage({
               /
             </kbd>
           )}
+        </div>
+
+        {/* Status filter pills */}
+        <div
+          role="tablist"
+          aria-label="Filter exams by status"
+          className="flex flex-wrap items-center gap-1.5"
+        >
+          {(
+            [
+              { id: 'all', label: 'All', count: statusCounts.all },
+              { id: 'LIVE', label: 'Live', count: statusCounts.LIVE },
+              { id: 'SCHEDULED', label: 'Scheduled', count: statusCounts.SCHEDULED },
+              { id: 'DRAFT', label: 'Draft', count: statusCounts.DRAFT },
+              { id: 'ENDED', label: 'Ended', count: statusCounts.ENDED },
+            ] as const
+          ).map((tab) => {
+            const active = statusFilter === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => setStatusFilter(tab.id)}
+                className={`px-3 min-h-8 rounded-full text-xs font-semibold transition-colors cursor-pointer tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                  active
+                    ? 'bg-teal-700 text-white shadow-xs'
+                    : 'bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800'
+                }`}
+              >
+                {tab.label}
+                <span className={`ml-1 ${active ? 'text-teal-100' : 'text-stone-400 dark:text-stone-500'}`}>
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         {/* Exam Cards List */}
@@ -979,9 +1076,11 @@ export function ExamsPage({
                         title={
                           effectiveStatus === 'SCHEDULED'
                             ? 'Click to edit exam schedule'
-                            : effectiveStatus === 'LIVE'
-                              ? 'Click to mark as Ended'
-                              : 'Click to make Live'
+                            : effectiveStatus === 'DRAFT'
+                              ? 'Click to edit draft exam'
+                              : effectiveStatus === 'LIVE'
+                                ? 'Click to mark as Ended'
+                                : 'Click to make Live'
                         }
                         className="inline-flex items-center hover:opacity-75 transition-opacity cursor-pointer disabled:opacity-50"
                       >
@@ -1318,7 +1417,7 @@ export function ExamsPage({
                             ariaLabel="Duration in minutes"
                             value={form.duration_minutes}
                             min={1}
-                            max={600}
+                            max={360}
                             onCommit={(next) =>
                               setForm((prev) => ({ ...prev, duration_minutes: next }))
                             }
@@ -1554,6 +1653,11 @@ export function ExamsPage({
               {/* STEP 2: QUESTIONS */}
               {step === 'questions' && (
                 <div className="space-y-3">
+                  {editingHasSubmissions && (
+                    <div className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 px-3 py-2 text-xs text-amber-900 dark:text-amber-300">
+                      Questions are locked because students have already attempted this exam. You can still update exam title, batch, status, or schedule.
+                    </div>
+                  )}
                   {/* 4-tab mode bar with spring indicator */}
                   <div className="flex gap-0.5 bg-stone-100/90 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70 p-0.5 rounded-full">
                     {(
@@ -1631,9 +1735,22 @@ export function ExamsPage({
                               key={q.id}
                               className="border border-stone-200 dark:border-stone-800 rounded-lg p-2.5 hover:border-stone-300 dark:hover:border-stone-700 transition-colors"
                             >
-                              <div className="text-[11px] font-mono text-stone-500 dark:text-stone-400 font-semibold mb-1">
-                                Q{i + 1} · Ans {q.correct_option}
-                                {q.question_diagram_url ? ' · Stem Diagram' : ''}
+                              <div className="text-[11px] font-mono text-stone-500 dark:text-stone-400 font-semibold mb-1 flex flex-wrap items-center gap-1.5">
+                                <span>Q{i + 1}</span>
+                                {q.correct_option ? (
+                                  <span>· Ans {q.correct_option}</span>
+                                ) : (
+                                  <span className="text-amber-700 dark:text-amber-400">
+                                    · Select correct answer
+                                  </span>
+                                )}
+                                {q.question_diagram_url ? <span>· Stem Diagram</span> : null}
+                                {(q.option_a_diagram_url ||
+                                  q.option_b_diagram_url ||
+                                  q.option_c_diagram_url ||
+                                  q.option_d_diagram_url) ? (
+                                  <span>· Option Diagrams</span>
+                                ) : null}
                               </div>
                               <div className="flex gap-2 items-start">
                                 {q.question_diagram_url ? (
@@ -1915,54 +2032,96 @@ export function ExamsPage({
                               | 'option_b'
                               | 'option_c'
                               | 'option_d';
+                            const diagramField = `option_${L.toLowerCase()}_diagram_url` as
+                              | 'option_a_diagram_url'
+                              | 'option_b_diagram_url'
+                              | 'option_c_diagram_url'
+                              | 'option_d_diagram_url';
+                            const optionDiagramUrl = editQ[diagramField];
                             const selected = editQ.correct_option === L;
                             return (
                               <div
                                 key={L}
-                                role="button"
-                                tabIndex={0}
-                                onClick={() => setEditQ({ ...editQ, correct_option: L })}
-                                onKeyDown={(e) => {
-                                  if (e.key === 'Enter' || e.key === ' ') {
-                                    e.preventDefault();
-                                    setEditQ({ ...editQ, correct_option: L });
-                                  }
-                                }}
-                                className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-1.5 cursor-pointer transition-colors ${
+                                className={`w-full rounded-lg border px-2.5 py-1.5 transition-colors space-y-1.5 ${
                                   selected
                                     ? 'border-emerald-500 dark:border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/35'
                                     : 'border-stone-200 dark:border-stone-700/90 bg-white dark:bg-pq-dark-input'
                                 }`}
                               >
-                                <span
-                                  className={`shrink-0 w-6 h-6 rounded-md text-[11px] font-mono font-bold flex items-center justify-center ${
-                                    selected
-                                      ? 'bg-emerald-600 text-white'
-                                      : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400'
-                                  }`}
-                                >
-                                  {L}
-                                </span>
-                                <input
-                                  className="flex-1 min-w-0 bg-transparent border-0 outline-none text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-500 dark:placeholder:text-stone-500"
-                                  value={editQ[field]}
-                                  placeholder={`Option ${L}`}
-                                  onClick={(e) => e.stopPropagation()}
-                                  onChange={(e) =>
-                                    setEditQ({ ...editQ, [field]: e.target.value })
-                                  }
-                                />
-                                <span
-                                  className={`shrink-0 w-4 h-4 rounded-full border-2 flex items-center justify-center ${
-                                    selected
-                                      ? 'border-emerald-600 dark:border-emerald-500'
-                                      : 'border-stone-300 dark:border-stone-600'
-                                  }`}
-                                >
-                                  {selected ? (
-                                    <span className="w-2 h-2 rounded-full bg-emerald-600 dark:bg-emerald-500" />
-                                  ) : null}
-                                </span>
+                                <div className="flex items-center gap-2">
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditQ({ ...editQ, correct_option: L })}
+                                    aria-label={`Mark option ${L} as correct`}
+                                    aria-pressed={selected}
+                                    className={`shrink-0 w-6 h-6 rounded-md text-[11px] font-mono font-bold flex items-center justify-center cursor-pointer ${
+                                      selected
+                                        ? 'bg-emerald-600 text-white'
+                                        : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700'
+                                    }`}
+                                  >
+                                    {L}
+                                  </button>
+                                  <input
+                                    className="flex-1 min-w-0 bg-transparent border-0 outline-none text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-500 dark:placeholder:text-stone-500"
+                                    value={editQ[field]}
+                                    placeholder={`Option ${L}`}
+                                    onChange={(e) =>
+                                      setEditQ({ ...editQ, [field]: e.target.value })
+                                    }
+                                  />
+                                  <label
+                                    title={optionDiagramUrl ? `Replace Option ${L} diagram` : `Attach Option ${L} diagram`}
+                                    className="shrink-0 w-7 h-7 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control hover:bg-stone-50 dark:hover:bg-stone-800 flex items-center justify-center text-stone-500 dark:text-stone-400 cursor-pointer"
+                                  >
+                                    <ImageIcon className="w-3.5 h-3.5" />
+                                    <span className="sr-only">
+                                      {optionDiagramUrl ? `Replace Option ${L} diagram` : `Attach Option ${L} diagram`}
+                                    </span>
+                                    <input
+                                      type="file"
+                                      accept="image/*"
+                                      className="hidden"
+                                      disabled={uploadingImg}
+                                      onChange={(e) => {
+                                        const f = e.target.files?.[0];
+                                        if (f) void uploadDirectQuestionDiagram(f, diagramField);
+                                        e.target.value = '';
+                                      }}
+                                    />
+                                  </label>
+                                  <button
+                                    type="button"
+                                    onClick={() => setEditQ({ ...editQ, correct_option: L })}
+                                    aria-label={`Select option ${L} as correct`}
+                                    className={`shrink-0 w-4 h-4 rounded-full border-2 flex items-center justify-center cursor-pointer ${
+                                      selected
+                                        ? 'border-emerald-600 dark:border-emerald-500'
+                                        : 'border-stone-300 dark:border-stone-600'
+                                    }`}
+                                  >
+                                    {selected ? (
+                                      <span className="w-2 h-2 rounded-full bg-emerald-600 dark:bg-emerald-500" />
+                                    ) : null}
+                                  </button>
+                                </div>
+                                {optionDiagramUrl && (
+                                  <div className="relative rounded-md border border-stone-200 dark:border-stone-700 bg-white p-1.5 flex items-center justify-center">
+                                    <img
+                                      src={resolveMediaUrl(optionDiagramUrl)}
+                                      alt={`Option ${L} diagram`}
+                                      className="max-h-20 object-contain rounded"
+                                    />
+                                    <button
+                                      type="button"
+                                      onClick={() => setEditQ({ ...editQ, [diagramField]: null })}
+                                      className="absolute top-1 right-1 w-5 h-5 rounded-full bg-white border border-stone-200 flex items-center justify-center text-red-600 cursor-pointer"
+                                      aria-label={`Remove Option ${L} diagram`}
+                                    >
+                                      <X className="w-3 h-3" />
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             );
                           })}
@@ -2096,7 +2255,7 @@ export function ExamsPage({
                           text={q.question_text}
                           className="font-medium text-stone-900 dark:text-stone-100"
                         />
-                        <div className="mt-1.5 space-y-0.5 text-[11px] text-stone-600 dark:text-stone-400">
+                        <div className="mt-1.5 space-y-1 text-[11px] text-stone-600 dark:text-stone-400">
                           {(['A', 'B', 'C', 'D'] as OptionLetter[]).map((L) => {
                             const text = q[
                               `option_${L.toLowerCase()}` as
@@ -2105,26 +2264,47 @@ export function ExamsPage({
                                 | 'option_c'
                                 | 'option_d'
                             ];
+                            const optDiagram = q[
+                              `option_${L.toLowerCase()}_diagram_url` as
+                                | 'option_a_diagram_url'
+                                | 'option_b_diagram_url'
+                                | 'option_c_diagram_url'
+                                | 'option_d_diagram_url'
+                            ];
                             const isAns = q.correct_option === L;
                             return (
                               <div
                                 key={L}
-                                className={`flex items-center gap-1.5 ${
+                                className={`flex items-start gap-1.5 ${
                                   isAns
                                     ? 'text-emerald-700 dark:text-emerald-400 font-semibold'
                                     : ''
                                 }`}
                               >
-                                <span className="w-4 h-4 rounded bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-[10px] font-mono font-bold shrink-0">
+                                <span className="w-4 h-4 rounded bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-[10px] font-mono font-bold shrink-0 mt-0.5">
                                   {L}
                                 </span>
-                                <MathText text={text || '—'} inline />
+                                <div className="flex-1 min-w-0 space-y-1">
+                                  <MathText text={text || '—'} inline />
+                                  {optDiagram && (
+                                    <img
+                                      src={resolveMediaUrl(optDiagram)}
+                                      alt={`Q${i + 1} option ${L} diagram`}
+                                      className="max-h-16 object-contain rounded border border-stone-200 dark:border-stone-700 bg-white p-0.5"
+                                    />
+                                  )}
+                                </div>
                                 {isAns && (
-                                  <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                  <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                                 )}
                               </div>
                             );
                           })}
+                          {!q.correct_option && (
+                            <div className="text-[11px] font-semibold text-amber-700 dark:text-amber-400 pt-0.5">
+                              No correct answer selected
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}

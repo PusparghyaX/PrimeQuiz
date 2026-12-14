@@ -2,12 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { DetailSkeleton } from '../components/ui/Skeletons';
 import { Link, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, CheckCircle2, MinusCircle, XCircle } from 'lucide-react';
-import { apiRequest } from '../api';
+import { apiRequest, resolveMediaUrl } from '../api';
 import { MathText } from '../components/MathText';
 import { ThemeToggleButton } from '../components/ThemeToggle';
 import { formatDuration } from '../lib/time';
 import { card } from '../styles/ui';
-import type { AttemptSummary, DetailedQuestionAttempt, Exam } from '../types';
+import type { AttemptSummary, DetailedQuestionAttempt, Exam, OptionLetter } from '../types';
 
 export function TelegramReviewPage() {
   const [searchParams] = useSearchParams();
@@ -124,7 +124,61 @@ export function TelegramReviewPage() {
                     Picked: {q.selected_option || 'Skipped'} · Key: {q.correct_option}
                   </span>
                 </div>
-                <MathText text={q.question_text} className="text-xs text-stone-900 dark:text-stone-100" />
+                {q.question_diagram_url && (
+                  <img
+                    src={resolveMediaUrl(q.question_diagram_url)}
+                    alt={`Q${q.order_index} diagram`}
+                    className="max-h-36 object-contain rounded-md border border-stone-200 dark:border-stone-700 bg-white p-1"
+                  />
+                )}
+                <MathText text={q.question_text} className="text-xs font-medium text-stone-900 dark:text-stone-100" />
+                <div className="space-y-1">
+                  {(['A', 'B', 'C', 'D'] as OptionLetter[]).map((L) => {
+                    const optText = q[
+                      `option_${L.toLowerCase()}` as
+                        | 'option_a'
+                        | 'option_b'
+                        | 'option_c'
+                        | 'option_d'
+                    ];
+                    const optDiagram = q[
+                      `option_${L.toLowerCase()}_diagram_url` as
+                        | 'option_a_diagram_url'
+                        | 'option_b_diagram_url'
+                        | 'option_c_diagram_url'
+                        | 'option_d_diagram_url'
+                    ];
+                    const isCorrect = q.correct_option === L;
+                    const isPicked = q.selected_option === L;
+                    return (
+                      <div
+                        key={L}
+                        className={`rounded-md border px-2.5 py-1.5 text-xs flex items-start gap-2 ${
+                          isCorrect
+                            ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/35 text-emerald-900 dark:text-emerald-200 font-semibold'
+                            : isPicked
+                              ? 'border-red-300 dark:border-red-800 bg-red-50/70 dark:bg-red-950/35 text-red-900 dark:text-red-200'
+                              : 'border-stone-200/80 dark:border-stone-800 bg-stone-50/50 dark:bg-pq-dark-input text-stone-700 dark:text-stone-300'
+                        }`}
+                      >
+                        <span className="font-mono font-bold w-4 shrink-0 mt-0.5">{L}.</span>
+                        <div className="flex-1 min-w-0 space-y-1">
+                          <MathText text={optText} inline />
+                          {optDiagram && (
+                            <img
+                              src={resolveMediaUrl(optDiagram)}
+                              alt={`Option ${L} diagram`}
+                              className="max-h-20 object-contain rounded border border-stone-200 dark:border-stone-700 bg-white p-0.5"
+                            />
+                          )}
+                        </div>
+                        {isPicked && (
+                          <span className="text-[10px] font-semibold shrink-0">Chosen</span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
                 {q.explanation && (
                   <MathText
                     text={q.explanation}

@@ -12,7 +12,10 @@ import type {
   LocalAttemptState,
   OptionKey,
 } from '../types';
-import { computeRemainingSecondsFromDeadline } from '../utils/examLogic';
+import {
+  computeRemainingSecondsFromDeadline,
+  resolveInitialRemainingSeconds,
+} from '../utils/examLogic';
 
 const ATTEMPT_STORAGE_PREFIX = 'qb_attempt_v2_';
 
@@ -205,11 +208,13 @@ export function useAttemptSync(
       Date.now()
     );
     // Practice has no hard deadline: restore the saved remaining time as-is,
-    // not clamped to the (already past) expiresAt deadline.
-    const initialRemaining =
-      session.isPractice && matchingRestore && matchingRestore.remainingSeconds > 0
-        ? matchingRestore.remainingSeconds
-        : deadlineSecs;
+    // or fall back to full duration if localStorage was cleared past expiresAt.
+    const initialRemaining = resolveInitialRemainingSeconds({
+      isPractice: session.isPractice,
+      restoredRemainingSeconds: matchingRestore?.remainingSeconds ?? null,
+      deadlineSeconds: deadlineSecs,
+      durationSeconds: session.durationSeconds,
+    });
 
     // Seed cleared-answer tracking with what the server already has, and
     // continue the sequence past anything this device sent before reload.
@@ -248,9 +253,15 @@ export function useAttemptSync(
   const effectiveRemainingSeconds = isSessionReady
     ? remainingSeconds
     : session
-    ? session.isPractice && matchingRestoreNow && matchingRestoreNow.remainingSeconds > 0
-      ? matchingRestoreNow.remainingSeconds
-      : computeRemainingSecondsFromDeadline(session.expiresAt, clockOffsetRef.current)
+    ? resolveInitialRemainingSeconds({
+        isPractice: session.isPractice,
+        restoredRemainingSeconds: matchingRestoreNow?.remainingSeconds ?? null,
+        deadlineSeconds: computeRemainingSecondsFromDeadline(
+          session.expiresAt,
+          clockOffsetRef.current
+        ),
+        durationSeconds: session.durationSeconds,
+      })
     : 0;
 
   const stateRef = useRef({

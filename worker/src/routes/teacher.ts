@@ -1,5 +1,9 @@
 import { Hono } from 'hono';
-import { requireTeacherAuth } from '../auth/firebase.ts';
+import {
+  EmailVerificationRequiredError,
+  requireTeacherAuth,
+  resolveLinkedTeacherId,
+} from '../auth/firebase.ts';
 import {
   isPracticeAfterCloseEnabled,
   normalizeExamStatusInput,
@@ -110,8 +114,13 @@ async function deleteMediaKeys(
 
   const referenced = new Set<string>();
   const rows = await env.DB.prepare(
-    `SELECT ${DIAGRAM_URL_COLUMNS.join(', ')} FROM questions`
-  ).all<Record<string, string | null>>();
+    `SELECT ${DIAGRAM_URL_COLUMNS.map((c) => `q.${c}`).join(', ')}
+     FROM questions q
+     JOIN exams e ON e.id = q.exam_id
+     WHERE e.teacher_id = ?`
+  )
+    .bind(teacherId)
+    .all<Record<string, string | null>>();
   for (const row of rows.results ?? []) {
     for (const col of DIAGRAM_URL_COLUMNS) {
       const key = mediaKeyFromUrl(row[col]);
@@ -148,6 +157,47 @@ async function collectExamMediaKeys(
   return keys;
 }
 
+const ATTEMPT_SUMMARY_COLS = `id, exam_id, teacher_id, student_type, student_tg_id, student_name,
+  student_roll, student_username, status, attempt_mode, auto_submitted, score, max_score,
+  correct_count, wrong_count, skipped_count, started_at, expires_at, submitted_at, time_taken_seconds`;
+
+async function queryTeacherSummaryAttempts(
+  db: WorkerEnv['DB'],
+  teacherId: string,
+  targetExamIds: string[] | null,
+  orderBySql: string,
+  perQueryLimit: number
+): Promise<AttemptRow[]> {
+  if (targetExamIds !== null) {
+    if (targetExamIds.length === 0) return [];
+    const collected: AttemptRow[] = [];
+    for (const chunk of chunkArray(targetExamIds)) {
+      const placeholders = chunk.map(() => '?').join(', ');
+      const res = await db
+        .prepare(
+          `SELECT ${ATTEMPT_SUMMARY_COLS} FROM attempts
+           WHERE teacher_id = ? AND exam_id IN (${placeholders})
+           ORDER BY ${orderBySql}
+           LIMIT ?`
+        )
+        .bind(teacherId, ...chunk, perQueryLimit)
+        .all<AttemptRow>();
+      collected.push(...res.results);
+    }
+    return collected;
+  }
+  const res = await db
+    .prepare(
+      `SELECT ${ATTEMPT_SUMMARY_COLS} FROM attempts
+       WHERE teacher_id = ?
+       ORDER BY ${orderBySql}
+       LIMIT ?`
+    )
+    .bind(teacherId, perQueryLimit)
+    .all<AttemptRow>();
+  return res.results;
+}
+
 function publicAttempt<T extends AttemptRow>(a: T) {
   const {
     session_token_hash: _hash,
@@ -176,37 +226,35 @@ async function ensureTeacherExists(
   auth: AuthenticatedTeacher,
   nameOverride?: string
 ): Promise<TeacherRow> {
-  // Resolve deterministically to the row holding the teacher's data.
-  // Migration-era duplicate rows (empty uid row + old email row with the
-  // exams) must not strand the teacher on the empty account, and routes
-  // query by auth.uid — so rewrite it to the resolved row id here too
-  // (defence in depth if middleware linking ever misses).
-  const existing = await db
-    .prepare(
-      `SELECT t.id, t.email, t.name, t.institute_name, t.created_at FROM teachers t
-       WHERE t.id = ? OR lower(t.email) = ?
-       ORDER BY
-         (SELECT COUNT(*) FROM exams e WHERE e.teacher_id = t.id)
-         + (SELECT COUNT(*) FROM batches b WHERE b.teacher_id = t.id) DESC,
-         t.created_at ASC
-       LIMIT 1`
-    )
-    .bind(auth.uid, auth.email)
-    .first<TeacherRow>();
-  if (existing) {
-    auth.uid = existing.id;
+  if (auth.authSource !== 'firebase') {
+    const existing = await db
+      .prepare('SELECT id, email, name, institute_name, created_at FROM teachers WHERE id = ?')
+      .bind(auth.uid)
+      .first<TeacherRow>();
+    if (!existing) {
+      throw new TeacherConflictError('Account not found — please sign in again');
+    }
     return existing;
   }
 
-  if (auth.authSource !== 'firebase') {
-    throw new TeacherConflictError('Account not found — please sign in again');
+  const ownId = auth.firebaseUid || auth.uid;
+  const linkedId = await resolveLinkedTeacherId(db, auth);
+  if (linkedId) {
+    const existing = await db
+      .prepare('SELECT id, email, name, institute_name, created_at FROM teachers WHERE id = ?')
+      .bind(linkedId)
+      .first<TeacherRow>();
+    if (existing) {
+      auth.uid = existing.id;
+      return existing;
+    }
   }
 
   // Deleted-account tombstone: a still-valid Firebase token for this user
   // must not resurrect the account.
   const tombstone = await db
     .prepare('SELECT id FROM deleted_teachers WHERE id = ? OR lower(email) = ?')
-    .bind(auth.firebaseUid || auth.uid, auth.email)
+    .bind(ownId, auth.email)
     .first<{ id: string }>()
     .catch(() => null);
   if (tombstone) {
@@ -220,6 +268,11 @@ async function ensureTeacherExists(
     .bind(auth.email)
     .first<TeacherRow>();
   if (byEmail) {
+    if (byEmail.id !== ownId && !auth.emailVerified) {
+      throw new EmailVerificationRequiredError(
+        'Please verify your email address before signing in to link your existing teacher account.'
+      );
+    }
     auth.uid = byEmail.id;
     return byEmail;
   }
@@ -250,6 +303,11 @@ async function ensureTeacherExists(
         .bind(auth.email)
         .first<TeacherRow>();
       if (racedByEmail) {
+        if (racedByEmail.id !== ownId && !auth.emailVerified) {
+          throw new EmailVerificationRequiredError(
+            'Please verify your email address before signing in to link your existing teacher account.'
+          );
+        }
         auth.uid = racedByEmail.id;
         return racedByEmail;
       }
@@ -374,17 +432,15 @@ teacherRoutes.get('/overview', async (c) => {
         .bind(auth.uid)
         .all<ExamRow>();
 
-  const attemptsRes = await c.env.DB.prepare(
-    'SELECT * FROM attempts WHERE teacher_id = ? ORDER BY started_at DESC LIMIT 1000'
-  )
-    .bind(auth.uid)
-    .all<AttemptRow>();
-
-  const examIds = new Set(examsRes.results.map((e) => e.id));
   const examMap = new Map(examsRes.results.map((e) => [e.id, e]));
-  const filteredAttempts = batchId
-    ? attemptsRes.results.filter((a) => examIds.has(a.exam_id))
-    : attemptsRes.results;
+  const filteredAttempts = await queryTeacherSummaryAttempts(
+    c.env.DB,
+    auth.uid,
+    batchId ? examsRes.results.map((e) => e.id) : null,
+    'started_at DESC',
+    5000
+  );
+  filteredAttempts.sort((a, b) => (b.started_at || 0) - (a.started_at || 0));
 
   const submitted = filteredAttempts.filter((a) => a.status === 'submitted');
   const rankedSubmitted = submitted.filter((a) => a.attempt_mode !== 'practice');
@@ -1101,6 +1157,15 @@ teacherRoutes.put('/exams/:id', async (c) => {
     }
   }
 
+  const parsedStartsAt = validTimestampOrNull(body.starts_at);
+  const parsedEndsAt = validTimestampOrNull(body.ends_at);
+  if (body.starts_at !== undefined && body.starts_at !== null && parsedStartsAt === undefined) {
+    return c.json({ error: 'starts_at must be a valid timestamp' }, 400);
+  }
+  if (body.ends_at !== undefined && body.ends_at !== null && parsedEndsAt === undefined) {
+    return c.json({ error: 'ends_at must be a valid timestamp' }, 400);
+  }
+
   const updated: ExamRow = {
     ...existing,
     batch_id: batchId,
@@ -1119,12 +1184,8 @@ teacherRoutes.put('/exams/:id', async (c) => {
     duration_minutes: clampFinite(body.duration_minutes, existing.duration_minutes, 1, 360) ?? NaN,
     positive_marks: clampFinite(body.positive_marks, existing.positive_marks, 0.25, 100) ?? NaN,
     negative_marks: clampFinite(body.negative_marks, existing.negative_marks, 0, 100) ?? NaN,
-    starts_at:
-      body.starts_at !== undefined
-        ? (validTimestampOrNull(body.starts_at) ?? NaN)
-        : existing.starts_at,
-    ends_at:
-      body.ends_at !== undefined ? (validTimestampOrNull(body.ends_at) ?? NaN) : existing.ends_at,
+    starts_at: body.starts_at !== undefined ? (parsedStartsAt ?? null) : existing.starts_at,
+    ends_at: body.ends_at !== undefined ? (parsedEndsAt ?? null) : existing.ends_at,
     allow_multiple_attempts: toFlag(body.allow_multiple_attempts, existing.allow_multiple_attempts),
     show_solutions_after: toFlag(body.show_solutions_after, existing.show_solutions_after),
     send_tg_receipt: toFlag(body.send_tg_receipt, existing.send_tg_receipt),
@@ -1281,18 +1342,27 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
     return c.json({ error: 'An exam can have at most 200 questions' }, 400);
   }
 
-  // Questions are locked once students have submitted: editing the paper or
-  // answer key afterwards would silently change historical results.
-  const submitted = await c.env.DB.prepare(
-    "SELECT id FROM attempts WHERE exam_id = ? AND status = 'submitted' LIMIT 1"
+  // Questions are locked once students have submitted OR while any student has
+  // an active in-progress attempt (editing question IDs mid-exam would silently
+  // drop autosaved answers during grading).
+  const activeOrSubmitted = await c.env.DB.prepare(
+    "SELECT id, status, attempt_mode, expires_at FROM attempts WHERE exam_id = ? AND status IN ('submitted', 'in_progress') LIMIT 50"
   )
     .bind(examId)
-    .first<{ id: string }>();
-  if (submitted) {
+    .all<Pick<AttemptRow, 'id' | 'status' | 'attempt_mode' | 'expires_at'>>();
+  const nowLockCheck = Date.now();
+  const hasSubmitted = activeOrSubmitted.results.some((a) => a.status === 'submitted');
+  const hasLiveAttempt = activeOrSubmitted.results.some(
+    (a) =>
+      a.status === 'in_progress' &&
+      (a.attempt_mode === 'practice' || a.expires_at > nowLockCheck)
+  );
+  if (hasSubmitted || hasLiveAttempt) {
     return c.json(
       {
-        error:
-          'Questions cannot be edited after students have submitted this exam. Create a new exam instead.',
+        error: hasSubmitted
+          ? 'Questions cannot be edited after students have submitted this exam. Create a new exam instead.'
+          : 'Questions cannot be edited while students are actively taking this exam. Wait for active attempts to finish or create a new exam.',
       },
       409
     );
@@ -1455,28 +1525,28 @@ teacherRoutes.get('/results', async (c) => {
     .all<{ id: string; name: string }>();
   const batchMap = new Map(batchesRes.results.map((b) => [b.id, b.name]));
 
-  const attemptsRes = await c.env.DB.prepare(
-    'SELECT * FROM attempts WHERE teacher_id = ? ORDER BY submitted_at DESC, started_at DESC LIMIT 1000'
-  )
-    .bind(auth.uid)
-    .all<AttemptRow>();
+  let scopedExamIds: string[] | null = null;
+  if (examId) {
+    scopedExamIds = examMap.has(examId) ? [examId] : [];
+  } else if (batchId) {
+    scopedExamIds = examsRes.results.filter((e) => e.batch_id === batchId).map((e) => e.id);
+  }
 
-  const filtered = attemptsRes.results.filter((a) => {
-    const exam = examMap.get(a.exam_id);
-    if (!exam) return false;
-    if (examId && a.exam_id !== examId) return false;
-    if (batchId && exam.batch_id !== batchId) return false;
-    if (studentType && studentType !== 'all' && a.student_type !== studentType) return false;
-    if (search) {
-      const hay = `${a.student_name} ${a.student_roll} ${a.student_username} ${exam.title} ${exam.public_code}`.toLowerCase();
-      if (!hay.includes(search)) return false;
-    }
-    return true;
-  });
+  const scopedAttempts = await queryTeacherSummaryAttempts(
+    c.env.DB,
+    auth.uid,
+    scopedExamIds,
+    'submitted_at DESC, started_at DESC',
+    5000
+  );
+  scopedAttempts.sort(
+    (a, b) => (b.submitted_at || b.started_at || 0) - (a.submitted_at || a.started_at || 0)
+  );
 
-  // Compute rank within each exam
+  // Compute rank within each exam BEFORE channel/search filtering so filtered views
+  // keep each student's true official rank.
   const byExam = new Map<string, AttemptRow[]>();
-  for (const a of filtered) {
+  for (const a of scopedAttempts) {
     if (a.status === 'submitted') {
       const list = byExam.get(a.exam_id) || [];
       list.push(a);
@@ -1489,6 +1559,17 @@ teacherRoutes.get('/results', async (c) => {
       rankLookup.set(ranked.id, ranked.rank);
     }
   }
+
+  const filtered = scopedAttempts.filter((a) => {
+    const exam = examMap.get(a.exam_id);
+    if (!exam) return false;
+    if (studentType && studentType !== 'all' && a.student_type !== studentType) return false;
+    if (search) {
+      const hay = `${a.student_name} ${a.student_roll} ${a.student_username} ${exam.title} ${exam.public_code}`.toLowerCase();
+      if (!hay.includes(search)) return false;
+    }
+    return true;
+  });
 
   const rows = filtered.map((a) => {
     const exam = examMap.get(a.exam_id)!;
@@ -1604,19 +1685,23 @@ teacherRoutes.get('/results/export', async (c) => {
     .all<Pick<ExamRow, 'id' | 'title' | 'public_code' | 'batch_id'>>();
   const examMap = new Map(examsRes.results.map((e) => [e.id, e]));
 
-  const attemptsRes = await c.env.DB.prepare(
-    'SELECT * FROM attempts WHERE teacher_id = ? ORDER BY score DESC, time_taken_seconds ASC LIMIT 1000'
-  )
-    .bind(auth.uid)
-    .all<AttemptRow>();
+  let exportExamIds: string[] | null = null;
+  if (examId) {
+    exportExamIds = examMap.has(examId) ? [examId] : [];
+  } else if (batchId) {
+    exportExamIds = examsRes.results.filter((e) => e.batch_id === batchId).map((e) => e.id);
+  }
 
-  const filtered = attemptsRes.results.filter((a) => {
-    const exam = examMap.get(a.exam_id);
-    if (!exam) return false;
-    if (examId && a.exam_id !== examId) return false;
-    if (batchId && exam.batch_id !== batchId) return false;
-    return true;
-  });
+  const filtered = (
+    await queryTeacherSummaryAttempts(
+      c.env.DB,
+      auth.uid,
+      exportExamIds,
+      'score DESC, time_taken_seconds ASC',
+      10000
+    )
+  ).filter((a) => examMap.has(a.exam_id));
+  filtered.sort((a, b) => (b.score - a.score) || (a.time_taken_seconds - b.time_taken_seconds));
 
   const header = [
     'Rank',
@@ -1638,8 +1723,20 @@ teacherRoutes.get('/results/export', async (c) => {
     'Submitted At',
   ];
 
-  const ranked = rankSubmittedAttempts(filtered.filter((a) => a.status === 'submitted'));
-  const rankMap = new Map(ranked.map((r) => [r.id, r.rank]));
+  const byExamExport = new Map<string, AttemptRow[]>();
+  for (const a of filtered) {
+    if (a.status === 'submitted') {
+      const list = byExamExport.get(a.exam_id) || [];
+      list.push(a);
+      byExamExport.set(a.exam_id, list);
+    }
+  }
+  const rankMap = new Map<string, number>();
+  for (const list of byExamExport.values()) {
+    for (const r of rankSubmittedAttempts(list)) {
+      rankMap.set(r.id, r.rank);
+    }
+  }
 
   const lines = [header.map(escapeCsvCell).join(',')];
   for (const a of filtered) {
@@ -1708,17 +1805,21 @@ teacherRoutes.get('/exams/:id/analytics', async (c) => {
   const attempts = attemptsRes.results;
   const total = attempts.length;
 
+  // Parse each attempt's answers_json ONCE (O(A)) rather than inside the Q×A inner loop.
+  const parsedAnswersList = attempts.map((a) => {
+    try {
+      const parsed = JSON.parse(a.answers_json || '{}');
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
+    } catch {
+      return {} as Record<string, string>;
+    }
+  });
+
   const questionStats = questionsRes.results.map((q) => {
     const counts = { A: 0, B: 0, C: 0, D: 0, skipped: 0 };
     let correct = 0;
 
-    for (const a of attempts) {
-      let ans: Record<string, string> = {};
-      try {
-        ans = JSON.parse(a.answers_json || '{}') as Record<string, string>;
-      } catch {
-        ans = {};
-      }
+    for (const ans of parsedAnswersList) {
       const chosen = (ans[q.id] || '').toUpperCase();
       if (chosen === 'A' || chosen === 'B' || chosen === 'C' || chosen === 'D') {
         counts[chosen] += 1;

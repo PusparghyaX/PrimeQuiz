@@ -13,6 +13,7 @@ import {
   getQuestionPaletteStatus,
   isRankPending,
   parseDirectLinkTarget,
+  resolveInitialRemainingSeconds,
   resolveMediaUrl,
   resolveSelectedBatchId,
   shouldRefetchFeeds,
@@ -20,6 +21,7 @@ import {
   shouldBlockWithTelegramGate,
   validateCandidateIdentity,
 } from './examLogic.ts';
+import { containsMathDelimiters, tokenizeMath } from './mathTokens.ts';
 import type { ExamQuestion } from '../types.ts';
 
 test('parseDirectLinkTarget resolves exam and batch deep links across Telegram, paths, and query params', () => {
@@ -359,4 +361,58 @@ test('resolveSelectedBatchId: stale batch filter clears instead of hiding exams'
   assert.equal(resolveSelectedBatchId('a', ['a', 'b']), 'a');
   assert.equal(resolveSelectedBatchId('gone', ['a', 'b']), '');
   assert.equal(resolveSelectedBatchId('a', []), '');
+});
+
+test('resolveInitialRemainingSeconds prevents 0s auto-submit on resumed practice attempts without localStorage', () => {
+  // Practice resumed after expiresAt without localStorage -> falls back to full duration
+  assert.equal(
+    resolveInitialRemainingSeconds({
+      isPractice: true,
+      restoredRemainingSeconds: null,
+      deadlineSeconds: 0,
+      durationSeconds: 1800,
+    }),
+    1800
+  );
+  // Practice resumed with saved remaining seconds -> preserves saved timer
+  assert.equal(
+    resolveInitialRemainingSeconds({
+      isPractice: true,
+      restoredRemainingSeconds: 742,
+      deadlineSeconds: 0,
+      durationSeconds: 1800,
+    }),
+    742
+  );
+  // Ranked exam strictly obeys server deadline even when 0
+  assert.equal(
+    resolveInitialRemainingSeconds({
+      isPractice: false,
+      restoredRemainingSeconds: 500,
+      deadlineSeconds: 0,
+      durationSeconds: 1800,
+    }),
+    0
+  );
+});
+
+test('tokenizeMath parses inline, display, bracket, and paren LaTeX delimiters safely', () => {
+  assert.equal(containsMathDelimiters('Plain text without math'), false);
+  assert.equal(containsMathDelimiters('Area is $A = \\pi r^2$'), true);
+  assert.equal(containsMathDelimiters('Force \\(F = ma\\)'), true);
+
+  assert.deepEqual(tokenizeMath('Find $\\frac{1}{2}mv^2$ and $$E = mc^2$$!'), [
+    { type: 'text', value: 'Find ' },
+    { type: 'math', value: '\\frac{1}{2}mv^2', display: false },
+    { type: 'text', value: ' and ' },
+    { type: 'math', value: 'E = mc^2', display: true },
+    { type: 'text', value: '!' },
+  ]);
+
+  assert.deepEqual(tokenizeMath('Use \\(x^2\\) or \\[\\int_0^1 x\\,dx\\]'), [
+    { type: 'text', value: 'Use ' },
+    { type: 'math', value: 'x^2', display: false },
+    { type: 'text', value: ' or ' },
+    { type: 'math', value: '\\int_0^1 x\\,dx', display: true },
+  ]);
 });

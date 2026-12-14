@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { BookMarked, Search, X } from 'lucide-react';
 import { FORMULA_SHEET_ITEMS } from '../data/formulaSheet';
 import type { FormulaItem } from '../types';
+import { MathText } from './MathText';
 import { Modal } from './Modal';
 
 interface FormulaSheetModalProps {
@@ -119,7 +120,7 @@ export function FormulaSheetModal({
                   <span className="text-[11px] font-semibold text-stone-500">{item.category}</span>
                 </div>
                 <div className="font-mono text-sm font-semibold text-teal-800 bg-stone-50 border border-stone-200 rounded-lg px-3 py-2 overflow-x-auto">
-                  {item.expression}
+                  <MathText text={item.expression} />
                 </div>
                 <p className="text-xs text-stone-600 leading-relaxed">{item.notes}</p>
               </div>

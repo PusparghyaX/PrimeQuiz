@@ -551,7 +551,7 @@ function mapWorkerExamToMeta(
 function mapWorkerQuestion(q: WorkerQuestionPayload, idx: number, fallbackTopic: string): ExamQuestion {
   return {
     id: q.id,
-    index: typeof q.order_index === 'number' ? q.order_index : idx,
+    index: typeof q.order_index === 'number' && q.order_index > 0 ? q.order_index - 1 : idx,
     subject_topic: fallbackTopic,
     question_text: q.question_text,
     question_diagram_url: resolveMediaUrl(q.question_diagram_url, APP_CONFIG.apiBaseUrl),
@@ -570,6 +570,28 @@ function mapWorkerQuestion(q: WorkerQuestionPayload, idx: number, fallbackTopic:
     marks: q.marks_override ?? undefined,
     negative_marks: q.negative_override ?? undefined,
   };
+}
+
+function mapWorkerSolutionsToReviewItems(
+  solutions: WorkerQuestionPayload[] | null | undefined,
+  fallbackSubject: string
+): QuestionReviewItem[] {
+  if (!Array.isArray(solutions)) return [];
+  return solutions.map((sq, idx) => {
+    const mappedQ = mapWorkerQuestion(sq, idx, fallbackSubject);
+    const selectedOption = sq.selected_option ?? null;
+    const correctOption: OptionKey = sq.correct_option || 'A';
+    const isUnanswered = selectedOption === null || sq.result_status === 'skipped';
+    const isCorrect = !isUnanswered && sq.result_status === 'correct';
+    return {
+      question: mappedQ,
+      selectedOption,
+      correctOption,
+      isCorrect,
+      isUnanswered,
+      marksAwarded: typeof sq.marks_awarded === 'number' ? sq.marks_awarded : 0,
+    };
+  });
 }
 
 function mapWorkerSubmissionToRecord(params: {
@@ -614,23 +636,7 @@ function mapWorkerSubmissionToRecord(params: {
       ? Math.round(((scorecard.correctCount || 0) / attemptedCount) * 1000) / 10
       : 0;
 
-  const reviewItems: QuestionReviewItem[] = Array.isArray(solutions)
-    ? solutions.map((sq, idx) => {
-        const mappedQ = mapWorkerQuestion(sq, idx, session.exam.subject);
-        const selectedOption = sq.selected_option ?? null;
-        const correctOption: OptionKey = sq.correct_option || 'A';
-        const isUnanswered = selectedOption === null || sq.result_status === 'skipped';
-        const isCorrect = !isUnanswered && sq.result_status === 'correct';
-        return {
-          question: mappedQ,
-          selectedOption,
-          correctOption,
-          isCorrect,
-          isUnanswered,
-          marksAwarded: typeof sq.marks_awarded === 'number' ? sq.marks_awarded : 0,
-        };
-      })
-    : [];
+  const reviewItems = mapWorkerSolutionsToReviewItems(solutions, session.exam.subject);
 
   return {
     attemptId,
@@ -1164,23 +1170,7 @@ async function fetchReviewResult(
   if (!res.scorecard) return null;
   const scorecard = res.scorecard;
   const attemptedCount = (scorecard.correctCount || 0) + (scorecard.wrongCount || 0);
-  const reviewItems: QuestionReviewItem[] = Array.isArray(res.solutions)
-    ? res.solutions.map((sq, idx) => {
-        const mappedQ = mapWorkerQuestion(sq, idx, record.subject);
-        const selectedOption = sq.selected_option ?? null;
-        const correctOption: OptionKey = sq.correct_option || 'A';
-        const isUnanswered = selectedOption === null || sq.result_status === 'skipped';
-        const isCorrect = !isUnanswered && sq.result_status === 'correct';
-        return {
-          question: mappedQ,
-          selectedOption,
-          correctOption,
-          isCorrect,
-          isUnanswered,
-          marksAwarded: typeof sq.marks_awarded === 'number' ? sq.marks_awarded : 0,
-        };
-      })
-    : [];
+  const reviewItems = mapWorkerSolutionsToReviewItems(res.solutions, record.subject);
   const rankPublished = res.rankPublished !== false;
   return {
     ...record,

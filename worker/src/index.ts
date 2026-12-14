@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { EmailVerificationRequiredError } from './auth/firebase.ts';
 import { SessionConfigError } from './auth/session.ts';
 import { authRoutes } from './routes/auth.ts';
 import { publicMediaRoutes, teacherMediaRoutes } from './routes/media.ts';
@@ -8,6 +9,7 @@ import { studentRoutes } from './routes/student.ts';
 import { teacherRoutes } from './routes/teacher.ts';
 import { telegramRoutes } from './routes/telegram.ts';
 import { notifyLiveExams } from './services/examLiveNotify.ts';
+import { pruneExpiredRateLimits } from './services/rateLimit.ts';
 import { notifyPublishedRanks } from './services/resultPublishNotify.ts';
 import type { ExecutionContext, ScheduledEvent, WorkerEnv, WorkerVariables } from './types.ts';
 
@@ -67,6 +69,9 @@ app.route('/api', studentRoutes);
 app.notFound((c) => c.json({ error: 'Route not found' }, 404));
 
 app.onError((err, c) => {
+  if (err instanceof EmailVerificationRequiredError) {
+    return c.json({ error: err.message, code: 'EMAIL_VERIFICATION_REQUIRED' }, 403);
+  }
   if (err instanceof SessionConfigError) {
     console.error('[PrimeQuiz Worker] Configuration error:', err.message);
     return c.json({ error: 'Server authentication is not properly configured.' }, 503);
@@ -96,6 +101,11 @@ export default {
     ctx.waitUntil(
       notifyPublishedRanks(env).catch((err) => {
         console.error('[PrimeQuiz Worker] Rank-published notification failed:', err);
+      })
+    );
+    ctx.waitUntil(
+      pruneExpiredRateLimits(env.DB).catch((err) => {
+        console.error('[PrimeQuiz Worker] Rate limit prune failed:', err);
       })
     );
   },

@@ -76,7 +76,7 @@ export function BatchManageModal({
         live.push(ex);
       } else if (effective === 'SCHEDULED') {
         scheduled.push(ex);
-      } else {
+      } else if (effective === 'ENDED') {
         past.push(ex);
       }
     }

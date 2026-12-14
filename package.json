@@ -1,0 +1,12 @@
+{
+  "name": "primequiz-monorepo",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node -e \"const fs=require('fs'),cp=require('child_process');for(const d of ['worker','teacher','student']){if(!fs.existsSync(d+'/node_modules'))cp.execSync('npm --prefix '+d+' install',{stdio:'inherit'});}if(!fs.existsSync('teacher/dist/index.html'))cp.execSync('npm --prefix teacher run build',{stdio:'inherit'});if(!fs.existsSync('student/dist/index.html'))cp.execSync('npm --prefix student run build',{stdio:'inherit'});\" && ./worker/node_modules/.bin/tsx dev-server.ts",
+    "build": "npm --prefix teacher run build && npm --prefix student run build && ./worker/node_modules/.bin/tsc -p worker/tsconfig.json --noEmit",
+    "lint": "npm --prefix teacher run lint && npm --prefix student run lint && ./worker/node_modules/.bin/tsc -p worker/tsconfig.json --noEmit",
+    "test": "npm --prefix worker test && npm --prefix teacher test && npm --prefix student test"
+  }
+}

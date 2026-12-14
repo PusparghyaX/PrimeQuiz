@@ -61,7 +61,7 @@ export function BootLoadingScreen({
           initial={reducedMotion ? false : { opacity: 0, scale: 0.7, y: 14 }}
           animate={{ opacity: 1, scale: 1, y: 0 }}
           transition={{ type: 'spring', stiffness: 260, damping: 19 }}
-          className="mb-6 h-20 w-20 overflow-hidden rounded-[22px] shadow-[0_18px_45px_-12px_rgba(99,102,241,0.65)] ring-1 ring-white/25"
+          className="mb-6 h-20 w-20 overflow-hidden rounded-[22px] shadow-[0_18px_45px_-12px_rgba(29,216,147,0.35)] ring-1 ring-white/25"
           aria-hidden="true"
         >
           <img src="/icon.svg" alt="" className="h-full w-full object-cover" draggable={false} />

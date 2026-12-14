@@ -509,3 +509,360 @@ test('account deletion writes tombstone; password re-register with same email wo
     false
   );
 });
+
+test('alreadySubmitted on /save and /submit returns enriched solutions; review rejects X-Student-Client-Id without X-Attempt-Token', async () => {
+  const { env } = await makeEnv();
+  const { token } = await registerTeacher(env, 'enriched@audit.edu');
+  const exam = await createExamWithQuestion(env, token, 'Enriched Exam');
+
+  const clientId = 'anon_client_abc1234567890';
+  const startRes = await workerApp.fetch(
+    req(`/api/exam/${exam.public_code}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Student-Client-Id': clientId },
+      body: JSON.stringify({ studentName: 'Riya Sen', studentRoll: 'R10' }),
+    }),
+    env
+  );
+  assert.equal(startRes.status, 201);
+  const started = (await startRes.json()) as { attemptId: string; sessionToken: string };
+
+  const submitRes1 = await workerApp.fetch(
+    req(`/api/attempts/${started.attemptId}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionToken: started.sessionToken, answers: { aq1: 'A' } }),
+    }),
+    env
+  );
+  assert.equal(submitRes1.status, 200);
+
+  // Duplicate /submit must include enriched solutions (selected_option, result_status, marks_awarded)
+  const submitRes2 = await workerApp.fetch(
+    req(`/api/attempts/${started.attemptId}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionToken: started.sessionToken, answers: { aq1: 'B' } }),
+    }),
+    env
+  );
+  assert.equal(submitRes2.status, 200);
+  const dupSubmit = (await submitRes2.json()) as {
+    alreadySubmitted: boolean;
+    solutions: Array<{ selected_option?: string | null; result_status?: string; marks_awarded?: number }>;
+  };
+  assert.equal(dupSubmit.alreadySubmitted, true);
+  assert.equal(dupSubmit.solutions[0]?.selected_option, 'A');
+  assert.equal(dupSubmit.solutions[0]?.result_status, 'correct');
+  assert.equal(dupSubmit.solutions[0]?.marks_awarded, 4);
+
+  // Duplicate /save after submit must also include enriched solutions
+  const saveAfterSubmit = await workerApp.fetch(
+    req(`/api/attempts/${started.attemptId}/save`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionToken: started.sessionToken, answers: { aq1: 'C' } }),
+    }),
+    env
+  );
+  assert.equal(saveAfterSubmit.status, 200);
+  const dupSave = (await saveAfterSubmit.json()) as {
+    alreadySubmitted: boolean;
+    solutions: Array<{ selected_option?: string | null; result_status?: string; marks_awarded?: number }>;
+  };
+  assert.equal(dupSave.alreadySubmitted, true);
+  assert.equal(dupSave.solutions[0]?.selected_option, 'A');
+  assert.equal(dupSave.solutions[0]?.result_status, 'correct');
+
+  // Review endpoint must reject X-Student-Client-Id alone (requires X-Attempt-Token)
+  const forgedReview = await workerApp.fetch(
+    req(`/api/attempts/${started.attemptId}/review`, {
+      headers: { 'X-Student-Client-Id': clientId },
+    }),
+    env
+  );
+  assert.equal(forgedReview.status, 403);
+});
+
+test('PUT /exams/:id/questions locks on active in-progress attempts while PUT /exams/:id metadata edit still succeeds', async () => {
+  const { env } = await makeEnv();
+  const { token } = await registerTeacher(env, 'lock@audit.edu');
+  const exam = await createExamWithQuestion(env, token, 'Lock Exam');
+
+  // Start an in-progress attempt (not yet submitted)
+  const startRes = await workerApp.fetch(
+    req(`/api/exam/${exam.public_code}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Student-Client-Id': 'cli_active_1' },
+      body: JSON.stringify({ studentName: 'Active Student', studentRoll: '' }),
+    }),
+    env
+  );
+  assert.equal(startRes.status, 201);
+
+  // Mutating questions while an attempt is in_progress must return 409
+  const qEditRes = await workerApp.fetch(
+    req(`/api/teacher/exams/${exam.id}/questions`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        questions: [
+          {
+            id: 'aq1',
+            question_text: 'Edited mid-exam?',
+            option_a: '4',
+            option_b: '3',
+            option_c: '2',
+            option_d: '1',
+            correct_option: 'A',
+          },
+        ],
+      }),
+    }),
+    env
+  );
+  assert.equal(qEditRes.status, 409);
+
+  // Updating exam metadata (title/description) must still succeed
+  const metaEditRes = await workerApp.fetch(
+    req(`/api/teacher/exams/${exam.id}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ title: 'Lock Exam (Renamed)' }),
+    }),
+    env
+  );
+  assert.equal(metaEditRes.status, 200);
+});
+
+test('two website students with the same name and empty roll on different devices do not collide', async () => {
+  const { env } = await makeEnv();
+  const { token } = await registerTeacher(env, 'homonym@audit.edu');
+  const exam = await createExamWithQuestion(env, token, 'Homonym Exam');
+
+  const start1 = await workerApp.fetch(
+    req(`/api/exam/${exam.public_code}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Student-Client-Id': 'device_alpha_111' },
+      body: JSON.stringify({ studentName: 'Rahul Sharma', studentRoll: '' }),
+    }),
+    env
+  );
+  assert.equal(start1.status, 201);
+  const a1 = (await start1.json()) as { attemptId: string; sessionToken: string };
+  await workerApp.fetch(
+    req(`/api/attempts/${a1.attemptId}/submit`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ sessionToken: a1.sessionToken, answers: { aq1: 'A' } }),
+    }),
+    env
+  );
+
+  // Second student with same name and empty roll on a different device must be allowed to start
+  const start2 = await workerApp.fetch(
+    req(`/api/exam/${exam.public_code}/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Student-Client-Id': 'device_beta_222' },
+      body: JSON.stringify({ studentName: 'Rahul Sharma', studentRoll: '' }),
+    }),
+    env
+  );
+  assert.equal(start2.status, 201);
+  const a2 = (await start2.json()) as { attemptId: string };
+  assert.notEqual(a2.attemptId, a1.attemptId);
+});
+
+test('batch lookup and student batches endpoints enforce rate limits', async () => {
+  const { env } = await makeEnv();
+  let lastBatchStatus = 0;
+  for (let i = 0; i < 305; i += 1) {
+    const res = await workerApp.fetch(
+      req('/api/batch/UNKNOWN1/exams', {
+        headers: { 'CF-Connecting-IP': '198.51.100.42' },
+      }),
+      env
+    );
+    lastBatchStatus = res.status;
+    if (lastBatchStatus === 429) break;
+  }
+  assert.equal(lastBatchStatus, 429);
+
+  let lastStudentBatchesStatus = 0;
+  for (let i = 0; i < 185; i += 1) {
+    const res = await workerApp.fetch(
+      req('/api/student/batches?joinCodes=CODE1', {
+        headers: { 'CF-Connecting-IP': '198.51.100.99' },
+      }),
+      env
+    );
+    lastStudentBatchesStatus = res.status;
+    if (lastStudentBatchesStatus === 429) break;
+  }
+  assert.equal(lastStudentBatchesStatus, 429);
+});
+
+test('GET /teacher/results scoped by examId is not truncated when another exam has >1000 attempts', async () => {
+  const { env, db } = await makeEnv();
+  const { token, teacher } = await registerTeacher(env, 'scale@audit.edu');
+  const examOld = await createExamWithQuestion(env, token, 'Old Exam');
+  const examHeavy = await createExamWithQuestion(env, token, 'Heavy Exam');
+
+  // Seed one submitted attempt on examOld with an older timestamp
+  const baseTs = Date.now() - 10_000_000;
+  db.tables.attempts.push({
+    id: 'att_old_target',
+    exam_id: examOld.id,
+    teacher_id: teacher.id,
+    student_type: 'website',
+    student_tg_id: null,
+    student_client_id: 'cli_old_target',
+    student_name: 'Old Exam Student',
+    student_username: '',
+    student_roll: 'OLD1',
+    session_token: 'tok_old_target',
+    attempt_mode: 'ranked',
+    counts_for_leaderboard: 1,
+    status: 'submitted',
+    started_at: baseTs,
+    expires_at: baseTs + 60_000,
+    submitted_at: baseTs + 30_000,
+    time_taken_seconds: 30,
+    answers_json: JSON.stringify({ aq1: 'A' }),
+    score: 4,
+    max_score: 4,
+    percentage: 100,
+    correct_count: 1,
+    wrong_count: 0,
+    skipped_count: 0,
+    auto_submitted: 0,
+    answers_seq: 1,
+  });
+
+  // Seed 1050 newer attempts on examHeavy
+  for (let i = 0; i < 1050; i += 1) {
+    db.tables.attempts.push({
+      id: `att_heavy_${i}`,
+      exam_id: examHeavy.id,
+      teacher_id: teacher.id,
+      student_type: 'website',
+      student_tg_id: null,
+      student_client_id: `cli_heavy_${i}`,
+      student_name: `Student ${i}`,
+      student_username: '',
+      student_roll: `H${i}`,
+      session_token: `tok_heavy_${i}`,
+      attempt_mode: 'ranked',
+      counts_for_leaderboard: 1,
+      status: 'submitted',
+      started_at: baseTs + 100_000 + i,
+      expires_at: baseTs + 160_000 + i,
+      submitted_at: baseTs + 130_000 + i,
+      time_taken_seconds: 30,
+      answers_json: JSON.stringify({ aq1: 'A' }),
+      score: 4,
+      max_score: 4,
+      percentage: 100,
+      correct_count: 1,
+      wrong_count: 0,
+      skipped_count: 0,
+      auto_submitted: 0,
+      answers_seq: 1,
+    });
+  }
+
+  const res = await workerApp.fetch(
+    req(`/api/teacher/results?examId=${encodeURIComponent(examOld.id)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    }),
+    env
+  );
+  assert.equal(res.status, 200);
+  const data = (await res.json()) as { results: Array<{ id: string; rank: number | null }> };
+  assert.equal(data.results.length, 1);
+  assert.equal(data.results[0].id, 'att_old_target');
+  assert.equal(data.results[0].rank, 1);
+});
+
+test('D1 migrations have unique numeric prefixes and no duplicate ALTER TABLE ADD COLUMN', async () => {
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const migrationsDir = path.resolve(import.meta.dirname, '../migrations');
+  const files = fs
+    .readdirSync(migrationsDir)
+    .filter((f) => f.endsWith('.sql'))
+    .sort();
+  assert.ok(files.length > 0, 'Expected at least one migration file');
+
+  const seenPrefixes = new Set<string>();
+  const addedColumns = new Set<string>();
+  const alterColRegex = /ALTER\s+TABLE\s+(\w+)\s+ADD\s+COLUMN\s+(\w+)/gi;
+
+  for (const file of files) {
+    const prefix = file.split('_')[0];
+    assert.equal(
+      seenPrefixes.has(prefix),
+      false,
+      `Duplicate migration numeric prefix "${prefix}" in ${file}`
+    );
+    seenPrefixes.add(prefix);
+
+    const sql = fs.readFileSync(path.join(migrationsDir, file), 'utf8');
+    let match: RegExpExecArray | null;
+    while ((match = alterColRegex.exec(sql)) !== null) {
+      const colKey = `${match[1].toLowerCase()}.${match[2].toLowerCase()}`;
+      assert.equal(
+        addedColumns.has(colKey),
+        false,
+        `Duplicate ALTER TABLE ADD COLUMN ${colKey} in ${file}`
+      );
+      addedColumns.add(colKey);
+    }
+  }
+});
+
+test('PUT /api/teacher/exams/:id accepts null starts_at/ends_at and rejects invalid timestamps', async () => {
+  const { env } = await makeEnv();
+  const { token } = await registerTeacher(env, 'putnull@example.com');
+  const exam = await createExamWithQuestion(env, token, 'Initial Title');
+
+  const okRes = await workerApp.fetch(
+    req(`/api/teacher/exams/${exam.id}`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        title: 'Updated Metadata Title',
+        starts_at: null,
+        ends_at: null,
+        duration_minutes: 25,
+        positive_marks: 4,
+        negative_marks: 1,
+        status: 'published',
+      }),
+    }),
+    env
+  );
+  assert.equal(okRes.status, 200);
+  const okData = (await okRes.json()) as { exam: { title: string; starts_at: number | null } };
+  assert.equal(okData.exam.title, 'Updated Metadata Title');
+  assert.equal(okData.exam.starts_at, null);
+
+  const badRes = await workerApp.fetch(
+    req(`/api/teacher/exams/${exam.id}`, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        starts_at: 'not-a-timestamp',
+      }),
+    }),
+    env
+  );
+  assert.equal(badRes.status, 400);
+});
+

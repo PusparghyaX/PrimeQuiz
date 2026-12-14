@@ -233,6 +233,45 @@ export function DashboardLayout({
         </div>
       </header>
 
+      {/* Mobile & tablet batch filter strip (mirrors desktop header selector) */}
+      {batches.length > 0 && (
+        <div className="lg:hidden px-3 sm:px-5 pt-2">
+          <div className="max-w-4xl mx-auto flex items-center gap-2">
+            <div className="flex-1 min-w-0">
+              <CustomSelect
+                size="sm"
+                align="left"
+                ariaLabel="Filter by batch"
+                icon={<Layers className="w-3.5 h-3.5" />}
+                value={activeBatchId}
+                onChange={onSelectBatch}
+                buttonClassName="w-full"
+                options={[
+                  { value: '', label: 'All Batches' },
+                  ...batches.map((b) => ({
+                    value: b.id,
+                    label: b.name,
+                    description:
+                      b.exam_count !== undefined
+                        ? `${b.exam_count} exam${b.exam_count === 1 ? '' : 's'}`
+                        : undefined,
+                  })),
+                ]}
+              />
+            </div>
+            {activeBatchId && (
+              <button
+                type="button"
+                onClick={() => onSelectBatch('')}
+                className="shrink-0 px-2.5 min-h-9 rounded-full border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control text-xs font-semibold text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 cursor-pointer"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Content — student container width/rhythm; instant swaps */}
       <main className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 pb-24 md:pb-8">
         {children}

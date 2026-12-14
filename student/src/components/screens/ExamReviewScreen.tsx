@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -10,6 +10,8 @@ import {
 } from 'lucide-react';
 import type { ActiveAttemptSession, OptionKey } from '../../types';
 import { computeExamSummaryCounts, formatClock } from '../../utils/examLogic';
+import { MathText } from '../MathText';
+import { Modal } from '../Modal';
 
 interface ExamReviewScreenProps {
   session: ActiveAttemptSession;
@@ -38,16 +40,6 @@ export function ExamReviewScreen({
     () => computeExamSummaryCounts(session.questions, answers, markedIds),
     [session.questions, answers, markedIds]
   );
-
-  // Escape closes the confirm overlay (unless a submit is in flight).
-  useEffect(() => {
-    if (!confirmModalOpen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isSubmitting) setConfirmModalOpen(false);
-    };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [confirmModalOpen, isSubmitting]);
 
   return (
     <div className="min-h-dvh bg-[#FAF9F6] pb-8">
@@ -153,7 +145,7 @@ export function ExamReviewScreen({
                     </span>
                     <div className="min-w-0">
                       <div className="text-xs font-medium text-stone-900 truncate">
-                        {q.question_text}
+                        <MathText text={q.question_text} inline />
                       </div>
                       <div className="text-[10.5px] text-stone-500">{q.subject_topic}</div>
                     </div>
@@ -202,54 +194,50 @@ export function ExamReviewScreen({
       </main>
 
       {/* Final Confirmation Modal */}
-      {confirmModalOpen && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Confirm Final Submission"
-          onClick={() => !isSubmitting && setConfirmModalOpen(false)}
-          className="fixed inset-0 z-50 bg-stone-950/60 flex items-center justify-center p-3"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-sm bg-white rounded-xl border border-stone-200 p-4 shadow-2xl space-y-3.5"
-          >
-            <div className="space-y-1">
-              <h2 className="text-sm font-bold text-stone-900">Submit exam now?</h2>
-              <p className="text-xs text-stone-600 leading-relaxed">
-                You have answered <strong>{summary.answered}</strong> of{' '}
-                <strong>{summary.total}</strong> questions (including marked ones), marked{' '}
-                <strong>{summary.marked}</strong> for review, and left{' '}
-                <strong>{summary.unanswered}</strong> not answered. Once submitted, your score
-                and answer key will be generated immediately.
-              </p>
-            </div>
+      <Modal
+        open={confirmModalOpen}
+        onClose={() => !isSubmitting && setConfirmModalOpen(false)}
+        closeOnBackdrop={!isSubmitting}
+        closeOnEscape={!isSubmitting}
+        label="Confirm Final Submission"
+        maxWidthClass="max-w-sm"
+      >
+        <div className="p-4 space-y-3.5">
+          <div className="space-y-1">
+            <h2 className="text-sm font-bold text-stone-900">Submit exam now?</h2>
+            <p className="text-xs text-stone-600 leading-relaxed">
+              You have answered <strong>{summary.answered}</strong> of{' '}
+              <strong>{summary.total}</strong> questions (including marked ones), marked{' '}
+              <strong>{summary.marked}</strong> for review, and left{' '}
+              <strong>{summary.unanswered}</strong> not answered. Once submitted, your score
+              and answer key will be generated immediately.
+            </p>
+          </div>
 
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => setConfirmModalOpen(false)}
-                className="px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                disabled={isSubmitting}
-                onClick={() => {
-                  setConfirmModalOpen(false);
-                  onConfirmSubmit();
-                }}
-                className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:bg-teal-500 text-white text-xs font-semibold"
-              >
-                <Send className="w-3.5 h-3.5" />
-                <span>Confirm Submit</span>
-              </button>
-            </div>
+          <div className="flex items-center justify-end gap-2">
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => setConfirmModalOpen(false)}
+              className="px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={isSubmitting}
+              onClick={() => {
+                setConfirmModalOpen(false);
+                onConfirmSubmit();
+              }}
+              className="inline-flex items-center gap-1 px-3.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:bg-teal-500 text-white text-xs font-semibold"
+            >
+              <Send className="w-3.5 h-3.5" />
+              <span>Confirm Submit</span>
+            </button>
           </div>
         </div>
-      )}
+      </Modal>
     </div>
   );
 }

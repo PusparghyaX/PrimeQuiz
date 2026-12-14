@@ -259,24 +259,49 @@ export function DiagramWorkbench({
 
     setCommitting(true);
     try {
-      const committed: Question[] = [];
-      for (const q of questions) {
-        const urls: Partial<Record<DiagramTarget, string>> = {};
-        if (img && q.diagrams.length > 0) {
-          for (const box of q.diagrams) {
-            const { dataUrl } = await renderCroppedDiagramWebp(img, box.box_2d, {
-              whiteboardFilter: cleanWhiteboard,
-              quality: 0.88,
-            });
-            const uploaded = await apiRequest<{ url: string }>('/api/teacher/media/upload', {
-              method: 'POST',
-              body: JSON.stringify({ dataUrl }),
-            });
-            urls[box.target] = uploaded.url;
-          }
-        }
+      const uploadTasks: Array<{
+        qIdx: number;
+        box: ParsedDiagramBox;
+      }> = [];
+      questions.forEach((q, qIdx) => {
+        q.diagrams.forEach((box) => {
+          uploadTasks.push({ qIdx, box });
+        });
+      });
 
-        committed.push({
+      const urlsByQuestion: Array<Partial<Record<DiagramTarget, string>>> = questions.map(() => ({}));
+
+      if (img && uploadTasks.length > 0) {
+        const CONCURRENCY = 4;
+        let cursor = 0;
+        const workers = Array.from(
+          { length: Math.min(CONCURRENCY, uploadTasks.length) },
+          async () => {
+            while (cursor < uploadTasks.length) {
+              const idx = cursor++;
+              const task = uploadTasks[idx];
+              const { dataUrl } = await renderCroppedDiagramWebp(img, task.box.box_2d, {
+                whiteboardFilter: cleanWhiteboard,
+                quality: 0.88,
+              });
+              const uploaded = await apiRequest<{ url: string }>('/api/teacher/media/upload', {
+                method: 'POST',
+                body: JSON.stringify({ dataUrl }),
+              });
+              urlsByQuestion[task.qIdx][task.box.target] = uploaded.url;
+            }
+          }
+        );
+        await Promise.all(workers);
+      }
+
+      const committed: Question[] = questions.map((q, qIdx) => {
+        const urls = urlsByQuestion[qIdx];
+        const validCorrect =
+          q.correct_option && ['A', 'B', 'C', 'D'].includes(q.correct_option)
+            ? q.correct_option
+            : '';
+        return {
           id: crypto.randomUUID(),
           question_text: q.question_text,
           question_diagram_url: urls.question ?? null,
@@ -288,15 +313,19 @@ export function DiagramWorkbench({
           option_c_diagram_url: urls.option_C ?? null,
           option_d: q.option_d || 'Option D',
           option_d_diagram_url: urls.option_D ?? null,
-          correct_option: q.correct_option,
+          correct_option: validCorrect,
           explanation: q.explanation || '',
-        });
-      }
+        };
+      });
 
+      const missingKeys = committed.filter((q) => !q.correct_option).length;
       toastSuccess(
         totalDiagrams > 0
           ? `Added ${committed.length} question${committed.length === 1 ? '' : 's'} with diagrams`
-          : `Added ${committed.length} question${committed.length === 1 ? '' : 's'}`
+          : `Added ${committed.length} question${committed.length === 1 ? '' : 's'}`,
+        missingKeys > 0
+          ? `${missingKeys} question${missingKeys === 1 ? '' : 's'} need a correct answer selected before saving`
+          : undefined
       );
       onCommitQuestions(committed);
     } catch (err) {
@@ -330,11 +359,14 @@ export function DiagramWorkbench({
               className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer tabular-nums ${
                 activeQIdx === i
                   ? 'bg-teal-700 text-white'
-                  : 'bg-white dark:bg-pq-dark-control border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
+                  : !questions[i].correct_option
+                    ? 'bg-amber-50 dark:bg-amber-950/40 border border-amber-300 dark:border-amber-800 text-amber-800 dark:text-amber-300'
+                    : 'bg-white dark:bg-pq-dark-control border border-stone-200 dark:border-stone-700 text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800'
               }`}
             >
               Q{i + 1}
               {questions[i].diagrams.length > 0 ? ` (${questions[i].diagrams.length})` : ''}
+              {!questions[i].correct_option ? ' !' : ''}
             </button>
           ))}
         </div>
@@ -491,9 +523,15 @@ export function DiagramWorkbench({
               <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">
                 Options
               </span>
-              <span className="text-[10px] text-stone-500 dark:text-stone-400">
-                Tap letter to mark correct
-              </span>
+              {!activeQ.correct_option ? (
+                <span className="text-[10px] font-semibold text-amber-700 dark:text-amber-400">
+                  No answer key detected — tap A–D to select
+                </span>
+              ) : (
+                <span className="text-[10px] text-stone-500 dark:text-stone-400">
+                  Tap letter to mark correct
+                </span>
+              )}
             </div>
             {(['A', 'B', 'C', 'D'] as OptionLetter[]).map((letter) => {
               const field = `option_${letter.toLowerCase()}` as

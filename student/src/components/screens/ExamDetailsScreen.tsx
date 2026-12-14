@@ -249,7 +249,7 @@ export function ExamDetailsScreen({
                     : availability.status === 'upcoming'
                     ? 'text-amber-700'
                     : availability.startMode === 'practice'
-                    ? 'text-indigo-700'
+                    ? 'text-teal-700'
                     : 'text-stone-600'
                 }
               >
@@ -319,11 +319,11 @@ export function ExamDetailsScreen({
           )}
 
           {availability.status === 'ended' && availability.startMode === 'practice' && (
-            <div className="rounded-lg border border-indigo-200 bg-indigo-50/70 p-3 flex items-start gap-2.5">
-              <RotateCcw className="w-4 h-4 text-indigo-700 shrink-0 mt-0.5" />
-              <div className="space-y-0.5 text-xs text-indigo-950">
+            <div className="rounded-lg border border-teal-200 bg-teal-50/70 p-3 flex items-start gap-2.5">
+              <RotateCcw className="w-4 h-4 text-teal-700 shrink-0 mt-0.5" />
+              <div className="space-y-0.5 text-xs text-teal-950">
                 <div className="font-bold">Exam Window Closed · Practice Mode Open</div>
-                <p className="text-indigo-900/85 leading-relaxed">
+                <p className="text-teal-900/85 leading-relaxed">
                   Ranked window closed
                   {exam.ends_at ? ` (${formatWindowTimestamp(exam.ends_at)})` : ''}, but you can
                   still practice anytime and view your scorecard
@@ -598,7 +598,7 @@ export function ExamDetailsScreen({
                 !availability.canStart
                   ? 'bg-stone-300 text-stone-600'
                   : availability.startMode === 'practice'
-                  ? 'bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400'
+                  ? 'bg-stone-800 hover:bg-stone-900 disabled:bg-stone-500'
                   : 'bg-teal-700 hover:bg-teal-800 disabled:bg-teal-500'
               }`}
             >

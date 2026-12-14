@@ -89,6 +89,7 @@ export interface WorkerEnv {
 export interface AuthenticatedTeacher {
   uid: string;
   email: string;
+  emailVerified?: boolean;
   name: string;
   picture?: string;
   /** 'session' = legacy worker HS256 JWT, 'firebase' = Firebase Auth ID token */

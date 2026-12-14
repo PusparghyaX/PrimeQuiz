@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Award,
   Bookmark,
@@ -47,6 +47,11 @@ export function ProfileScreen({
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const avatarUrl = useMemo(() => {
+    if (!telegramUser?.photo_url) return null;
+    const sep = telegramUser.photo_url.includes('?') ? '&' : '?';
+    return `${telegramUser.photo_url}${sep}pq=${Math.floor(Date.now() / 60000)}`;
+  }, [telegramUser?.photo_url]);
 
   // Best Score counts ranked attempts only — a practice 100% must not
   // masquerade as the official best.
@@ -99,9 +104,9 @@ export function ProfileScreen({
       >
         {telegramUser ? (
           <div className="flex items-center gap-3">
-            {telegramUser.photo_url ? (
+            {avatarUrl ? (
               <img
-                src={`${telegramUser.photo_url}${telegramUser.photo_url.includes('?') ? '&' : '?'}pq=${Math.floor(Date.now() / 60000)}`}
+                src={avatarUrl}
                 alt=""
                 referrerPolicy="no-referrer"
                 className="w-12 h-12 rounded-full object-cover shrink-0 ring-2 ring-teal-100"

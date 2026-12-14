@@ -271,7 +271,7 @@ test('practice result is instant; no-end ranked rank publishes on teacher close'
 
   const reviewRes = await workerApp.fetch(
     req(`/api/attempts/${ranked.started.attemptId}/review`, {
-      headers: { 'X-Student-Client-Id': 'web_client_gate_000003' },
+      headers: { 'X-Attempt-Token': ranked.started.sessionToken },
     }),
     env
   );

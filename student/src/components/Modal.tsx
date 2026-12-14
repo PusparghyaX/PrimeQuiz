@@ -6,9 +6,12 @@ export interface ModalProps {
   children: ReactNode;
   label?: string;
   maxWidthClass?: string;
+  closeOnBackdrop?: boolean;
+  closeOnEscape?: boolean;
 }
 
 interface TelegramBackButton {
+  isVisible?: boolean;
   show?: () => void;
   hide?: () => void;
   onClick?: (callback: () => void) => void;
@@ -26,6 +29,7 @@ function getTelegramBackButton(): TelegramBackButton | undefined {
 
 interface ModalStackEntry {
   close: () => void;
+  closeOnEscape: boolean;
 }
 
 // Module-level stack so nested modals behave: only the topmost modal reacts
@@ -36,10 +40,14 @@ let scrollLockCount = 0;
 let savedBodyOverflow = '';
 
 function handleTelegramBackButtonClick() {
-  modalStack[modalStack.length - 1]?.close();
+  const top = modalStack[modalStack.length - 1];
+  if (top && top.closeOnEscape) {
+    top.close();
+  }
 }
 
 let backButtonRegistered = false;
+let backButtonWasVisibleBeforeModal = false;
 
 function syncTelegramBackButton() {
   const backButton = getTelegramBackButton();
@@ -48,6 +56,7 @@ function syncTelegramBackButton() {
     if (modalStack.length > 0) {
       // Register the dispatcher only once, however many modals are stacked.
       if (!backButtonRegistered) {
+        backButtonWasVisibleBeforeModal = Boolean(backButton.isVisible);
         backButton.onClick?.(handleTelegramBackButtonClick);
         backButtonRegistered = true;
       }
@@ -57,7 +66,11 @@ function syncTelegramBackButton() {
         backButton.offClick?.(handleTelegramBackButtonClick);
         backButtonRegistered = false;
       }
-      backButton.hide?.();
+      // Only hide if no underlying screen already owned the BackButton.
+      if (!backButtonWasVisibleBeforeModal) {
+        backButton.hide?.();
+      }
+      backButtonWasVisibleBeforeModal = false;
     }
   } catch {
     // Outside Telegram (or an old client) the BackButton may throw; ignore.
@@ -73,17 +86,30 @@ export function Modal({
   children,
   label,
   maxWidthClass = 'max-w-md',
+  closeOnBackdrop = true,
+  closeOnEscape = true,
 }: ModalProps) {
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const onCloseRef = useRef(onClose);
+  const closeOnEscapeRef = useRef(closeOnEscape);
   const entryRef = useRef<ModalStackEntry | null>(null);
   if (!entryRef.current) {
-    entryRef.current = { close: () => onCloseRef.current() };
+    entryRef.current = {
+      close: () => onCloseRef.current(),
+      closeOnEscape: closeOnEscapeRef.current,
+    };
   }
 
   useEffect(() => {
     onCloseRef.current = onClose;
   }, [onClose]);
+
+  useEffect(() => {
+    closeOnEscapeRef.current = closeOnEscape;
+    if (entryRef.current) {
+      entryRef.current.closeOnEscape = closeOnEscape;
+    }
+  }, [closeOnEscape]);
 
   useEffect(() => {
     if (!open) return;
@@ -131,7 +157,9 @@ export function Modal({
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
-        onCloseRef.current();
+        if (closeOnEscapeRef.current) {
+          onCloseRef.current();
+        }
         return;
       }
 
@@ -175,7 +203,7 @@ export function Modal({
         // Never let clicks leak to whatever is under the modal (e.g. an
         // exam option card the modal was opened from).
         e.stopPropagation();
-        if (e.target === e.currentTarget) onClose();
+        if (closeOnBackdrop && e.target === e.currentTarget) onClose();
       }}
       className="fixed inset-0 z-50 bg-stone-950/60 flex items-center justify-center p-4"
     >

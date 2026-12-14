@@ -40,6 +40,8 @@ export const STATUS_STYLE: Record<string, string> = {
   LIVE: 'text-emerald-700 dark:text-emerald-400',
   scheduled: 'text-amber-700 dark:text-amber-400',
   SCHEDULED: 'text-amber-700 dark:text-amber-400',
+  draft: 'text-stone-600 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 rounded',
+  DRAFT: 'text-stone-600 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 rounded',
   closed: 'text-stone-500 dark:text-stone-400',
   ENDED: 'text-stone-500 dark:text-stone-400',
 };

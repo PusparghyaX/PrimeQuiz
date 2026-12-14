@@ -283,7 +283,7 @@ export function HomeScreen({
             <Layers className="w-3.5 h-3.5 text-teal-700" />
             <h2 className="text-sm font-bold text-stone-900">My Enrolled Batches</h2>
             {batches.length > 0 && (
-              <span className="text-[11px] font-mono text-stone-400">({batches.length})</span>
+              <span className="text-[11px] font-mono text-stone-500">({batches.length})</span>
             )}
           </div>
           <button

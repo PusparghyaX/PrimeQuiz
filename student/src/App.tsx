@@ -394,6 +394,8 @@ export default function App() {
 
     return () => {
       mounted = false;
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', refreshTelegramUser);
     };
   }, []);
 
@@ -678,7 +680,9 @@ export default function App() {
     if (screen !== 'exam-review' || !activeSession) return;
     if (attemptSync.isPaused && activeSession.isPractice) return;
     if (attemptSync.remainingSeconds <= 0) {
-      void handleFinalizeSubmit(true);
+      if (!activeSession.isPractice) {
+        void handleFinalizeSubmit(true);
+      }
       return;
     }
     const id = window.setInterval(() => {

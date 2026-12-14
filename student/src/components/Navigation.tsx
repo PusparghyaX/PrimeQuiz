@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import {
   Award,
   BookOpen,
@@ -43,7 +43,7 @@ export function BrandLogo() {
         <div className="text-[14px] font-extrabold tracking-tight text-stone-900 whitespace-nowrap">
           Prime<span className="text-teal-700">Quiz</span>
         </div>
-        <div className="text-[9.5px] font-semibold text-stone-400 whitespace-nowrap mt-0.5">
+        <div className="text-[9.5px] font-semibold text-stone-500 whitespace-nowrap mt-0.5">
           Student
         </div>
       </div>
@@ -59,6 +59,11 @@ export function Navigation({
   const profileLabel = telegramUser
     ? [telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')
     : 'Guest';
+  const avatarUrl = useMemo(() => {
+    if (!telegramUser?.photo_url) return null;
+    const sep = telegramUser.photo_url.includes('?') ? '&' : '?';
+    return `${telegramUser.photo_url}${sep}pq=${Math.floor(Date.now() / 60000)}`;
+  }, [telegramUser?.photo_url]);
 
   const activeIndex = Math.max(
     0,
@@ -169,9 +174,9 @@ export function Navigation({
                   : 'border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700'
               }`}
             >
-              {telegramUser?.photo_url ? (
+              {avatarUrl ? (
                 <img
-                  src={`${telegramUser.photo_url}${telegramUser.photo_url.includes('?') ? '&' : '?'}pq=${Math.floor(Date.now() / 60000)}`}
+                  src={avatarUrl}
                   alt=""
                   referrerPolicy="no-referrer"
                   className="w-6 h-6 rounded-full object-cover shrink-0 ring-1 ring-stone-200"

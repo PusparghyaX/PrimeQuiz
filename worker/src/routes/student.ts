@@ -96,13 +96,38 @@ function matchesWebsiteStudent(
   if (attempt.student_client_id && attempt.student_client_id === candidate.clientId) {
     return true;
   }
+  // When roll number is omitted/not required, never collide two distinct
+  // browser clients merely because they share a common first/full name.
+  if (!candidate.normalizedRoll) {
+    return false;
+  }
   const attemptRoll = normalizeRollPart(attempt.student_roll || '');
   const attemptName = normalizeIdentityPart(attempt.student_name || '');
-  // Require name AND roll together — roll alone would let anyone block or
+  // Require name AND non-empty roll together — roll alone would let anyone block or
   // impersonate a classmate who shares/knows the roll number.
   return (
-    attemptName === candidate.normalizedName && attemptRoll === candidate.normalizedRoll
+    attemptRoll !== '' &&
+    attemptName === candidate.normalizedName &&
+    attemptRoll === candidate.normalizedRoll
   );
+}
+
+function buildEnrichedSolutions(
+  exam: ExamRow,
+  questions: QuestionRow[],
+  calc: ReturnType<typeof calculateExamScore>
+) {
+  if (!exam.show_solutions_after) return null;
+  const breakdownMap = new Map(calc.breakdown.map((b) => [b.questionId, b]));
+  return questions.map((q) => {
+    const item = breakdownMap.get(q.id);
+    return {
+      ...q,
+      selected_option: item?.selectedOption ?? null,
+      result_status: item?.status ?? 'skipped',
+      marks_awarded: item?.marksAwarded ?? 0,
+    };
+  });
 }
 
 
@@ -277,18 +302,7 @@ async function finalizeAttemptSubmission(params: {
         totalSubmitted: rankFields.totalSubmitted,
         timeTakenSeconds: stored.time_taken_seconds,
       },
-      solutions:
-        exam.show_solutions_after
-          ? questions.map((q) => {
-              const item = storedCalc.breakdown.find((b) => b.questionId === q.id);
-              return {
-                ...q,
-                selected_option: item?.selectedOption ?? null,
-                result_status: item?.status ?? 'skipped',
-                marks_awarded: item?.marksAwarded ?? 0,
-              };
-            })
-          : null,
+      solutions: buildEnrichedSolutions(exam, questions, storedCalc),
     };
   }
 
@@ -543,10 +557,8 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     if (explicitClientId) {
       studentClientId = explicitClientId;
     } else {
-      const fallbackDigest = await sha256Hex(
-        `web-id:${exam.id}:${normalizeIdentityPart(studentName)}:${normalizeRollPart(studentRoll)}`
-      );
-      studentClientId = `anon_${fallbackDigest.slice(0, 32)}`;
+      // Non-guessable per-session anonymous client id (never derived from name/roll).
+      studentClientId = `anon_${crypto.randomUUID().replace(/-/g, '')}`;
     }
   }
 
@@ -560,7 +572,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     return c.json({ error: 'This exam does not have any questions yet.' }, 400);
   }
 
-  // Load all prior attempts for this student on this exam (both in_progress and submitted)
+  // Load prior attempts scoped to this student (avoid loading answers_json for unrelated rows)
   let priorAttempts: AttemptRow[] = [];
   if (studentType === 'telegram' && studentTgId) {
     const priorRes = await c.env.DB.prepare(
@@ -570,17 +582,44 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       .all<AttemptRow>();
     priorAttempts = priorRes.results;
   } else if (studentType === 'website' && studentClientId) {
-    const priorRes = await c.env.DB.prepare(
-      'SELECT * FROM attempts WHERE exam_id = ? AND student_type = ?'
-    )
-      .bind(exam.id, 'website')
-      .all<AttemptRow>();
-    const candidate = {
-      clientId: studentClientId,
-      normalizedName: normalizeIdentityPart(studentName),
-      normalizedRoll: normalizeRollPart(studentRoll),
-    };
-    priorAttempts = priorRes.results.filter((a) => matchesWebsiteStudent(a, candidate));
+    const normalizedRoll = normalizeRollPart(studentRoll);
+    if (!normalizedRoll) {
+      // Without a roll number, identity is scoped strictly to student_client_id.
+      const priorRes = await c.env.DB.prepare(
+        'SELECT * FROM attempts WHERE exam_id = ? AND student_client_id = ?'
+      )
+        .bind(exam.id, studentClientId)
+        .all<AttemptRow>();
+      priorAttempts = priorRes.results;
+    } else {
+      // Lightweight projection first; fetch answers_json only if an in_progress row matches.
+      const priorRes = await c.env.DB.prepare(
+        `SELECT id, exam_id, teacher_id, student_type, student_tg_id, student_client_id,
+                student_name, student_roll, student_username, status, attempt_mode,
+                session_token_hash, started_at, expires_at, submitted_at, answers_seq,
+                score, max_score, correct_count, wrong_count, skipped_count,
+                time_taken_seconds, auto_submitted
+         FROM attempts WHERE exam_id = ? AND student_type = ?`
+      )
+        .bind(exam.id, 'website')
+        .all<AttemptRow>();
+      const candidate = {
+        clientId: studentClientId,
+        normalizedName: normalizeIdentityPart(studentName),
+        normalizedRoll,
+      };
+      const matched = priorRes.results.filter((a) => matchesWebsiteStudent(a, candidate));
+      for (const m of matched) {
+        if (m.status === 'in_progress') {
+          const full = await c.env.DB.prepare('SELECT * FROM attempts WHERE id = ?')
+            .bind(m.id)
+            .first<AttemptRow>();
+          priorAttempts.push(full ?? m);
+        } else {
+          priorAttempts.push(m);
+        }
+      }
+    }
   }
 
   const resumeToken = (
@@ -861,8 +900,7 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
         totalSubmitted: rankFields.totalSubmitted,
         timeTakenSeconds: attempt.time_taken_seconds,
       },
-      solutions:
-        exam.show_solutions_after ? questionsRes.results : null,
+      solutions: buildEnrichedSolutions(exam, questionsRes.results, existingCalc),
     });
   }
 
@@ -928,10 +966,7 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
     attemptMode,
     serverNow: now,
     expiresAt: attempt.expires_at,
-    remainingSeconds:
-      attemptMode === 'practice'
-        ? Math.max(0, Math.ceil((attempt.expires_at - now) / 1000))
-        : Math.max(0, Math.ceil((attempt.expires_at - now) / 1000)),
+    remainingSeconds: Math.max(0, Math.ceil((attempt.expires_at - now) / 1000)),
   });
 });
 
@@ -1005,8 +1040,7 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
         totalSubmitted: rankFields.totalSubmitted,
         timeTakenSeconds: attempt.time_taken_seconds,
       },
-      solutions:
-        exam.show_solutions_after ? questionsRes.results : null,
+      solutions: buildEnrichedSolutions(exam, questionsRes.results, existingCalc),
     });
   }
 
@@ -1148,8 +1182,9 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
     return c.json({ error: 'Attempt not found' }, 404);
   }
 
-  // Owner proof: attempt session token, verified Telegram identity, or the
-  // durable website client id stored on the attempt.
+  // Owner proof: attempt session token or verified Telegram identity.
+  // X-Student-Client-Id alone is intentionally NOT accepted to prevent
+  // unauthorized access to answers/solutions if a client id or attempt id leaks.
   const token = (c.req.header('x-attempt-token') || '').trim();
   let isOwner = false;
   if (token && (await sha256Hex(token)) === attempt.session_token_hash) {
@@ -1161,12 +1196,6 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
     const verified =
       initData && botToken ? await verifyTelegramInitData(initData, botToken) : null;
     if (verified && attempt.student_tg_id && String(verified.user.id) === attempt.student_tg_id) {
-      isOwner = true;
-    }
-  }
-  if (!isOwner) {
-    const callerClientId = sanitizeClientId(c.req.header('x-student-client-id'));
-    if (callerClientId && attempt.student_client_id === callerClientId) {
       isOwner = true;
     }
   }
@@ -1560,6 +1589,11 @@ studentRoutes.post('/batch/:join_code/enroll', async (c) => {
 });
 
 studentRoutes.get('/batch/:join_code/exams', async (c) => {
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `code-lookup:ip:${clientIp(c)}`, limit: 300, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
+
   const code = c.req.param('join_code').trim().toUpperCase();
   const batch = await c.env.DB.prepare('SELECT * FROM batches WHERE join_code = ?')
     .bind(code)
@@ -1594,6 +1628,11 @@ studentRoutes.get('/batch/:join_code/exams', async (c) => {
 
 // Student's enrolled batches + all their live / scheduled / past exams
 studentRoutes.get('/student/batches', async (c) => {
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `student-batches:ip:${clientIp(c)}`, limit: 180, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
+
   const initData = c.req.header('x-telegram-init-data') || '';
   const botToken = c.env.BOT_TOKEN || '';
   const verified = initData && botToken ? await verifyTelegramInitData(initData, botToken) : null;
@@ -1604,14 +1643,24 @@ studentRoutes.get('/student/batches', async (c) => {
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean)
+      .slice(0, 50)
   );
   const joinCodesParam = (c.req.query('joinCodes') || '').trim();
-  const joinCodeSet = new Set(
-    joinCodesParam
-      .split(',')
-      .map((s) => s.trim().toUpperCase())
-      .filter(Boolean)
-  );
+  const joinCodeList = [
+    ...new Set(
+      joinCodesParam
+        .split(',')
+        .map((s) => s.trim().toUpperCase())
+        .filter((s) => /^[A-Z0-9]{4,12}$/.test(s))
+    ),
+  ].slice(0, 30);
+
+  if (joinCodeList.length > 0) {
+    const codeLimited = await rateLimitResponse(c.env.DB, [
+      { key: `code-lookup:ip:${clientIp(c)}`, limit: 300, windowSec: 3600 },
+    ]);
+    if (codeLimited) return codeLimited;
+  }
 
   let matchedEnrollments: BatchEnrollmentRow[] = [];
   if (verified) {
@@ -1622,7 +1671,7 @@ studentRoutes.get('/student/batches', async (c) => {
       .all<BatchEnrollmentRow>();
     matchedEnrollments = res.results;
   } else if (enrollmentIdSet.size > 0) {
-    for (const chunk of chunkArray([...enrollmentIdSet].slice(0, 200))) {
+    for (const chunk of chunkArray([...enrollmentIdSet])) {
       const placeholders = chunk.map(() => '?').join(', ');
       const res = await c.env.DB.prepare(
         `SELECT * FROM batch_enrollments WHERE id IN (${placeholders}) ORDER BY enrolled_at DESC`
@@ -1634,20 +1683,58 @@ studentRoutes.get('/student/batches', async (c) => {
   }
 
   const now = Date.now();
+  // Batch-load all referenced batches & teachers in bulk to eliminate N+1 queries.
+  const batchById = new Map<string, BatchRow>();
+  const batchByCode = new Map<string, BatchRow>();
+
+  const enrollBatchIds = [...new Set(matchedEnrollments.map((en) => en.batch_id))];
+  for (const chunk of chunkArray(enrollBatchIds)) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const res = await c.env.DB.prepare(
+      `SELECT * FROM batches WHERE id IN (${placeholders})`
+    )
+      .bind(...chunk)
+      .all<BatchRow>();
+    for (const b of res.results) {
+      batchById.set(b.id, b);
+      if (b.join_code) batchByCode.set(b.join_code, b);
+    }
+  }
+
+  const missingCodes = joinCodeList.filter((code) => !batchByCode.has(code));
+  for (const chunk of chunkArray(missingCodes)) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const res = await c.env.DB.prepare(
+      `SELECT * FROM batches WHERE join_code IN (${placeholders})`
+    )
+      .bind(...chunk)
+      .all<BatchRow>();
+    for (const b of res.results) {
+      batchById.set(b.id, b);
+      if (b.join_code) batchByCode.set(b.join_code, b);
+    }
+  }
+
+  const teacherIds = [...new Set([...batchById.values()].map((b) => b.teacher_id))];
+  const teacherById = new Map<string, Pick<TeacherRow, 'id' | 'name' | 'institute_name'>>();
+  for (const chunk of chunkArray(teacherIds)) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const res = await c.env.DB.prepare(
+      `SELECT id, name, institute_name FROM teachers WHERE id IN (${placeholders})`
+    )
+      .bind(...chunk)
+      .all<Pick<TeacherRow, 'id' | 'name' | 'institute_name'>>();
+    for (const t of res.results) teacherById.set(t.id, t);
+  }
+
   const seenBatchIds = new Set<string>();
   const out = [];
   for (const en of matchedEnrollments) {
     if (seenBatchIds.has(en.batch_id)) continue;
-    const batch = await c.env.DB.prepare('SELECT * FROM batches WHERE id = ?')
-      .bind(en.batch_id)
-      .first<BatchRow>();
+    const batch = batchById.get(en.batch_id);
     if (!batch) continue;
     seenBatchIds.add(batch.id);
-    const teacher = await c.env.DB.prepare(
-      'SELECT name, institute_name FROM teachers WHERE id = ?'
-    )
-      .bind(batch.teacher_id)
-      .first<Pick<TeacherRow, 'name' | 'institute_name'>>();
+    const teacher = teacherById.get(batch.teacher_id);
     const feed = await buildStudentBatchExamFeed(c.env.DB, c.env, batch.id, now);
     out.push({
       enrollment_id: en.id,
@@ -1664,33 +1751,25 @@ studentRoutes.get('/student/batches', async (c) => {
     });
   }
 
-  if (joinCodeSet.size > 0) {
-    for (const code of joinCodeSet) {
-      const batch = await c.env.DB.prepare('SELECT * FROM batches WHERE join_code = ?')
-        .bind(code)
-        .first<BatchRow>();
-      if (!batch || seenBatchIds.has(batch.id)) continue;
-      seenBatchIds.add(batch.id);
-      const teacher = await c.env.DB.prepare(
-        'SELECT name, institute_name FROM teachers WHERE id = ?'
-      )
-        .bind(batch.teacher_id)
-        .first<Pick<TeacherRow, 'name' | 'institute_name'>>();
-      const feed = await buildStudentBatchExamFeed(c.env.DB, c.env, batch.id, now);
-      out.push({
-        enrollment_id: `code_${batch.join_code}`,
-        enrolled_at: now,
-        batch: {
-          id: batch.id,
-          name: batch.name,
-          description: batch.description,
-          join_code: batch.join_code,
-          teacher_name: teacher?.name || 'Instructor',
-          institute_name: teacher?.institute_name || '',
-        },
-        ...feed,
-      });
-    }
+  for (const code of joinCodeList) {
+    const batch = batchByCode.get(code);
+    if (!batch || seenBatchIds.has(batch.id)) continue;
+    seenBatchIds.add(batch.id);
+    const teacher = teacherById.get(batch.teacher_id);
+    const feed = await buildStudentBatchExamFeed(c.env.DB, c.env, batch.id, now);
+    out.push({
+      enrollment_id: `code_${batch.join_code}`,
+      enrolled_at: now,
+      batch: {
+        id: batch.id,
+        name: batch.name,
+        description: batch.description,
+        join_code: batch.join_code,
+        teacher_name: teacher?.name || 'Instructor',
+        institute_name: teacher?.institute_name || '',
+      },
+      ...feed,
+    });
   }
 
   return c.json({ serverNow: now, batches: out });
@@ -1700,6 +1779,11 @@ studentRoutes.get('/student/batches', async (c) => {
 // exams/attempts deleted by the teacher disappear from the student portal
 // (including averages) instead of living forever in local storage.
 studentRoutes.post('/student/results/validate', async (c) => {
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `results-validate:ip:${clientIp(c)}`, limit: 240, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
+
   const parsed = await readJsonBody<{ attemptIds?: unknown }>(c);
   if (!parsed.ok) return c.json({ error: 'Invalid JSON body' }, 400);
   const attemptIds = Array.isArray(parsed.body.attemptIds)

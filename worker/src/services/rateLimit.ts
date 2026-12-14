@@ -41,12 +41,15 @@ export async function checkRateLimit(
       .bind(hashed, windowStart)
       .first<{ count: number }>();
     const count = row?.count ?? 1;
-    // Opportunistic cleanup of expired windows (cheap, indexed by window_start).
-    await db
-      .prepare('DELETE FROM rate_limits WHERE window_start < ?')
-      .bind(windowStart - windowMs)
-      .run()
-      .catch(() => undefined);
+    // Sampled cleanup (~2% of calls) avoids doubling D1 writes on every read;
+    // full cleanup also runs in the 5-minute scheduled cron.
+    if (Math.random() < 0.02) {
+      await db
+        .prepare('DELETE FROM rate_limits WHERE window_start < ?')
+        .bind(windowStart - windowMs)
+        .run()
+        .catch(() => undefined);
+    }
     return { allowed: count <= limit, count, limit, retryAfterSec };
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
@@ -55,6 +58,18 @@ export async function checkRateLimit(
     }
     throw err;
   }
+}
+
+/** Prunes expired rate-limit windows older than 2 hours (called from Worker cron). */
+export async function pruneExpiredRateLimits(
+  db: WorkerEnv['DB'],
+  nowMs: number = Date.now()
+): Promise<void> {
+  await db
+    .prepare('DELETE FROM rate_limits WHERE window_start < ?')
+    .bind(nowMs - 2 * 60 * 60 * 1000)
+    .run()
+    .catch(() => undefined);
 }
 
 /** Returns a 429 Response when any of the given limits is exceeded, else null. */
