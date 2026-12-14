@@ -1293,18 +1293,23 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
 });
 
 // 6. Batch Enrollment & Student Batch Exam Feed (Past / Live / Scheduled)
-async function buildStudentBatchExamFeed(
+type StudentExamMeta = {
+  batch_id?: string | null;
+  batch_name?: string | null;
+  teacher_name?: string;
+  institute_name?: string;
+};
+
+/** Shape exam rows into the student feed payload (shared by batch feeds
+ * and the attempted-exams feed so both render identically in the UI). */
+async function formatStudentExamFeed(
   db: WorkerEnv['DB'],
   env: Pick<WorkerEnv, 'BOT_USERNAME' | 'APP_SHORT_NAME'>,
-  batchId: string,
-  now: number
+  examRows: ExamRow[],
+  now: number,
+  metaByExamId?: Map<string, StudentExamMeta>
 ) {
-  const examsRes = await db
-    .prepare('SELECT * FROM exams WHERE batch_id = ? ORDER BY created_at DESC')
-    .bind(batchId)
-    .all<ExamRow>();
-
-  const examIds = examsRes.results.map((e) => e.id);
+  const examIds = examRows.map((e) => e.id);
   const qCountMap = new Map<string, number>();
   const aCountMap = new Map<string, number>();
   for (const chunk of chunkArray(examIds)) {
@@ -1327,10 +1332,11 @@ async function buildStudentBatchExamFeed(
     for (const r of aCounts.results) aCountMap.set(r.exam_id, r.n);
   }
 
-  const formatted = examsRes.results
+  const formatted = examRows
     .filter((e) => e.status !== 'draft')
     .map((exam) => {
       const cat = categorizeBatchExamForStudent(exam, now);
+      const meta = metaByExamId?.get(exam.id);
       return {
         id: exam.id,
         public_code: exam.public_code,
@@ -1355,6 +1361,10 @@ async function buildStudentBatchExamFeed(
         require_roll_in_web: Boolean(exam.require_roll_in_web),
         question_count: qCountMap.get(exam.id) || 0,
         attempt_count: aCountMap.get(exam.id) || 0,
+        batch_id: meta?.batch_id ?? exam.batch_id ?? null,
+        batch_name: meta?.batch_name ?? null,
+        teacher_name: meta?.teacher_name,
+        institute_name: meta?.institute_name,
         tgLink: buildTelegramExamLink(env.BOT_USERNAME, env.APP_SHORT_NAME, exam.public_code),
       };
     });
@@ -1372,6 +1382,113 @@ async function buildStudentBatchExamFeed(
     exams: [...live, ...scheduled, ...past],
     grouped: { live, scheduled, past },
   };
+}
+
+async function buildStudentBatchExamFeed(
+  db: WorkerEnv['DB'],
+  env: Pick<WorkerEnv, 'BOT_USERNAME' | 'APP_SHORT_NAME'>,
+  batchId: string,
+  now: number
+) {
+  const examsRes = await db
+    .prepare('SELECT * FROM exams WHERE batch_id = ? ORDER BY created_at DESC')
+    .bind(batchId)
+    .all<ExamRow>();
+  return formatStudentExamFeed(db, env, examsRes.results, now);
+}
+
+/**
+ * Exams this student has already attempted (in progress or submitted)
+ * that are not already in an enrolled-batch feed — e.g. an unassigned
+ * exam opened from a direct Telegram link. Without this the Exams tab
+ * stays empty even though the student's result exists. Scoped strictly
+ * to the caller's own identity: verified Telegram id, or (website only)
+ * their stored student client id.
+ */
+async function buildAttemptedExamFeed(
+  db: WorkerEnv['DB'],
+  env: Pick<WorkerEnv, 'BOT_USERNAME' | 'APP_SHORT_NAME'>,
+  identity: { studentTgId: string } | { studentClientId: string },
+  excludeExamIds: Set<string>,
+  now: number
+) {
+  const attemptsRes =
+    'studentTgId' in identity
+      ? await db
+          .prepare(
+            `SELECT exam_id, started_at FROM attempts
+             WHERE student_tg_id = ? AND status IN (?, ?)
+             ORDER BY started_at DESC LIMIT 200`
+          )
+          .bind(identity.studentTgId, 'in_progress', 'submitted')
+          .all<{ exam_id: string; started_at: number }>()
+      : await db
+          .prepare(
+            `SELECT exam_id, started_at FROM attempts
+             WHERE student_client_id = ? AND status IN (?, ?)
+             ORDER BY started_at DESC LIMIT 200`
+          )
+          .bind(identity.studentClientId, 'in_progress', 'submitted')
+          .all<{ exam_id: string; started_at: number }>();
+
+  const examIds: string[] = [];
+  for (const row of attemptsRes.results) {
+    if (excludeExamIds.has(row.exam_id) || examIds.includes(row.exam_id)) continue;
+    examIds.push(row.exam_id);
+  }
+  if (examIds.length === 0) return [];
+
+  const examById = new Map<string, ExamRow>();
+  for (const chunk of chunkArray(examIds)) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const res = await db
+      .prepare(`SELECT * FROM exams WHERE id IN (${placeholders})`)
+      .bind(...chunk)
+      .all<ExamRow>();
+    for (const exam of res.results) examById.set(exam.id, exam);
+  }
+  // Most recently attempted first; deleted exams simply drop out.
+  const examRows = examIds
+    .map((id) => examById.get(id))
+    .filter((e): e is ExamRow => Boolean(e));
+  if (examRows.length === 0) return [];
+
+  const teacherById = new Map<string, Pick<TeacherRow, 'name' | 'institute_name'>>();
+  for (const chunk of chunkArray([...new Set(examRows.map((e) => e.teacher_id))])) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const res = await db
+      .prepare(`SELECT id, name, institute_name FROM teachers WHERE id IN (${placeholders})`)
+      .bind(...chunk)
+      .all<Pick<TeacherRow, 'id' | 'name' | 'institute_name'>>();
+    for (const t of res.results) teacherById.set(t.id, t);
+  }
+  const batchNameById = new Map<string, string>();
+  const batchIds = [
+    ...new Set(examRows.map((e) => e.batch_id).filter((id): id is string => Boolean(id))),
+  ];
+  for (const chunk of chunkArray(batchIds)) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const res = await db
+      .prepare(`SELECT id, name FROM batches WHERE id IN (${placeholders})`)
+      .bind(...chunk)
+      .all<Pick<BatchRow, 'id' | 'name'>>();
+    for (const b of res.results) batchNameById.set(b.id, b.name);
+  }
+
+  const metaByExamId = new Map<string, StudentExamMeta>(
+    examRows.map((exam) => [
+      exam.id,
+      {
+        batch_id: exam.batch_id ?? null,
+        batch_name: exam.batch_id ? batchNameById.get(exam.batch_id) ?? null : null,
+        teacher_name: teacherById.get(exam.teacher_id)?.name || 'Instructor',
+        institute_name: teacherById.get(exam.teacher_id)?.institute_name || '',
+      },
+    ])
+  );
+
+  const feed = await formatStudentExamFeed(db, env, examRows, now, metaByExamId);
+  return feed.exams;
 }
 
 studentRoutes.get('/batch/:join_code', async (c) => {
@@ -1772,7 +1889,32 @@ studentRoutes.get('/student/batches', async (c) => {
     });
   }
 
-  return c.json({ serverNow: now, batches: out });
+  // Attempted exams outside enrolled batches (e.g. unassigned exam from a
+  // direct link) must still appear in the student's Exams feed.
+  const seenExamIds = new Set<string>();
+  for (const feed of out) {
+    for (const exam of feed.exams) seenExamIds.add(exam.id);
+  }
+  const callerClientId = sanitizeClientId(c.req.header('x-student-client-id'));
+  const attemptedExams = verified
+    ? await buildAttemptedExamFeed(
+        c.env.DB,
+        c.env,
+        { studentTgId: String(verified.user.id) },
+        seenExamIds,
+        now
+      )
+    : callerClientId
+      ? await buildAttemptedExamFeed(
+          c.env.DB,
+          c.env,
+          { studentClientId: callerClientId },
+          seenExamIds,
+          now
+        )
+      : [];
+
+  return c.json({ serverNow: now, batches: out, attemptedExams });
 });
 
 // Validate locally-stored student results against the server so results of

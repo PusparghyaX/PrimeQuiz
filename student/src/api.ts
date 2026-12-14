@@ -68,6 +68,18 @@ export function clearStudentClientId(): void {
   }
 }
 
+/** Stored client id without creating one (null for a brand-new visitor). */
+function peekStudentClientId(): string | null {
+  if (inMemoryClientId) return inMemoryClientId;
+  try {
+    const stored = localStorage.getItem(CLIENT_ID_STORAGE_KEY);
+    if (stored && /^[a-zA-Z0-9_-]{12,80}$/.test(stored)) return stored;
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
 export const APP_CONFIG = {
   apiBaseUrl: (import.meta.env.VITE_API_BASE_URL ?? '').trim(),
   tgBotUsername: (import.meta.env.VITE_TG_BOT_USERNAME || 'PrimeQuiz_Bot')
@@ -754,11 +766,20 @@ export async function enrollInBatch(params: {
   };
 }
 
-export async function listStudentBatches(): Promise<EnrolledBatchFeed[]> {
+export interface StudentFeed {
+  batches: EnrolledBatchFeed[];
+  /** Exams the student already attempted outside enrolled batches
+   * (e.g. an unassigned exam from a direct link). */
+  attemptedExams: ExamMeta[];
+}
+
+export async function listStudentBatches(): Promise<StudentFeed> {
   const stored = getStoredBatchMemberships();
   const tgCtx = getTelegramContext();
-  if (stored.length === 0 && !tgCtx.initData) {
-    return [];
+  // A website student who attempted an exam via direct link has a stored
+  // client id but may have no batch memberships — still fetch their feed.
+  if (stored.length === 0 && !tgCtx.initData && !peekStudentClientId()) {
+    return { batches: [], attemptedExams: [] };
   }
 
   const params = new URLSearchParams();
@@ -782,9 +803,10 @@ export async function listStudentBatches(): Promise<EnrolledBatchFeed[]> {
         past: WorkerExamPayload[];
       };
     }>;
+    attemptedExams?: WorkerExamPayload[];
   }>(`/api/student/batches${qs}`);
 
-  return (res.batches || []).map((item) => {
+  const batches = (res.batches || []).map((item) => {
     const fallback = {
       id: item.batch.id,
       name: item.batch.name,
@@ -809,18 +831,31 @@ export async function listStudentBatches(): Promise<EnrolledBatchFeed[]> {
       },
     };
   });
+
+  return {
+    batches,
+    attemptedExams: (res.attemptedExams || []).map((e) =>
+      mapWorkerExamToMeta(e, res.serverNow)
+    ),
+  };
 }
 
 // ---- Exam & Attempt APIs ----
 
-export async function listExams(preloadedBatches?: EnrolledBatchFeed[]): Promise<ExamMeta[]> {
-  const batches = preloadedBatches ?? (await listStudentBatches());
+export async function listExams(preloaded?: StudentFeed): Promise<ExamMeta[]> {
+  const feed = preloaded ?? (await listStudentBatches());
   const byId = new Map<string, ExamMeta>();
-  for (const feed of batches) {
-    for (const exam of feed.exams) {
+  for (const batchFeed of feed.batches) {
+    for (const exam of batchFeed.exams) {
       if (!byId.has(exam.id)) {
         byId.set(exam.id, exam);
       }
+    }
+  }
+  // Attempted exams outside enrolled batches (unassigned / direct link).
+  for (const exam of feed.attemptedExams) {
+    if (!byId.has(exam.id)) {
+      byId.set(exam.id, exam);
     }
   }
   return Array.from(byId.values());

@@ -160,8 +160,8 @@ export default function App() {
       let freshResults: AttemptResultRecord[] | null = null;
       const errors: string[] = [];
       if (batchesRes.status === 'fulfilled') {
-        freshBatches = batchesRes.value;
-        freshExams = await listExams(freshBatches);
+        freshBatches = batchesRes.value.batches;
+        freshExams = await listExams(batchesRes.value);
         if (seq !== feedSeqRef.current) return null;
         setBatches(freshBatches);
         setExams(freshExams);
@@ -317,8 +317,11 @@ export default function App() {
           listStudentResults(),
         ]);
         if (!mounted || bootSeq !== feedSeqRef.current) return;
-        const batchFeeds =
-          batchesRes.status === 'fulfilled' ? batchesRes.value : [];
+        const studentFeed =
+          batchesRes.status === 'fulfilled'
+            ? batchesRes.value
+            : { batches: [], attemptedExams: [] };
+        const batchFeeds = studentFeed.batches;
         const allResults =
           resultsRes.status === 'fulfilled' ? resultsRes.value : [];
         const bootErrors: string[] = [];
@@ -338,7 +341,7 @@ export default function App() {
         }
         if (bootErrors.length > 0) setFeedError(bootErrors.join(' '));
         else feedLoadedAtRef.current = Date.now();
-        const allExams = await listExams(batchFeeds);
+        const allExams = await listExams(studentFeed);
         if (!mounted || bootSeq !== feedSeqRef.current) return;
         setBatches(batchFeeds);
         setExams(allExams);
