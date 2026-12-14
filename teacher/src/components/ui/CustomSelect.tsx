@@ -1,5 +1,5 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { Check, ChevronDown } from 'lucide-react';
+import { Check, ChevronsUpDown } from 'lucide-react';
 
 export interface CustomSelectOption {
   value: string;
@@ -55,7 +55,6 @@ export function CustomSelect({
     if (!open) return;
     setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
 
-    // Flip upward if there is less than 220px below the trigger
     const rect = buttonRef.current?.getBoundingClientRect();
     if (rect) {
       const spaceBelow = window.innerHeight - rect.bottom;
@@ -113,8 +112,8 @@ export function CustomSelect({
 
   const triggerSizing =
     size === 'sm'
-      ? 'h-9 px-3 text-[13px] font-medium rounded-lg gap-1.5'
-      : 'w-full min-h-10 sm:min-h-9 px-3 py-2 text-sm rounded-lg gap-2';
+      ? 'h-9 px-3 text-[13px] font-medium rounded-[11px] gap-1.5'
+      : 'w-full min-h-[42px] sm:min-h-[40px] px-3.5 py-2 text-[14px] rounded-[12px] gap-2';
 
   return (
     <div ref={rootRef} className={`relative ${size === 'md' ? 'w-full' : 'inline-block'} ${className}`}>
@@ -132,88 +131,87 @@ export function CustomSelect({
         disabled={disabled}
         onClick={() => !disabled && setOpen((o) => !o)}
         onKeyDown={handleKeyDown}
-        className={`flex items-center justify-between border transition-[border-color,background-color,box-shadow] duration-150 outline-none cursor-pointer disabled:opacity-100 disabled:bg-stone-100 disabled:text-stone-400 dark:disabled:bg-stone-800 disabled:pointer-events-none ${triggerSizing} ${
+        className={`flex items-center justify-between transition-[background-color,box-shadow] duration-150 outline-none cursor-pointer disabled:opacity-50 disabled:pointer-events-none ${triggerSizing} ${
           open
-            ? 'border-stone-300 dark:border-stone-700 ring-2 ring-teal-600 bg-white dark:bg-pq-dark-input'
+            ? 'bg-[var(--bg-cell)] ring-2 ring-[var(--accent)] shadow-[var(--shadow-card)]'
             : size === 'sm'
-              ? 'border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-control hover:bg-stone-100 dark:hover:bg-stone-800'
-              : 'border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-input hover:border-stone-400 dark:hover:border-stone-600'
-        } text-stone-900 dark:text-stone-100 ${buttonClassName}`}
+              ? 'bg-[var(--fill-tertiary)] hover:bg-[var(--fill-secondary)]'
+              : 'bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] ring-1 ring-inset ring-[var(--separator)] hover:ring-[rgba(0,0,0,0.18)] dark:hover:ring-[rgba(255,255,255,0.22)]'
+        } text-[var(--label)] ${buttonClassName}`}
       >
-        <span className="flex items-center gap-1.5 min-w-0 flex-1 text-left">
-          {icon && <span className="text-stone-500 dark:text-stone-400 shrink-0">{icon}</span>}
+        <span className="flex items-center gap-2 min-w-0 flex-1 text-left">
+          {icon && <span className="text-[var(--label-2)] shrink-0">{icon}</span>}
           {selected?.dotClassName && (
             <span className={`w-2 h-2 rounded-full shrink-0 ${selected.dotClassName}`} />
           )}
           {selected?.icon && <span className="shrink-0">{selected.icon}</span>}
           <span className="truncate">
-            {selected ? selected.label : <span className="text-stone-400">{placeholder}</span>}
+            {selected ? selected.label : <span className="text-[var(--label-2)]">{placeholder}</span>}
           </span>
         </span>
-        <ChevronDown
-          className={`w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0 transition-transform duration-150 ${
-            open ? 'rotate-180 text-teal-700 dark:text-teal-500' : ''
+        <ChevronsUpDown
+          className={`w-3.5 h-3.5 shrink-0 transition-colors duration-150 ${
+            open ? 'text-[var(--accent-text)]' : 'text-[var(--label-2)]'
           }`}
         />
       </button>
 
       {open && (
-          <ul
-            id={listId}
-            role="listbox"
-            className={`animate-pop-in absolute z-[90] min-w-full w-max max-w-[260px] rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface shadow-lg p-1.5 max-h-60 overflow-y-auto ${
-              openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
-            } ${align === 'right' ? 'right-0' : 'left-0'} ${menuClassName}`}
-          >
-            {options.map((opt, idx) => {
-              const isSelected = opt.value === value;
-              const isFocused = idx === activeIndex;
-              return (
-                <li
-                  key={opt.value}
-                  id={`${listId}-option-${idx}`}
-                  role="option"
-                  aria-selected={isSelected}
-                  onMouseEnter={() => setActiveIndex(idx)}
-                  onMouseDown={(e) => {
-                    // Prevent blur before click resolves inside modals
-                    e.preventDefault();
-                    onChange(opt.value);
-                    setOpen(false);
-                  }}
-                  className={`flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-md text-left cursor-pointer transition-colors ${
-                    isSelected
-                      ? 'bg-teal-50/90 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300'
-                      : isFocused
-                        ? 'bg-stone-100 dark:bg-stone-800/80 text-stone-900 dark:text-stone-100'
-                        : 'text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800/60'
-                  }`}
-                >
-                  <div className="flex items-start gap-2 min-w-0 flex-1">
-                    {opt.dotClassName && (
-                      <span
-                        className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${opt.dotClassName}`}
-                      />
-                    )}
-                    {opt.icon && <span className="shrink-0 mt-0.5">{opt.icon}</span>}
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium leading-snug truncate">
-                        {opt.label}
-                      </div>
-                      {opt.description && (
-                        <div className="text-xs text-stone-500 dark:text-stone-400 leading-tight mt-0.5">
-                          {opt.description}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                  {isSelected && (
-                    <Check className="w-4 h-4 text-teal-700 dark:text-teal-500 shrink-0" />
+        <ul
+          id={listId}
+          role="listbox"
+          className={`animate-pop-in apple-glass-popover absolute z-[90] min-w-full w-max max-w-[280px] rounded-[16px] p-1.5 max-h-64 overflow-y-auto ${
+            openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
+          } ${align === 'right' ? 'right-0' : 'left-0'} ${menuClassName}`}
+        >
+          {options.map((opt, idx) => {
+            const isSelected = opt.value === value;
+            const isFocused = idx === activeIndex;
+            return (
+              <li
+                key={opt.value}
+                id={`${listId}-option-${idx}`}
+                role="option"
+                aria-selected={isSelected}
+                onMouseEnter={() => setActiveIndex(idx)}
+                onMouseDown={(e) => {
+                  e.preventDefault();
+                  onChange(opt.value);
+                  setOpen(false);
+                }}
+                className={`flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-[10px] text-left cursor-pointer transition-colors ${
+                  isSelected
+                    ? 'bg-[var(--accent-tint)] text-[var(--accent-text)]'
+                    : isFocused
+                      ? 'bg-[var(--fill-tertiary)] text-[var(--label)]'
+                      : 'text-[var(--label)] hover:bg-[var(--fill-tertiary)]'
+                }`}
+              >
+                <div className="flex items-start gap-2 min-w-0 flex-1">
+                  {opt.dotClassName && (
+                    <span
+                      className={`w-2 h-2 rounded-full shrink-0 mt-1.5 ${opt.dotClassName}`}
+                    />
                   )}
-                </li>
-              );
-            })}
-          </ul>
+                  {opt.icon && <span className="shrink-0 mt-0.5">{opt.icon}</span>}
+                  <div className="min-w-0">
+                    <div className="text-[13.5px] font-medium leading-snug truncate">
+                      {opt.label}
+                    </div>
+                    {opt.description && (
+                      <div className="text-[12px] text-[var(--label-2)] leading-tight mt-0.5">
+                        {opt.description}
+                      </div>
+                    )}
+                  </div>
+                </div>
+                {isSelected && (
+                  <Check className="w-4 h-4 text-[var(--accent-text)] shrink-0" strokeWidth={2.5} />
+                )}
+              </li>
+            );
+          })}
+        </ul>
       )}
     </div>
   );

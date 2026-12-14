@@ -75,7 +75,6 @@ export function ShareExamModal({
     if (outcome === 'cancelled') {
       return;
     }
-    // Browser/iframe without Web Share API: copy full message & guide user to direct Telegram/WhatsApp buttons
     const ok = await copyTextSafely(fullMessage);
     setSharedNow(true);
     setTimeout(() => setSharedNow(false), 1800);
@@ -95,29 +94,27 @@ export function ShareExamModal({
       onClose={onClose}
     >
       <div className="space-y-4">
-        <div className="flex items-center gap-2 text-sm text-stone-600 dark:text-stone-300">
+        <div className="flex items-center gap-2 text-[14px]">
           {exam.delivery_mode === 'telegram' ? (
-            <Send className="w-4 h-4 text-teal-700 dark:text-teal-500 shrink-0" />
+            <Send className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
           ) : (
-            <Globe className="w-4 h-4 text-teal-700 dark:text-teal-500 shrink-0" />
+            <Globe className="w-4 h-4 text-[#1d8338] dark:text-[#30d158] shrink-0" />
           )}
-          <span className="truncate font-medium text-stone-900 dark:text-stone-100">
-            {exam.title}
-          </span>
+          <span className="truncate font-semibold text-[var(--label)]">{exam.title}</span>
         </div>
 
         {/* Full Message Preview */}
-        <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-4">
-          <div className="text-[13px] font-medium text-stone-500 dark:text-stone-400 mb-2">
+        <div className="rounded-[16px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-4">
+          <div className="text-[12px] font-medium text-[var(--label-2)] mb-2">
             Invite message
           </div>
-          <pre className="whitespace-pre-wrap break-words font-sans text-sm text-stone-800 dark:text-stone-200 leading-relaxed select-all">
+          <pre className="whitespace-pre-wrap break-words font-sans text-[13.5px] text-[var(--label)] leading-relaxed select-all">
             {fullMessage}
           </pre>
         </div>
 
-        {/* Primary Action Row: Copy message + Actual Share button (sends full message) */}
-        <div className="grid grid-cols-2 gap-2">
+        {/* Primary Action Row */}
+        <div className="grid grid-cols-2 gap-2.5">
           <CopyButton
             copied={copiedMsg}
             label="Copy message"
@@ -139,17 +136,17 @@ export function ShareExamModal({
           </button>
         </div>
 
-        {/* One-tap Direct Full-Message Send Channels */}
-        <div className="pt-3.5 border-t border-stone-100 dark:border-stone-800 space-y-2.5">
-          <div className="text-[13px] font-medium text-stone-500 dark:text-stone-400">
-            Send message
+        {/* Direct Send Channels */}
+        <div className="pt-3.5 border-t border-[var(--separator)] space-y-2.5">
+          <div className="text-[12.5px] font-medium text-[var(--label-2)]">
+            Send directly
           </div>
-          <div className="grid grid-cols-2 gap-2">
+          <div className="grid grid-cols-2 gap-2.5">
             <a
               href={telegramHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-teal-200 dark:border-teal-900/60 bg-teal-50/70 dark:bg-teal-950/35 hover:bg-teal-50 dark:hover:bg-teal-950/60 px-3 py-2 text-[13px] font-medium text-teal-800 dark:text-teal-300 transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--accent-tint)] hover:brightness-95 px-4 py-2.5 text-[13px] font-medium text-[var(--accent-text)] transition-[filter]"
             >
               <Send className="w-4 h-4" />
               Telegram
@@ -159,7 +156,7 @@ export function ShareExamModal({
               href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/35 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/60 px-3 py-2 text-[13px] font-medium text-emerald-700 dark:text-emerald-300 transition-colors"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#28cd41]/14 hover:brightness-95 px-4 py-2.5 text-[13px] font-medium text-[#1d8338] dark:text-[#30d158] transition-[filter]"
             >
               <MessageCircle className="w-4 h-4" />
               WhatsApp

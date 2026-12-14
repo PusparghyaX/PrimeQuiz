@@ -251,15 +251,21 @@ export function BatchManageModal({
       onClose={onClose}
     >
       <div className="space-y-4">
-        {/* Mode Tabs */}
-        <div className="grid grid-cols-2 gap-1 p-1 rounded-lg bg-stone-100 dark:bg-stone-900 border border-stone-200 dark:border-stone-800">
+        {/* Apple Sliding Segmented Control */}
+        <div className="apple-segmented grid grid-cols-2">
+          <span
+            aria-hidden="true"
+            className="apple-segmented-thumb"
+            style={{
+              width: 'calc((100% - 6px) / 2)',
+              transform: `translateX(${tab === 'exams' ? 100 : 0}%)`,
+            }}
+          />
           <button
             type="button"
             onClick={() => setTab('students')}
-            className={`py-2 px-3 rounded-md text-[13px] font-medium flex items-center justify-center gap-1.5 transition-[background-color,color,box-shadow] duration-150 cursor-pointer ${
-              tab === 'students'
-                ? 'bg-white dark:bg-pq-dark-tab text-stone-900 dark:text-stone-100 shadow-sm ring-1 ring-stone-200 dark:ring-stone-700/80'
-                : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+            className={`relative z-10 py-2 px-3 rounded-[9px] text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              tab === 'students' ? 'text-[var(--label)]' : 'text-[var(--label-2)] hover:text-[var(--label)]'
             }`}
           >
             <Users className="w-4 h-4" />
@@ -268,10 +274,8 @@ export function BatchManageModal({
           <button
             type="button"
             onClick={() => setTab('exams')}
-            className={`py-2 px-3 rounded-md text-[13px] font-medium flex items-center justify-center gap-1.5 transition-[background-color,color,box-shadow] duration-150 cursor-pointer ${
-              tab === 'exams'
-                ? 'bg-white dark:bg-pq-dark-tab text-stone-900 dark:text-stone-100 shadow-sm ring-1 ring-stone-200 dark:ring-stone-700/80'
-                : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
+            className={`relative z-10 py-2 px-3 rounded-[9px] text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+              tab === 'exams' ? 'text-[var(--label)]' : 'text-[var(--label-2)] hover:text-[var(--label)]'
             }`}
           >
             <BookOpen className="w-4 h-4" />
@@ -282,13 +286,13 @@ export function BatchManageModal({
         {tab === 'students' ? (
           <div className="space-y-4">
             {/* Batch Invite & Join Code Panel */}
-            <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/80 dark:bg-pq-dark-input p-4 space-y-3.5">
+            <div className="rounded-[16px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-4 space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-[13px] font-medium text-stone-500 dark:text-stone-400">
+                  <div className="text-[12px] font-medium text-[var(--label-2)]">
                     Batch join code
                   </div>
-                  <div className="font-mono text-lg font-semibold tracking-[0.2em] text-stone-900 dark:text-stone-100 mt-1">
+                  <div className="font-mono text-[20px] font-bold tracking-[0.22em] text-[var(--label)] mt-0.5">
                     {joinCode || '------'}
                   </div>
                 </div>
@@ -296,13 +300,13 @@ export function BatchManageModal({
                   copied={copiedCode}
                   label="Copy code"
                   disabledReason={joinCode ? null : 'This batch has no join code yet.'}
-                  className={btnS + ' aria-disabled:!opacity-100 aria-disabled:bg-stone-100 aria-disabled:text-stone-400 aria-disabled:border-stone-200 dark:aria-disabled:bg-stone-800 dark:aria-disabled:border-stone-800'}
+                  className={btnS}
                   onClick={() => void handleCopyCode()}
                 />
               </div>
 
-              <p className="text-[13px] text-stone-500 dark:text-stone-400 leading-relaxed">
-                Enrolled students see this batch's exams.
+              <p className="text-[13px] text-[var(--label-2)] leading-relaxed">
+                Enrolled students automatically see this batch&apos;s scheduled, live, and practice exams.
               </p>
 
               <div className="grid grid-cols-2 gap-2">
@@ -331,7 +335,7 @@ export function BatchManageModal({
                   href={telegramHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-teal-200 dark:border-teal-900/60 bg-teal-50/70 dark:bg-teal-950/35 hover:bg-teal-50 dark:hover:bg-teal-950/60 px-3 py-2 text-[13px] font-medium text-teal-800 dark:text-teal-300 transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--accent-tint)] hover:brightness-95 px-3 py-2 text-[13px] font-medium text-[var(--accent-text)] transition-[filter]"
                 >
                   <Send className="w-4 h-4" />
                   Telegram
@@ -341,7 +345,7 @@ export function BatchManageModal({
                   href={whatsappHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-emerald-200 dark:border-emerald-900/60 bg-emerald-50/70 dark:bg-emerald-950/35 hover:bg-emerald-100/80 dark:hover:bg-emerald-950/60 px-3 py-2 text-[13px] font-medium text-emerald-700 dark:text-emerald-300 transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#28cd41]/14 hover:brightness-95 px-3 py-2 text-[13px] font-medium text-[#1d8338] dark:text-[#30d158] transition-[filter]"
                 >
                   <MessageCircle className="w-4 h-4" />
                   WhatsApp
@@ -352,8 +356,8 @@ export function BatchManageModal({
 
             {/* Enroll Student Manually */}
             <form onSubmit={handleEnrollStudent} className="space-y-2.5">
-              <div className="text-sm font-medium text-stone-900 dark:text-stone-100 flex items-center gap-1.5">
-                <UserPlus className="w-4 h-4 text-teal-700 dark:text-teal-500" />
+              <div className="text-[14px] font-semibold text-[var(--label)] flex items-center gap-1.5">
+                <UserPlus className="w-4 h-4 text-[var(--accent-text)]" />
                 Add student
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-[1fr_115px_auto] gap-2">
@@ -370,11 +374,7 @@ export function BatchManageModal({
                   value={studentRoll}
                   onChange={(e) => setStudentRoll(e.target.value)}
                 />
-                <button
-                  type="submit"
-                  disabled={enrolling}
-                  className={btnP + ' shrink-0 disabled:!opacity-100 disabled:bg-stone-200 disabled:text-stone-500 dark:disabled:bg-stone-800 dark:disabled:text-stone-400'}
-                >
+                <button type="submit" disabled={enrolling} className={btnP + ' shrink-0'}>
                   {enrolling ? 'Adding…' : 'Enroll'}
                 </button>
               </div>
@@ -382,42 +382,42 @@ export function BatchManageModal({
 
             {/* Enrolled Students Roster */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-[13px] font-medium text-stone-500 dark:text-stone-400">
+              <div className="flex items-center justify-between text-[12.5px] font-medium text-[var(--label-2)]">
                 <span>Enrolled students</span>
                 <span className="tabular-nums">{rosterLoaded ? students.length : '—'}</span>
               </div>
 
               {loading && !rosterLoaded ? (
-                <div className="rounded-xl border border-stone-200 dark:border-stone-800 p-5 text-center text-sm text-stone-500 dark:text-stone-400">
+                <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-5 text-center text-[13.5px] text-[var(--label-2)]">
                   Loading roster…
                 </div>
               ) : rosterError && !rosterLoaded ? (
-                <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 p-5 text-center text-sm text-red-800 dark:text-red-300 space-y-2">
+                <div className="rounded-[14px] border border-[#ff3b30]/25 bg-[#ff3b30]/10 p-5 text-center text-[13.5px] text-[#d70015] dark:text-[#ff6961] space-y-2">
                   <p>Could not load enrolled students. {rosterError}</p>
                   <button
                     type="button"
                     onClick={() => void loadStudents()}
-                    className="font-medium underline underline-offset-2 cursor-pointer"
+                    className="font-semibold underline underline-offset-2 cursor-pointer"
                   >
                     Retry
                   </button>
                 </div>
               ) : students.length === 0 ? (
-                <div className="rounded-xl border border-dashed border-stone-200 dark:border-stone-800 p-5 text-center text-sm text-stone-500 dark:text-stone-400">
+                <div className="rounded-[14px] border border-dashed border-[var(--separator)] p-5 text-center text-[13.5px] text-[var(--label-2)]">
                   No students enrolled yet. Share the batch code or add a student above.
                 </div>
               ) : (
-                <div className="rounded-xl border border-stone-200 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800 max-h-56 overflow-y-auto">
+                <div className="grouped-list max-h-56 overflow-y-auto">
                   {students.map((st) => (
                     <div
                       key={st.id}
-                      className="px-4 py-3 flex items-center justify-between gap-2 bg-white dark:bg-pq-dark-row"
+                      className="apple-row px-4 py-3 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <div className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
+                        <div className="text-[14px] font-semibold text-[var(--label)] truncate">
                           {st.student_name}
                         </div>
-                        <div className="text-[13px] text-stone-500 dark:text-stone-400 truncate tabular-nums mt-0.5">
+                        <div className="text-[12px] text-[var(--label-2)] truncate tabular-nums mt-0.5">
                           {st.student_type === 'telegram' ? 'Telegram' : 'Website'}
                           {st.student_roll ? ` · Roll ${st.student_roll}` : ''}
                           {st.student_username ? ` · @${st.student_username}` : ''}
@@ -427,10 +427,10 @@ export function BatchManageModal({
                       <button
                         type="button"
                         onClick={() => void handleRemoveStudent(st)}
-                        className="w-8 h-8 rounded-lg border border-stone-200 dark:border-stone-700 hover:bg-red-50 dark:hover:bg-red-950/40 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-red-600 dark:text-red-400 shrink-0 cursor-pointer"
+                        className="w-8 h-8 rounded-full bg-[var(--fill-tertiary)] hover:bg-[#ff3b30]/12 flex items-center justify-center text-[var(--label-2)] hover:text-[#d70015] dark:hover:text-[#ff453a] shrink-0 cursor-pointer transition-colors"
                         aria-label={`Remove ${st.student_name}`}
                       >
-                        <Trash2 className="w-4 h-4" />
+                        <Trash2 className="w-3.5 h-3.5" />
                       </button>
                     </div>
                   ))}
@@ -439,30 +439,30 @@ export function BatchManageModal({
             </div>
           </div>
         ) : (
-          <div className="space-y-3">
-            <p className="text-[13px] text-stone-500 dark:text-stone-400 leading-relaxed">
-              Students see <span className="font-medium text-stone-800 dark:text-stone-200">{batch.name}</span>. Scheduled exams unlock automatically at start time; past exams stay open for unranked practice when enabled.
+          <div className="space-y-3.5">
+            <p className="text-[13px] text-[var(--label-2)] leading-relaxed">
+              Students see <span className="font-semibold text-[var(--label)]">{batch.name}</span>. Scheduled exams unlock automatically at start time; past exams stay open for unranked practice when enabled.
             </p>
 
             {batchExams.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-stone-200 dark:border-stone-800 p-6 text-center text-sm text-stone-500 dark:text-stone-400">
+              <div className="rounded-[14px] border border-dashed border-[var(--separator)] p-6 text-center text-[13.5px] text-[var(--label-2)]">
                 No exams assigned to this batch yet. Assign exams to this batch from the Exams tab.
               </div>
             ) : (
-              <div className="space-y-3 max-h-80 overflow-y-auto pr-0.5">
+              <div className="space-y-4 max-h-80 overflow-y-auto pr-0.5">
                 {groupedExams.live.length > 0 && (
                   <div className="space-y-2">
-                    <div className="flex items-center gap-1.5 text-[13px] font-medium text-emerald-700 dark:text-emerald-400">
-                      <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+                    <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1d8338] dark:text-[#30d158]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[#28cd41]" />
                       Live now · Leaderboard open ({groupedExams.live.length})
                     </div>
-                    <div className="rounded-xl border border-stone-200 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800">
+                    <div className="grouped-list">
                       {groupedExams.live.map((ex) => (
-                        <div key={ex.id} className="px-4 py-3 bg-white dark:bg-pq-dark-row">
-                          <div className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
+                        <div key={ex.id} className="apple-row px-4 py-3">
+                          <div className="text-[14px] font-semibold text-[var(--label)] truncate">
                             {ex.title}
                           </div>
-                          <div className="text-[13px] text-stone-500 dark:text-stone-400 tabular-nums mt-0.5">
+                          <div className="text-[12.5px] text-[var(--label-2)] tabular-nums mt-0.5">
                             {ex.duration_minutes} min · {ex.question_count ?? 0} questions
                             {ex.ends_at
                               ? ` · Auto-submits ${formatScheduleCompact(ex.ends_at)}`
@@ -476,17 +476,17 @@ export function BatchManageModal({
 
                 {groupedExams.scheduled.length > 0 && (
                   <div className="space-y-2">
-                    <div className="flex items-center gap-1.5 text-[13px] font-medium text-teal-700 dark:text-teal-400">
+                    <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--accent-text)]">
                       <CalendarClock className="w-4 h-4" />
-                      Scheduled · Attemptable after start ({groupedExams.scheduled.length})
+                      Scheduled · Opens at start ({groupedExams.scheduled.length})
                     </div>
-                    <div className="rounded-xl border border-stone-200 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800">
+                    <div className="grouped-list">
                       {groupedExams.scheduled.map((ex) => (
-                        <div key={ex.id} className="px-4 py-3 bg-white dark:bg-pq-dark-row">
-                          <div className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
+                        <div key={ex.id} className="apple-row px-4 py-3">
+                          <div className="text-[14px] font-semibold text-[var(--label)] truncate">
                             {ex.title}
                           </div>
-                          <div className="text-[13px] text-stone-500 dark:text-stone-400 tabular-nums mt-0.5">
+                          <div className="text-[12.5px] text-[var(--label-2)] tabular-nums mt-0.5">
                             Starts {formatScheduleCompact(ex.starts_at)}
                             {ex.ends_at ? ` – ${formatScheduleCompact(ex.ends_at)}` : ''}
                           </div>
@@ -498,28 +498,31 @@ export function BatchManageModal({
 
                 {groupedExams.past.length > 0 && (
                   <div className="space-y-2">
-                    <div className="flex items-center gap-1.5 text-[13px] font-medium text-stone-600 dark:text-stone-400">
-                      <span className="w-1.5 h-1.5 rounded-full bg-stone-400" />
+                    <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--label-2)]">
+                      <span className="w-1.5 h-1.5 rounded-full bg-[var(--label-3)]" />
                       Past exams ({groupedExams.past.length})
                     </div>
-                    <div className="rounded-xl border border-stone-200 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800">
+                    <div className="grouped-list">
                       {groupedExams.past.map((ex) => {
                         const practiceOn = ex.allow_practice_after_close !== 0;
                         return (
-                          <div key={ex.id} className="px-4 py-3 bg-white dark:bg-pq-dark-row flex items-center justify-between gap-2">
+                          <div
+                            key={ex.id}
+                            className="apple-row px-4 py-3 flex items-center justify-between gap-2"
+                          >
                             <div className="min-w-0">
-                              <div className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
+                              <div className="text-[14px] font-semibold text-[var(--label)] truncate">
                                 {ex.title}
                               </div>
-                              <div className="text-[13px] text-stone-500 dark:text-stone-400 tabular-nums mt-0.5">
+                              <div className="text-[12.5px] text-[var(--label-2)] tabular-nums mt-0.5">
                                 {ex.duration_minutes} min · {ex.question_count ?? 0} questions
                               </div>
                             </div>
                             <span
-                              className={`inline-flex items-center rounded-md border px-1.5 py-0.5 text-[11px] font-medium shrink-0 ${
+                              className={`text-[11.5px] font-medium px-2.5 py-0.5 rounded-full shrink-0 ${
                                 practiceOn
-                                  ? 'border-teal-200 dark:border-teal-900/60 bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-400'
-                                  : 'border-stone-200 dark:border-stone-700 bg-stone-100 dark:bg-stone-800 text-stone-500 dark:text-stone-400'
+                                  ? 'bg-[var(--accent-tint)] text-[var(--accent-text)]'
+                                  : 'bg-[var(--fill-tertiary)] text-[var(--label-2)]'
                               }`}
                             >
                               {practiceOn ? 'Practice open' : 'Closed'}

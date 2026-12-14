@@ -157,7 +157,7 @@ export function AnimatedScanIcon({
         y1="12"
         x2="18"
         y2="12"
-        className={scanning ? 'animate-pulse stroke-teal-700 dark:stroke-teal-500' : ''}
+        className={scanning ? 'animate-pulse stroke-[var(--accent)]' : ''}
       />
     </svg>
   );

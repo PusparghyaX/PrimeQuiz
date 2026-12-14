@@ -38,7 +38,7 @@ export function TelegramReviewPage() {
 
   if (loading) {
     return (
-      <div className="min-h-dvh bg-pq-paper dark:bg-pq-dark-paper px-3 sm:px-5 py-6">
+      <div className="min-h-dvh bg-[var(--bg-grouped)] px-3 sm:px-5 py-6">
         <div className="max-w-4xl mx-auto">
           <DetailSkeleton label="Loading review" />
         </div>
@@ -48,16 +48,16 @@ export function TelegramReviewPage() {
 
   if (error || !data) {
     return (
-      <div className="min-h-dvh bg-pq-paper dark:bg-pq-dark-paper p-4">
-        <div className="max-w-xl mx-auto">
-          <div className={card + ' p-5 space-y-2'}>
-            <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
+      <div className="min-h-dvh bg-[var(--bg-grouped)] p-4">
+        <div className="max-w-xl mx-auto pt-8">
+          <div className={card + ' p-6 space-y-2.5'}>
+            <p className="text-[15px] font-semibold text-[var(--label)]">
               Attempt review unavailable
             </p>
-            <p className="text-xs text-stone-500 dark:text-stone-400">{error}</p>
+            <p className="text-[13px] text-[var(--label-2)]">{error}</p>
             <Link
               to="/results"
-              className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-500"
+              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--accent-text)] hover:underline pt-1"
             >
               <ArrowLeft className="w-3.5 h-3.5" /> Back to Results
             </Link>
@@ -70,36 +70,36 @@ export function TelegramReviewPage() {
   const { attempt, exam, questions } = data;
 
   return (
-    <div className="min-h-dvh bg-pq-paper dark:bg-pq-dark-paper">
-      <div className="max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-3">
+    <div className="min-h-dvh bg-[var(--bg-grouped)]">
+      <div className="max-w-4xl mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <Link
             to="/results"
-            className="inline-flex items-center gap-1 text-xs font-semibold text-teal-700 dark:text-teal-500 hover:underline"
+            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--accent-text)] hover:underline"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Results
+            <ArrowLeft className="w-4 h-4" /> Back to Results
           </Link>
           <ThemeToggleButton />
         </div>
 
-        <div className={card + ' p-4 flex items-center justify-between gap-3'}>
+        <div className={card + ' p-5 flex items-center justify-between gap-3'}>
           <div>
-            <h1 className="text-base font-semibold tracking-tight text-stone-900 dark:text-stone-100">{exam.title}</h1>
-            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
+            <h1 className="text-[18px] font-bold tracking-[-0.02em] text-[var(--label)]">{exam.title}</h1>
+            <p className="text-[13px] text-[var(--label-2)] mt-0.5 tabular-nums">
               {attempt.student_name} · {formatDuration(attempt.time_taken_seconds)}
             </p>
           </div>
           <div className="text-right tabular-nums">
-            <div className="text-lg font-mono font-semibold text-stone-900 dark:text-stone-100">
+            <div className="text-[20px] font-bold tracking-[-0.02em] text-[var(--label)]">
               {attempt.score}/{attempt.max_score}
             </div>
-            <div className="text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+            <div className="text-[13px] font-semibold text-[#1c7c2c] dark:text-[#30d158]">
               {attempt.percentage}%
             </div>
           </div>
         </div>
 
-        <div className="space-y-2">
+        <div className="space-y-3">
           {questions.map((q) => {
             const Icon =
               q.result_status === 'correct'
@@ -109,18 +109,18 @@ export function TelegramReviewPage() {
                   : MinusCircle;
             const color =
               q.result_status === 'correct'
-                ? 'text-emerald-600 dark:text-emerald-400'
+                ? 'text-[#1c7c2c] dark:text-[#30d158]'
                 : q.result_status === 'wrong'
-                  ? 'text-red-600 dark:text-red-400'
-                  : 'text-stone-500 dark:text-stone-400';
+                  ? 'text-[#d70015] dark:text-[#ff453a]'
+                  : 'text-[var(--label-3)]';
 
             return (
-              <div key={q.id} className={card + ' p-3.5 space-y-2'}>
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-mono font-bold text-stone-700 dark:text-stone-300 inline-flex items-center gap-1.5">
+              <div key={q.id} className={card + ' p-4 space-y-2.5'}>
+                <div className="flex items-center justify-between text-[12px]">
+                  <span className="font-mono font-semibold text-[var(--label)] inline-flex items-center gap-1.5">
                     <Icon className={`w-4 h-4 ${color}`} /> Q{q.order_index}
                   </span>
-                  <span className="text-stone-500 dark:text-stone-400">
+                  <span className="text-[var(--label-2)] tabular-nums">
                     Picked: {q.selected_option || 'Skipped'} · Key: {q.correct_option}
                   </span>
                 </div>
@@ -128,11 +128,11 @@ export function TelegramReviewPage() {
                   <img
                     src={resolveMediaUrl(q.question_diagram_url)}
                     alt={`Q${q.order_index} diagram`}
-                    className="max-h-36 object-contain rounded-md border border-stone-200 dark:border-stone-700 bg-white p-1"
+                    className="max-h-36 object-contain rounded-[12px] border border-[var(--separator)] bg-white p-1.5"
                   />
                 )}
-                <MathText text={q.question_text} className="text-xs font-medium text-stone-900 dark:text-stone-100" />
-                <div className="space-y-1">
+                <MathText text={q.question_text} className="text-[13.5px] font-medium text-[var(--label)]" />
+                <div className="space-y-1.5">
                   {(['A', 'B', 'C', 'D'] as OptionLetter[]).map((L) => {
                     const optText = q[
                       `option_${L.toLowerCase()}` as
@@ -153,22 +153,22 @@ export function TelegramReviewPage() {
                     return (
                       <div
                         key={L}
-                        className={`rounded-md border px-2.5 py-1.5 text-xs flex items-start gap-2 ${
+                        className={`rounded-[11px] border px-3 py-2 text-[13px] flex items-start gap-2 ${
                           isCorrect
-                            ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/35 text-emerald-900 dark:text-emerald-200 font-semibold'
+                            ? 'border-[#28cd41]/40 bg-[#28cd41]/10 text-[#1c7c2c] dark:text-[#30d158] font-medium'
                             : isPicked
-                              ? 'border-red-300 dark:border-red-800 bg-red-50/70 dark:bg-red-950/35 text-red-900 dark:text-red-200'
-                              : 'border-stone-200/80 dark:border-stone-800 bg-stone-50/50 dark:bg-pq-dark-input text-stone-700 dark:text-stone-300'
+                              ? 'border-[#ff3b30]/40 bg-[#ff3b30]/10 text-[#d70015] dark:text-[#ff6961]'
+                              : 'border-[var(--separator)] bg-[var(--fill-quaternary)] text-[var(--label)]'
                         }`}
                       >
-                        <span className="font-mono font-bold w-4 shrink-0 mt-0.5">{L}.</span>
+                        <span className="font-mono font-semibold w-4 shrink-0 mt-0.5">{L}.</span>
                         <div className="flex-1 min-w-0 space-y-1">
                           <MathText text={optText} inline />
                           {optDiagram && (
                             <img
                               src={resolveMediaUrl(optDiagram)}
                               alt={`Option ${L} diagram`}
-                              className="max-h-20 object-contain rounded border border-stone-200 dark:border-stone-700 bg-white p-0.5"
+                              className="max-h-20 object-contain rounded-[8px] border border-[var(--separator)] bg-white p-0.5"
                             />
                           )}
                         </div>
@@ -182,7 +182,7 @@ export function TelegramReviewPage() {
                 {q.explanation && (
                   <MathText
                     text={q.explanation}
-                    className="text-[11px] text-stone-500 dark:text-stone-400"
+                    className="text-[12px] text-[var(--label-2)] pt-1"
                   />
                 )}
               </div>

@@ -940,19 +940,34 @@ export function ExamsPage({
   const ocrBusy = ocrQueue.some((i) => i.status === 'pending' || i.status === 'running');
   const ocrDoneCount = ocrQueue.filter((i) => i.status === 'done').length;
 
+  const statusTabs = [
+    { id: 'all' as const, label: 'All', count: statusCounts.all },
+    { id: 'LIVE' as const, label: 'Live', count: statusCounts.LIVE },
+    { id: 'SCHEDULED' as const, label: 'Scheduled', count: statusCounts.SCHEDULED },
+    { id: 'DRAFT' as const, label: 'Draft', count: statusCounts.DRAFT },
+    { id: 'ENDED' as const, label: 'Ended', count: statusCounts.ENDED },
+  ];
+
+  const qModeTabs = [
+    { id: 'list' as const, label: `List (${qs.length})` },
+    { id: 'ocr' as const, label: 'Photo OCR' },
+    { id: 'manual' as const, label: 'Manual' },
+    { id: 'json' as const, label: 'JSON' },
+  ];
+
   return (
     <>
       <ActionOverlay show={saving} label={busyLabel} />
 
-      <div className="space-y-3.5">
-        {/* Header */}
-        <div className="flex items-center justify-between gap-3">
+      <div className="space-y-6">
+        {/* Apple Large Title Header */}
+        <div className="flex items-end justify-between gap-4">
           <div>
-            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-7">
+            <h1 className="text-[28px] sm:text-[32px] font-bold tracking-[-0.03em] text-[var(--label)] leading-[1.12]">
               Exams
             </h1>
-            <p className="text-[13px] text-stone-600 dark:text-stone-400 mt-1 tabular-nums">
-              {filtered.length} total
+            <p className="text-[14px] text-[var(--label-2)] mt-1 tabular-nums">
+              {filtered.length} exam{filtered.length === 1 ? '' : 's'} shown
             </p>
           </div>
           <button type="button" className={btnP} onClick={startCreate}>
@@ -960,14 +975,14 @@ export function ExamsPage({
           </button>
         </div>
 
-        {/* Search + status filters, aligned on one row on desktop */}
-        <div className="flex flex-col lg:flex-row lg:items-center gap-2">
+        {/* Search + Apple Segmented Status Filter */}
+        <div className="flex flex-col lg:flex-row lg:items-center gap-3">
           <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-stone-500 dark:text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-4 h-4 text-[var(--label-2)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
-              className={inp + ' pl-10 pr-10'}
-              placeholder="Search exams…"
+              className="w-full min-h-[42px] sm:min-h-[40px] rounded-full bg-[var(--bg-cell)] border border-[var(--separator)] pl-10 pr-10 text-[14px] text-[var(--label)] placeholder:text-[var(--label-3)] shadow-[var(--shadow-card)] outline-none focus:ring-2 focus:ring-[var(--accent)] focus:border-transparent transition-[box-shadow,border-color] duration-150"
+              placeholder="Search exams, codes, or batches…"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
@@ -975,13 +990,13 @@ export function ExamsPage({
               <button
                 type="button"
                 onClick={() => setSearch('')}
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-7 h-7 rounded-md flex items-center justify-center text-stone-500 hover:bg-stone-100 dark:hover:bg-stone-800 cursor-pointer"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full flex items-center justify-center text-[var(--label-2)] hover:bg-[var(--fill-tertiary)] cursor-pointer"
                 aria-label="Clear search"
               >
                 <X className="w-4 h-4" />
               </button>
             ) : (
-              <kbd className="hidden sm:inline-flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 h-5 rounded-md border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/80 text-[11px] font-mono text-stone-600 dark:text-stone-400 pointer-events-none">
+              <kbd className="hidden sm:inline-flex items-center justify-center absolute right-3 top-1/2 -translate-y-1/2 px-1.5 h-5 rounded-[6px] bg-[var(--fill-tertiary)] text-[11px] font-mono text-[var(--label-2)] pointer-events-none">
                 /
               </kbd>
             )}
@@ -990,17 +1005,17 @@ export function ExamsPage({
           <div
             role="tablist"
             aria-label="Filter exams by status"
-            className="flex flex-wrap items-center gap-2 shrink-0"
+            className="apple-segmented inline-grid grid-cols-5 shrink-0"
           >
-            {(
-              [
-                { id: 'all', label: 'All', count: statusCounts.all },
-                { id: 'LIVE', label: 'Live', count: statusCounts.LIVE },
-                { id: 'SCHEDULED', label: 'Scheduled', count: statusCounts.SCHEDULED },
-                { id: 'DRAFT', label: 'Draft', count: statusCounts.DRAFT },
-                { id: 'ENDED', label: 'Ended', count: statusCounts.ENDED },
-              ] as const
-            ).map((tab) => {
+            <span
+              aria-hidden="true"
+              className="apple-segmented-thumb"
+              style={{
+                width: 'calc((100% - 6px) / 5)',
+                transform: `translateX(${statusTabs.findIndex((t) => t.id === statusFilter) * 100}%)`,
+              }}
+            />
+            {statusTabs.map((tab) => {
               const active = statusFilter === tab.id;
               return (
                 <button
@@ -1009,38 +1024,42 @@ export function ExamsPage({
                   role="tab"
                   aria-selected={active}
                   onClick={() => setStatusFilter(tab.id)}
-                  className={`px-3 min-h-8 rounded-full text-xs font-semibold transition-colors cursor-pointer tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-                    active
-                      ? 'bg-teal-700 text-white'
-                      : 'bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800'
+                  className={`relative z-10 px-2.5 sm:px-3 min-h-8 rounded-[9px] text-[12px] font-medium transition-colors cursor-pointer tabular-nums focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] whitespace-nowrap ${
+                    active ? 'text-[var(--label)]' : 'text-[var(--label-2)] hover:text-[var(--label)]'
                   }`}
                 >
                   {tab.label}
-                  <span className={`ml-1 ${active ? 'text-teal-100' : 'text-stone-400 dark:text-stone-500'}`}>
-                    {tab.count}
-                  </span>
+                  <span className="ml-1 opacity-60 hidden sm:inline">{tab.count}</span>
                 </button>
               );
             })}
           </div>
         </div>
 
-        {/* Exam Cards List */}
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
+        {/* Exam Cards Grid */}
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5 items-stretch">
           {loading && exams.length === 0 && (
-            <div className={card + ' lg:col-span-2 p-4 text-center text-[13px] text-stone-600 dark:text-stone-400'} role="status">
+            <div
+              className={`${card} lg:col-span-2 p-8 text-center text-[14px] text-[var(--label-2)]`}
+              role="status"
+            >
               Loading exams…
             </div>
           )}
           {!loading && filtered.length === 0 && (
-            <div className={card + ' lg:col-span-2 p-4 text-center'}>
-              <div className="mx-auto w-10 h-10 rounded-lg bg-stone-50 dark:bg-pq-dark-control border border-stone-200 dark:border-stone-700 flex items-center justify-center text-stone-500 dark:text-stone-400 mb-3">
+            <div className={`${card} lg:col-span-2 p-10 text-center`}>
+              <div className="mx-auto w-12 h-12 rounded-[14px] bg-[var(--fill-tertiary)] flex items-center justify-center text-[var(--label-2)] mb-3.5">
                 <FileText className="w-5 h-5" />
               </div>
-              <p className="text-[13px] leading-5 text-stone-600 dark:text-stone-400">
-                No exams {search ? 'match your search' : 'yet'}.
+              <p className="text-[15px] font-semibold text-[var(--label)]">
+                No exams {search ? 'match your search' : 'created yet'}
               </p>
-              <button type="button" onClick={startCreate} className={btnP + ' mt-4'}>
+              <p className="text-[13px] text-[var(--label-2)] mt-1">
+                {search
+                  ? 'Try clearing your search query or switching status tabs.'
+                  : 'Create an exam with Photo OCR, JSON import, or manual questions.'}
+              </p>
+              <button type="button" onClick={startCreate} className={btnP + ' mt-5'}>
                 <Plus className="w-4 h-4" /> New exam
               </button>
             </div>
@@ -1054,123 +1073,118 @@ export function ExamsPage({
                 : '';
 
             return (
-              <div key={exam.id} className={cardInteractive + ' p-3.5'}>
-                <div className="flex items-start gap-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-snug">
-                      {exam.title}
-                    </div>
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-stone-600 dark:text-stone-400 mt-1.5 tabular-nums">
-                      {exam.batch_name ? (
-                        <>
-                          <span className="inline-flex items-center gap-1">
-                            <Layers className="w-3.5 h-3.5" />
-                            {exam.batch_name}
-                          </span>
-                          <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
-                        </>
-                      ) : null}
-                      <span className="inline-flex items-center gap-1">
-                        <FileText className="w-3.5 h-3.5" />
-                        {exam.question_count ?? 0} questions
-                      </span>
-                      <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5" />
-                        {exam.duration_minutes} min
-                      </span>
-                      <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
-                      <span>
-                        Marks +{exam.positive_marks} / −{exam.negative_marks}
-                      </span>
-                    </div>
-
-                    {effectiveStatus === 'SCHEDULED' && exam.starts_at && (
-                      <div className="mt-2 inline-flex flex-wrap items-center gap-1.5 text-[13px] text-amber-700 dark:text-amber-400 font-medium tabular-nums">
-                        <Calendar className="w-3.5 h-3.5 shrink-0" />
-                        <span>Starts {formatScheduleCompact(exam.starts_at)}</span>
-                        {exam.ends_at && (
-                          <span className="text-stone-600 dark:text-stone-400">
-                            · Closes {formatScheduleCompact(exam.ends_at)}
-                          </span>
+              <div key={exam.id} className={`${cardInteractive} p-5 flex flex-col justify-between gap-4`}>
+                <div className="space-y-2.5">
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="text-[16px] font-semibold tracking-[-0.015em] text-[var(--label)] leading-snug">
+                        {exam.title}
+                      </h2>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-[var(--label-2)] mt-1 tabular-nums">
+                        {exam.batch_name && (
+                          <>
+                            <span className="inline-flex items-center gap-1">
+                              <Layers className="w-3.5 h-3.5" />
+                              {exam.batch_name}
+                            </span>
+                            <span aria-hidden="true" className="opacity-40">·</span>
+                          </>
                         )}
-                        {scheduleCountdown && (
-                          <span className="text-amber-600/80 dark:text-amber-300/80">
-                            ({scheduleCountdown})
-                          </span>
-                        )}
+                        <span className="inline-flex items-center gap-1">
+                          <FileText className="w-3.5 h-3.5" />
+                          {exam.question_count ?? 0} Qs
+                        </span>
+                        <span aria-hidden="true" className="opacity-40">·</span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock className="w-3.5 h-3.5" />
+                          {exam.duration_minutes}m
+                        </span>
+                        <span aria-hidden="true" className="opacity-40">·</span>
+                        <span>
+                          +{exam.positive_marks} / −{exam.negative_marks}
+                        </span>
                       </div>
-                    )}
-
-                    <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5 text-[13px] text-stone-600 dark:text-stone-400">
-                      <button
-                        type="button"
-                        disabled={togglingId === exam.id}
-                        onClick={() => void handleToggleStatus(exam)}
-                        title={
-                          effectiveStatus === 'SCHEDULED'
-                            ? 'Click to edit exam schedule'
-                            : effectiveStatus === 'DRAFT'
-                              ? 'Click to edit draft exam'
-                              : effectiveStatus === 'LIVE'
-                                ? 'Click to mark as Ended'
-                                : 'Click to make Live'
-                        }
-                        className="inline-flex items-center hover:opacity-75 transition-opacity cursor-pointer disabled:opacity-50"
-                      >
-                        <Badge s={effectiveStatus} />
-                      </button>
-                      {effectiveStatus === 'ENDED' && exam.allow_practice_after_close !== 0 && (
-                        <>
-                          <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
-                          <span className="text-teal-700 dark:text-teal-500 font-medium">
-                            Practice open
-                          </span>
-                        </>
-                      )}
-                      <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
-                      <span className="inline-flex items-center gap-1.5 text-stone-700 dark:text-stone-300">
-                        {exam.delivery_mode === 'telegram' ? (
-                          <Send className="w-3.5 h-3.5" />
-                        ) : (
-                          <Globe className="w-3.5 h-3.5" />
-                        )}
-                        {exam.delivery_mode === 'telegram' ? 'Telegram' : 'Website'}
-                      </span>
-                      <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
-                      <span className="text-[13px] text-stone-600 dark:text-stone-400 tabular-nums">
-                        #{exam.public_code}
-                      </span>
                     </div>
-                  </div>
 
-                  <div className="flex flex-col gap-2 shrink-0">
                     <button
                       type="button"
-                      className="inline-flex items-center justify-center gap-1.5 px-3.5 h-9 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control text-stone-700 dark:text-stone-200 hover:bg-stone-50 dark:hover:bg-stone-800 text-[13px] font-medium cursor-pointer transition-colors"
+                      disabled={togglingId === exam.id}
+                      onClick={() => void handleToggleStatus(exam)}
+                      title={
+                        effectiveStatus === 'SCHEDULED'
+                          ? 'Click to edit exam schedule'
+                          : effectiveStatus === 'DRAFT'
+                            ? 'Click to edit draft exam'
+                            : effectiveStatus === 'LIVE'
+                              ? 'Click to mark as Ended'
+                              : 'Click to make Live'
+                      }
+                      className="inline-flex items-center shrink-0 hover:opacity-75 transition-opacity cursor-pointer disabled:opacity-50"
+                    >
+                      <Badge s={effectiveStatus} />
+                    </button>
+                  </div>
+
+                  {effectiveStatus === 'SCHEDULED' && exam.starts_at && (
+                    <div className="inline-flex flex-wrap items-center gap-1.5 text-[12.5px] text-[var(--accent-text)] font-medium tabular-nums bg-[var(--accent-tint)] px-3 py-1.5 rounded-[10px]">
+                      <Calendar className="w-3.5 h-3.5 shrink-0" />
+                      <span>Starts {formatScheduleCompact(exam.starts_at)}</span>
+                      {exam.ends_at && (
+                        <span className="text-[var(--label-2)]">
+                          · Closes {formatScheduleCompact(exam.ends_at)}
+                        </span>
+                      )}
+                      {scheduleCountdown && <span>({scheduleCountdown})</span>}
+                    </div>
+                  )}
+                </div>
+
+                {/* Bottom Action & Metadata Bar */}
+                <div className="flex items-center justify-between gap-3 pt-3.5 border-t border-[var(--separator)]">
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12.5px] text-[var(--label-2)] tabular-nums min-w-0">
+                    <span className="inline-flex items-center gap-1.5 font-medium text-[var(--label)]">
+                      {exam.delivery_mode === 'telegram' ? (
+                        <Send className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                      ) : (
+                        <Globe className="w-3.5 h-3.5 text-[#1d8338] dark:text-[#30d158]" />
+                      )}
+                      {exam.delivery_mode === 'telegram' ? 'Telegram' : 'Website'}
+                    </span>
+                    <span aria-hidden="true" className="opacity-40">·</span>
+                    <span className="font-mono">#{exam.public_code}</span>
+                    {effectiveStatus === 'ENDED' && exam.allow_practice_after_close !== 0 && (
+                      <>
+                        <span aria-hidden="true" className="opacity-40">·</span>
+                        <span className="text-[var(--accent-text)] font-medium">Practice open</span>
+                      </>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      className="h-8 px-3 rounded-full bg-[var(--accent-tint)] text-[var(--accent-text)] hover:brightness-95 inline-flex items-center justify-center gap-1.5 text-[12.5px] font-medium cursor-pointer transition-[filter,transform] active:scale-[0.97]"
                       onClick={() => void handleCardShare(exam)}
                       aria-label={`Share ${exam.title}`}
                     >
-                      <Share2 className="w-4 h-4" /> Share
+                      <Share2 className="w-3.5 h-3.5" /> Share
                     </button>
-                    <div className="flex gap-2">
-                      <button
-                        type="button"
-                        className="flex-1 h-9 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control flex items-center justify-center text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 cursor-pointer transition-colors"
-                        onClick={() => void startEdit(exam)}
-                        aria-label={`Edit ${exam.title}`}
-                      >
-                        <Edit3 className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        className="flex-1 h-9 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control flex items-center justify-center text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 hover:border-red-200 dark:hover:border-red-900/60 cursor-pointer transition-colors"
-                        onClick={() => void deleteExam(exam)}
-                        aria-label={`Delete ${exam.title}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      className="w-8 h-8 rounded-full bg-[var(--fill-tertiary)] hover:bg-[var(--fill-secondary)] flex items-center justify-center text-[var(--label-2)] hover:text-[var(--label)] cursor-pointer transition-colors"
+                      onClick={() => void startEdit(exam)}
+                      aria-label={`Edit ${exam.title}`}
+                    >
+                      <Edit3 className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      className="w-8 h-8 rounded-full bg-[var(--fill-tertiary)] hover:bg-[#ff3b30]/12 flex items-center justify-center text-[var(--label-2)] hover:text-[#d70015] dark:hover:text-[#ff453a] cursor-pointer transition-colors"
+                      onClick={() => void deleteExam(exam)}
+                      aria-label={`Delete ${exam.title}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               </div>
@@ -1179,7 +1193,7 @@ export function ExamsPage({
         </div>
       </div>
 
-      {/* 3-Step Exam Builder Sheet — faithful to original Exams.tsx */}
+      {/* 3-Step Apple Sheet Exam Builder */}
       {open && (
         <Sheet
           title={editId ? 'Edit exam' : 'New exam'}
@@ -1202,8 +1216,8 @@ export function ExamsPage({
             />
           ) : (
             <>
-              {/* 3-Step Progress Header */}
-              <div className="mb-3.5">
+              {/* 3-Step Apple Progress Header */}
+              <div className="mb-5">
                 <div className="flex items-start justify-between gap-2 relative">
                   {(
                     [
@@ -1224,35 +1238,33 @@ export function ExamsPage({
                         className="relative z-[1] flex-1 flex flex-col items-center text-center min-w-0 cursor-pointer"
                       >
                         <span
-                          className={`w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border transition-colors ${
+                          className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-semibold transition-all duration-200 ${
                             active
-                              ? 'bg-teal-50 dark:bg-teal-950/40 border-teal-700 dark:border-teal-600 text-teal-700 dark:text-teal-500'
+                              ? 'bg-[var(--accent-fill)] text-white shadow-[0_2px_8px_rgba(0,113,236,0.3)]'
                               : done
-                                ? 'bg-teal-700 border-teal-700 text-white'
-                                : 'bg-white dark:bg-pq-dark-surface border-stone-200 dark:border-stone-700 text-stone-600 dark:text-stone-400'
+                                ? 'bg-[var(--accent-tint)] text-[var(--accent-text)]'
+                                : 'bg-[var(--fill-tertiary)] text-[var(--label-2)]'
                           }`}
                         >
-                          {done && !active ? <Check className="w-4 h-4" /> : s.n}
+                          {done && !active ? <Check className="w-3.5 h-3.5" strokeWidth={2.5} /> : s.n}
                         </span>
                         <span
-                          className={`mt-1.5 text-xs font-bold truncate w-full ${
-                            active
-                              ? 'text-teal-700 dark:text-teal-500'
-                              : 'text-stone-600 dark:text-stone-400'
+                          className={`mt-1.5 text-[12.5px] font-semibold truncate w-full ${
+                            active ? 'text-[var(--accent-text)]' : 'text-[var(--label-2)]'
                           }`}
                         >
                           {s.label}
                         </span>
-                        <span className="text-xs text-stone-600 dark:text-stone-400 truncate w-full hidden sm:block mt-0.5">
+                        <span className="text-[11px] text-[var(--label-2)] truncate w-full hidden sm:block mt-0.5">
                           {s.sub}
                         </span>
                       </button>
                     );
                   })}
                 </div>
-                <div className="mt-3 h-1 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
+                <div className="mt-3 h-1 rounded-full bg-[var(--fill-secondary)] overflow-hidden">
                   <div
-                    className="h-full w-full origin-left bg-teal-700 dark:bg-teal-600 rounded-full transition-transform duration-300 motion-reduce:transition-none"
+                    className="h-full w-full origin-left bg-[var(--accent)] rounded-full transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
                     style={{
                       transform: `scaleX(${step === 'info' ? 0.33 : step === 'questions' ? 0.66 : 1})`,
                     }}
@@ -1262,9 +1274,16 @@ export function ExamsPage({
 
               {/* STEP 1: INFO (Details + Schedule Time Selection Tabs) */}
               {step === 'info' && (
-                <div className="space-y-3">
-                  {/* Details vs Schedule Time Selection Tab Switcher */}
-                  <div className="flex gap-1 bg-stone-100 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700 p-1 rounded-lg">
+                <div className="space-y-4">
+                  <div className="apple-segmented grid grid-cols-2">
+                    <span
+                      aria-hidden="true"
+                      className="apple-segmented-thumb"
+                      style={{
+                        width: 'calc((100% - 6px) / 2)',
+                        transform: `translateX(${infoTab === 'schedule' ? 100 : 0}%)`,
+                      }}
+                    />
                     {(
                       [
                         { id: 'details' as const, label: 'Exam Details' },
@@ -1277,34 +1296,27 @@ export function ExamsPage({
                           key={t.id}
                           type="button"
                           onClick={() => setInfoTab(t.id)}
-                          className={`relative flex-1 min-h-9 sm:min-h-8 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 inline-flex items-center justify-center gap-2 ${
+                          className={`relative z-10 min-h-9 px-3 rounded-[9px] text-[13px] font-medium transition-colors cursor-pointer inline-flex items-center justify-center gap-2 ${
                             active
-                              ? 'text-teal-800 dark:text-teal-400'
-                              : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                              ? 'text-[var(--label)]'
+                              : 'text-[var(--label-2)] hover:text-[var(--label)]'
                           }`}
                         >
-                          {active && (
-                            <span
-                              className="absolute inset-0 rounded-md bg-white dark:bg-pq-dark-raised ring-1 ring-stone-200 dark:ring-stone-700"
-                            />
+                          {t.id === 'schedule' && <Calendar className="w-3.5 h-3.5" />}
+                          {t.label}
+                          {t.id === 'schedule' && form.status === 'scheduled' && (
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#007aff]" />
                           )}
-                          <span className="relative z-10 inline-flex items-center gap-2">
-                            {t.id === 'schedule' && <Calendar className="w-3 h-3" />}
-                            {t.label}
-                            {t.id === 'schedule' && form.status === 'scheduled' && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500" />
-                            )}
-                          </span>
                         </button>
                       );
                     })}
                   </div>
 
                   {infoTab === 'details' ? (
-                    <div className="space-y-3">
+                    <div className="space-y-4">
                       <div>
                         <label className={labelReq}>
-                          Exam title <span className="text-red-500">*</span>
+                          Exam title <span className="text-[#ff3b30]">*</span>
                         </label>
                         <input
                           className={inp}
@@ -1366,25 +1378,25 @@ export function ExamsPage({
                                 value: 'published',
                                 label: 'Live',
                                 description: 'Open to students immediately',
-                                dotClassName: 'bg-emerald-500',
+                                dotClassName: 'bg-[#28cd41]',
                               },
                               {
                                 value: 'scheduled',
                                 label: 'Scheduled',
                                 description: 'Opens at your chosen date & time',
-                                dotClassName: 'bg-amber-500',
+                                dotClassName: 'bg-[#007aff]',
                               },
                               {
                                 value: 'draft',
                                 label: 'Draft',
                                 description: 'Not visible to students yet',
-                                dotClassName: 'bg-stone-400',
+                                dotClassName: 'bg-[#ff9500]',
                               },
                               {
                                 value: 'closed',
                                 label: 'Ended',
                                 description: 'Closed to new attempts',
-                                dotClassName: 'bg-stone-400',
+                                dotClassName: 'bg-[#8e8e93]',
                               },
                             ]}
                           />
@@ -1395,17 +1407,17 @@ export function ExamsPage({
                         <button
                           type="button"
                           onClick={() => setInfoTab('schedule')}
-                          className="w-full flex items-center justify-between gap-3 rounded-lg border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/25 px-3.5 py-3 text-left text-[13px] hover:bg-amber-50 dark:hover:bg-amber-950/40 transition-colors cursor-pointer"
+                          className="w-full flex items-center justify-between gap-3 rounded-[14px] bg-[var(--accent-tint)] px-4 py-3 text-left text-[13px] hover:brightness-95 transition-[filter] cursor-pointer"
                         >
-                          <span className="inline-flex items-center gap-2 text-amber-800 dark:text-amber-300 font-medium tabular-nums truncate">
-                            <Calendar className="w-3.5 h-3.5 shrink-0" />
+                          <span className="inline-flex items-center gap-2 text-[var(--accent-text)] font-medium tabular-nums truncate">
+                            <Calendar className="w-4 h-4 shrink-0" />
                             <span className="truncate">
                               Scheduled: {formatScheduleCompact(form.starts_at)}
                               {form.ends_at ? ` – ${formatScheduleCompact(form.ends_at)}` : ''}
                             </span>
                           </span>
-                          <span className="text-[13px] font-medium text-teal-700 dark:text-teal-500 shrink-0">
-                            Edit time
+                          <span className="text-[12.5px] font-semibold text-[var(--accent-text)] shrink-0">
+                            Edit
                           </span>
                         </button>
                       )}
@@ -1413,21 +1425,21 @@ export function ExamsPage({
                       {/* Delivery Mode Selector */}
                       <div>
                         <label className={labelReq}>Student delivery channel</label>
-                        <div className="grid grid-cols-2 gap-2">
+                        <div className="grid grid-cols-2 gap-2.5">
                           <button
                             type="button"
                             onClick={() => setForm({ ...form, delivery_mode: 'telegram' })}
-                            className={`rounded-xl border p-4 text-left transition-colors cursor-pointer ${
+                            className={`rounded-[14px] p-3.5 text-left transition-all cursor-pointer ${
                               form.delivery_mode === 'telegram'
-                                ? 'border-teal-700 dark:border-teal-600 bg-teal-50/60 dark:bg-teal-950/35'
-                                : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-input hover:bg-stone-50 dark:hover:bg-stone-800/70'
+                                ? 'bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]'
+                                : 'bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] hover:bg-[var(--fill-secondary)]'
                             }`}
                           >
-                            <div className="flex items-center gap-2 text-sm font-medium text-stone-900 dark:text-stone-100">
-                              <Send className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500" />{' '}
+                            <div className="flex items-center gap-2 text-[14px] font-semibold text-[var(--label)]">
+                              <Send className="w-4 h-4 text-[var(--accent-text)]" />
                               Telegram Mini App
                             </div>
-                            <p className="text-[13px] text-stone-600 dark:text-stone-400 mt-1">
+                            <p className="text-[12px] text-[var(--label-2)] mt-1">
                               Opens inside @{botUsername}
                             </p>
                           </button>
@@ -1435,24 +1447,24 @@ export function ExamsPage({
                           <button
                             type="button"
                             onClick={() => setForm({ ...form, delivery_mode: 'website' })}
-                            className={`rounded-xl border p-4 text-left transition-colors cursor-pointer ${
+                            className={`rounded-[14px] p-3.5 text-left transition-all cursor-pointer ${
                               form.delivery_mode === 'website'
-                                ? 'border-teal-700 dark:border-teal-600 bg-teal-50/60 dark:bg-teal-950/35'
-                                : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-input hover:bg-stone-50 dark:hover:bg-stone-800/70'
+                                ? 'bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]'
+                                : 'bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] hover:bg-[var(--fill-secondary)]'
                             }`}
                           >
-                            <div className="flex items-center gap-2 text-sm font-medium text-stone-900 dark:text-stone-100">
-                              <Globe className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500" />{' '}
+                            <div className="flex items-center gap-2 text-[14px] font-semibold text-[var(--label)]">
+                              <Globe className="w-4 h-4 text-[#1d8338] dark:text-[#30d158]" />
                               Website Link
                             </div>
-                            <p className="text-[13px] text-stone-600 dark:text-stone-400 mt-1">
+                            <p className="text-[12px] text-[var(--label-2)] mt-1">
                               Open in any browser
                             </p>
                           </button>
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2">
+                      <div className="grid grid-cols-3 gap-2.5">
                         <div>
                           <label className={labelReq}>Duration (min)</label>
                           <NumberField
@@ -1478,7 +1490,7 @@ export function ExamsPage({
                           />
                         </div>
                         <div>
-                          <label className={labelReq}>- Negative</label>
+                          <label className={labelReq}>− Negative</label>
                           <NumberField
                             ariaLabel="Negative marks"
                             value={form.negative_marks}
@@ -1491,46 +1503,52 @@ export function ExamsPage({
                         </div>
                       </div>
 
-                      {/* Toggles */}
-                      <div className="space-y-2">
+                      {/* Grouped iOS Toggles */}
+                      <div className="rounded-[16px] border border-[var(--separator)] bg-[var(--bg-grouped)]/70 dark:bg-[#2c2c2e]/60 divide-y divide-[var(--separator)] overflow-hidden">
                         <BouncySwitch
-                          className="rounded-lg border border-stone-200 dark:border-stone-800 px-3.5 py-2.5 hover:bg-stone-50 dark:hover:bg-stone-800/50"
+                          className="px-4 py-3"
                           label="Show solutions after submission"
                           checked={form.show_solutions_after}
                           onChange={(checked) => setForm({ ...form, show_solutions_after: checked })}
                         />
                         <BouncySwitch
-                          className="rounded-lg border border-stone-200 dark:border-stone-800 px-3.5 py-2.5 hover:bg-stone-50 dark:hover:bg-stone-800/50"
+                          className="px-4 py-3"
                           label="Allow multiple attempts"
                           checked={form.allow_multiple_attempts}
-                          onChange={(checked) => setForm({ ...form, allow_multiple_attempts: checked })}
+                          onChange={(checked) =>
+                            setForm({ ...form, allow_multiple_attempts: checked })
+                          }
                         />
                         <BouncySwitch
-                          className="rounded-lg border border-stone-200 dark:border-stone-800 px-3.5 py-2.5 hover:bg-stone-50 dark:hover:bg-stone-800/50"
+                          className="px-4 py-3"
                           label="Allow practice after exam closes (unranked)"
                           checked={form.allow_practice_after_close}
-                          onChange={(checked) => setForm({ ...form, allow_practice_after_close: checked })}
+                          onChange={(checked) =>
+                            setForm({ ...form, allow_practice_after_close: checked })
+                          }
                         />
                         {form.delivery_mode === 'telegram' ? (
                           <BouncySwitch
-                            className="rounded-lg border border-stone-200 dark:border-stone-800 px-3.5 py-2.5 hover:bg-stone-50 dark:hover:bg-stone-800/50"
+                            className="px-4 py-3"
                             label={<>Send Telegram score receipt via @{botUsername}</>}
                             checked={form.send_tg_receipt}
                             onChange={(checked) => setForm({ ...form, send_tg_receipt: checked })}
                           />
                         ) : (
                           <BouncySwitch
-                            className="rounded-lg border border-stone-200 dark:border-stone-800 px-3.5 py-2.5 hover:bg-stone-50 dark:hover:bg-stone-800/50"
+                            className="px-4 py-3"
                             label="Require student Roll Number on website entry"
                             checked={form.require_roll_in_web}
-                            onChange={(checked) => setForm({ ...form, require_roll_in_web: checked })}
+                            onChange={(checked) =>
+                              setForm({ ...form, require_roll_in_web: checked })
+                            }
                           />
                         )}
                       </div>
                     </div>
                   ) : (
                     /* SCHEDULE TIME SELECTION TAB */
-                    <div className="space-y-3">
+                    <div className="space-y-4">
                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                         {(
                           [
@@ -1538,25 +1556,25 @@ export function ExamsPage({
                               id: 'published' as const,
                               label: 'Live now',
                               sub: 'Open immediately',
-                              dot: 'bg-emerald-500',
+                              dot: 'bg-[#28cd41]',
                             },
                             {
                               id: 'scheduled' as const,
                               label: 'Schedule',
                               sub: 'Pick start time',
-                              dot: 'bg-amber-500',
+                              dot: 'bg-[#007aff]',
                             },
                             {
                               id: 'draft' as const,
                               label: 'Draft',
                               sub: 'Not visible yet',
-                              dot: 'bg-stone-400',
+                              dot: 'bg-[#ff9500]',
                             },
                             {
                               id: 'closed' as const,
                               label: 'Ended',
                               sub: 'Close access',
-                              dot: 'bg-stone-400',
+                              dot: 'bg-[#8e8e93]',
                             },
                           ] as const
                         ).map((opt) => {
@@ -1588,17 +1606,17 @@ export function ExamsPage({
                                   }));
                                 }
                               }}
-                              className={`rounded-xl border p-4 text-left transition-colors cursor-pointer ${
+                              className={`rounded-[14px] p-3 text-left transition-all cursor-pointer ${
                                 active
-                                  ? 'border-teal-700 dark:border-teal-600 bg-teal-50/60 dark:bg-teal-950/35'
-                                  : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-input hover:bg-stone-50 dark:hover:bg-stone-800/70'
+                                  ? 'bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]'
+                                  : 'bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] hover:bg-[var(--fill-secondary)]'
                               }`}
                             >
-                              <div className="flex items-center gap-2 text-sm font-medium text-stone-900 dark:text-stone-100">
+                              <div className="flex items-center gap-2 text-[13.5px] font-semibold text-[var(--label)]">
                                 <span className={`w-2 h-2 rounded-full shrink-0 ${opt.dot}`} />
                                 {opt.label}
                               </div>
-                              <div className="text-[13px] text-stone-600 dark:text-stone-400 mt-1">
+                              <div className="text-[12px] text-[var(--label-2)] mt-0.5">
                                 {opt.sub}
                               </div>
                             </button>
@@ -1620,23 +1638,23 @@ export function ExamsPage({
                           }
                         />
                       ) : (
-                        <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-pq-dark-input p-5 text-center space-y-3">
-                          <div className="mx-auto w-10 h-10 rounded-lg bg-white dark:bg-pq-dark-panel border border-stone-200 dark:border-stone-700 flex items-center justify-center text-stone-500 dark:text-stone-400">
+                        <div className="rounded-[16px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-6 text-center space-y-3">
+                          <div className="mx-auto w-11 h-11 rounded-[14px] bg-[var(--bg-cell)] shadow-[var(--shadow-card)] flex items-center justify-center text-[var(--accent-text)]">
                             <Clock className="w-5 h-5" />
                           </div>
-                          <div className="text-sm font-medium text-stone-800 dark:text-stone-200">
+                          <div className="text-[14.5px] font-semibold text-[var(--label)]">
                             {form.status === 'published'
-                              ? 'This exam will be Live immediately after saving'
+                              ? 'This exam will go Live immediately after saving'
                               : form.status === 'draft'
-                                ? 'This exam will be saved as a Draft (not visible to students)'
-                                : 'This exam is marked as Ended (closed to students)'}
+                                ? 'This exam will be saved as a Draft'
+                                : 'This exam is marked as Ended'}
                           </div>
-                          <p className="text-[13px] text-stone-600 dark:text-stone-400 max-w-sm mx-auto">
-                            Use Schedule to set start and close times.
+                          <p className="text-[13px] text-[var(--label-2)] max-w-sm mx-auto">
+                            Choose Schedule to set automatic open and close windows.
                           </p>
                           <button
                             type="button"
-                            className={btnS + ' text-[13px]'}
+                            className={btnS}
                             onClick={() =>
                               setForm((prev) => ({
                                 ...prev,
@@ -1645,7 +1663,7 @@ export function ExamsPage({
                               }))
                             }
                           >
-                            <Calendar className="w-3.5 h-3.5 text-amber-600 dark:text-amber-400" />
+                            <Calendar className="w-3.5 h-3.5 text-[var(--accent-text)]" />
                             Schedule exam time
                           </button>
                         </div>
@@ -1665,22 +1683,24 @@ export function ExamsPage({
 
               {/* STEP 2: QUESTIONS */}
               {step === 'questions' && (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {editingHasSubmissions && (
-                    <div className="rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/70 dark:bg-amber-950/30 px-4 py-3 text-[13px] leading-5 text-amber-900 dark:text-amber-300">
+                    <div className="rounded-[14px] border border-[#ff9500]/30 bg-[#ff9500]/10 px-4 py-3 text-[13px] leading-5 text-[#b25000] dark:text-[#ff9f0a]">
                       Questions are locked because students have already attempted this exam. You can still update exam title, batch, status, or schedule.
                     </div>
                   )}
-                  {/* 4-tab mode bar with spring indicator */}
-                  <div className="flex gap-1 bg-stone-100 dark:bg-stone-800/80 border border-stone-200 dark:border-stone-700 p-1 rounded-lg">
-                    {(
-                      [
-                        { id: 'list', label: `List (${qs.length})` },
-                        { id: 'ocr', label: 'Photo OCR' },
-                        { id: 'manual', label: 'Manual' },
-                        { id: 'json', label: 'JSON' },
-                      ] as const
-                    ).map((m) => {
+
+                  {/* 4-tab Apple Segmented Mode Bar */}
+                  <div className="apple-segmented grid grid-cols-4">
+                    <span
+                      aria-hidden="true"
+                      className="apple-segmented-thumb"
+                      style={{
+                        width: 'calc((100% - 6px) / 4)',
+                        transform: `translateX(${qModeTabs.findIndex((m) => m.id === qMode) * 100}%)`,
+                      }}
+                    />
+                    {qModeTabs.map((m) => {
                       const active = qMode === m.id;
                       return (
                         <button
@@ -1690,18 +1710,11 @@ export function ExamsPage({
                             setQMode(m.id);
                             if (m.id === 'manual' && !editQ) setEditQ(emptyQuestion());
                           }}
-                          className={`relative flex-1 min-h-9 sm:min-h-8 px-3 rounded-md text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 whitespace-nowrap ${
-                            active
-                              ? 'text-teal-800 dark:text-teal-400'
-                              : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                          className={`relative z-10 min-h-9 px-2 rounded-[9px] text-[12.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                            active ? 'text-[var(--label)]' : 'text-[var(--label-2)] hover:text-[var(--label)]'
                           }`}
                         >
-                          {active && (
-                            <span
-                              className="absolute inset-0 rounded-md bg-white dark:bg-pq-dark-raised ring-1 ring-stone-200 dark:ring-stone-700"
-                            />
-                          )}
-                          <span className="relative z-10">{m.label}</span>
+                          {m.label}
                         </button>
                       );
                     })}
@@ -1710,23 +1723,23 @@ export function ExamsPage({
                   {/* LIST MODE */}
                   {qMode === 'list' && (
                     <>
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium text-stone-800 dark:text-stone-200 inline-flex items-center gap-2 tabular-nums">
-                          <FileText className="w-4 h-4 text-stone-500 dark:text-stone-400" />
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="text-[14px] font-semibold text-[var(--label)] inline-flex items-center gap-2 tabular-nums">
+                          <FileText className="w-4 h-4 text-[var(--label-2)]" />
                           {qs.length} question{qs.length === 1 ? '' : 's'}
                         </span>
                         <div className="flex gap-2">
                           <button
                             type="button"
-                            className={btnS + ' text-[13px]'}
+                            className={btnS}
                             onClick={() => setQMode('ocr')}
                           >
-                            <AnimatedScanIcon className="w-4 h-4 text-teal-700 dark:text-teal-500" />{' '}
+                            <AnimatedScanIcon className="w-4 h-4 text-[var(--accent-text)]" />
                             Scan Photo
                           </button>
                           <button
                             type="button"
-                            className={btnS + ' text-[13px]'}
+                            className={btnS}
                             onClick={openManualAdd}
                           >
                             <Plus className="w-3.5 h-3.5" /> Add
@@ -1735,31 +1748,31 @@ export function ExamsPage({
                       </div>
 
                       {qs.length === 0 ? (
-                        <p className="text-[13px] text-stone-600 dark:text-stone-400 text-center py-8">
-                          No questions yet. Use{' '}
-                          <strong className="text-stone-800 dark:text-stone-200">Photo OCR</strong>,{' '}
-                          <strong className="text-stone-800 dark:text-stone-200">Manual</strong>, or{' '}
-                          <strong className="text-stone-800 dark:text-stone-200">JSON</strong>.
+                        <p className="text-[13.5px] text-[var(--label-2)] text-center py-8">
+                          No questions yet. Use <strong className="text-[var(--label)]">Photo OCR</strong>,{' '}
+                          <strong className="text-[var(--label)]">Manual</strong>, or{' '}
+                          <strong className="text-[var(--label)]">JSON</strong>.
                         </p>
                       ) : (
                         <div className="space-y-3 max-h-[42vh] overflow-y-auto pr-0.5">
                           {qs.map((q, i) => (
                             <div
                               key={q.id}
-                              className="border border-stone-200 dark:border-stone-800 rounded-xl p-4 hover:border-stone-300 dark:hover:border-stone-700 transition-colors"
+                              className="rounded-[16px] border border-[var(--separator)] bg-[var(--bg-grouped)]/60 dark:bg-[#2c2c2e]/50 p-4 transition-colors"
                             >
-                              <div className="text-[13px] text-stone-600 dark:text-stone-400 font-medium mb-2 flex flex-wrap items-center gap-2">
-                                <span>Q{i + 1}</span>
+                              <div className="text-[12.5px] text-[var(--label-2)] font-medium mb-2 flex flex-wrap items-center gap-2">
+                                <span className="font-semibold text-[var(--label)]">Q{i + 1}</span>
                                 {q.correct_option ? (
-                                  <span>· Ans {q.correct_option}</span>
+                                  <span className="text-[#1d8338] dark:text-[#30d158]">
+                                    · Answer {q.correct_option}
+                                  </span>
                                 ) : (
-                                  <span className="text-amber-700 dark:text-amber-400">
+                                  <span className="text-[#b25000] dark:text-[#ff9f0a]">
                                     · Select correct answer
                                   </span>
                                 )}
-                                {publishBlocker(q) &&
-                                q.correct_option ? (
-                                  <span className="text-amber-700 dark:text-amber-400">
+                                {publishBlocker(q) && q.correct_option ? (
+                                  <span className="text-[#b25000] dark:text-[#ff9f0a]">
                                     · Incomplete: {publishBlocker(q)}
                                   </span>
                                 ) : null}
@@ -1771,35 +1784,35 @@ export function ExamsPage({
                                   <span>· Option Diagrams</span>
                                 ) : null}
                               </div>
-                              <div className="flex gap-2 items-start">
+                              <div className="flex gap-2.5 items-start">
                                 {q.question_diagram_url ? (
                                   <img
                                     src={resolveMediaUrl(q.question_diagram_url)}
                                     alt={`Q${i + 1} diagram`}
-                                    className="w-16 h-16 object-contain rounded-md border border-stone-200 dark:border-stone-700 bg-white shrink-0"
+                                    className="w-16 h-16 object-contain rounded-[10px] border border-[var(--separator)] bg-white shrink-0"
                                   />
                                 ) : null}
                                 <MathText
                                   text={q.question_text}
-                                  className="text-sm text-stone-900 dark:text-stone-100 leading-6 line-clamp-3 min-w-0 flex-1"
+                                  className="text-[14px] text-[var(--label)] leading-6 line-clamp-3 min-w-0 flex-1"
                                 />
                               </div>
-                              <div className="flex gap-2 mt-2">
+                              <div className="flex gap-2 mt-3">
                                 <button
                                   type="button"
-                                  className={btnS + ' text-[13px]'}
+                                  className={btnS}
                                   onClick={() => openManualEdit(q)}
                                 >
-                                  <Edit3 className="w-4 h-4" /> Edit
+                                  <Edit3 className="w-3.5 h-3.5" /> Edit
                                 </button>
                                 <button
                                   type="button"
-                                  className={btnD + ' text-[13px]'}
+                                  className={btnD}
                                   onClick={() =>
                                     setQs((prev) => prev.filter((x) => x.id !== q.id))
                                   }
                                 >
-                                  <Trash2 className="w-4 h-4" /> Remove
+                                  <Trash2 className="w-3.5 h-3.5" /> Remove
                                 </button>
                               </div>
                             </div>
@@ -1807,7 +1820,7 @@ export function ExamsPage({
                         </div>
                       )}
 
-                      <div className="flex gap-3 pt-1">
+                      <div className="flex gap-2.5 pt-1">
                         <button
                           type="button"
                           className={btnS + ' flex-1'}
@@ -1826,9 +1839,9 @@ export function ExamsPage({
                     </>
                   )}
 
-                  {/* PHOTO OCR MODE — supports Images + PDFs, Drag & Drop, and Ctrl+V Paste */}
+                  {/* PHOTO OCR MODE */}
                   {qMode === 'ocr' && (
-                    <div className="space-y-3">
+                    <div className="space-y-3.5">
                       <div
                         onDragOver={(e) => {
                           e.preventDefault();
@@ -1842,39 +1855,39 @@ export function ExamsPage({
                             void handleOcrFiles(e.dataTransfer.files);
                           }
                         }}
-                        className={`rounded-xl border border-dashed p-5 text-center transition-colors ${
+                        className={`rounded-[18px] border border-dashed p-6 text-center transition-colors ${
                           dragOverOcr
-                            ? 'border-teal-600 bg-teal-50/70 dark:bg-teal-950/35'
-                            : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-input'
+                            ? 'border-[var(--accent)] bg-[var(--accent-tint)]'
+                            : 'border-[var(--separator)] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e]'
                         }`}
                       >
-                        <div className="mx-auto w-10 h-10 rounded-lg bg-white dark:bg-stone-800/90 border border-stone-200 dark:border-stone-700 flex items-center justify-center text-teal-700 dark:text-teal-500 mb-3">
+                        <div className="mx-auto w-11 h-11 rounded-[14px] bg-[var(--bg-cell)] shadow-[var(--shadow-card)] flex items-center justify-center text-[var(--accent-text)] mb-3">
                           <AnimatedScanIcon scanning={ocrBusy} className="w-5 h-5" />
                         </div>
                         {ocrBusy ? (
                           <div className="space-y-2">
-                            <p className="text-[13px] font-medium text-stone-800 dark:text-stone-200 tabular-nums">
+                            <p className="text-[13.5px] font-semibold text-[var(--label)] tabular-nums">
                               Scanning exam pages ({ocrDoneCount}/{ocrQueue.length})…
                             </p>
-                            <div className="h-1.5 w-full max-w-[220px] mx-auto rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
+                            <div className="h-1.5 w-full max-w-[220px] mx-auto rounded-full bg-[var(--fill-secondary)] overflow-hidden">
                               <div
-                                className="h-full w-full origin-left rounded-full bg-teal-700 dark:bg-teal-600 transition-transform duration-300 motion-reduce:transition-none"
+                                className="h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-300 motion-reduce:transition-none"
                                 style={{
                                   transform: `scaleX(${ocrQueue.length ? Math.max(0.15, ocrDoneCount / ocrQueue.length) : 0.3})`,
                                 }}
                               />
                             </div>
-                            <p className="text-[13px] leading-5 text-stone-600 dark:text-stone-400">
-                              Reading questions, options and answers…
+                            <p className="text-[12.5px] text-[var(--label-2)]">
+                              Extracting questions, math formulas, and diagrams…
                             </p>
                           </div>
                         ) : (
                           <>
-                            <p className="text-sm font-medium text-stone-800 dark:text-stone-200">
+                            <p className="text-[14.5px] font-semibold text-[var(--label)]">
                               Drop photos or PDFs here, or paste screenshot (Ctrl+V)
                             </p>
-                            <p className="text-[13px] text-stone-600 dark:text-stone-400 mt-1">
-                              PNG, JPG, WebP or PDF. Math and diagrams are extracted.
+                            <p className="text-[12.5px] text-[var(--label-2)] mt-1">
+                              PNG, JPG, WebP, or PDF. Math and diagrams are extracted automatically.
                             </p>
                           </>
                         )}
@@ -1885,28 +1898,28 @@ export function ExamsPage({
                           {ocrQueue.map((item) => (
                             <li
                               key={item.id}
-                              className="flex items-center gap-3 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-input px-3.5 py-2.5 text-[13px]"
+                              className="flex items-center gap-3 rounded-[14px] border border-[var(--separator)] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] px-3.5 py-2.5 text-[13px]"
                             >
-                              <span className="truncate flex-1 font-medium text-stone-700 dark:text-stone-200">
+                              <span className="truncate flex-1 font-medium text-[var(--label)]">
                                 {item.name}
                               </span>
                               {item.status === 'pending' && (
-                                <span className="text-stone-600 dark:text-stone-400">Queued</span>
+                                <span className="text-[var(--label-2)]">Queued</span>
                               )}
                               {item.status === 'running' && (
-                                <span className="text-teal-700 dark:text-teal-500 font-medium">
+                                <span className="text-[var(--accent-text)] font-medium">
                                   Scanning…
                                 </span>
                               )}
                               {item.status === 'done' && (
                                 <div className="flex items-center gap-2 shrink-0">
-                                  <span className="text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
-                                    {item.extracted?.length ?? 0} questions
+                                  <span className="text-[#1d8338] dark:text-[#30d158] font-semibold tabular-nums">
+                                    {item.extracted?.length ?? 0} Qs
                                   </span>
                                   {item.extracted && item.extracted.length > 0 && (
                                     <>
                                       {item.added ? (
-                                        <span className="px-2 py-1 rounded-md bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400 font-medium text-[11px]">
+                                        <span className="px-2 py-0.5 rounded-full bg-[var(--fill-secondary)] text-[var(--label-2)] font-medium text-[11px]">
                                           Added
                                         </span>
                                       ) : (
@@ -1914,7 +1927,7 @@ export function ExamsPage({
                                           <button
                                             type="button"
                                             onClick={() => addOcrDirectly(item)}
-                                            className="px-2.5 min-h-8 rounded-lg bg-emerald-600 text-white font-medium text-[13px] hover:bg-emerald-700 cursor-pointer"
+                                            className="px-3 min-h-8 rounded-full bg-[#28cd41] text-white font-medium text-[12.5px] hover:brightness-95 cursor-pointer"
                                           >
                                             Add all
                                           </button>
@@ -1922,7 +1935,7 @@ export function ExamsPage({
                                             <button
                                               type="button"
                                               onClick={() => setWorkbenchItem(item)}
-                                              className="px-2.5 min-h-8 rounded-lg bg-teal-700 text-white font-medium text-[13px] hover:bg-teal-800 cursor-pointer"
+                                              className="px-3 min-h-8 rounded-full bg-[var(--accent-fill)] text-white font-medium text-[12.5px] hover:brightness-105 cursor-pointer"
                                             >
                                               Review &amp; Crop
                                             </button>
@@ -1934,13 +1947,13 @@ export function ExamsPage({
                                 </div>
                               )}
                               {item.status === 'error' && (
-                                <div className="flex items-center gap-2 text-red-600 dark:text-red-400 font-medium shrink-0">
+                                <div className="flex items-center gap-2 text-[#d70015] dark:text-[#ff453a] font-medium shrink-0">
                                   <span title={item.error} className="truncate max-w-[120px]">
                                     Failed
                                   </span>
                                   <button
                                     type="button"
-                                    className="underline text-teal-700 dark:text-teal-500 cursor-pointer"
+                                    className="underline text-[var(--accent-text)] cursor-pointer"
                                     onClick={() => void processOcrItem(item, ocrGenerationRef.current)}
                                   >
                                     Retry
@@ -1979,13 +1992,13 @@ export function ExamsPage({
 
                   {/* MANUAL MODE */}
                   {qMode === 'manual' && editQ && (
-                    <div className="space-y-3">
+                    <div className="space-y-4">
                       <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-[13px] font-medium text-stone-700 dark:text-stone-300">
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span className="text-[13px] font-medium text-[var(--label)]">
                             Question (supports $LaTeX$)
                           </span>
-                          <label className="inline-flex items-center gap-1.5 text-[13px] font-medium text-teal-700 dark:text-teal-500 hover:underline cursor-pointer">
+                          <label className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--accent-text)] hover:underline cursor-pointer">
                             <ImageIcon className="w-4 h-4" />
                             {uploadingImg
                               ? 'Uploading…'
@@ -2008,7 +2021,7 @@ export function ExamsPage({
                         </div>
 
                         {editQ.question_diagram_url && (
-                          <div className="mb-2 relative rounded-lg border border-stone-200 dark:border-stone-700 bg-white p-2 flex items-center justify-center">
+                          <div className="mb-2.5 relative rounded-[12px] border border-[var(--separator)] bg-white p-2 flex items-center justify-center">
                             <img
                               src={resolveMediaUrl(editQ.question_diagram_url)}
                               alt="Question diagram"
@@ -2017,16 +2030,16 @@ export function ExamsPage({
                             <button
                               type="button"
                               onClick={() => setEditQ({ ...editQ, question_diagram_url: null })}
-                              className="absolute top-1.5 right-1.5 w-7 h-7 rounded-lg bg-white border border-stone-200 flex items-center justify-center text-red-600 cursor-pointer"
+                              className="absolute top-1.5 right-1.5 w-7 h-7 rounded-full bg-white border border-black/10 flex items-center justify-center text-[#ff3b30] cursor-pointer"
                               aria-label="Remove diagram"
                             >
-                              <X className="w-3 h-3" />
+                              <X className="w-3.5 h-3.5" />
                             </button>
                           </div>
                         )}
 
                         <textarea
-                          className={inp + ' min-h-[72px] leading-6'}
+                          className={inp + ' min-h-[76px] leading-6'}
                           value={editQ.question_text}
                           placeholder="Type question stem… use $...$ for math"
                           onChange={(e) =>
@@ -2034,22 +2047,20 @@ export function ExamsPage({
                           }
                         />
                         {editQ.question_text.includes('$') && (
-                          <div className="mt-2 rounded-lg bg-stone-50 dark:bg-pq-dark-input border border-stone-200 dark:border-stone-800 px-3.5 py-2.5">
+                          <div className="mt-2 rounded-[12px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] border border-[var(--separator)] px-3.5 py-2.5">
                             <MathText
                               text={editQ.question_text}
-                              className="text-sm text-stone-900 dark:text-stone-100"
+                              className="text-[14px] text-[var(--label)]"
                             />
                           </div>
                         )}
                       </div>
 
                       <div>
-                        <div className="flex items-center justify-between mb-1">
-                          <span className="text-[13px] font-medium text-stone-700 dark:text-stone-300">
-                            Options
-                          </span>
-                          <span className="text-[13px] text-stone-600 dark:text-stone-400">
-                            Tap a row to select the correct answer
+                        <div className="flex items-center justify-between mb-1.5">
+                          <span className="text-[13px] font-medium text-[var(--label)]">Options</span>
+                          <span className="text-[12px] text-[var(--label-2)]">
+                            Tap letter to set correct answer
                           </span>
                         </div>
                         <div className="space-y-2">
@@ -2069,28 +2080,28 @@ export function ExamsPage({
                             return (
                               <div
                                 key={L}
-                                className={`w-full rounded-xl border px-3.5 py-2.5 transition-colors space-y-2 ${
+                                className={`w-full rounded-[14px] border px-3.5 py-2.5 transition-all space-y-2 ${
                                   selected
-                                    ? 'border-emerald-500 dark:border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/35'
-                                    : 'border-stone-200 dark:border-stone-700/90 bg-white dark:bg-pq-dark-input'
+                                    ? 'border-[#28cd41] bg-[#28cd41]/10'
+                                    : 'border-[var(--separator)] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e]'
                                 }`}
                               >
-                                <div className="flex items-center gap-2">
+                                <div className="flex items-center gap-2.5">
                                   <button
                                     type="button"
                                     onClick={() => setEditQ({ ...editQ, correct_option: L })}
                                     aria-label={`Mark option ${L} as correct`}
                                     aria-pressed={selected}
-                                    className={`shrink-0 w-7 h-7 rounded-md text-[13px] font-medium flex items-center justify-center cursor-pointer ${
+                                    className={`shrink-0 w-7 h-7 rounded-full text-[13px] font-semibold flex items-center justify-center cursor-pointer transition-colors ${
                                       selected
-                                        ? 'bg-emerald-600 text-white'
-                                        : 'bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-400 hover:bg-stone-200 dark:hover:bg-stone-700'
+                                        ? 'bg-[#28cd41] text-white'
+                                        : 'bg-[var(--bg-cell)] text-[var(--label-2)] hover:text-[var(--label)]'
                                     }`}
                                   >
                                     {L}
                                   </button>
                                   <input
-                                    className="flex-1 min-w-0 bg-transparent border-0 outline-none text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500"
+                                    className="flex-1 min-w-0 bg-transparent border-0 outline-none text-[14px] text-[var(--label)] placeholder:text-[var(--label-3)]"
                                     value={editQ[field]}
                                     placeholder={`Option ${L}`}
                                     onChange={(e) =>
@@ -2098,12 +2109,18 @@ export function ExamsPage({
                                     }
                                   />
                                   <label
-                                    title={optionDiagramUrl ? `Replace Option ${L} diagram` : `Attach Option ${L} diagram`}
-                                    className="shrink-0 w-8 h-8 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control hover:bg-stone-50 dark:hover:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-400 cursor-pointer"
+                                    title={
+                                      optionDiagramUrl
+                                        ? `Replace Option ${L} diagram`
+                                        : `Attach Option ${L} diagram`
+                                    }
+                                    className="shrink-0 w-8 h-8 rounded-full bg-[var(--bg-cell)] hover:bg-[var(--fill-secondary)] flex items-center justify-center text-[var(--label-2)] cursor-pointer transition-colors"
                                   >
                                     <ImageIcon className="w-3.5 h-3.5" />
                                     <span className="sr-only">
-                                      {optionDiagramUrl ? `Replace Option ${L} diagram` : `Attach Option ${L} diagram`}
+                                      {optionDiagramUrl
+                                        ? `Replace Option ${L} diagram`
+                                        : `Attach Option ${L} diagram`}
                                     </span>
                                     <input
                                       type="file"
@@ -2117,23 +2134,9 @@ export function ExamsPage({
                                       }}
                                     />
                                   </label>
-                                  <button
-                                    type="button"
-                                    onClick={() => setEditQ({ ...editQ, correct_option: L })}
-                                    aria-label={`Select option ${L} as correct`}
-                                    className={`shrink-0 w-4 h-4 rounded-full border-2 flex items-center justify-center cursor-pointer ${
-                                      selected
-                                        ? 'border-emerald-600 dark:border-emerald-500'
-                                        : 'border-stone-300 dark:border-stone-600'
-                                    }`}
-                                  >
-                                    {selected ? (
-                                      <span className="w-2 h-2 rounded-full bg-emerald-600 dark:bg-emerald-500" />
-                                    ) : null}
-                                  </button>
                                 </div>
                                 {optionDiagramUrl && (
-                                  <div className="relative rounded-md border border-stone-200 dark:border-stone-700 bg-white p-1.5 flex items-center justify-center">
+                                  <div className="relative rounded-[10px] border border-[var(--separator)] bg-white p-1.5 flex items-center justify-center">
                                     <img
                                       src={resolveMediaUrl(optionDiagramUrl)}
                                       alt={`Option ${L} diagram`}
@@ -2142,7 +2145,7 @@ export function ExamsPage({
                                     <button
                                       type="button"
                                       onClick={() => setEditQ({ ...editQ, [diagramField]: null })}
-                                      className="absolute top-1 right-1 w-6 h-6 rounded-md bg-white border border-stone-200 flex items-center justify-center text-red-600 cursor-pointer"
+                                      className="absolute top-1 right-1 w-6 h-6 rounded-full bg-white border border-black/10 flex items-center justify-center text-[#ff3b30] cursor-pointer"
                                       aria-label={`Remove Option ${L} diagram`}
                                     >
                                       <X className="w-3 h-3" />
@@ -2158,7 +2161,7 @@ export function ExamsPage({
                       <div>
                         <label className={labelReq}>Explanation (optional)</label>
                         <textarea
-                          className={inp + ' min-h-[56px]'}
+                          className={inp + ' min-h-[60px]'}
                           value={editQ.explanation || ''}
                           placeholder="Step-by-step solution shown after submission"
                           onChange={(e) =>
@@ -2167,7 +2170,7 @@ export function ExamsPage({
                         />
                       </div>
 
-                      <div className="flex gap-3 pt-1">
+                      <div className="flex gap-2.5 pt-1">
                         <button
                           type="button"
                           className={btnS + ' flex-1'}
@@ -2191,21 +2194,20 @@ export function ExamsPage({
 
                   {/* JSON MODE */}
                   {qMode === 'json' && (
-                    <div className="space-y-3">
-                      <p className="text-[13px] leading-5 text-stone-600 dark:text-stone-400">
-                        Paste a JSON array with <code className="font-mono">question_text</code>,{' '}
-                        <code className="font-mono">option_a..d</code> (or{' '}
-                        <code className="font-mono">options[]</code>), and{' '}
-                        <code className="font-mono">correct_option</code> (A–D, or 0–3;
-                        1–4 is also detected).
+                    <div className="space-y-3.5">
+                      <p className="text-[13px] leading-5 text-[var(--label-2)]">
+                        Paste a JSON array with <code className="font-mono text-[var(--label)]">question_text</code>,{' '}
+                        <code className="font-mono text-[var(--label)]">option_a..d</code> (or{' '}
+                        <code className="font-mono text-[var(--label)]">options[]</code>), and{' '}
+                        <code className="font-mono text-[var(--label)]">correct_option</code> (A–D, or 0–3; 1–4 is also detected).
                       </p>
                       <textarea
-                        className={inp + ' min-h-[160px] font-mono text-[13px] leading-5'}
+                        className={inp + ' min-h-[168px] font-mono text-[13px] leading-5'}
                         value={jsonText}
                         onChange={(e) => setJsonText(e.target.value)}
                         placeholder='[{"question_text":"Find $2+2$","option_a":"3","option_b":"4","option_c":"5","option_d":"6","correct_option":"B"}]'
                       />
-                      <div className="flex gap-3">
+                      <div className="flex gap-2.5">
                         <button
                           type="button"
                           className={btnS + ' flex-1'}
@@ -2228,34 +2230,39 @@ export function ExamsPage({
 
               {/* STEP 3: REVIEW */}
               {step === 'review' && (
-                <div className="space-y-3">
-                  <div className={card + ' p-3.5 space-y-1.5 text-[13px]'}>
-                    <div className="font-semibold tracking-tight text-[15px] text-stone-900 dark:text-stone-100">
+                <div className="space-y-4">
+                  <div className="rounded-[16px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-4 space-y-2 text-[13px]">
+                    <div className="font-semibold tracking-[-0.015em] text-[16px] text-[var(--label)]">
                       {form.title || '(Untitled)'}
                     </div>
-                    <div className="text-stone-600 dark:text-stone-400 tabular-nums">
+                    <div className="text-[var(--label-2)] tabular-nums">
                       {form.delivery_mode === 'telegram' ? 'Telegram Mini App' : 'Website Link'} ·{' '}
                       {form.duration_minutes} min · Marks +{form.positive_marks} / −{form.negative_marks}
                     </div>
-                    <div className="pt-1.5 flex flex-wrap items-center gap-2.5 text-stone-700 dark:text-stone-300 tabular-nums">
-                      <Badge s={resolveEffectiveStatus({ ...form, created_at: form.starts_at ?? Date.now() })} />
-                      <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
-                      <span className="font-medium text-sm">
+                    <div className="pt-1 flex flex-wrap items-center gap-2.5 text-[var(--label)] tabular-nums">
+                      <Badge
+                        s={resolveEffectiveStatus({ ...form, created_at: form.starts_at ?? Date.now() })}
+                      />
+                      <span aria-hidden="true" className="opacity-40">·</span>
+                      <span className="font-medium text-[13.5px]">
                         {qs.length} questions · {qs.length * form.positive_marks} max marks
                       </span>
                     </div>
                     {form.status === 'scheduled' && form.starts_at && (
-                      <div className="pt-1.5 flex flex-wrap items-center gap-2 text-[13px] font-medium text-amber-700 dark:text-amber-400 tabular-nums">
+                      <div className="pt-1 flex flex-wrap items-center gap-2 text-[13px] font-medium text-[var(--accent-text)] tabular-nums">
                         <Calendar className="w-3.5 h-3.5 shrink-0" />
                         <span>
                           Opens {formatScheduleCompact(form.starts_at)}
-                          {` · Auto-submits ${formatScheduleCompact(form.ends_at ?? form.starts_at + Math.max(1, form.duration_minutes) * 60 * 1000)}`}
+                          {` · Auto-submits ${formatScheduleCompact(
+                            form.ends_at ??
+                              form.starts_at + Math.max(1, form.duration_minutes) * 60 * 1000
+                          )}`}
                         </span>
                       </div>
                     )}
-                    <div className="pt-1 text-[13px] text-stone-600 dark:text-stone-400">
+                    <div className="pt-0.5 text-[12.5px] text-[var(--label-2)]">
                       After close:{' '}
-                      <span className="font-medium text-stone-800 dark:text-stone-200">
+                      <span className="font-medium text-[var(--label)]">
                         {form.allow_practice_after_close
                           ? 'Open for unranked practice'
                           : 'Strictly closed'}
@@ -2267,23 +2274,23 @@ export function ExamsPage({
                     {qs.map((q, i) => (
                       <div
                         key={q.id}
-                        className="border border-stone-200 dark:border-stone-800 rounded-xl p-4 text-sm"
+                        className="rounded-[16px] border border-[var(--separator)] bg-[var(--bg-grouped)]/50 dark:bg-[#2c2c2e]/50 p-4 text-[14px]"
                       >
-                        <div className="font-medium text-stone-600 dark:text-stone-400 text-[13px] mb-2">
+                        <div className="font-semibold text-[var(--label-2)] text-[12.5px] mb-1.5">
                           Q{i + 1}
                         </div>
                         {q.question_diagram_url && (
                           <img
                             src={resolveMediaUrl(q.question_diagram_url)}
                             alt={`Q${i + 1} diagram`}
-                            className="max-h-24 object-contain rounded border border-stone-200 dark:border-stone-700 mb-1.5 bg-white p-1"
+                            className="max-h-24 object-contain rounded-[8px] border border-[var(--separator)] mb-2 bg-white p-1"
                           />
                         )}
                         <MathText
                           text={q.question_text}
-                          className="text-sm leading-6 text-stone-900 dark:text-stone-100"
+                          className="text-[14px] leading-6 text-[var(--label)]"
                         />
-                        <div className="mt-3 space-y-1.5 text-[13px] text-stone-600 dark:text-stone-400">
+                        <div className="mt-3 space-y-1.5 text-[13px] text-[var(--label-2)]">
                           {(['A', 'B', 'C', 'D'] as OptionLetter[]).map((L) => {
                             const text = q[
                               `option_${L.toLowerCase()}` as
@@ -2304,12 +2311,10 @@ export function ExamsPage({
                               <div
                                 key={L}
                                 className={`flex items-start gap-2 ${
-                                  isAns
-                                    ? 'text-emerald-700 dark:text-emerald-400 font-medium'
-                                    : ''
+                                  isAns ? 'text-[#1d8338] dark:text-[#30d158] font-medium' : ''
                                 }`}
                               >
-                                <span className="w-5 h-5 rounded-md bg-stone-100 dark:bg-stone-800 flex items-center justify-center text-[11px] font-medium shrink-0 mt-0.5">
+                                <span className="w-5 h-5 rounded-full bg-[var(--fill-tertiary)] flex items-center justify-center text-[11px] font-semibold shrink-0 mt-0.5">
                                   {L}
                                 </span>
                                 <div className="flex-1 min-w-0 space-y-1">
@@ -2318,18 +2323,18 @@ export function ExamsPage({
                                     <img
                                       src={resolveMediaUrl(optDiagram)}
                                       alt={`Q${i + 1} option ${L} diagram`}
-                                      className="max-h-16 object-contain rounded border border-stone-200 dark:border-stone-700 bg-white p-0.5"
+                                      className="max-h-16 object-contain rounded-[6px] border border-[var(--separator)] bg-white p-0.5"
                                     />
                                   )}
                                 </div>
                                 {isAns && (
-                                  <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                                  <Check className="w-3.5 h-3.5 text-[#1d8338] dark:text-[#30d158] shrink-0 mt-0.5" />
                                 )}
                               </div>
                             );
                           })}
                           {!q.correct_option && (
-                            <div className="text-[13px] font-medium text-amber-700 dark:text-amber-400 pt-1">
+                            <div className="text-[12.5px] font-medium text-[#b25000] dark:text-[#ff9f0a] pt-1">
                               No correct answer selected
                             </div>
                           )}
@@ -2338,7 +2343,7 @@ export function ExamsPage({
                     ))}
                   </div>
 
-                  <div className="flex gap-3">
+                  <div className="flex gap-2.5">
                     <button
                       type="button"
                       className={btnS + ' flex-1'}
@@ -2363,7 +2368,7 @@ export function ExamsPage({
         </Sheet>
       )}
 
-      {/* Centered Share Exam Modal — works reliably across mobile, desktop, and iframes */}
+      {/* Share Exam Sheet */}
       {shareExam && (
         <ShareExamModal
           exam={shareExam}

@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Layers } from 'lucide-react';
+import { Layers, Plus, X } from 'lucide-react';
 import type { AttemptSummary, Batch, TeacherProfile } from '../../types';
 import { prefetchRoute } from '../../lib/preload';
 import {
@@ -37,11 +37,12 @@ const NAV_ITEMS = [
 ];
 
 /**
- * Professional dashboard shell: full-width top bar (brand left, text-tab
- * nav on desktop with a teal underline for the active tab, utility
- * actions right) and a full-width bottom bar on mobile. Surfaces are
- * solid (no glass/blur) so scrolling stays jank-free. Page content
- * swaps instantly — no transition wrapper, no remount flash.
+ * Apple Two-Layer Adaptive Workspace Shell:
+ * - Desktop (>= 1024px): macOS-inspired translucent Liquid Glass sidebar on the left
+ *   (primary navigation + live Batches switcher + quick Create CTA) paired with a
+ *   translucent top toolbar and an opaque grouped content canvas.
+ * - Mobile / Tablet (< 1024px): iOS-inspired compact Liquid Glass top bar + floating
+ *   Liquid Glass capsule bottom tab bar with sliding lens active indicator.
  */
 export function DashboardLayout({
   teacher,
@@ -56,14 +57,9 @@ export function DashboardLayout({
   const navigate = useNavigate();
   const [notifOpen, setNotifOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  // Read state persists in localStorage per teacher: reopening the site
-  // must not show already-read notifications as unread again. Only
-  // submissions whose id is not in the stored set count as unseen.
   const [seenIds, setSeenIds] = useState<string[]>(() =>
     loadReadNotificationIds(teacher.id)
   );
-  // Snapshot of the read set when the panel opens, so unread items stay
-  // highlighted inside the panel even though opening marks them read.
   const [panelSeenIds, setPanelSeenIds] = useState<string[]>(seenIds);
 
   useEffect(() => {
@@ -101,9 +97,6 @@ export function DashboardLayout({
   const toggleNotifications = () => {
     setProfileOpen(false);
     if (!notifOpen) {
-      // Opening the panel = reading: persist current ids as read so the
-      // badge clears and stays cleared on the next visit. Notifications
-      // arriving later are not in the stored set, so they show as unseen.
       setPanelSeenIds(seenIds);
       markAllNotificationsRead();
     }
@@ -114,11 +107,17 @@ export function DashboardLayout({
     if (to === '/') return pathname === '/';
     return pathname.startsWith(to);
   };
-  // Brand sublabel: institute when set, otherwise the portal name.
-  // Never surface a role word like "Developer" under the logo.
+
+  const activeNavIndex = Math.max(
+    0,
+    NAV_ITEMS.findIndex((item) => isActive(item.to))
+  );
+  const activeRouteLabel = NAV_ITEMS[activeNavIndex]?.label ?? 'Home';
+  const activeBatch = batches.find((b) => b.id === activeBatchId) || null;
+
   const institute = teacher.institute_name?.trim();
   const brandSublabel =
-    institute && !/^developer$/i.test(institute) ? institute : 'Teacher Portal';
+    institute && !/^developer$/i.test(institute) ? institute : 'Teacher Workspace';
 
   const prefetchProps = (to: string) => ({
     onMouseEnter: () => prefetchRoute(to),
@@ -127,35 +126,37 @@ export function DashboardLayout({
   });
 
   return (
-    <div className="min-h-dvh flex flex-col bg-pq-paper dark:bg-pq-dark-paper text-stone-900 dark:text-stone-100">
-      {/* Full-width top bar */}
-      <header className="sticky top-0 z-30 bg-white/85 dark:bg-pq-dark-surface/85 backdrop-blur-md border-b border-stone-200 dark:border-stone-800">
-        <div className="max-w-6xl mx-auto px-3 sm:px-5 h-12 flex items-center gap-3">
+    <div className="min-h-dvh flex bg-[var(--bg-grouped)] text-[var(--label)]">
+      {/* Desktop macOS-style Liquid Glass Sidebar (>= 1024px) */}
+      <aside className="hidden lg:flex lg:flex-col w-[252px] shrink-0 sticky top-0 h-dvh apple-glass-sidebar z-30 select-none">
+        {/* Brand Header */}
+        <div className="h-14 px-4 flex items-center gap-2.5 shrink-0">
           <Link
             to="/"
             {...prefetchProps('/')}
             aria-label="PrimeQuiz Teacher — go to Home"
-            className="flex items-center gap-2.5 shrink-0 min-w-0 rounded-lg min-h-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            className="flex items-center gap-2.5 min-w-0 rounded-[10px] py-1 pr-2 transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff]"
           >
             <img
               src="/icon.svg"
               alt=""
-              className="w-8 h-8 rounded-lg shrink-0"
+              className="w-8 h-8 rounded-[9px] shadow-[0_2px_6px_rgba(0,0,0,0.12)] shrink-0"
               draggable={false}
             />
-            <span className="leading-none min-w-0 block">
-              <span className="block text-[15px] font-semibold tracking-tight text-stone-900 dark:text-stone-100 whitespace-nowrap">
-                Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
+            <span className="min-w-0 leading-tight block">
+              <span className="block text-[15px] font-bold tracking-[-0.02em] text-[#1d1d1f] dark:text-white whitespace-nowrap">
+                PrimeQuiz
               </span>
-              <span className="hidden min-[400px]:block text-xs text-stone-600 dark:text-stone-400 whitespace-nowrap mt-0.5 truncate max-w-[180px]">
+              <span className="block text-[11px] font-medium text-[var(--label-2)] truncate max-w-[162px]">
                 {brandSublabel}
               </span>
             </span>
           </Link>
+        </div>
 
-          {/* Desktop text tabs; active tab gets a teal underline that
-              sits on the header's bottom border */}
-          <nav aria-label="Primary" className="hidden md:flex items-stretch self-stretch ml-4">
+        {/* Primary Navigation */}
+        <div className="flex-1 overflow-y-auto px-3 py-2 space-y-5">
+          <nav aria-label="Primary" className="space-y-0.5">
             {NAV_ITEMS.map(({ to, label, Icon }) => {
               const active = isActive(to);
               return (
@@ -164,31 +165,201 @@ export function DashboardLayout({
                   to={to}
                   {...prefetchProps(to)}
                   aria-current={active ? 'page' : undefined}
-                  className={`inline-flex items-center gap-1.5 px-3 text-sm font-medium whitespace-nowrap border-b-2 -mb-px transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600 ${
+                  className={`group flex items-center gap-2.5 min-h-[38px] px-3 rounded-[10px] text-[14px] whitespace-nowrap transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff] ${
                     active
-                      ? 'text-teal-700 dark:text-teal-400 border-teal-700 dark:border-teal-400'
-                      : 'text-stone-600 dark:text-stone-400 border-transparent hover:text-stone-900 dark:hover:text-stone-100'
+                      ? 'bg-[#007aff]/12 dark:bg-[#0a84ff]/20 text-[#0062ce] dark:text-[#409cff] font-semibold'
+                      : 'text-[#1d1d1f]/80 dark:text-white/80 font-medium hover:bg-black/[0.045] dark:hover:bg-white/[0.06] hover:text-[#1d1d1f] dark:hover:text-white'
                   }`}
                 >
-                  <span className={`pq-nav-icon shrink-0 ${active ? 'pq-nav-icon-active' : ''}`}><Icon active={active} className="w-4 h-4" /></span>
+                  <span
+                    className={`pq-nav-icon shrink-0 ${
+                      active ? 'pq-nav-icon-active text-[#0062ce] dark:text-[#409cff]' : 'text-[var(--label-2)] group-hover:text-[var(--label)]'
+                    }`}
+                  >
+                    <Icon active={active} className="w-[17px] h-[17px]" />
+                  </span>
                   <span>{label}</span>
                 </Link>
               );
             })}
           </nav>
 
-          {/* Utility actions */}
-          <div className="flex items-center gap-1.5 shrink-0 ml-auto">
-            {batches.length > 0 && (
-              <div className="hidden lg:block">
+          {/* Batches Quick Switcher */}
+          {batches.length > 0 && (
+            <div className="space-y-1">
+              <div className="px-3 flex items-center justify-between">
+                <span className="text-[11px] font-semibold tracking-[0.02em] text-[var(--label-2)]">
+                  Batches
+                </span>
+                <span className="text-[11px] text-[var(--label-3)] tabular-nums">
+                  {batches.length}
+                </span>
+              </div>
+              <div className="space-y-0.5" role="group" aria-label="Filter by batch">
+                <button
+                  type="button"
+                  onClick={() => onSelectBatch('')}
+                  aria-pressed={activeBatchId === ''}
+                  className={`w-full flex items-center justify-between gap-2 min-h-[34px] px-3 rounded-[9px] text-[13px] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff] ${
+                    activeBatchId === ''
+                      ? 'bg-black/[0.06] dark:bg-white/[0.1] text-[#1d1d1f] dark:text-white font-semibold'
+                      : 'text-[var(--label-2)] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] hover:text-[var(--label)]'
+                  }`}
+                >
+                  <span className="inline-flex items-center gap-2 min-w-0 truncate">
+                    <Layers className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                    <span className="truncate">All Batches</span>
+                  </span>
+                </button>
+                {batches.map((b) => {
+                  const selected = activeBatchId === b.id;
+                  return (
+                    <button
+                      key={b.id}
+                      type="button"
+                      onClick={() => onSelectBatch(selected ? '' : b.id)}
+                      aria-pressed={selected}
+                      className={`w-full flex items-center justify-between gap-2 min-h-[34px] px-3 rounded-[9px] text-[13px] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff] ${
+                        selected
+                          ? 'bg-[#007aff]/12 dark:bg-[#0a84ff]/20 text-[#0062ce] dark:text-[#409cff] font-semibold'
+                          : 'text-[var(--label-2)] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] hover:text-[var(--label)]'
+                      }`}
+                    >
+                      <span className="truncate text-left">{b.name}</span>
+                      {b.exam_count !== undefined && (
+                        <span className="text-[11px] opacity-70 tabular-nums shrink-0">
+                          {b.exam_count}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Sidebar Bottom Primary Action */}
+        <div className="p-3 border-t border-[var(--separator)] shrink-0">
+          <button
+            type="button"
+            onClick={() => navigate('/exams?new=1')}
+            className="w-full min-h-[38px] px-3.5 rounded-[11px] bg-[#0071ec] hover:bg-[#0060cc] dark:bg-[#0974df] dark:hover:bg-[#1e88f5] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 shadow-[0_1px_3px_rgba(0,113,236,0.28)] transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] focus-visible:ring-offset-2"
+          >
+            <Plus className="w-4 h-4 stroke-[2.25]" />
+            <span>New Exam</span>
+          </button>
+        </div>
+      </aside>
+
+      {/* Main Column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Sticky Translucent Liquid Glass Top Toolbar */}
+        <header className="sticky top-0 z-30 apple-glass-bar">
+          <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 h-13 lg:h-14 flex items-center justify-between gap-3">
+            {/* Mobile Brand Mark / Desktop Contextual Breadcrumb */}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Link
+                to="/"
+                {...prefetchProps('/')}
+                aria-label="PrimeQuiz Teacher — go to Home"
+                className="lg:hidden flex items-center gap-2 shrink-0 min-w-0 rounded-[10px] min-h-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]"
+              >
+                <img
+                  src="/icon.svg"
+                  alt=""
+                  className="w-7 h-7 rounded-[8px] shadow-[0_1px_4px_rgba(0,0,0,0.12)] shrink-0"
+                  draggable={false}
+                />
+                <span className="text-[15px] font-bold tracking-[-0.02em] text-[#1d1d1f] dark:text-white whitespace-nowrap">
+                  PrimeQuiz
+                </span>
+              </Link>
+
+              <div className="hidden lg:flex items-center gap-2 min-w-0 text-[14px]">
+                <span className="font-semibold text-[#1d1d1f] dark:text-white whitespace-nowrap">
+                  {activeRouteLabel}
+                </span>
+                {activeBatch && (
+                  <>
+                    <span aria-hidden="true" className="text-[var(--label-3)]">/</span>
+                    <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#0062ce] dark:text-[#409cff] truncate max-w-[240px]">
+                      <span className="truncate">{activeBatch.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => onSelectBatch('')}
+                        aria-label={`Clear ${activeBatch.name} filter`}
+                        className="w-4 h-4 rounded-full hover:bg-[#007aff]/15 flex items-center justify-center shrink-0 cursor-pointer"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </span>
+                  </>
+                )}
+              </div>
+            </div>
+
+            {/* Right Toolbar Utilities */}
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="relative">
+                <button
+                  type="button"
+                  onClick={toggleNotifications}
+                  className="relative w-10 h-10 rounded-full hover:bg-black/[0.05] dark:hover:bg-white/[0.08] flex items-center justify-center text-[#1d1d1f]/80 dark:text-white/85 transition-[background-color,transform] duration-150 active:scale-[0.94] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff]"
+                  aria-label="Notifications"
+                  aria-expanded={notifOpen}
+                >
+                  <AnimatedBellIcon hasUnread={unreadCount > 0} className="w-[19px] h-[19px]" />
+                  {unreadCount > 0 && (
+                    <span className="absolute top-1 right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#ff3b30] dark:bg-[#ff453a] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#1c1c1e] tabular-nums">
+                      {unreadCount > 9 ? '9+' : unreadCount}
+                    </span>
+                  )}
+                </button>
+                {notifOpen && (
+                  <NotifPanel
+                    attempts={recentAttempts}
+                    seenIds={panelSeenIds}
+                    onMarkAllRead={() => {
+                      setPanelSeenIds(recentAttempts.map((a) => a.id));
+                      markAllNotificationsRead();
+                    }}
+                    onClose={() => setNotifOpen(false)}
+                    onOpenResults={(examId) => {
+                      setNotifOpen(false);
+                      navigate(`/results${examId ? `?examId=${encodeURIComponent(examId)}` : ''}`);
+                    }}
+                  />
+                )}
+              </div>
+
+              <ProfileMenu
+                teacher={teacher}
+                open={profileOpen}
+                onToggle={() => {
+                  setNotifOpen(false);
+                  setProfileOpen((o) => !o);
+                }}
+                onClose={() => setProfileOpen(false)}
+                onLogout={onLogout}
+              />
+            </div>
+          </div>
+        </header>
+
+        {/* Mobile & tablet batch filter strip (< 1024px) */}
+        {batches.length > 0 && (
+          <div className="lg:hidden px-4 sm:px-6 pt-3">
+            <div className="max-w-5xl mx-auto flex items-center gap-2">
+              <div className="flex-1 min-w-0">
                 <CustomSelect
                   size="sm"
-                  align="right"
+                  align="left"
                   ariaLabel="Filter by batch"
                   icon={<Layers className="w-3.5 h-3.5" />}
                   value={activeBatchId}
                   onChange={onSelectBatch}
-                  buttonClassName="max-w-[165px]"
+                  buttonClassName="w-full"
                   options={[
                     { value: '', label: 'All Batches' },
                     ...batches.map((b) => ({
@@ -202,98 +373,45 @@ export function DashboardLayout({
                   ]}
                 />
               </div>
-            )}
-
-            <div className="relative">
-              <button
-                type="button"
-                onClick={toggleNotifications}
-                className="relative w-10 h-10 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-300 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
-                aria-label="Notifications"
-                aria-expanded={notifOpen}
-              >
-                <AnimatedBellIcon hasUnread={unreadCount > 0} className="w-5 h-5" />
-                {unreadCount > 0 && (
-                  <span className="absolute top-0 right-0 min-w-[18px] h-[18px] px-1 rounded-full bg-teal-700 text-white text-[11px] font-semibold flex items-center justify-center ring-2 ring-white dark:ring-pq-dark-surface tabular-nums">
-                    {unreadCount > 9 ? '9+' : unreadCount}
-                  </span>
-                )}
-              </button>
-              {notifOpen && (
-                <NotifPanel
-                  attempts={recentAttempts}
-                  seenIds={panelSeenIds}
-                  onMarkAllRead={() => { setPanelSeenIds(recentAttempts.map((a) => a.id)); markAllNotificationsRead(); }}
-                  onClose={() => setNotifOpen(false)}
-                  onOpenResults={(examId) => {
-                    setNotifOpen(false);
-                    navigate(`/results${examId ? `?examId=${encodeURIComponent(examId)}` : ''}`);
-                  }}
-                />
+              {activeBatchId && (
+                <button
+                  type="button"
+                  onClick={() => onSelectBatch('')}
+                  className="shrink-0 px-3 min-h-9 rounded-[11px] bg-white dark:bg-[#2c2c2e] border border-black/10 dark:border-white/12 text-[13px] font-medium text-[#0062ce] dark:text-[#409cff] hover:bg-black/[0.03] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                >
+                  Clear
+                </button>
               )}
             </div>
-
-            <ProfileMenu
-              teacher={teacher}
-              open={profileOpen}
-              onToggle={() => {
-                setNotifOpen(false);
-                setProfileOpen((o) => !o);
-              }}
-              onClose={() => setProfileOpen(false)}
-              onLogout={onLogout}
-            />
           </div>
-        </div>
-      </header>
+        )}
 
-      {/* Mobile & tablet batch filter strip (mirrors desktop header selector) */}
-      {batches.length > 0 && (
-        <div className="lg:hidden px-4 sm:px-6 pt-3">
-          <div className="max-w-6xl mx-auto flex items-center gap-2">
-            <div className="flex-1 min-w-0">
-              <CustomSelect
-                size="sm"
-                align="left"
-                ariaLabel="Filter by batch"
-                icon={<Layers className="w-3.5 h-3.5" />}
-                value={activeBatchId}
-                onChange={onSelectBatch}
-                buttonClassName="w-full"
-                options={[
-                  { value: '', label: 'All Batches' },
-                  ...batches.map((b) => ({
-                    value: b.id,
-                    label: b.name,
-                    description:
-                      b.exam_count !== undefined
-                        ? `${b.exam_count} exam${b.exam_count === 1 ? '' : 's'}`
-                        : undefined,
-                  })),
-                ]}
-              />
-            </div>
-            {activeBatchId && (
-              <button
-                type="button"
-                onClick={() => onSelectBatch('')}
-                className="shrink-0 px-3 min-h-9 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control text-[13px] font-medium text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 cursor-pointer"
-              >
-                Clear
-              </button>
-            )}
+        {/* Main Content Canvas */}
+        <main className="flex-1 w-full max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 pt-4 sm:pt-6 pb-24 lg:pb-10">
+          <div key={pathname} className="animate-page-in">
+            {children}
           </div>
-        </div>
-      )}
+        </main>
+      </div>
 
-      {/* Content; instant swaps. Bottom padding clears the mobile bar. */}
-      <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-5 py-3.5 sm:py-4 pb-20 md:pb-6">
-        <div key={pathname} className="animate-page-in">{children}</div>
-      </main>
-
-      {/* Mobile bottom bar: full width, active tab is teal text + icon */}
-      <div className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-white/85 dark:bg-pq-dark-surface/85 backdrop-blur-md border-t border-stone-200 dark:border-stone-800 safe-pb">
-        <nav aria-label="Mobile navigation" className="grid grid-cols-4 max-w-6xl mx-auto">
+      {/* Mobile / Tablet Floating Liquid Glass Capsule Tab Bar (< 1024px) */}
+      <div
+        className="lg:hidden fixed inset-x-0 z-30 flex justify-center px-4 pointer-events-none"
+        style={{ bottom: 'calc(env(safe-area-inset-bottom, 0px) + 10px)' }}
+      >
+        <nav
+          aria-label="Mobile navigation"
+          className="pointer-events-auto relative grid grid-cols-4 p-1 w-full max-w-[360px] rounded-full apple-glass"
+        >
+          {/* Sliding Liquid Glass active lens */}
+          <span
+            aria-hidden="true"
+            className="absolute top-1 bottom-1 left-1 rounded-full bg-[#007aff]/14 dark:bg-[#0a84ff]/24 pointer-events-none transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)]"
+            style={{
+              width: 'calc((100% - 8px) / 4)',
+              transform: `translateX(${activeNavIndex * 100}%)`,
+            }}
+          />
           {NAV_ITEMS.map(({ to, label, Icon }) => {
             const active = isActive(to);
             return (
@@ -302,14 +420,18 @@ export function DashboardLayout({
                 to={to}
                 {...prefetchProps(to)}
                 aria-current={active ? 'page' : undefined}
-                className={`flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-12 transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-teal-600 ${
+                className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-[46px] rounded-full transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] ${
                   active
-                    ? 'text-teal-700 dark:text-teal-400'
-                    : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                    ? 'text-[#0062ce] dark:text-[#409cff]'
+                    : 'text-[var(--label-2)] hover:text-[var(--label)]'
                 }`}
               >
-                <span className={`pq-nav-icon ${active ? 'pq-nav-icon-active' : ''}`}><Icon active={active} className="w-5 h-5" /></span>
-                <span className={`text-xs leading-none ${active ? 'font-semibold' : 'font-medium'}`}>{label}</span>
+                <span className={`pq-nav-icon ${active ? 'pq-nav-icon-active' : ''}`}>
+                  <Icon active={active} className="w-[19px] h-[19px]" />
+                </span>
+                <span className={`text-[11px] leading-none tracking-[-0.01em] ${active ? 'font-semibold' : 'font-medium'}`}>
+                  {label}
+                </span>
               </Link>
             );
           })}

@@ -21,41 +21,47 @@ export function NotifPanel({
   return (
     <>
       <div className="fixed inset-0 z-40" onClick={onClose} />
-      <div className="animate-notif-in absolute right-0 top-12 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-xl bg-white/95 dark:bg-pq-dark-surface/95 backdrop-blur-md border border-stone-200 dark:border-stone-800 shadow-lg shadow-stone-900/5 dark:shadow-black/40 overflow-hidden">
-        <div className="flex items-center justify-between px-4 py-3 border-b border-stone-200/70 dark:border-stone-800/90">
-          <div className="flex items-center gap-1.5 text-[13px] font-semibold text-stone-900 dark:text-stone-100">
-            <Bell className="w-4 h-4 text-teal-700 dark:text-teal-500" />
+      <div className="animate-notif-in absolute right-0 top-12 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-[20px] apple-glass-popover overflow-hidden">
+        <div className="flex items-center justify-between px-4 py-3.5 border-b border-[var(--separator)]">
+          <div className="flex items-center gap-2 text-[13px] font-semibold text-[#1d1d1f] dark:text-white">
+            <Bell className="w-4 h-4 text-[#0062ce] dark:text-[#409cff]" />
             Recent submissions
           </div>
           {attempts.length > 0 && (
             <button
               type="button"
               onClick={onMarkAllRead}
-              className="inline-flex items-center gap-1 text-xs font-medium text-teal-700 dark:text-teal-500 hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0062ce] dark:text-[#409cff] hover:opacity-75 transition-opacity cursor-pointer"
             >
               <CheckCheck className="w-3.5 h-3.5" /> Mark read
             </button>
           )}
         </div>
 
-        <div className="max-h-72 overflow-y-auto divide-y divide-stone-100 dark:divide-stone-800">
+        <div className="max-h-72 overflow-y-auto">
           {attempts.length === 0 ? (
-            <div className="px-4 py-8 text-center text-[13px] text-stone-600 dark:text-stone-400">
+            <div className="px-4 py-9 text-center text-[13px] text-[var(--label-2)]">
               No student submissions yet.
             </div>
           ) : (
-            attempts.slice(0, 8).map((a) => {
+            attempts.slice(0, 8).map((a, idx) => {
               const unread = !seenIds.includes(a.id);
               return (
                 <button
                   key={a.id}
                   type="button"
                   onClick={() => onOpenResults(a.exam_id)}
-                  className={`w-full text-left px-4 py-3 hover:bg-stone-50 dark:hover:bg-stone-800/70 transition-colors flex items-start gap-3 cursor-pointer ${
-                    unread ? 'bg-teal-50/40 dark:bg-teal-950/25' : ''
+                  className={`relative w-full text-left px-4 py-3 apple-row flex items-start gap-3 cursor-pointer ${
+                    unread ? 'bg-[#007aff]/[0.06] dark:bg-[#0a84ff]/[0.12]' : ''
                   }`}
                 >
-                  <div className="mt-0.5 w-8 h-8 rounded-lg bg-teal-50 dark:bg-teal-950/40 border border-teal-100 dark:border-teal-900/60 text-teal-700 dark:text-teal-500 flex items-center justify-center shrink-0">
+                  {idx > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-0 left-4 right-0 h-[0.5px] bg-[var(--separator)]"
+                    />
+                  )}
+                  <div className="mt-0.5 w-8 h-8 rounded-[10px] bg-[#007aff]/10 dark:bg-[#0a84ff]/18 text-[#0062ce] dark:text-[#409cff] flex items-center justify-center shrink-0">
                     {a.student_type === 'telegram' ? (
                       <Send className="w-3.5 h-3.5" />
                     ) : (
@@ -64,17 +70,17 @@ export function NotifPanel({
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-medium text-stone-900 dark:text-stone-100 truncate">
+                      <span className="text-[13px] font-semibold text-[#1d1d1f] dark:text-white truncate">
                         {a.student_name}
                       </span>
-                      <span className="text-xs font-semibold text-emerald-700 dark:text-emerald-400 shrink-0 tabular-nums">
+                      <span className="text-[12px] font-semibold text-[#248a3d] dark:text-[#30d158] shrink-0 tabular-nums">
                         {a.score}/{a.max_score}
                       </span>
                     </div>
-                    <p className="text-xs text-stone-600 dark:text-stone-400 truncate">
+                    <p className="text-[12px] text-[var(--label-2)] truncate">
                       {a.exam_title}
                     </p>
-                    <p className="text-xs text-stone-600 dark:text-stone-400 mt-0.5">
+                    <p className="text-[11px] text-[var(--label-3)] mt-0.5">
                       {formatRelativeTime(a.submitted_at || a.started_at)}
                     </p>
                   </div>

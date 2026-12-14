@@ -20,18 +20,18 @@ class ErrorBoundary extends React.Component<
   render() {
     if (this.state.error) {
       return (
-        <div className="min-h-dvh flex items-center justify-center px-4 bg-pq-paper dark:bg-pq-dark-paper">
-          <div className="w-full max-w-sm rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface p-6 text-center space-y-3">
-            <h1 className="text-base font-bold text-stone-900 dark:text-stone-100">
+        <div className="min-h-dvh flex items-center justify-center px-4 bg-[var(--bg-grouped)]">
+          <div className="w-full max-w-sm rounded-[22px] border border-[var(--separator)] bg-[var(--bg-cell)] shadow-[var(--shadow-lg)] p-6 text-center space-y-3">
+            <h1 className="text-[17px] font-semibold tracking-[-0.02em] text-[var(--label)]">
               Something went wrong
             </h1>
-            <p className="text-xs text-stone-500 dark:text-stone-400 leading-relaxed">
+            <p className="text-[13px] text-[var(--label-2)] leading-relaxed">
               Something went wrong. Reload the page. Your exams and results are safe.
             </p>
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="w-full rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-[13px] py-2.5 cursor-pointer"
+              className="w-full rounded-full bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] text-white font-semibold text-[14px] py-2.5 cursor-pointer transition-colors"
             >
               Reload
             </button>

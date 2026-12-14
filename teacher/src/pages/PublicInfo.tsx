@@ -13,20 +13,20 @@ export function PublicInfoPage({ kind }: { kind: 'privacy' | 'terms' | 'contact'
         : 'Contact & Support';
 
   return (
-    <div className="min-h-dvh bg-pq-paper dark:bg-pq-dark-paper">
+    <div className="min-h-dvh bg-[var(--bg-grouped)]">
       <div className="max-w-2xl mx-auto px-4 py-10 space-y-5">
         <div className="flex items-center justify-between gap-2">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-[13px] font-medium text-teal-700 dark:text-teal-500 hover:underline"
+            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--accent-text)] hover:underline"
           >
             <ArrowLeft className="w-4 h-4" /> Back to PrimeQuiz
           </Link>
           <ThemeToggleButton />
         </div>
 
-        <div className={card + ' p-5 sm:p-6 space-y-3.5 text-sm text-stone-600 dark:text-stone-400 leading-6'}>
-          <h1 className="text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">{title}</h1>
+        <div className={card + ' p-6 sm:p-7 space-y-3.5 text-[14px] text-[var(--label-2)] leading-6'}>
+          <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--label)]">{title}</h1>
           {kind === 'privacy' && (
             <>
               <p>

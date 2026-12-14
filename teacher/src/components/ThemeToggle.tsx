@@ -23,10 +23,10 @@ export function ThemeToggleButton({ className = '' }: { className?: string }) {
       onClick={() => cycle()}
       aria-label={nextHint}
       title={nextHint}
-      className={`h-9 px-2.5 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-control hover:bg-stone-100 dark:hover:bg-stone-800 inline-flex items-center justify-center gap-1.5 text-stone-700 dark:text-stone-300 transition-colors active:scale-[0.97] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${className}`}
+      className={`h-9 px-3 rounded-full apple-glass inline-flex items-center justify-center gap-1.5 text-[var(--label)] hover:bg-[var(--bg-cell)] transition-[background-color,transform] duration-150 active:scale-[0.96] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${className}`}
     >
-      <AnimatedThemeIcon mode={mode} className="w-3.5 h-3.5 shrink-0" />
-      <span className="text-[11px] font-semibold hidden xl:inline whitespace-nowrap">
+      <AnimatedThemeIcon mode={mode} className="w-3.5 h-3.5 shrink-0 text-[var(--accent-text)]" />
+      <span className="text-[12px] font-medium hidden sm:inline whitespace-nowrap">
         {MODE_LABELS[mode]}
       </span>
     </button>
@@ -40,20 +40,21 @@ export function ThemeSegmentedControl() {
     { id: 'light', label: 'Light' },
     { id: 'dark', label: 'Dark' },
   ];
+  const activeIdx = Math.max(0, options.findIndex((o) => o.id === mode));
 
   return (
-    <div className="space-y-2">
+    <div className="space-y-2.5">
       <div
         role="radiogroup"
         aria-label="Theme preference"
-        className="relative grid grid-cols-3 gap-0.5 p-0.5 rounded-full bg-stone-100/90 dark:bg-stone-800/80 border border-stone-200/80 dark:border-stone-700/70"
+        className="apple-segmented grid grid-cols-3"
       >
         <span
           aria-hidden="true"
-          className="absolute top-0.5 bottom-0.5 left-0.5 rounded-full bg-white dark:bg-pq-dark-raised shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80 pointer-events-none transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
+          className="apple-segmented-thumb"
           style={{
-            width: 'calc((100% - 4px) / 3)',
-            transform: `translateX(${options.findIndex((o) => o.id === mode) * 100}%)`,
+            width: 'calc((100% - 6px) / 3)',
+            transform: `translateX(${activeIdx * 100}%)`,
           }}
         />
         {options.map(({ id, label }) => {
@@ -65,19 +66,22 @@ export function ThemeSegmentedControl() {
               role="radio"
               aria-checked={active}
               onClick={() => setMode(id)}
-              className={`relative z-10 flex items-center justify-center gap-1.5 py-1.5 min-h-9 px-2.5 rounded-full text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+              className={`relative z-10 flex items-center justify-center gap-1.5 py-2 min-h-9 px-3 rounded-[9px] text-[13px] font-medium transition-colors duration-200 whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                 active
-                  ? 'text-teal-800 dark:text-teal-400'
-                  : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
+                  ? 'text-[var(--label)]'
+                  : 'text-[var(--label-2)] hover:text-[var(--label)]'
               }`}
             >
-              <AnimatedThemeIcon mode={id} className="w-3.5 h-3.5 shrink-0" />
+              <AnimatedThemeIcon
+                mode={id}
+                className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[var(--accent-text)]' : ''}`}
+              />
               <span>{label}</span>
             </button>
           );
         })}
       </div>
-      <p className="text-[11px] text-stone-500 dark:text-stone-400">
+      <p className="text-[12px] text-[var(--label-2)]">
         {mode === 'system'
           ? `Following your device preference (currently ${resolved} mode).`
           : `Always using ${mode} mode across this browser.`}

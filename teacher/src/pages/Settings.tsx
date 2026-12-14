@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Building2,
   Check,
@@ -23,7 +24,7 @@ import { SectionTitle } from '../components/ui/Primitives';
 import { toastError, toastInfo, toastSuccess } from '../lib/notify';
 import { AsyncButton, useAsyncStatus, useShake } from '../components/ui/MicroInteractions';
 import { getStudentAppOrigin } from '../lib/share';
-import { btnP, btnS, card, inp, labelReq } from '../styles/ui';
+import { btnD, btnP, btnS, card, inp, labelReq } from '../styles/ui';
 import type { TeacherProfile } from '../types';
 
 interface SettingsPageProps {
@@ -59,6 +60,7 @@ export function SettingsPage({
   const { ref: profileFormRef, shake: shakeProfile } = useShake<HTMLFormElement>();
   const { ref: passwordFormRef, shake: shakePassword } = useShake<HTMLFormElement>();
   const { ref: deleteShakeRef, shake: shakeDelete } = useShake<HTMLDivElement>();
+
   useModalA11y(
     deleteModalOpen,
     () => {
@@ -71,7 +73,6 @@ export function SettingsPage({
     setName(teacher.name);
     setInstitute(teacher.institute_name || '');
   }, [teacher]);
-
 
   const openDeleteModal = () => {
     setDeleteAgreed(false);
@@ -162,53 +163,56 @@ export function SettingsPage({
   };
 
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-7 max-w-[780px]">
+      {/* Apple Large Title Header */}
       <div>
-        <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100">
+        <h1 className="text-[28px] sm:text-[32px] font-bold tracking-[-0.03em] text-[var(--label)] leading-[1.12]">
           Settings
         </h1>
-        <p className="text-[13px] text-stone-500 dark:text-stone-400 mt-1">
-          Profile, appearance and delivery
+        <p className="text-[14px] text-[var(--label-2)] mt-1">
+          Manage your profile, security, appearance, and exam delivery links
         </p>
       </div>
 
-      {/* Profile header — same design as student Profile tab */}
-      <section className="exam-surface rounded-xl p-3.5 sm:p-4">
-        <div className="flex items-center gap-3">
-          <div className="w-11 h-11 rounded-full bg-teal-700 text-white font-bold text-sm flex items-center justify-center shrink-0">
-            {(teacher.name || '?').trim().charAt(0).toUpperCase()}
+      {/* Apple ID-style Profile Card */}
+      <section className={`${card} p-5 flex items-center gap-4`}>
+        <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#007aff] to-[#0051d5] text-white font-bold text-[20px] flex items-center justify-center shrink-0 shadow-[0_4px_14px_rgba(0,122,255,0.28)]">
+          {(teacher.name || '?').trim().charAt(0).toUpperCase()}
+        </div>
+        <div className="min-w-0 flex-1">
+          <div className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#1d8338] dark:text-[#30d158]">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Verified Teacher Account</span>
           </div>
-          <div className="min-w-0">
-            <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">
-              <ShieldCheck className="w-3.5 h-3.5" />
-              <span>Teacher account</span>
-            </div>
-            <h2 className="text-sm font-bold text-stone-900 dark:text-stone-100 truncate">{teacher.name}</h2>
-            <p className="text-[11px] font-mono text-stone-500 dark:text-stone-400 truncate">
-              {teacher.institute_name ? `${teacher.institute_name} · ` : ''}{teacher.email}
-            </p>
-          </div>
+          <h2 className="text-[18px] font-bold tracking-[-0.02em] text-[var(--label)] truncate mt-0.5">
+            {teacher.name}
+          </h2>
+          <p className="text-[13px] text-[var(--label-2)] truncate">
+            {teacher.institute_name ? `${teacher.institute_name} · ` : ''}
+            {teacher.email}
+          </p>
         </div>
       </section>
 
-      {/* Teacher Profile */}
-      <div className="space-y-2.5">
-        <SectionTitle icon={<User className="w-4 h-4" />} title="Account & Institute" />
-        <form ref={profileFormRef} onSubmit={handleSaveProfile} className={card + ' p-3.5 space-y-4'}>
-          <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-4">
-            <label className={labelReq + ' sm:mb-0'} htmlFor="settings-email">Email</label>
+      {/* Account & Institute */}
+      <section className="space-y-3">
+        <SectionTitle icon={<User className="w-[18px] h-[18px]" />} title="Account & Institute" />
+        <form ref={profileFormRef} onSubmit={handleSaveProfile} className={`${card} p-5 space-y-4`}>
+          <div className="grid sm:grid-cols-[190px_minmax(0,1fr)] sm:items-center gap-1.5 sm:gap-4">
+            <label className={labelReq + ' sm:mb-0'} htmlFor="settings-email">
+              Email
+            </label>
             <input
               id="settings-email"
-              className={
-                inp +
-                ' bg-stone-50 dark:bg-stone-900/60 text-stone-500 dark:text-stone-400 cursor-not-allowed'
-              }
+              className={inp + ' opacity-65 cursor-not-allowed'}
               value={teacher.email}
               disabled
             />
           </div>
-          <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-4">
-            <label className={labelReq + ' sm:mb-0'} htmlFor="settings-name">Teacher name</label>
+          <div className="grid sm:grid-cols-[190px_minmax(0,1fr)] sm:items-center gap-1.5 sm:gap-4">
+            <label className={labelReq + ' sm:mb-0'} htmlFor="settings-name">
+              Teacher name
+            </label>
             <input
               id="settings-name"
               className={inp}
@@ -218,10 +222,12 @@ export function SettingsPage({
               placeholder="Your full name"
             />
           </div>
-          <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-4">
-            <label className={labelReq + ' sm:mb-0'} htmlFor="settings-institute">Institute / Coaching name</label>
+          <div className="grid sm:grid-cols-[190px_minmax(0,1fr)] sm:items-center gap-1.5 sm:gap-4">
+            <label className={labelReq + ' sm:mb-0'} htmlFor="settings-institute">
+              Institute / Coaching
+            </label>
             <div className="relative">
-              <Building2 className="w-4 h-4 text-stone-500 dark:text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Building2 className="w-4 h-4 text-[var(--label-2)] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 id="settings-institute"
                 className={inp + ' pl-10'}
@@ -231,29 +237,31 @@ export function SettingsPage({
               />
             </div>
           </div>
-          <AsyncButton
-            type="submit"
-            status={saving ? 'loading' : saveStatus.status}
-            idleIcon={<Check className="w-4 h-4" />}
-            loadingLabel="Saving…"
-            successLabel="Saved"
-            disabledReason={!name.trim() ? 'Enter your teacher name to save your profile.' : null}
-            onDisabledTap={(reason) => {
-              toastInfo(reason);
-              shakeProfile();
-            }}
-            className={btnP + ' w-full sm:w-auto sm:ml-[216px] aria-disabled:!opacity-100 aria-disabled:bg-stone-200 aria-disabled:text-stone-500 dark:aria-disabled:bg-stone-800 dark:aria-disabled:text-stone-400'}
-          >
-            Save profile
-          </AsyncButton>
+          <div className="pt-1 sm:pl-[206px]">
+            <AsyncButton
+              type="submit"
+              status={saving ? 'loading' : saveStatus.status}
+              idleIcon={<Check className="w-4 h-4" />}
+              loadingLabel="Saving…"
+              successLabel="Saved"
+              disabledReason={!name.trim() ? 'Enter your teacher name to save your profile.' : null}
+              onDisabledTap={(reason) => {
+                toastInfo(reason);
+                shakeProfile();
+              }}
+              className={btnP + ' w-full sm:w-auto'}
+            >
+              Save profile
+            </AsyncButton>
+          </div>
         </form>
-      </div>
+      </section>
 
-      {/* Change password */}
-      <div className="space-y-2.5">
-        <SectionTitle icon={<KeyRound className="w-4 h-4" />} title="Change password" />
-        <form ref={passwordFormRef} onSubmit={handleChangePassword} className={card + ' p-3.5 space-y-4'}>
-          <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-4">
+      {/* Change Password */}
+      <section className="space-y-3">
+        <SectionTitle icon={<KeyRound className="w-[18px] h-[18px]" />} title="Security" />
+        <form ref={passwordFormRef} onSubmit={handleChangePassword} className={`${card} p-5 space-y-4`}>
+          <div className="grid sm:grid-cols-[190px_minmax(0,1fr)] sm:items-center gap-1.5 sm:gap-4">
             <label className={labelReq + ' sm:mb-0'} htmlFor="settings-current-password">
               Current password
             </label>
@@ -264,10 +272,10 @@ export function SettingsPage({
               className={inp}
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
-              placeholder="Enter your current password"
+              placeholder="Enter current password"
             />
           </div>
-          <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-4">
+          <div className="grid sm:grid-cols-[190px_minmax(0,1fr)] sm:items-center gap-1.5 sm:gap-4">
             <label className={labelReq + ' sm:mb-0'} htmlFor="settings-new-password">
               New password
             </label>
@@ -281,9 +289,9 @@ export function SettingsPage({
               placeholder="At least 6 characters"
             />
           </div>
-          <div className="grid sm:grid-cols-[200px_minmax(0,1fr)] sm:items-center sm:gap-4">
+          <div className="grid sm:grid-cols-[190px_minmax(0,1fr)] sm:items-center gap-1.5 sm:gap-4">
             <label className={labelReq + ' sm:mb-0'} htmlFor="settings-confirm-password">
-              Confirm new password
+              Confirm password
             </label>
             <input
               id="settings-confirm-password"
@@ -295,100 +303,107 @@ export function SettingsPage({
               placeholder="Repeat new password"
             />
           </div>
-          <AsyncButton
-            type="submit"
-            status={changingPassword ? 'loading' : passwordStatus.status}
-            idleIcon={<KeyRound className="w-4 h-4" />}
-            loadingLabel="Changing…"
-            successLabel="Password changed"
-            disabledReason={
-              !currentPassword
-                ? 'Enter your current password first.'
-                : newPassword.length < 6
-                  ? 'New password must be at least 6 characters.'
-                  : newPassword !== confirmNewPassword
-                    ? 'New passwords do not match yet.'
-                    : null
-            }
-            onDisabledTap={(reason) => {
-              toastInfo(reason);
-              shakePassword();
-            }}
-            className={btnP + ' w-full sm:w-auto sm:ml-[216px] aria-disabled:!opacity-100 aria-disabled:bg-stone-200 aria-disabled:text-stone-500 dark:aria-disabled:bg-stone-800 dark:aria-disabled:text-stone-400'}
-          >
-            Change password
-          </AsyncButton>
+          <div className="pt-1 sm:pl-[206px]">
+            <AsyncButton
+              type="submit"
+              status={changingPassword ? 'loading' : passwordStatus.status}
+              idleIcon={<KeyRound className="w-4 h-4" />}
+              loadingLabel="Updating…"
+              successLabel="Password updated"
+              disabledReason={
+                !currentPassword
+                  ? 'Enter your current password first.'
+                  : newPassword.length < 6
+                    ? 'New password must be at least 6 characters.'
+                    : newPassword !== confirmNewPassword
+                      ? 'New passwords do not match yet.'
+                      : null
+              }
+              onDisabledTap={(reason) => {
+                toastInfo(reason);
+                shakePassword();
+              }}
+              className={btnP + ' w-full sm:w-auto'}
+            >
+              Update password
+            </AsyncButton>
+          </div>
         </form>
-      </div>
+      </section>
 
-      {/* Appearance — Auto / Light / Dark */}
-      <div className="space-y-2.5">
-        <SectionTitle icon={<Monitor className="w-4 h-4" />} title="Appearance" />
-        <div className={card + ' p-3.5'}>
+      {/* Appearance */}
+      <section className="space-y-3">
+        <SectionTitle icon={<Monitor className="w-[18px] h-[18px]" />} title="Appearance" />
+        <div className={`${card} p-5`}>
           <ThemeSegmentedControl />
         </div>
-      </div>
+      </section>
 
-      {/* Delivery */}
-      <div className="space-y-2.5">
-        <SectionTitle icon={<Send className="w-4 h-4" />} title="Delivery" />
-        <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800'}>
-          <div className="p-4 sm:px-5 flex items-start gap-3.5">
-            <div className="w-9 h-9 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 flex items-center justify-center shrink-0">
+      {/* Delivery Channels */}
+      <section className="space-y-3">
+        <SectionTitle icon={<Send className="w-[18px] h-[18px]" />} title="Exam Delivery" />
+        <div className="grouped-list">
+          <div className="apple-row p-4 sm:px-5 flex items-start gap-3.5">
+            <div className="w-9 h-9 rounded-[11px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
               <Send className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium text-stone-900 dark:text-stone-100">
+              <div className="text-[14.5px] font-semibold text-[var(--label)]">
                 Telegram Mini App
               </div>
-              <div className="text-[13px] text-stone-500 dark:text-stone-400 font-mono mt-1 break-all">
-                https://t.me/{botUsername}/{appShortName}?startapp=exam_<span className="rounded-md bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 text-stone-700 dark:text-stone-300">code</span>
+              <div className="text-[12.5px] text-[var(--label-2)] font-mono mt-1 break-all">
+                https://t.me/{botUsername}/{appShortName}?startapp=exam_
+                <span className="rounded-[6px] bg-[var(--fill-tertiary)] px-1.5 py-0.5 text-[var(--label)]">
+                  code
+                </span>
               </div>
             </div>
           </div>
 
-          <div className="p-4 sm:px-5 flex items-start gap-3.5">
-            <div className="w-9 h-9 rounded-lg bg-stone-100 dark:bg-stone-800 text-stone-700 dark:text-stone-300 flex items-center justify-center shrink-0">
+          <div className="apple-row p-4 sm:px-5 flex items-start gap-3.5">
+            <div className="w-9 h-9 rounded-[11px] bg-[#28cd41]/12 text-[#1d8338] dark:text-[#30d158] flex items-center justify-center shrink-0">
               <Globe className="w-4 h-4" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-sm font-medium text-stone-900 dark:text-stone-100">
-                Open exam link
+              <div className="text-[14.5px] font-semibold text-[var(--label)]">
+                Open Website Link
               </div>
-              <div className="text-[13px] text-stone-500 dark:text-stone-400 font-mono mt-1 break-all">
-                {getStudentAppOrigin(window.location.origin)}/exam/<span className="rounded-md bg-stone-100 dark:bg-stone-800 px-1.5 py-0.5 text-stone-700 dark:text-stone-300">code</span>
+              <div className="text-[12.5px] text-[var(--label-2)] font-mono mt-1 break-all">
+                {getStudentAppOrigin(window.location.origin)}/exam/
+                <span className="rounded-[6px] bg-[var(--fill-tertiary)] px-1.5 py-0.5 text-[var(--label)]">
+                  code
+                </span>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </section>
 
-      {/* Developer Credit & Contacts — same as student site */}
-      <section className="space-y-2">
-        <h2 className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 px-0.5">
-          Developer &amp; Contacts
-        </h2>
-        <div className="exam-surface rounded-xl p-3.5 space-y-3">
-          <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-teal-800 via-teal-700 to-emerald-700 px-4 py-4 text-center shadow-sm">
-            <div className="pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full bg-white/10" />
-            <div className="pointer-events-none absolute -bottom-12 -left-8 h-28 w-28 rounded-full bg-white/10" />
-            <div className="relative flex flex-col items-center gap-1.5">
-              <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/30">
+      {/* Developer & Contacts */}
+      <section className="space-y-3">
+        <SectionTitle icon={<Code2 className="w-[18px] h-[18px]" />} title="Developer & Contacts" />
+        <div className={`${card} p-5 space-y-4`}>
+          <div className="relative overflow-hidden rounded-[16px] bg-gradient-to-br from-[#0071ec] via-[#0056d6] to-[#3634a3] px-5 py-5 text-center shadow-[0_8px_24px_-10px_rgba(0,113,236,0.45)]">
+            <div className="pointer-events-none absolute -top-12 -right-10 h-32 w-32 rounded-full bg-white/10" />
+            <div className="pointer-events-none absolute -bottom-14 -left-10 h-32 w-32 rounded-full bg-white/10" />
+            <div className="relative flex flex-col items-center gap-2">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/16 text-white ring-1 ring-white/30">
                 <Code2 className="w-4 h-4" />
               </span>
-              <h3 className="whitespace-nowrap text-[13px] min-[400px]:text-[15px] font-bold tracking-tight text-white">
+              <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-white">
                 Built &amp; Maintained by Pusparghya Manna
               </h3>
             </div>
           </div>
-          <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-stone-900/40 p-2.5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 rounded-md bg-white dark:bg-pq-dark-control border border-stone-200 dark:border-stone-700 text-teal-700 dark:text-teal-400 flex items-center justify-center shrink-0">
-                <Mail className="w-3.5 h-3.5" />
+
+          <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-8 h-8 rounded-[10px] bg-[var(--bg-cell)] text-[var(--accent-text)] flex items-center justify-center shrink-0 shadow-[var(--shadow-card)]">
+                <Mail className="w-4 h-4" />
               </div>
               <div className="min-w-0">
-                <div className="text-[10px] font-semibold text-stone-500 dark:text-stone-400">Email</div>
-                <div className="text-[11px] font-semibold text-stone-900 dark:text-stone-100 truncate select-all">
+                <div className="text-[11px] font-medium text-[var(--label-2)]">Contact Email</div>
+                <div className="text-[13px] font-semibold text-[var(--label)] truncate select-all">
                   pusparghyamanna26@gmail.com
                 </div>
               </div>
@@ -396,81 +411,115 @@ export function SettingsPage({
             <button
               type="button"
               aria-label="Copy developer email"
-              onClick={() => { void navigator.clipboard?.writeText('pusparghyamanna26@gmail.com').then(() => { setCopiedEmail(true); window.setTimeout(() => setCopiedEmail(false), 1800); }).catch(() => {}); }}
-              className="w-7 h-7 rounded-md border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control hover:bg-stone-100 dark:hover:bg-stone-800 text-stone-600 dark:text-stone-300 flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              onClick={() => {
+                void navigator.clipboard
+                  ?.writeText('pusparghyamanna26@gmail.com')
+                  .then(() => {
+                    setCopiedEmail(true);
+                    window.setTimeout(() => setCopiedEmail(false), 1800);
+                  })
+                  .catch(() => {});
+              }}
+              className="w-8 h-8 rounded-full bg-[var(--bg-cell)] hover:bg-[var(--fill-secondary)] text-[var(--label)] flex items-center justify-center shrink-0 shadow-[var(--shadow-card)] transition-colors cursor-pointer"
             >
-              {copiedEmail ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
+              {copiedEmail ? (
+                <Check className="w-3.5 h-3.5 text-[#1d8338] dark:text-[#30d158]" />
+              ) : (
+                <Copy className="w-3.5 h-3.5" />
+              )}
             </button>
           </div>
-          <div className="pt-2.5 border-t border-stone-100 dark:border-stone-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-stone-500 dark:text-stone-400">
-            <span>© {new Date().getFullYear()} PrimeQuiz · Pusparghya Manna</span>
+
+          <div className="text-[12px] text-[var(--label-2)]">
+            © {new Date().getFullYear()} PrimeQuiz · Pusparghya Manna
           </div>
         </div>
       </section>
 
-      <div>
-        <button
-          type="button"
-          onClick={onLogout}
-          className={btnS}
-        >
-          <LogOut className="w-4 h-4" /> Sign out
-        </button>
-      </div>
+      {/* Session & Danger Zone */}
+      <section className="grouped-list">
+        <div className="apple-row p-4 sm:px-5 flex items-center justify-between gap-4">
+          <div>
+            <div className="text-[14.5px] font-semibold text-[var(--label)]">Sign out</div>
+            <div className="text-[12.5px] text-[var(--label-2)]">
+              End your session on this device
+            </div>
+          </div>
+          <button type="button" onClick={onLogout} className={btnS}>
+            <LogOut className="w-4 h-4" /> Sign out
+          </button>
+        </div>
+        <div className="apple-row p-4 sm:px-5 flex items-center justify-between gap-4">
+          <div>
+            <div className="text-[14.5px] font-semibold text-[#d70015] dark:text-[#ff453a]">
+              Delete account
+            </div>
+            <div className="text-[12.5px] text-[var(--label-2)]">
+              Permanently erase all batches, exams, and results
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={openDeleteModal}
+            disabled={deletingAccount}
+            className={btnD}
+          >
+            <Trash2 className="w-4 h-4" />
+            {deletingAccount ? 'Deleting…' : 'Delete'}
+          </button>
+        </div>
+      </section>
 
-      <div className="rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/60 dark:bg-red-950/20 p-3.5">
-        <button
-          type="button"
-          onClick={openDeleteModal}
-          disabled={deletingAccount}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-700 px-4 py-2 text-[13px] font-medium text-white transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-600 disabled:bg-stone-200 disabled:text-stone-500 dark:disabled:bg-stone-800 dark:disabled:text-stone-400 disabled:cursor-not-allowed"
-        >
-          <Trash2 className="w-4 h-4" />{' '}
-          {deletingAccount ? 'Deleting account…' : 'Delete account'}
-        </button>
-      </div>
-
-      {deleteModalOpen && (
-        <div
-          className="fixed inset-0 z-[220] flex items-center justify-center p-4"
+      {/* Apple AlertDialog Delete Account Confirmation */}
+      {deleteModalOpen &&
+        typeof document !== 'undefined' &&
+        createPortal(
+          <div
+            className="fixed inset-0 z-[220] flex items-center justify-center p-4"
           role="alertdialog"
           aria-modal="true"
           aria-label="Delete account confirmation"
         >
           <div
-            className="animate-fade-in absolute inset-0 bg-stone-950/50 backdrop-blur-sm"
+            className="animate-fade-in absolute inset-0 bg-black/40 backdrop-blur-sm"
             onClick={() => !deletingAccount && setDeleteModalOpen(false)}
           />
-          <div ref={(el) => { deleteModalRef.current = el; deleteShakeRef.current = el; }} className="relative w-full max-w-sm rounded-xl bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 p-5 shadow-xl space-y-4">
-            <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
+          <div
+            ref={(el) => {
+              deleteModalRef.current = el;
+              deleteShakeRef.current = el;
+            }}
+            className="animate-sheet-in relative w-full max-w-[400px] rounded-[24px] bg-[var(--bg-cell)] border border-[var(--separator)] p-6 shadow-[var(--shadow-lg)] space-y-4"
+          >
+            <div className="flex items-start gap-3.5">
+              <div className="w-10 h-10 rounded-[12px] bg-[#ff3b30]/12 text-[#d70015] dark:text-[#ff453a] flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-5 h-5" />
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                <h3 className="text-[16px] font-semibold text-[var(--label)]">
                   Delete your account?
                 </h3>
-                <p className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed mt-1.5">
-                  This permanently deletes your account and everything in it:
+                <p className="text-[13.5px] text-[var(--label-2)] leading-relaxed mt-1">
+                  This permanently removes your account and everything in it:
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => !deletingAccount && setDeleteModalOpen(false)}
-                className="w-8 h-8 rounded-lg text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center shrink-0 cursor-pointer"
+                className="w-8 h-8 rounded-full bg-[var(--fill-tertiary)] hover:bg-[var(--fill-secondary)] text-[var(--label-2)] flex items-center justify-center shrink-0 cursor-pointer"
                 aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <ul className="text-sm text-stone-600 dark:text-stone-400 leading-relaxed list-disc pl-5 space-y-1">
+            <ul className="text-[13.5px] text-[var(--label-2)] leading-relaxed list-disc pl-5 space-y-1">
               <li>All batches and enrolled students</li>
-              <li>All exams, questions and diagram images</li>
+              <li>All exams, questions, and diagram images</li>
               <li>All results and student attempts</li>
             </ul>
-            <p className="text-sm font-medium text-red-600 dark:text-red-400">
-              This cannot be undone.
+            <p className="text-[13.5px] font-semibold text-[#d70015] dark:text-[#ff453a]">
+              This action cannot be undone.
             </p>
 
             <label className="flex items-start gap-2.5 cursor-pointer select-none">
@@ -478,20 +527,19 @@ export function SettingsPage({
                 type="checkbox"
                 checked={deleteAgreed}
                 onChange={(e) => setDeleteAgreed(e.target.checked)}
-                className="mt-0.5 w-4 h-4 rounded accent-red-600 cursor-pointer"
+                className="mt-0.5 w-4 h-4 rounded accent-[#ff3b30] cursor-pointer"
               />
-              <span className="text-sm text-stone-700 dark:text-stone-300 leading-relaxed">
-                I understand that my account and all its data will be permanently
-                deleted, and I agree to continue.
+              <span className="text-[13px] text-[var(--label)] leading-relaxed">
+                I understand that my account and all its data will be permanently deleted.
               </span>
             </label>
 
             <div className="space-y-1.5">
               <label
                 htmlFor="delete-account-confirm"
-                className="text-[13px] font-medium text-stone-700 dark:text-stone-300"
+                className="text-[13px] font-medium text-[var(--label)]"
               >
-                Type <span className="font-mono font-semibold text-red-600 dark:text-red-400">DELETE</span> to confirm
+                Type <span className="font-mono font-semibold text-[#d70015] dark:text-[#ff453a]">DELETE</span> to confirm
               </label>
               <input
                 id="delete-account-confirm"
@@ -504,12 +552,12 @@ export function SettingsPage({
               />
             </div>
 
-            <div className="flex gap-2 pt-1">
+            <div className="flex gap-2.5 pt-2">
               <button
                 type="button"
                 onClick={() => setDeleteModalOpen(false)}
                 disabled={deletingAccount}
-                className="flex-1 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control hover:bg-stone-50 dark:hover:bg-stone-800 py-2 text-[13px] font-medium text-stone-700 dark:text-stone-200 cursor-pointer disabled:text-stone-400 dark:disabled:text-stone-500 disabled:cursor-not-allowed"
+                className={btnS + ' flex-1'}
               >
                 Cancel
               </button>
@@ -532,17 +580,18 @@ export function SettingsPage({
                   }
                   void handleDeleteAccount();
                 }}
-                className={`flex-1 rounded-lg py-2 text-[13px] font-medium cursor-pointer ${
+                className={`flex-1 rounded-full py-2.5 text-[13.5px] font-semibold transition-all cursor-pointer ${
                   !deleteAgreed || deleteTyped.trim() !== 'DELETE' || deletingAccount
-                    ? 'bg-stone-200 text-stone-500 dark:bg-stone-800 dark:text-stone-400 cursor-not-allowed'
-                    : 'bg-red-600 hover:bg-red-700 text-white'
+                    ? 'bg-[var(--fill-secondary)] text-[var(--label-3)] cursor-not-allowed'
+                    : 'bg-[#ff3b30] hover:bg-[#e02d22] text-white'
                 }`}
               >
                 {deletingAccount ? 'Deleting…' : 'Delete account'}
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );

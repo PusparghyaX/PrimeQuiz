@@ -134,6 +134,9 @@ export function HomePage({
 
   const metrics = overview?.metrics;
   const students = overview?.students || [];
+  const activeBatchName = activeBatchId
+    ? batches.find((b) => b.id === activeBatchId)?.name || 'Selected batch'
+    : null;
 
   const scoreBuckets = useMemo(() => {
     const attemptPcts = (overview?.recentAttempts || []).map((a) => a.percentage);
@@ -147,70 +150,91 @@ export function HomePage({
 
   const stats = [
     {
-      label: 'Exams',
+      label: 'Total Exams',
       value: metrics?.totalExams ?? 0,
-      icon: <FileText className="w-4 h-4" />,
-      tone: 'text-stone-900 dark:text-stone-100',
+      hint: 'Published & drafts',
+      icon: <FileText className="w-[17px] h-[17px]" />,
+      iconBg: 'bg-[var(--accent-tint)] text-[var(--accent-text)]',
+      tone: 'text-[var(--label)]',
     },
     {
-      label: 'Live',
+      label: 'Live Now',
       value: metrics?.publishedExams ?? 0,
-      icon: <CircleDot className="w-4 h-4" />,
-      tone: 'text-emerald-700 dark:text-emerald-400',
+      hint: 'Accepting attempts',
+      icon: <CircleDot className="w-[17px] h-[17px]" />,
+      iconBg: 'bg-[#28cd41]/12 text-[#1d8338] dark:text-[#30d158]',
+      tone: 'text-[#1d8338] dark:text-[#30d158]',
     },
     {
       label: 'Submissions',
       value: metrics?.totalSubmissions ?? 0,
-      icon: <ClipboardCheck className="w-4 h-4" />,
-      tone: 'text-stone-900 dark:text-stone-100',
+      hint: 'Completed attempts',
+      icon: <ClipboardCheck className="w-[17px] h-[17px]" />,
+      iconBg: 'bg-[#5856d6]/12 text-[#5856d6] dark:text-[#7d7aff]',
+      tone: 'text-[var(--label)]',
     },
     {
       label: 'Students',
       value: metrics?.totalStudents ?? students.length,
-      icon: <Users className="w-4 h-4" />,
-      tone: 'text-stone-900 dark:text-stone-100',
+      hint: 'Unique participants',
+      icon: <Users className="w-[17px] h-[17px]" />,
+      iconBg: 'bg-[#ff9500]/12 text-[#b25000] dark:text-[#ff9f0a]',
+      tone: 'text-[var(--label)]',
     },
   ];
 
   return (
-    <div className="space-y-3.5">
-      <div className="flex items-start justify-between gap-3">
+    <div className="space-y-7">
+      {/* Apple Large Title Header */}
+      <div className="flex items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-7">Home</h1>
-          {activeBatchId && (
-            <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
-              {`Filtered: ${batches.find((b) => b.id === activeBatchId)?.name || 'Batch'}`}
-            </p>
-          )}
+          <h1 className="text-[28px] sm:text-[32px] font-bold tracking-[-0.03em] text-[var(--label)] leading-[1.12]">
+            Overview
+          </h1>
+          <p className="text-[14px] text-[var(--label-2)] mt-1 leading-snug">
+            {activeBatchName
+              ? `Showing analytics for ${activeBatchName}`
+              : 'Track live exams, batches, and student performance'}
+          </p>
         </div>
         <PlusMenu
           label="New"
           items={[
             {
               label: 'New exam',
-              icon: <Plus className="w-4 h-4 text-teal-700 dark:text-teal-500" />,
+              icon: <Plus className="w-4 h-4" />,
               onClick: () => navigate('/exams?new=1'),
             },
             {
               label: 'New batch',
-              icon: <Layers className="w-4 h-4 text-teal-700 dark:text-teal-500" />,
+              icon: <Layers className="w-4 h-4" />,
               onClick: openNewBatch,
             },
           ]}
         />
       </div>
 
-      <div className="grid grid-cols-2 gap-2.5">
+      {/* 4-Column Apple KPI Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         {stats.map((st) => (
-          <div key={st.label} className={`${card} min-w-0 px-3.5 py-3`}>
-            <div className="flex items-center gap-1.5 text-stone-400 dark:text-stone-500">
-              <span className="inline-flex shrink-0 text-teal-700 dark:text-teal-500">{st.icon}</span>
-              <span className="text-[11px] font-semibold text-stone-600 dark:text-stone-400 truncate">
+          <div key={st.label} className={`${card} min-w-0 p-4 sm:p-5 flex flex-col justify-between`}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[12.5px] font-medium text-[var(--label-2)] truncate">
                 {st.label}
               </span>
+              <span
+                className={`w-8 h-8 rounded-[10px] inline-flex items-center justify-center shrink-0 ${st.iconBg}`}
+              >
+                {st.icon}
+              </span>
             </div>
-            <div className={`mt-1.5 text-xl font-extrabold font-mono tracking-tight leading-none tabular-nums ${st.tone}`}>
-              <AnimatedCounter value={st.value} />
+            <div className="mt-3">
+              <div
+                className={`text-[28px] sm:text-[30px] font-bold tracking-[-0.03em] leading-none tabular-nums ${st.tone}`}
+              >
+                <AnimatedCounter value={st.value} />
+              </div>
+              <p className="text-[11.5px] text-[var(--label-2)] mt-1.5 truncate">{st.hint}</p>
             </div>
           </div>
         ))}
@@ -218,42 +242,37 @@ export function HomePage({
 
       {/* Performance & Channel Visualizations */}
       {metrics && metrics.totalSubmissions > 0 && (
-        <div className={`${card} p-3.5 space-y-2.5`}>
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <BarChart3 className="w-4 h-4 text-stone-600 dark:text-stone-400" />
-              <h2 className="text-sm font-bold tracking-tight text-stone-900 dark:text-stone-100">
-                Performance
-              </h2>
-            </div>
-            <span className="text-[13px] text-stone-600 dark:text-stone-400 tabular-nums">
-              {metrics.totalSubmissions} submission{metrics.totalSubmissions === 1 ? '' : 's'}
-            </span>
-          </div>
-
-          <div className="flex flex-row items-center gap-3">
-            <RadialGauge percentage={metrics.avgPercentage} size={64} label="Avg score" />
-            <div className="w-full flex-1 space-y-2 min-w-0">
-              <ScoreDistributionChart buckets={scoreBuckets} title="Score distribution" />
-              <ChannelSplitBar
-                telegram={metrics.telegramSubmissions}
-                website={metrics.websiteSubmissions}
-              />
+        <section className="space-y-3">
+          <SectionTitle
+            icon={<BarChart3 className="w-[18px] h-[18px]" />}
+            title="Performance"
+            sub={`${metrics.totalSubmissions} submission${metrics.totalSubmissions === 1 ? '' : 's'}`}
+          />
+          <div className={`${card} p-5 sm:p-6`}>
+            <div className="flex flex-col sm:flex-row items-center gap-6 sm:gap-8">
+              <RadialGauge percentage={metrics.avgPercentage} size={108} strokeWidth={9} label="Avg score" />
+              <div className="w-full flex-1 space-y-5 min-w-0">
+                <ScoreDistributionChart buckets={scoreBuckets} title="Score distribution" />
+                <div className="pt-4 border-t border-[var(--separator)]">
+                  <ChannelSplitBar
+                    telegram={metrics.telegramSubmissions}
+                    website={metrics.websiteSubmissions}
+                  />
+                </div>
+              </div>
             </div>
           </div>
-        </div>
+        </section>
       )}
 
       {/* Batches / Classes Section */}
-      <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <Layers className="w-4 h-4 text-stone-600 dark:text-stone-400" />
-            <h2 className="text-sm font-bold tracking-tight text-stone-900 dark:text-stone-100">Batches</h2>
-            <span className="text-[13px] text-stone-600 dark:text-stone-400 tabular-nums">
-              {batches.length}
-            </span>
-          </div>
+      <section className="space-y-3">
+        <div className="flex items-center justify-between gap-3">
+          <SectionTitle
+            icon={<Layers className="w-[18px] h-[18px]" />}
+            title="Batches"
+            sub={batches.length > 0 ? `${batches.length}` : undefined}
+          />
           {batches.length > 0 && (
             <button type="button" onClick={openNewBatch} className={btnS}>
               <Plus className="w-4 h-4" /> New batch
@@ -262,24 +281,32 @@ export function HomePage({
         </div>
 
         {batches.length === 0 ? (
-          <div className={card + ' p-4 sm:p-5 flex items-center justify-between gap-3'}>
-            <div className="text-[13px] text-stone-600 dark:text-stone-400">
-              Group exams by class or batch.
+          <div className={`${card} p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}>
+            <div className="flex items-center gap-3.5">
+              <div className="w-10 h-10 rounded-[12px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+                <Layers className="w-5 h-5" />
+              </div>
+              <div>
+                <div className="text-[14.5px] font-semibold text-[var(--label)]">Organize with batches</div>
+                <div className="text-[13px] text-[var(--label-2)] mt-0.5">
+                  Group exams by class, invite students with a join code, and filter analytics.
+                </div>
+              </div>
             </div>
-            <button type="button" onClick={openNewBatch} className={btnS + ' shrink-0'}>
-              <Plus className="w-4 h-4" /> New batch
+            <button type="button" onClick={openNewBatch} className={btnP + ' shrink-0'}>
+              <Plus className="w-4 h-4" /> Create batch
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3 sm:gap-4">
             {batches.map((batch) => {
               const selected = activeBatchId === batch.id;
               return (
                 <div
                   key={batch.id}
-                  className={`${cardInteractive} p-4 flex items-center justify-between gap-3 ${
+                  className={`${cardInteractive} p-4 sm:p-5 flex flex-col justify-between gap-4 ${
                     selected
-                      ? 'border-teal-700 dark:border-teal-600 bg-teal-50/40 dark:bg-teal-950/25'
+                      ? 'ring-2 ring-[var(--accent)] border-transparent'
                       : ''
                   }`}
                 >
@@ -287,113 +314,132 @@ export function HomePage({
                     type="button"
                     onClick={() => onSelectBatch(selected ? '' : batch.id)}
                     aria-pressed={selected}
-                    className="min-w-0 flex-1 text-left cursor-pointer rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                    className="min-w-0 text-left cursor-pointer rounded-[10px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                   >
-                    <div className="flex items-center gap-1.5 min-w-0">
-                      <span className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-[15px] font-semibold text-[var(--label)] truncate">
                         {batch.name}
                       </span>
                       {batch.join_code && (
-                        <span className="text-[11px] font-medium text-stone-600 dark:text-stone-400 shrink-0 tabular-nums">
+                        <span className="text-[11.5px] font-mono font-medium text-[var(--accent-text)] bg-[var(--accent-tint)] px-2 py-0.5 rounded-full shrink-0 tabular-nums">
                           #{batch.join_code}
                         </span>
                       )}
                     </div>
-                    <div className="text-[13px] text-stone-600 dark:text-stone-400 truncate mt-1 tabular-nums">
+                    <div className="text-[13px] text-[var(--label-2)] truncate mt-1.5 tabular-nums">
                       {batch.exam_count ?? 0} exam{(batch.exam_count ?? 0) === 1 ? '' : 's'}
                       {' · '}
                       {batch.student_count ?? 0} student{(batch.student_count ?? 0) === 1 ? '' : 's'}
-                      {batch.description ? ` · ${batch.description}` : ''}
                     </div>
+                    {batch.description && (
+                      <p className="text-[12.5px] text-[var(--label-2)] line-clamp-1 mt-1">
+                        {batch.description}
+                      </p>
+                    )}
                   </button>
-                  <div className="flex items-center gap-2 shrink-0">
+
+                  <div className="flex items-center justify-between gap-2 pt-3 border-t border-[var(--separator)]">
                     <button
                       type="button"
                       onClick={() => setManagingBatchId(batch.id)}
-                      className="h-9 px-3 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control hover:bg-stone-50 dark:hover:bg-stone-800 flex items-center justify-center gap-1.5 text-[13px] font-medium text-stone-700 dark:text-stone-200 cursor-pointer transition-colors"
+                      className="h-8 px-3 rounded-full bg-[var(--accent-tint)] text-[var(--accent-text)] hover:brightness-95 flex items-center justify-center gap-1.5 text-[12.5px] font-medium cursor-pointer transition-[filter,transform] active:scale-[0.97]"
                       aria-label={`Manage students and invite for ${batch.name}`}
                     >
-                      <Users className="w-4 h-4" />
+                      <Users className="w-3.5 h-3.5" />
                       <span>Students</span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => openEditBatch(batch)}
-                      className="w-9 h-9 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control hover:bg-stone-50 dark:hover:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-400 cursor-pointer transition-colors"
-                      aria-label={`Edit ${batch.name}`}
-                    >
-                      <Edit3 className="w-4 h-4" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteBatch(batch)}
-                      className="w-9 h-9 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control hover:bg-red-50 dark:hover:bg-red-950/40 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-red-600 dark:text-red-400 cursor-pointer transition-colors"
-                      aria-label={`Delete ${batch.name}`}
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => openEditBatch(batch)}
+                        className="w-8 h-8 rounded-full bg-[var(--fill-tertiary)] hover:bg-[var(--fill-secondary)] flex items-center justify-center text-[var(--label-2)] hover:text-[var(--label)] cursor-pointer transition-colors"
+                        aria-label={`Edit ${batch.name}`}
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteBatch(batch)}
+                        className="w-8 h-8 rounded-full bg-[var(--fill-tertiary)] hover:bg-[#ff3b30]/12 flex items-center justify-center text-[var(--label-2)] hover:text-[#d70015] dark:hover:text-[#ff453a] cursor-pointer transition-colors"
+                        aria-label={`Delete ${batch.name}`}
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
                 </div>
               );
             })}
           </div>
         )}
-      </div>
+      </section>
 
-      {/* Students · by performance */}
-      <div className="space-y-3">
+      {/* Students · by performance (Apple Inset Grouped List) */}
+      <section className="space-y-3">
         <SectionTitle
-          icon={<Trophy className="w-4 h-4" />}
-          title="Students by performance"
+          icon={<Trophy className="w-[18px] h-[18px]" />}
+          title="Top Students"
           sub={
             metrics && metrics.totalSubmissions > 0
-              ? `Average ${metrics.avgPercentage}%`
+              ? `Class average ${metrics.avgPercentage}%`
               : 'Ranked by average score'
           }
         />
 
         {students.length === 0 ? (
-          <div className={card + ' p-4 text-center'}>
-            <div className="mx-auto w-10 h-10 rounded-lg bg-stone-50 dark:bg-pq-dark-control border border-stone-200 dark:border-stone-700 flex items-center justify-center text-stone-600 dark:text-stone-400 mb-3">
+          <div className={`${card} p-8 text-center`}>
+            <div className="mx-auto w-12 h-12 rounded-[14px] bg-[var(--fill-tertiary)] flex items-center justify-center text-[var(--label-2)] mb-3.5">
               <Users className="w-5 h-5" />
             </div>
-            <p className="text-[13px] text-stone-600 dark:text-stone-400">
-              No attempts yet. Share the exam link.
+            <p className="text-[15px] font-semibold text-[var(--label)]">No student attempts yet</p>
+            <p className="text-[13px] text-[var(--label-2)] mt-1 max-w-xs mx-auto">
+              Publish an exam and share its Telegram or web link to start tracking scores.
             </p>
             <button
               type="button"
               onClick={() => navigate('/exams?new=1')}
-              className={btnP + ' mt-4'}
+              className={btnP + ' mt-5'}
             >
-              <Plus className="w-4 h-4" /> New exam
+              <Plus className="w-4 h-4" /> Create first exam
             </button>
           </div>
         ) : (
-          <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800 overflow-hidden'}>
+          <div className="grouped-list">
             {students.map((st, idx) => {
               const rank = idx + 1;
               const pctTone =
                 st.avgPct >= 75
-                  ? 'text-emerald-700 dark:text-emerald-400'
+                  ? 'text-[#1d8338] dark:text-[#30d158]'
                   : st.avgPct >= 45
-                    ? 'text-amber-700 dark:text-amber-400'
-                    : 'text-red-600 dark:text-red-400';
+                    ? 'text-[#b25000] dark:text-[#ff9f0a]'
+                    : 'text-[#d70015] dark:text-[#ff453a]';
+
+              const rankStyle =
+                rank === 1
+                  ? 'bg-[#ff9500]/15 text-[#b25000] dark:text-[#ff9f0a]'
+                  : rank === 2
+                    ? 'bg-[var(--fill-secondary)] text-[var(--label)]'
+                    : rank === 3
+                      ? 'bg-[#af52de]/12 text-[#8944ab] dark:text-[#bf5af2]'
+                      : 'bg-[var(--fill-tertiary)] text-[var(--label-2)]';
 
               return (
                 <button
                   key={st.key}
                   type="button"
                   onClick={() => setSelectedStudent(st)}
-                  className="w-full text-left px-3.5 py-2.5 flex items-center gap-3 hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors cursor-pointer"
+                  className="apple-row w-full text-left px-4 sm:px-5 py-3.5 flex items-center gap-3.5 hover:bg-[var(--fill-tertiary)] transition-colors cursor-pointer"
                 >
-                  <span className="w-6 text-[13px] font-medium text-stone-600 dark:text-stone-400 text-center shrink-0 tabular-nums">
+                  <span
+                    className={`w-7 h-7 rounded-full text-[12px] font-semibold flex items-center justify-center shrink-0 tabular-nums ${rankStyle}`}
+                  >
                     {rank}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
+                    <div className="text-[14.5px] font-semibold text-[var(--label)] truncate">
                       {st.student_name}
                     </div>
-                    <div className="text-[13px] text-stone-600 dark:text-stone-400 truncate mt-0.5 tabular-nums">
+                    <div className="text-[12.5px] text-[var(--label-2)] truncate mt-0.5 tabular-nums">
                       {st.student_type === 'telegram' ? 'Telegram' : 'Website'}
                       {' · '}
                       {st.examsCount} exam{st.examsCount === 1 ? '' : 's'}
@@ -401,30 +447,30 @@ export function HomePage({
                       {st.student_username ? ` · @${st.student_username}` : ''}
                     </div>
                   </div>
-                  <span className={`text-sm font-semibold tabular-nums shrink-0 ${pctTone}`}>
+                  <span className={`text-[15px] font-semibold tabular-nums shrink-0 ${pctTone}`}>
                     {st.avgPct}%
                   </span>
-                  <ChevronRight className="w-4 h-4 text-stone-300 dark:text-stone-600 shrink-0" />
+                  <ChevronRight className="w-4 h-4 text-[var(--label-3)] shrink-0" />
                 </button>
               );
             })}
           </div>
         )}
-      </div>
+      </section>
 
       {/* Create / Edit Batch Sheet */}
       {batchModalOpen && (
         <Sheet
           title={editingBatch ? 'Edit batch' : 'New batch'}
           popup
-          subtitle="Group exams by class"
+          subtitle="Group exams and students by class"
           icon={<Layers className="w-4 h-4" />}
           onClose={() => setBatchModalOpen(false)}
         >
           <form onSubmit={handleSaveBatch} className="space-y-4">
             <div>
               <label className={labelReq}>
-                Batch name <span className="text-red-500">*</span>
+                Batch name <span className="text-[#ff3b30]">*</span>
               </label>
               <input
                 className={inp}
@@ -437,13 +483,13 @@ export function HomePage({
             <div>
               <label className={labelReq}>Description (optional)</label>
               <textarea
-                className={inp + ' min-h-[80px]'}
+                className={inp + ' min-h-[88px]'}
                 placeholder="Weekly mock tests and practice sheets"
                 value={batchDesc}
                 onChange={(e) => setBatchDesc(e.target.value)}
               />
             </div>
-            <div className="flex gap-3 pt-1">
+            <div className="flex gap-2.5 pt-2">
               <button
                 type="button"
                 className={btnS + ' flex-1'}
@@ -467,50 +513,50 @@ export function HomePage({
           icon={<Users className="w-4 h-4" />}
           onClose={() => setSelectedStudent(null)}
         >
-          <div className="space-y-4">
-            <div className="grid grid-cols-3 gap-3">
-              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-3 text-center">
-                <div className="text-lg font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+          <div className="space-y-5">
+            <div className="grid grid-cols-3 gap-2.5">
+              <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
+                <div className="text-[20px] font-bold text-[var(--label)] tabular-nums">
                   {selectedStudent.avgPct}%
                 </div>
-                <div className="text-[13px] text-stone-600 dark:text-stone-400 mt-0.5">Average</div>
+                <div className="text-[12px] text-[var(--label-2)] mt-0.5">Average</div>
               </div>
-              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-3 text-center">
-                <div className="text-lg font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+              <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
+                <div className="text-[20px] font-bold text-[var(--label)] tabular-nums">
                   {selectedStudent.examsCount}
                 </div>
-                <div className="text-[13px] text-stone-600 dark:text-stone-400 mt-0.5">Exams</div>
+                <div className="text-[12px] text-[var(--label-2)] mt-0.5">Exams</div>
               </div>
-              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-3 text-center">
-                <div className="text-sm font-medium text-stone-800 dark:text-stone-200 truncate mt-1">
+              <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
+                <div className="text-[14px] font-semibold text-[var(--label)] truncate mt-1.5">
                   {selectedStudent.student_roll ||
                     (selectedStudent.student_username
                       ? `@${selectedStudent.student_username}`
                       : selectedStudent.student_type)}
                 </div>
-                <div className="text-[13px] text-stone-600 dark:text-stone-400 mt-0.5">Identifier</div>
+                <div className="text-[12px] text-[var(--label-2)] mt-1">Identifier</div>
               </div>
             </div>
 
-            <div className="rounded-lg border border-stone-200 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800">
+            <div className="grouped-list">
               {selectedStudent.attempts.map((a) => (
                 <div
                   key={a.id}
-                  className="px-4 py-3 flex items-center justify-between gap-3"
+                  className="apple-row px-4 py-3 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-medium text-stone-900 dark:text-stone-100 truncate">
+                    <div className="text-[14px] font-semibold text-[var(--label)] truncate">
                       {a.exam_title}
                     </div>
-                    <div className="text-[13px] text-stone-600 dark:text-stone-400 mt-0.5">
+                    <div className="text-[12px] text-[var(--label-2)] mt-0.5">
                       {formatIST(a.submitted_at)}
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-sm font-semibold text-stone-900 dark:text-stone-100 tabular-nums">
+                    <div className="text-[14px] font-semibold text-[var(--label)] tabular-nums">
                       {a.score} / {a.max_score}
                     </div>
-                    <div className="text-[13px] font-medium text-emerald-700 dark:text-emerald-400 tabular-nums">
+                    <div className="text-[12.5px] font-medium text-[#1d8338] dark:text-[#30d158] tabular-nums">
                       {a.percentage}%
                     </div>
                   </div>
@@ -526,11 +572,12 @@ export function HomePage({
                 navigate('/results');
               }}
             >
-              Open results
+              Open full results
             </button>
           </div>
         </Sheet>
       )}
+
       {/* Batch Students, Join Code & Student Feed Sheet */}
       {managingBatch && (
         <BatchManageModal

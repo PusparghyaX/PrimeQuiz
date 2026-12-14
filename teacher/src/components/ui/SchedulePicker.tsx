@@ -117,109 +117,109 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
 
   return (
     <div className="space-y-1.5">
-      <div className="text-[13px] font-medium text-stone-700 dark:text-stone-300">{label}</div>
+      <div className="text-[13px] font-medium text-[var(--label)]">{label}</div>
       <div className="grid grid-cols-1 sm:grid-cols-[1.25fr_1fr] gap-2">
-        {/* Custom Website Calendar Date Selector */}
+        {/* Custom Apple Calendar Date Selector */}
         <div ref={calRef} className="relative">
           <button
             type="button"
             onClick={() => setCalOpen((o) => !o)}
-            className={`w-full min-h-10 sm:min-h-9 flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm transition-shadow cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+            className={`w-full min-h-[42px] sm:min-h-[40px] flex items-center justify-between gap-2 rounded-[12px] px-3.5 py-2 text-[14px] transition-shadow cursor-pointer focus:outline-none ${
               calOpen
-                ? 'border-stone-300 dark:border-stone-700 ring-2 ring-teal-600 bg-white dark:bg-pq-dark-input'
-                : 'border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-input hover:border-stone-400 dark:hover:border-stone-600'
-            } text-stone-900 dark:text-stone-100`}
+                ? 'bg-[var(--bg-cell)] ring-2 ring-[var(--accent)] shadow-[var(--shadow-card)]'
+                : 'bg-[var(--bg-cell)] ring-1 ring-inset ring-[var(--separator)] hover:ring-[rgba(0,0,0,0.18)] dark:hover:ring-[rgba(255,255,255,0.22)]'
+            } text-[var(--label)]`}
             aria-label={`${label} date`}
           >
             <span className="inline-flex items-center gap-2 truncate">
-              <Calendar className="w-4 h-4 text-teal-700 dark:text-teal-500 shrink-0" />
+              <Calendar className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
               <span className="truncate">{formatScheduleDateLabel(value)}</span>
             </span>
             <ChevronRight
-              className={`w-4 h-4 text-stone-400 shrink-0 transition-transform duration-150 ${
-                calOpen ? 'rotate-90 text-teal-700 dark:text-teal-500' : ''
+              className={`w-4 h-4 text-[var(--label-2)] shrink-0 transition-transform duration-150 ${
+                calOpen ? 'rotate-90 text-[var(--accent-text)]' : ''
               }`}
             />
           </button>
 
           {calOpen && (
-              <div className="animate-pop-in absolute left-0 top-full mt-1.5 z-[95] w-[264px] rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface shadow-lg p-3">
-                <div className="flex items-center justify-between mb-2">
-                  <button
-                    type="button"
-                    onClick={() => shiftMonth(-1)}
-                    className="w-8 h-8 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-300 cursor-pointer"
-                    aria-label="Previous month"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                  </button>
-                  <div className="text-sm font-semibold text-stone-900 dark:text-stone-100">
-                    {MONTH_NAMES[viewMonth]} {viewYear}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => shiftMonth(1)}
-                    className="w-8 h-8 rounded-lg hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-600 dark:text-stone-300 cursor-pointer"
-                    aria-label="Next month"
-                  >
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
+            <div className="animate-pop-in apple-glass-popover absolute left-0 top-full mt-1.5 z-[95] w-[272px] rounded-[18px] p-3.5">
+              <div className="flex items-center justify-between mb-2.5">
+                <button
+                  type="button"
+                  onClick={() => shiftMonth(-1)}
+                  className="w-8 h-8 rounded-full hover:bg-[var(--fill-tertiary)] flex items-center justify-center text-[var(--label)] cursor-pointer"
+                  aria-label="Previous month"
+                >
+                  <ChevronLeft className="w-4 h-4" />
+                </button>
+                <div className="text-[14px] font-semibold text-[var(--label)]">
+                  {MONTH_NAMES[viewMonth]} {viewYear}
                 </div>
-
-                <div className="grid grid-cols-7 gap-0.5 text-center mb-1">
-                  {WEEKDAYS.map((wd) => (
-                    <div
-                      key={wd}
-                      className="text-[11px] font-medium text-stone-500 dark:text-stone-400 py-1"
-                    >
-                      {wd}
-                    </div>
-                  ))}
-                </div>
-
-                <div className="grid grid-cols-7 gap-0.5">
-                  {cells.map((cell) => {
-                    const isSelected =
-                      cell.year === parts.year &&
-                      cell.month === parts.month &&
-                      cell.day === parts.day;
-                    const isToday =
-                      cell.year === today.y && cell.month === today.m && cell.day === today.d;
-                    return (
-                      <button
-                        key={`${cell.year}-${cell.month}-${cell.day}`}
-                        type="button"
-                        onClick={() => {
-                          onChange(
-                            combineLocalPartsToEpoch({
-                              ...parts,
-                              year: cell.year,
-                              month: cell.month,
-                              day: cell.day,
-                            })
-                          );
-                          setCalOpen(false);
-                        }}
-                        className={`h-8 rounded-md text-[13px] font-medium tabular-nums transition-colors cursor-pointer ${
-                          isSelected
-                            ? 'bg-teal-700 text-white'
-                            : isToday
-                              ? 'bg-teal-50 dark:bg-teal-950/50 text-teal-800 dark:text-teal-300 ring-1 ring-teal-600/30'
-                              : cell.inCurrentMonth
-                                ? 'text-stone-800 dark:text-stone-200 hover:bg-stone-100 dark:hover:bg-stone-800'
-                                : 'text-stone-300 dark:text-stone-600 hover:bg-stone-50 dark:hover:bg-stone-800/40'
-                        }`}
-                      >
-                        {cell.day}
-                      </button>
-                    );
-                  })}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => shiftMonth(1)}
+                  className="w-8 h-8 rounded-full hover:bg-[var(--fill-tertiary)] flex items-center justify-center text-[var(--label)] cursor-pointer"
+                  aria-label="Next month"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
               </div>
+
+              <div className="grid grid-cols-7 gap-0.5 text-center mb-1">
+                {WEEKDAYS.map((wd) => (
+                  <div
+                    key={wd}
+                    className="text-[11px] font-semibold text-[var(--label-2)] py-1"
+                  >
+                    {wd}
+                  </div>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-7 gap-0.5">
+                {cells.map((cell) => {
+                  const isSelected =
+                    cell.year === parts.year &&
+                    cell.month === parts.month &&
+                    cell.day === parts.day;
+                  const isToday =
+                    cell.year === today.y && cell.month === today.m && cell.day === today.d;
+                  return (
+                    <button
+                      key={`${cell.year}-${cell.month}-${cell.day}`}
+                      type="button"
+                      onClick={() => {
+                        onChange(
+                          combineLocalPartsToEpoch({
+                            ...parts,
+                            year: cell.year,
+                            month: cell.month,
+                            day: cell.day,
+                          })
+                        );
+                        setCalOpen(false);
+                      }}
+                      className={`h-8 rounded-full text-[13px] font-medium tabular-nums transition-colors cursor-pointer ${
+                        isSelected
+                          ? 'bg-[var(--accent-fill)] text-white'
+                          : isToday
+                            ? 'bg-[var(--accent-tint)] text-[var(--accent-text)] font-semibold'
+                            : cell.inCurrentMonth
+                              ? 'text-[var(--label)] hover:bg-[var(--fill-tertiary)]'
+                              : 'text-[var(--label-3)] hover:bg-[var(--fill-tertiary)]'
+                      }`}
+                    >
+                      {cell.day}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           )}
         </div>
 
-        {/* Custom Website Time Selector (Hour : Minute + AM/PM) */}
+        {/* Time Selector (Hour : Minute + AM/PM) */}
         <div className="flex items-center gap-1.5">
           <div className="flex-1 min-w-0">
             <CustomSelect
@@ -230,11 +230,11 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
               options={HOUR_OPTIONS}
               ariaLabel={`${label} hour`}
               size="md"
-              buttonClassName="!px-3 tabular-nums"
+              buttonClassName="!px-3 tabular-nums !bg-[var(--bg-cell)]"
               menuClassName="!min-w-[76px]"
             />
           </div>
-          <span className="text-sm font-medium text-stone-400 select-none">:</span>
+          <span className="text-[14px] font-medium text-[var(--label-2)] select-none">:</span>
           <div className="flex-1 min-w-0">
             <CustomSelect
               value={String(parts.minute)}
@@ -244,11 +244,11 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
               options={minuteOptions}
               ariaLabel={`${label} minute`}
               size="md"
-              buttonClassName="!px-3 tabular-nums"
+              buttonClassName="!px-3 tabular-nums !bg-[var(--bg-cell)]"
               menuClassName="!min-w-[76px]"
             />
           </div>
-          <div className="inline-flex rounded-lg border border-stone-200 dark:border-stone-700/70 bg-stone-100 dark:bg-stone-800/80 p-0.5 shrink-0">
+          <div className="apple-segmented inline-flex shrink-0">
             {(['AM', 'PM'] as const).map((m) => {
               const active = parts.meridiem === m;
               return (
@@ -256,10 +256,10 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
                   key={m}
                   type="button"
                   onClick={() => onChange(combineLocalPartsToEpoch({ ...parts, meridiem: m }))}
-                  className={`px-3 py-1.5 rounded-md text-[13px] font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                  className={`px-2.5 py-1.5 rounded-[8px] text-[12.5px] font-semibold transition-colors cursor-pointer ${
                     active
-                      ? 'bg-teal-700 text-white'
-                      : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
+                      ? 'bg-[var(--accent-fill)] text-white'
+                      : 'text-[var(--label-2)] hover:text-[var(--label)]'
                   }`}
                 >
                   {m}
@@ -295,11 +295,6 @@ export function SchedulePicker({
   const [endMode, setEndMode] = useState<EndWindowPreset>(() =>
     inferEndWindowPreset(effectiveStart, endsAt, durationMinutes)
   );
-  // The mode the teacher picked must survive the echo of our own
-  // onChange: choosing "custom" sets ends_at = start + duration (when
-  // duration >= 15), which re-inference read back as "duration" and
-  // flipped the picker before a custom time could be chosen. Only
-  // genuinely external changes (another exam's values) re-infer.
   const lastEmittedRef = useRef<{ starts_at: number; ends_at: number | null } | null>(null);
   const prevDurationRef = useRef(durationMinutes);
   const endModeRef = useRef(endMode);
@@ -314,8 +309,6 @@ export function SchedulePicker({
     const prevDuration = prevDurationRef.current;
     prevDurationRef.current = durationMinutes;
     if (prevDuration !== durationMinutes && startsAt) {
-      // Duration edited elsewhere: keep the chosen mode, moving the
-      // close time only when the mode is duration-based.
       if (endModeRef.current === 'duration') {
         emit({
           starts_at: startsAt,
@@ -382,16 +375,16 @@ export function SchedulePicker({
   const countdown = formatRelativeCountdown(effectiveStart);
 
   return (
-    <div className="rounded-xl border border-amber-200/80 dark:border-amber-900/60 bg-amber-50/45 dark:bg-amber-950/20 p-4 space-y-4">
+    <div className="rounded-[18px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-4 space-y-4">
       {/* Header & Quick Presets */}
-      <div className="space-y-2">
+      <div className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5 text-sm font-semibold text-stone-900 dark:text-stone-100">
-            <Clock className="w-4 h-4 text-amber-600 dark:text-amber-400" />
-            Schedule
+          <div className="flex items-center gap-1.5 text-[14px] font-semibold text-[var(--label)]">
+            <Clock className="w-4 h-4 text-[var(--accent-text)]" />
+            Schedule window
           </div>
           {countdown && (
-            <span className="inline-flex items-center gap-1 text-[13px] font-medium text-amber-700 dark:text-amber-400 tabular-nums">
+            <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[var(--accent-text)] tabular-nums">
               <Sparkles className="w-3.5 h-3.5" />
               {countdown}
             </span>
@@ -404,7 +397,7 @@ export function SchedulePicker({
               key={p.id}
               type="button"
               onClick={() => handleStartChange(applySchedulePreset(p.id))}
-              className="px-3 py-1.5 rounded-lg border border-stone-200 dark:border-stone-700/80 bg-white dark:bg-pq-dark-surface hover:border-teal-600/60 hover:text-teal-700 dark:hover:text-teal-500 text-[13px] font-medium text-stone-700 dark:text-stone-300 transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-full bg-[var(--bg-cell)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent-text)] text-[12.5px] font-medium text-[var(--label)] shadow-[var(--shadow-card)] transition-colors cursor-pointer"
             >
               {p.label}
             </button>
@@ -421,14 +414,13 @@ export function SchedulePicker({
 
       {/* End Window Mode Selector */}
       <div className="space-y-2">
-        <div className="text-[13px] font-medium text-stone-700 dark:text-stone-300">
-          Close time
-        </div>
+        <div className="text-[13px] font-medium text-[var(--label)]">Close time</div>
         <CustomSelect
           value={endMode}
           onChange={handleEndModeChange}
           options={endWindowOptions}
           ariaLabel="Close time"
+          buttonClassName="!bg-[var(--bg-cell)]"
         />
 
         {endMode === 'custom' && (
@@ -442,18 +434,18 @@ export function SchedulePicker({
 
       {/* Live Schedule Summary / Validation */}
       {invalidEnd ? (
-        <div className="flex items-center gap-2 rounded-lg border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/35 px-3 py-2.5 text-[13px] text-red-700 dark:text-red-300">
+        <div className="flex items-center gap-2 rounded-[12px] border border-[#ff3b30]/25 bg-[#ff3b30]/10 px-3.5 py-2.5 text-[13px] text-[#d70015] dark:text-[#ff6961]">
           <AlertCircle className="w-4 h-4 shrink-0" />
           Close time must be later than the start time.
         </div>
       ) : (
-        <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-pq-dark-surface/90 px-3.5 py-2.5 text-[13px] text-stone-600 dark:text-stone-300 flex flex-wrap items-center justify-between gap-1.5 tabular-nums">
+        <div className="rounded-[12px] bg-[var(--bg-cell)] px-3.5 py-2.5 text-[12.5px] text-[var(--label-2)] flex flex-wrap items-center justify-between gap-2 tabular-nums">
           <span>
-            <strong className="font-medium text-stone-900 dark:text-stone-100">Opens:</strong>{' '}
+            <strong className="font-semibold text-[var(--label)]">Opens:</strong>{' '}
             {formatScheduleCompact(effectiveStart)}
           </span>
-          <span className="text-stone-400">
-            <strong className="font-medium text-stone-700 dark:text-stone-200">Auto-submits at:</strong>{' '}
+          <span>
+            <strong className="font-semibold text-[var(--label)]">Auto-submits:</strong>{' '}
             {formatScheduleCompact(
               endsAt ?? effectiveStart + Math.max(1, durationMinutes) * 60 * 1000
             )}
@@ -463,7 +455,7 @@ export function SchedulePicker({
 
       {/* Default-ON Practice After Close Setting */}
       <BouncySwitch
-        className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-pq-dark-surface/90 px-3.5 py-3 hover:border-teal-600/40 transition-colors"
+        className="rounded-[14px] bg-[var(--bg-cell)] px-4 py-3"
         label="Allow practice after window closes (unranked)"
         description="Ranked attempts appear on the leaderboard and auto-submit when time ends. After close, attempts are practice only."
         checked={allowPracticeAfterClose}

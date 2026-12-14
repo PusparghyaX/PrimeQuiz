@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
 import {
   dismissToast,
@@ -28,12 +29,12 @@ export const NotifyHost: React.FC = () => {
     };
   }, []);
 
-  return (
+  const content = (
     <>
       {items.length > 0 && (
         <div
           aria-live="polite"
-          className="fixed top-15 right-3 sm:right-4 z-[150] flex flex-col gap-2 w-[min(340px,calc(100%-1.5rem))]"
+          className="fixed top-16 right-4 z-[150] flex flex-col gap-2 w-[min(350px,calc(100%-2rem))]"
         >
           {items.map((item) => {
             const Icon =
@@ -44,10 +45,10 @@ export const NotifyHost: React.FC = () => {
                   : Info;
             const iconColor =
               item.kind === 'success'
-                ? 'text-emerald-600 dark:text-emerald-400'
+                ? 'text-[#248a3d] dark:text-[#30d158]'
                 : item.kind === 'error'
-                  ? 'text-red-600 dark:text-red-400'
-                  : 'text-teal-700 dark:text-teal-500';
+                  ? 'text-[#d70015] dark:text-[#ff6961]'
+                  : 'text-[#0062ce] dark:text-[#409cff]';
 
             return (
               <div
@@ -56,15 +57,15 @@ export const NotifyHost: React.FC = () => {
                 onMouseLeave={() => resumeToast(item.id)}
                 onFocus={() => pauseToast(item.id)}
                 onBlur={() => resumeToast(item.id)}
-                className="animate-notif-in flex items-start gap-2.5 bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 rounded-xl px-3.5 py-2.5 shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)]"
+                className="animate-notif-in flex items-start gap-2.5 apple-glass-popover rounded-[16px] px-4 py-3"
               >
                 <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${iconColor}`} />
                 <div className="min-w-0 flex-1">
-                  <p className="text-xs font-semibold text-stone-900 dark:text-stone-100 leading-snug">
+                  <p className="text-[13px] font-semibold text-[#1d1d1f] dark:text-white leading-snug">
                     {item.title}
                   </p>
                   {item.detail && (
-                    <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5 leading-relaxed">
+                    <p className="text-[12px] text-[var(--label-2)] mt-0.5 leading-relaxed">
                       {item.detail}
                     </p>
                   )}
@@ -72,7 +73,7 @@ export const NotifyHost: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => dismissToast(item.id)}
-                  className="text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 p-0.5 cursor-pointer"
+                  className="text-[var(--label-3)] hover:text-[var(--label)] p-0.5 rounded-full transition-colors cursor-pointer"
                   aria-label="Dismiss notification"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -90,34 +91,37 @@ export const NotifyHost: React.FC = () => {
           aria-modal="true"
         >
           <div
-            className="animate-fade-in absolute inset-0 bg-stone-950/50 backdrop-blur-sm"
+            className="animate-fade-in absolute inset-0 bg-black/40 dark:bg-black/65 backdrop-blur-[6px]"
             onClick={() => resolveConfirm(false)}
           />
-          <div ref={confirmRef} className="animate-sheet-in relative w-full max-w-sm rounded-2xl bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 p-5 shadow-2xl space-y-4">
+          <div
+            ref={confirmRef}
+            className="animate-sheet-in relative w-full max-w-[360px] rounded-[22px] bg-white dark:bg-[#1c1c1e] border border-black/[0.08] dark:border-white/[0.12] p-5 shadow-[var(--shadow-sheet)] space-y-4"
+          >
             <div className="flex items-start gap-3">
               <div
-                className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
+                className={`w-10 h-10 rounded-[12px] flex items-center justify-center shrink-0 ${
                   confirmReq.danger
-                    ? 'bg-red-50 dark:bg-red-950/40 border-red-200 dark:border-red-900/60 text-red-600 dark:text-red-400'
-                    : 'bg-teal-50 dark:bg-teal-950/40 border-teal-200 dark:border-teal-900/60 text-teal-700 dark:text-teal-500'
+                    ? 'bg-[#ff3b30]/10 dark:bg-[#ff453a]/18 text-[#d70015] dark:text-[#ff6961]'
+                    : 'bg-[#007aff]/10 dark:bg-[#0a84ff]/18 text-[#0062ce] dark:text-[#409cff]'
                 }`}
               >
-                <AlertTriangle className="w-4 h-4" />
+                <AlertTriangle className="w-5 h-5" />
               </div>
               <div className="min-w-0 space-y-1">
-                <h3 className="text-sm font-bold text-stone-900 dark:text-stone-100">
+                <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-[#1d1d1f] dark:text-white">
                   {confirmReq.title}
                 </h3>
-                <p className="text-xs text-stone-600 dark:text-stone-400 leading-relaxed">
+                <p className="text-[13px] text-[var(--label-2)] leading-relaxed">
                   {confirmReq.message}
                 </p>
               </div>
             </div>
-            <div className="flex items-center justify-end gap-2">
+            <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={() => resolveConfirm(false)}
-                className="min-h-10 px-4 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-control hover:bg-stone-50 dark:hover:bg-stone-800 text-xs sm:text-sm font-semibold text-stone-700 dark:text-stone-200 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                className="min-h-10 px-4 rounded-[12px] bg-[#787880]/12 dark:bg-[#787880]/24 hover:bg-[#787880]/18 dark:hover:bg-[#787880]/34 text-[13px] font-semibold text-[#1d1d1f] dark:text-white transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]"
               >
                 {confirmReq.cancelText || 'Cancel'}
               </button>
@@ -126,20 +130,20 @@ export const NotifyHost: React.FC = () => {
                   key={`${confirmReq.title}-${confirmReq.message}`}
                   label={confirmReq.confirmText || 'Confirm'}
                   onConfirm={() => resolveConfirm(true)}
-                  className="min-h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold text-white bg-red-600 hover:bg-red-700 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                  className="min-h-10 px-4 rounded-[12px] text-[13px] font-semibold text-white bg-[#d70015] hover:bg-[#b80012] dark:bg-[#ff453a] dark:hover:bg-[#ff5e54] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ff3b30]"
                 />
               ) : (
                 <button
                   type="button"
                   onClick={() => resolveConfirm(true)}
-                  className="min-h-10 px-4 rounded-xl text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 bg-teal-700 hover:bg-teal-800 dark:hover:bg-teal-600"
+                  className="min-h-10 px-4 rounded-[12px] text-[13px] font-semibold text-white bg-[#0071ec] hover:bg-[#0060cc] dark:bg-[#0974df] dark:hover:bg-[#1e88f5] transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]"
                 >
                   {confirmReq.confirmText || 'Confirm'}
                 </button>
               )}
             </div>
             {confirmReq.danger && (
-              <p className="text-[11px] text-stone-500 dark:text-stone-400 text-right">
+              <p className="text-[11px] text-[var(--label-2)] text-right">
                 Press and hold {confirmReq.confirmText || 'Confirm'} to confirm.
               </p>
             )}
@@ -148,4 +152,5 @@ export const NotifyHost: React.FC = () => {
       )}
     </>
   );
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 };

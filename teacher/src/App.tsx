@@ -46,24 +46,33 @@ const TelegramReviewPage = lazy(loadTelegramReviewPage);
 // that doesn't match the destination page (fake-skeleton flash).
 function PageFallback() {
   return (
-    <div className="loading-delayed flex justify-center py-16" role="status" aria-label="Loading">
-      <span className="w-6 h-6 rounded-full border-2 border-teal-700/30 dark:border-teal-500/30 border-t-teal-700 dark:border-t-teal-500 animate-spin" />
+    <div className="loading-delayed flex justify-center py-20" role="status" aria-label="Loading">
+      <span className="w-6 h-6 rounded-full border-[2.5px] border-[var(--accent)]/25 border-t-[var(--accent)] animate-spin" />
     </div>
   );
 }
 
-// Session-restore screen: branded and calm instead of a shimmering
-// skeleton page. Only shown when there is no cached teacher to render.
+// Session-restore screen: calm Apple launch screen while validating auth.
 function BootScreen() {
   return (
-    <div className="min-h-dvh bg-pq-paper dark:bg-pq-dark-paper flex flex-col items-center justify-center px-4" role="status" aria-busy="true" aria-label="Loading PrimeQuiz">
-      <img src="/icon.svg" alt="" className="animate-fade-in w-12 h-12 rounded-xl ring-1 ring-stone-200 dark:ring-stone-800" draggable={false} />
-      <p className="mt-4 text-xl font-semibold tracking-tight text-stone-900 dark:text-stone-100">
-        Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
+    <div
+      className="min-h-dvh bg-[var(--bg-grouped)] flex flex-col items-center justify-center px-4"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading PrimeQuiz"
+    >
+      <img
+        src="/icon.svg"
+        alt=""
+        className="animate-fade-in w-14 h-14 rounded-[18px] shadow-[var(--shadow-md)] ring-1 ring-black/5 dark:ring-white/10"
+        draggable={false}
+      />
+      <p className="mt-4 text-[22px] font-bold tracking-[-0.03em] text-[var(--label)]">
+        Prime<span className="text-[var(--accent-text)]">Quiz</span>
       </p>
       <span
         aria-hidden="true"
-        className="loading-delayed mt-6 w-5 h-5 rounded-full border-2 border-teal-700/30 dark:border-teal-500/30 border-t-teal-700 dark:border-t-teal-500 animate-spin"
+        className="loading-delayed mt-6 w-5 h-5 rounded-full border-2 border-[var(--accent)]/25 border-t-[var(--accent)] animate-spin"
       />
     </div>
   );
@@ -226,7 +235,7 @@ function AuthenticatedWorkspace({
       onLogout={onLogout}
     >
       {loadError && !loading ? (
-        <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-3.5 py-2.5 text-xs text-red-800 dark:text-red-300">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-[14px] border border-[#ff3b30]/25 bg-[#ff3b30]/10 px-4 py-3 text-[13px] text-[#d70015] dark:text-[#ff6961]">
           <span>Could not load your data. {loadError}</span>
           <button
             type="button"

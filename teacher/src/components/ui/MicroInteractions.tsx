@@ -3,13 +3,8 @@ import { Copy, Plus } from 'lucide-react';
 import { toastInfo } from '../../lib/notify';
 
 /**
- * Premium micro-interactions for the teacher portal.
- *
- * Performance rules kept throughout: transform/opacity/stroke only, no
- * backdrop-filter blur, no layout animation. Every animation is short and
- * collapses under prefers-reduced-motion via the global rule in index.css
- * (the hold-to-confirm fill is the one exception — it is progress feedback,
- * not decoration, so it keeps its real duration).
+ * Apple-calibrated micro-interactions for the teacher portal.
+ * Transform/opacity/stroke only, spring-damped, respecting prefers-reduced-motion.
  */
 
 /* ------------------------------------------------------------------ */
@@ -18,11 +13,6 @@ import { toastInfo } from '../../lib/notify';
 
 export type AsyncStatus = 'idle' | 'loading' | 'success' | 'error';
 
-/**
- * Status state for an AsyncButton. `setTransient` shows success/error for a
- * moment then returns to idle; plain `setStatus` is for flows that unmount
- * or stay busy after succeeding (e.g. login profile sync).
- */
 export function useAsyncStatus(resetMs = 1600) {
   const [status, setStatus] = useState<AsyncStatus>('idle');
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -103,7 +93,6 @@ function StatusIcon({ status, idleIcon }: { status: AsyncStatus; idleIcon?: Reac
 
 export interface AsyncButtonProps {
   status: AsyncStatus;
-  /** Idle label. */
   children: React.ReactNode;
   loadingLabel?: React.ReactNode;
   successLabel?: React.ReactNode;
@@ -112,13 +101,7 @@ export interface AsyncButtonProps {
   type?: 'button' | 'submit';
   className?: string;
   onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void;
-  /**
-   * When set (and not busy), the button looks disabled but stays tappable:
-   * tapping explains why instead of doing nothing (aria-disabled pattern).
-   * The click is always swallowed, so a submit button never submits.
-   */
   disabledReason?: string | null;
-  /** Custom explanation (toast + shake etc). Defaults to an info toast. */
   onDisabledTap?: (reason: string) => void;
   ariaLabel?: string;
 }
@@ -172,7 +155,7 @@ export function AsyncButton({
       title={explained ? disabledReason ?? undefined : undefined}
       className={`${className} ${
         status === 'success' ? 'pq-btn-success' : status === 'error' ? 'pq-btn-error pq-shake-sm' : ''
-      } ${explained ? 'opacity-55 cursor-not-allowed' : ''} ${busy ? 'cursor-wait' : ''}`}
+      } ${explained ? 'opacity-50 cursor-not-allowed' : ''} ${busy ? 'cursor-wait' : ''}`}
     >
       <StatusIcon status={status} idleIcon={idleIcon} />
       <span key={status} className="pq-label-in">
@@ -186,18 +169,13 @@ export function AsyncButton({
 /* Shake on error                                                      */
 /* ------------------------------------------------------------------ */
 
-/**
- * Attach `ref` to a form/card and call `shake()` on a validation or submit
- * error. Re-triggers cleanly via class removal + reflow; no remount, so
- * input focus and values are untouched.
- */
 export function useShake<T extends HTMLElement = HTMLFormElement>() {
   const ref = useRef<T | null>(null);
   const shake = useCallback(() => {
     const el = ref.current;
     if (!el) return;
     el.classList.remove('pq-shake');
-    void el.offsetWidth; // restart the animation
+    void el.offsetWidth;
     el.classList.add('pq-shake');
     el.addEventListener('animationend', () => el.classList.remove('pq-shake'), { once: true });
   }, []);
@@ -212,17 +190,10 @@ export interface HoldToConfirmButtonProps {
   label: string;
   onConfirm: () => void;
   className?: string;
-  /** Fill duration. Default 900ms. */
   holdMs?: number;
   autoFocus?: boolean;
 }
 
-/**
- * Press-and-hold to confirm a destructive action. The fill tracks the hold;
- * releasing early drains it and nothing happens. Keyboard: hold Enter/Space
- * the same way, or tap once to arm ("Press again to confirm") and press
- * again — a press-and-confirm fallback for users who cannot hold a key.
- */
 export function HoldToConfirmButton({
   label,
   onConfirm,
@@ -305,8 +276,6 @@ export function HoldToConfirmButton({
         if (e.key !== 'Enter' && e.key !== ' ') return;
         e.preventDefault();
         if (confirmedRef.current) return;
-        // Short keyboard press: arm the press-again fallback instead of
-        // silently doing nothing.
         const wasHolding = Boolean(timerRef.current);
         cancelHold();
         if (wasHolding && !armed) armFallback();
@@ -318,7 +287,7 @@ export function HoldToConfirmButton({
     >
       <span
         aria-hidden="true"
-        className="pq-hold-fill absolute inset-0 origin-left bg-stone-950/30"
+        className="pq-hold-fill absolute inset-0 origin-left bg-black/25"
         style={{
           transform: holding ? 'scaleX(1)' : 'scaleX(0)',
           transitionDuration: holding ? `${holdMs}ms` : '180ms',
@@ -342,7 +311,6 @@ export interface CopyButtonProps {
   copiedLabel?: string;
   className?: string;
   onClick: () => void;
-  /** Explain-why pattern, same as AsyncButton. */
   disabledReason?: string | null;
 }
 
@@ -361,7 +329,7 @@ export function CopyButton({
       aria-disabled={explained || undefined}
       aria-live="polite"
       title={explained ? disabledReason ?? undefined : undefined}
-      className={`${className} ${explained ? 'opacity-55 cursor-not-allowed' : ''}`}
+      className={`${className} ${explained ? 'opacity-50 cursor-not-allowed' : ''}`}
       onClick={() => {
         if (explained && disabledReason) {
           toastInfo(disabledReason);
@@ -379,7 +347,7 @@ export function CopyButton({
           strokeWidth={3}
           strokeLinecap="round"
           strokeLinejoin="round"
-          className="w-3.5 h-3.5 shrink-0 pq-pop text-emerald-600 dark:text-emerald-400"
+          className="w-3.5 h-3.5 shrink-0 pq-pop text-[#1d8338] dark:text-[#30d158]"
         >
           <path d="M20 6 9 17l-5-5" className="pq-check-path" />
         </svg>
@@ -394,7 +362,7 @@ export function CopyButton({
 }
 
 /* ------------------------------------------------------------------ */
-/* Bouncy switch                                                       */
+/* Bouncy switch (Authentic iOS toggle)                                */
 /* ------------------------------------------------------------------ */
 
 export interface BouncySwitchProps {
@@ -402,16 +370,10 @@ export interface BouncySwitchProps {
   onChange: (checked: boolean) => void;
   label: React.ReactNode;
   description?: React.ReactNode;
-  /** Wrapper (the bordered row) classes. */
   className?: string;
   disabled?: boolean;
 }
 
-/**
- * Native checkbox underneath (same semantics/keyboard as before) with a
- * spring-overshoot thumb. Overshoot is CSS-only and collapses under
- * prefers-reduced-motion.
- */
 export function BouncySwitch({
   checked,
   onChange,
@@ -422,16 +384,16 @@ export function BouncySwitch({
 }: BouncySwitchProps) {
   return (
     <label
-      className={`flex items-center justify-between gap-3 cursor-pointer ${
-        disabled ? 'opacity-55 cursor-not-allowed' : ''
+      className={`flex items-center justify-between gap-4 cursor-pointer ${
+        disabled ? 'opacity-50 cursor-not-allowed' : ''
       } ${className}`}
     >
       <span className="min-w-0">
-        <span className="block text-xs font-medium text-stone-700 dark:text-stone-200">
+        <span className="block text-[14px] font-medium text-[var(--label)]">
           {label}
         </span>
         {description && (
-          <span className="block text-[11px] text-stone-500 dark:text-stone-400 mt-0.5 leading-snug">
+          <span className="block text-[12px] text-[var(--label-2)] mt-0.5 leading-snug">
             {description}
           </span>
         )}
@@ -452,7 +414,7 @@ export function BouncySwitch({
 }
 
 /* ------------------------------------------------------------------ */
-/* Plus menu (expanding create actions)                                */
+/* Plus menu (Apple Prominent CTA + Liquid Glass popover)              */
 /* ------------------------------------------------------------------ */
 
 export interface PlusMenuItem {
@@ -496,10 +458,11 @@ export function PlusMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center justify-center gap-1.5 rounded-[10px] font-semibold text-[13px] min-h-11 md:min-h-9 whitespace-nowrap bg-teal-700 text-white hover:bg-teal-800 dark:hover:bg-teal-600 px-3 py-2 transition-[transform,background-color] duration-150 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+        className="inline-flex items-center justify-center gap-1.5 rounded-full font-medium text-[14px] min-h-[40px] md:min-h-[38px] whitespace-nowrap bg-[var(--accent-fill)] text-white hover:brightness-[1.06] px-4 py-2 shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition-[transform,filter] duration-150 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-grouped)]"
       >
         <Plus
-          className="w-3.5 h-3.5 pq-plus-icon"
+          className="w-4 h-4 pq-plus-icon"
+          strokeWidth={2.25}
           style={{ transform: open ? 'rotate(45deg)' : 'rotate(0deg)' }}
         />
         {label}
@@ -508,21 +471,21 @@ export function PlusMenu({
         <div
           role="menu"
           aria-label={label}
-          className="absolute right-0 top-full mt-1.5 z-20 w-44 rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface p-1.5 shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)]"
+          className="animate-pop-in apple-glass-popover absolute right-0 top-full mt-2 z-30 w-48 rounded-[16px] p-1.5"
         >
           {items.map((item, i) => (
             <button
               key={item.label}
               type="button"
               role="menuitem"
-              style={{ animationDelay: `${i * 45}ms` }}
-              className="pq-plus-item w-full flex items-center gap-2 rounded-xl px-2.5 py-2 min-h-10 text-left text-[13px] font-semibold text-stone-700 dark:text-stone-200 hover:bg-teal-50 dark:hover:bg-teal-950/40 hover:text-teal-800 dark:hover:text-teal-300 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+              style={{ animationDelay: `${i * 40}ms` }}
+              className="pq-plus-item w-full flex items-center gap-2.5 rounded-[11px] px-3 py-2.5 min-h-10 text-left text-[13.5px] font-medium text-[var(--label)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent-text)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               onClick={() => {
                 setOpen(false);
                 item.onClick();
               }}
             >
-              {item.icon}
+              <span className="text-[var(--accent-text)]">{item.icon}</span>
               {item.label}
             </button>
           ))}
