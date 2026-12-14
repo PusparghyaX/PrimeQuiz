@@ -64,15 +64,15 @@ function BootScreen() {
       <img
         src="/icon.svg"
         alt=""
-        className="animate-fade-in w-14 h-14 rounded-[18px] shadow-[var(--shadow-md)] ring-1 ring-black/5 dark:ring-white/10"
+        className="animate-fade-in w-14 h-14 rounded-[14px] shadow-[var(--shadow-md)] ring-1 ring-black/5 dark:ring-white/10"
         draggable={false}
       />
-      <p className="mt-4 text-[22px] font-bold tracking-[-0.03em] text-[var(--label)]">
+      <p className="mt-4 text-[15.5px] font-bold tracking-[-0.03em] text-[var(--label)]">
         Prime<span className="text-[var(--accent-text)]">Quiz</span>
       </p>
       <span
         aria-hidden="true"
-        className="loading-delayed mt-6 w-5 h-5 rounded-full border-2 border-[var(--accent)]/25 border-t-[var(--accent)] animate-spin"
+        className="loading-delayed mt-6 w-8 h-8 rounded-full border-2 border-[var(--accent)]/25 border-t-[var(--accent)] animate-spin"
       />
     </div>
   );
@@ -235,7 +235,7 @@ function AuthenticatedWorkspace({
       onLogout={onLogout}
     >
       {loadError && !loading ? (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-[14px] border border-[#ff3b30]/25 bg-[#ff3b30]/10 px-4 py-3 text-[13px] text-[#d70015] dark:text-[#ff6961]">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-[11px] border border-[#ff3b30]/25 bg-[#ff3b30]/10 px-4 py-3 text-[12.5px] text-[#d70015] dark:text-[#ff6961]">
           <span>Could not load your data. {loadError}</span>
           <button
             type="button"

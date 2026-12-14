@@ -24,7 +24,7 @@ function base(active: boolean, className: string) {
   };
 }
 
-export function AnimatedHomeIcon({ active = false, className = 'w-[18px] h-[18px]' }: IconProps) {
+export function AnimatedHomeIcon({ active = false, className = 'w-[22px] h-[22px]' }: IconProps) {
   return (
     <svg {...base(active, className)}>
       <path d="M3 10.5 12 3l9 7.5" />
@@ -34,7 +34,7 @@ export function AnimatedHomeIcon({ active = false, className = 'w-[18px] h-[18px
   );
 }
 
-export function AnimatedExamsIcon({ active = false, className = 'w-[18px] h-[18px]' }: IconProps) {
+export function AnimatedExamsIcon({ active = false, className = 'w-[22px] h-[22px]' }: IconProps) {
   return (
     <svg {...base(active, className)}>
       <rect x="5" y="4" width="14" height="17" rx="2.2" />
@@ -45,7 +45,7 @@ export function AnimatedExamsIcon({ active = false, className = 'w-[18px] h-[18p
   );
 }
 
-export function AnimatedTrophyIcon({ active = false, className = 'w-[18px] h-[18px]' }: IconProps) {
+export function AnimatedTrophyIcon({ active = false, className = 'w-[22px] h-[22px]' }: IconProps) {
   return (
     <svg {...base(active, className)}>
       <path d="M8 21h8" />
@@ -59,7 +59,7 @@ export function AnimatedTrophyIcon({ active = false, className = 'w-[18px] h-[18
 
 export function AnimatedSettingsIcon({
   active = false,
-  className = 'w-[18px] h-[18px]',
+  className = 'w-[22px] h-[22px]',
 }: IconProps) {
   return (
     <svg {...base(active, className)}>
@@ -71,7 +71,7 @@ export function AnimatedSettingsIcon({
 
 export function AnimatedBellIcon({
   hasUnread = false,
-  className = 'w-4 h-4',
+  className = 'w-7 h-7',
 }: {
   hasUnread?: boolean;
   className?: string;
@@ -96,7 +96,7 @@ export function AnimatedBellIcon({
 
 export function AnimatedThemeIcon({
   mode,
-  className = 'w-3.5 h-3.5',
+  className = 'w-6 h-6',
 }: {
   mode: ThemeMode;
   className?: string;
@@ -132,7 +132,7 @@ export function AnimatedThemeIcon({
 
 export function AnimatedScanIcon({
   scanning = false,
-  className = 'w-4 h-4',
+  className = 'w-7 h-7',
 }: {
   scanning?: boolean;
   className?: string;
@@ -163,7 +163,7 @@ export function AnimatedScanIcon({
   );
 }
 
-export function AnimatedCheckIcon({ className = 'w-3.5 h-3.5' }: { className?: string }) {
+export function AnimatedCheckIcon({ className = 'w-6 h-6' }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -180,7 +180,7 @@ export function AnimatedCheckIcon({ className = 'w-3.5 h-3.5' }: { className?: s
   );
 }
 
-export function AnimatedBrandLogo({ className = 'w-4.5 h-4.5' }: { className?: string }) {
+export function AnimatedBrandLogo({ className = 'w-7 h-7' }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"

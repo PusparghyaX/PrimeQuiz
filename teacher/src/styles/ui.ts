@@ -14,7 +14,7 @@ export const card = 'apple-card';
 export const cardInteractive = 'apple-card-interactive';
 
 export const btn =
-  'inline-flex items-center justify-center gap-1.5 rounded-[12px] font-semibold text-[13px] leading-4 min-h-10 sm:min-h-9 px-3.5 whitespace-nowrap shrink-0 transition-[background-color,border-color,color,transform,opacity] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.97] disabled:opacity-45 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff]';
+  'inline-flex items-center justify-center gap-1.5 rounded-[10px] font-semibold text-[12.5px] leading-4 min-h-10 sm:min-h-9 px-3.5 whitespace-nowrap shrink-0 transition-[background-color,border-color,color,transform,opacity] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.97] disabled:opacity-45 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff]';
 
 export const btnP =
   btn +
@@ -33,16 +33,16 @@ export const btnD =
   ' text-[#d70015] dark:text-[#ff6961] bg-[#ff3b30]/8 hover:bg-[#ff3b30]/14 dark:bg-[#ff453a]/14 dark:hover:bg-[#ff453a]/22';
 
 export const inp =
-  'w-full min-h-10 sm:min-h-9 rounded-[12px] border border-black/[0.08] dark:border-white/[0.1] bg-[#787880]/[0.09] dark:bg-[#787880]/[0.22] px-3.5 py-2 text-[14px] text-[#1d1d1f] dark:text-white placeholder:text-[#3c3c43]/60 dark:placeholder:text-[#ebebf5]/50 outline-none transition-[background-color,border-color,box-shadow] duration-150 focus:bg-white dark:focus:bg-[#2c2c2e] focus:border-[#007aff] dark:focus:border-[#0a84ff] focus:ring-3 focus:ring-[#007aff]/18 dark:focus:ring-[#0a84ff]/25';
+  'w-full min-h-10 sm:min-h-9 rounded-[10px] border border-black/[0.08] dark:border-white/[0.1] bg-[#787880]/[0.09] dark:bg-[#787880]/[0.22] px-3.5 py-2 text-[12.5px] text-[#1d1d1f] dark:text-white placeholder:text-[#3c3c43]/60 dark:placeholder:text-[#ebebf5]/50 outline-none transition-[background-color,border-color,box-shadow] duration-150 focus:bg-white dark:focus:bg-[#2c2c2e] focus:border-[#007aff] dark:focus:border-[#0a84ff] focus:ring-3 focus:ring-[#007aff]/18 dark:focus:ring-[#0a84ff]/25';
 
 export const inpIconWrap =
-  'flex items-center gap-2.5 min-h-11 sm:min-h-10 rounded-[12px] border border-black/[0.08] dark:border-white/[0.1] bg-[#787880]/[0.09] dark:bg-[#787880]/[0.22] px-3.5 py-2 transition-[background-color,border-color,box-shadow] duration-150 focus-within:bg-white dark:focus-within:bg-[#2c2c2e] focus-within:border-[#007aff] dark:focus-within:border-[#0a84ff] focus-within:ring-3 focus-within:ring-[#007aff]/18 dark:focus-within:ring-[#0a84ff]/25';
+  'flex items-center gap-2.5 min-h-11 sm:min-h-10 rounded-[10px] border border-black/[0.08] dark:border-white/[0.1] bg-[#787880]/[0.09] dark:bg-[#787880]/[0.22] px-3.5 py-2 transition-[background-color,border-color,box-shadow] duration-150 focus-within:bg-white dark:focus-within:bg-[#2c2c2e] focus-within:border-[#007aff] dark:focus-within:border-[#0a84ff] focus-within:ring-3 focus-within:ring-[#007aff]/18 dark:focus-within:ring-[#0a84ff]/25';
 
 export const inpBare =
-  'flex-1 min-w-0 bg-transparent text-[14px] text-[#1d1d1f] dark:text-white placeholder:text-[#3c3c43]/60 dark:placeholder:text-[#ebebf5]/50 outline-none border-0 p-0';
+  'flex-1 min-w-0 bg-transparent text-[12.5px] text-[#1d1d1f] dark:text-white placeholder:text-[#3c3c43]/60 dark:placeholder:text-[#ebebf5]/50 outline-none border-0 p-0';
 
 export const labelReq =
-  'block text-[13px] font-medium text-[#3c3c43]/85 dark:text-[#ebebf5]/80 mb-1.5';
+  'block text-[12.5px] font-medium text-[#3c3c43]/85 dark:text-[#ebebf5]/80 mb-1.5';
 
 /* Clean unboxed semantic status typography (zero pill clutter) */
 export const STATUS_STYLE: Record<string, string> = {

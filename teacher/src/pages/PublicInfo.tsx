@@ -18,15 +18,15 @@ export function PublicInfoPage({ kind }: { kind: 'privacy' | 'terms' | 'contact'
         <div className="flex items-center justify-between gap-2">
           <Link
             to="/"
-            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--accent-text)] hover:underline"
+            className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--accent-text)] hover:underline"
           >
-            <ArrowLeft className="w-4 h-4" /> Back to PrimeQuiz
+            <ArrowLeft className="w-7 h-7" /> Back to PrimeQuiz
           </Link>
           <ThemeToggleButton />
         </div>
 
-        <div className={card + ' p-6 sm:p-7 space-y-3.5 text-[14px] text-[var(--label-2)] leading-6'}>
-          <h1 className="text-[24px] font-bold tracking-[-0.025em] text-[var(--label)]">{title}</h1>
+        <div className={card + ' p-6 sm:p-7 space-y-3.5 text-[12.5px] text-[var(--label-2)] leading-6'}>
+          <h1 className="text-[17px] font-bold tracking-[-0.025em] text-[var(--label)]">{title}</h1>
           {kind === 'privacy' && (
             <>
               <p>

@@ -112,8 +112,8 @@ export function CustomSelect({
 
   const triggerSizing =
     size === 'sm'
-      ? 'h-9 px-3 text-[13px] font-medium rounded-[11px] gap-1.5'
-      : 'w-full min-h-[42px] sm:min-h-[40px] px-3.5 py-2 text-[14px] rounded-[12px] gap-2';
+      ? 'h-9 px-3 text-[12.5px] font-medium rounded-[9px] gap-1.5'
+      : 'w-full min-h-[36px] sm:min-h-[36px] px-3.5 py-2 text-[12.5px] rounded-[10px] gap-2';
 
   return (
     <div ref={rootRef} className={`relative ${size === 'md' ? 'w-full' : 'inline-block'} ${className}`}>
@@ -150,7 +150,7 @@ export function CustomSelect({
           </span>
         </span>
         <ChevronsUpDown
-          className={`w-3.5 h-3.5 shrink-0 transition-colors duration-150 ${
+          className={`w-6 h-6 shrink-0 transition-colors duration-150 ${
             open ? 'text-[var(--accent-text)]' : 'text-[var(--label-2)]'
           }`}
         />
@@ -160,7 +160,7 @@ export function CustomSelect({
         <ul
           id={listId}
           role="listbox"
-          className={`animate-pop-in apple-glass-popover absolute z-[90] min-w-full w-max max-w-[280px] rounded-[16px] p-1.5 max-h-64 overflow-y-auto ${
+          className={`animate-pop-in apple-glass-popover absolute z-[90] min-w-full w-max max-w-[196px] rounded-[13px] p-1.5 max-h-64 overflow-y-auto ${
             openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
           } ${align === 'right' ? 'right-0' : 'left-0'} ${menuClassName}`}
         >
@@ -179,7 +179,7 @@ export function CustomSelect({
                   onChange(opt.value);
                   setOpen(false);
                 }}
-                className={`flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-[10px] text-left cursor-pointer transition-colors ${
+                className={`flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-[8px] text-left cursor-pointer transition-colors ${
                   isSelected
                     ? 'bg-[var(--accent-tint)] text-[var(--accent-text)]'
                     : isFocused
@@ -195,7 +195,7 @@ export function CustomSelect({
                   )}
                   {opt.icon && <span className="shrink-0 mt-0.5">{opt.icon}</span>}
                   <div className="min-w-0">
-                    <div className="text-[13.5px] font-medium leading-snug truncate">
+                    <div className="text-[12.5px] font-medium leading-snug truncate">
                       {opt.label}
                     </div>
                     {opt.description && (
@@ -206,7 +206,7 @@ export function CustomSelect({
                   </div>
                 </div>
                 {isSelected && (
-                  <Check className="w-4 h-4 text-[var(--accent-text)] shrink-0" strokeWidth={2.5} />
+                  <Check className="w-7 h-7 text-[var(--accent-text)] shrink-0" strokeWidth={2.5} />
                 )}
               </li>
             );

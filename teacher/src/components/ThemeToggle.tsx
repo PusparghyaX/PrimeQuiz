@@ -25,7 +25,7 @@ export function ThemeToggleButton({ className = '' }: { className?: string }) {
       title={nextHint}
       className={`h-9 px-3 rounded-full apple-glass inline-flex items-center justify-center gap-1.5 text-[var(--label)] hover:bg-[var(--bg-cell)] transition-[background-color,transform] duration-150 active:scale-[0.96] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${className}`}
     >
-      <AnimatedThemeIcon mode={mode} className="w-3.5 h-3.5 shrink-0 text-[var(--accent-text)]" />
+      <AnimatedThemeIcon mode={mode} className="w-6 h-6 shrink-0 text-[var(--accent-text)]" />
       <span className="text-[12px] font-medium hidden sm:inline whitespace-nowrap">
         {MODE_LABELS[mode]}
       </span>
@@ -66,7 +66,7 @@ export function ThemeSegmentedControl() {
               role="radio"
               aria-checked={active}
               onClick={() => setMode(id)}
-              className={`relative z-10 flex items-center justify-center gap-1.5 py-2 min-h-9 px-3 rounded-[9px] text-[13px] font-medium transition-colors duration-200 whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+              className={`relative z-10 flex items-center justify-center gap-1.5 py-2 min-h-9 px-3 rounded-[7px] text-[12.5px] font-medium transition-colors duration-200 whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                 active
                   ? 'text-[var(--label)]'
                   : 'text-[var(--label-2)] hover:text-[var(--label)]'
@@ -74,7 +74,7 @@ export function ThemeSegmentedControl() {
             >
               <AnimatedThemeIcon
                 mode={id}
-                className={`w-3.5 h-3.5 shrink-0 ${active ? 'text-[var(--accent-text)]' : ''}`}
+                className={`w-6 h-6 shrink-0 ${active ? 'text-[var(--accent-text)]' : ''}`}
               />
               <span>{label}</span>
             </button>

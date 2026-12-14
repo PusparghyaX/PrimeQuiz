@@ -128,26 +128,26 @@ export function DashboardLayout({
   return (
     <div className="min-h-dvh flex bg-[var(--bg-grouped)] text-[var(--label)]">
       {/* Desktop macOS-style Liquid Glass Sidebar (>= 1024px) */}
-      <aside className="hidden lg:flex lg:flex-col w-[252px] shrink-0 sticky top-0 h-dvh apple-glass-sidebar z-30 select-none">
+      <aside className="hidden lg:flex lg:flex-col w-[176px] shrink-0 sticky top-0 h-dvh apple-glass-sidebar z-30 select-none">
         {/* Brand Header */}
         <div className="h-14 px-4 flex items-center gap-2.5 shrink-0">
           <Link
             to="/"
             {...prefetchProps('/')}
             aria-label="PrimeQuiz Teacher — go to Home"
-            className="flex items-center gap-2.5 min-w-0 rounded-[10px] py-1 pr-2 transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff]"
+            className="flex items-center gap-2.5 min-w-0 rounded-[8px] py-1 pr-2 transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff]"
           >
             <img
               src="/icon.svg"
               alt=""
-              className="w-8 h-8 rounded-[9px] shadow-[0_2px_6px_rgba(0,0,0,0.12)] shrink-0"
+              className="w-8 h-8 rounded-[7px] shadow-[0_2px_6px_rgba(0,0,0,0.12)] shrink-0"
               draggable={false}
             />
             <span className="min-w-0 leading-tight block">
-              <span className="block text-[15px] font-bold tracking-[-0.02em] text-[#1d1d1f] dark:text-white whitespace-nowrap">
+              <span className="block text-[12.5px] font-bold tracking-[-0.02em] text-[#1d1d1f] dark:text-white whitespace-nowrap">
                 PrimeQuiz
               </span>
-              <span className="block text-[11px] font-medium text-[var(--label-2)] truncate max-w-[162px]">
+              <span className="block text-[11px] font-medium text-[var(--label-2)] truncate max-w-[113px]">
                 {brandSublabel}
               </span>
             </span>
@@ -165,7 +165,7 @@ export function DashboardLayout({
                   to={to}
                   {...prefetchProps(to)}
                   aria-current={active ? 'page' : undefined}
-                  className={`group flex items-center gap-2.5 min-h-[38px] px-3 rounded-[10px] text-[14px] whitespace-nowrap transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff] ${
+                  className={`group flex items-center gap-2.5 min-h-[36px] px-3 rounded-[8px] text-[12.5px] whitespace-nowrap transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff] ${
                     active
                       ? 'bg-[#007aff]/12 dark:bg-[#0a84ff]/20 text-[#0062ce] dark:text-[#409cff] font-semibold'
                       : 'text-[#1d1d1f]/80 dark:text-white/80 font-medium hover:bg-black/[0.045] dark:hover:bg-white/[0.06] hover:text-[#1d1d1f] dark:hover:text-white'
@@ -176,7 +176,7 @@ export function DashboardLayout({
                       active ? 'pq-nav-icon-active text-[#0062ce] dark:text-[#409cff]' : 'text-[var(--label-2)] group-hover:text-[var(--label)]'
                     }`}
                   >
-                    <Icon active={active} className="w-[17px] h-[17px]" />
+                    <Icon active={active} className="w-[22px] h-[22px]" />
                   </span>
                   <span>{label}</span>
                 </Link>
@@ -200,14 +200,14 @@ export function DashboardLayout({
                   type="button"
                   onClick={() => onSelectBatch('')}
                   aria-pressed={activeBatchId === ''}
-                  className={`w-full flex items-center justify-between gap-2 min-h-[34px] px-3 rounded-[9px] text-[13px] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff] ${
+                  className={`w-full flex items-center justify-between gap-2 min-h-[36px] px-3 rounded-[7px] text-[12.5px] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff] ${
                     activeBatchId === ''
                       ? 'bg-black/[0.06] dark:bg-white/[0.1] text-[#1d1d1f] dark:text-white font-semibold'
                       : 'text-[var(--label-2)] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] hover:text-[var(--label)]'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2 min-w-0 truncate">
-                    <Layers className="w-3.5 h-3.5 shrink-0 opacity-75" />
+                    <Layers className="w-6 h-6 shrink-0 opacity-75" />
                     <span className="truncate">All Batches</span>
                   </span>
                 </button>
@@ -219,7 +219,7 @@ export function DashboardLayout({
                       type="button"
                       onClick={() => onSelectBatch(selected ? '' : b.id)}
                       aria-pressed={selected}
-                      className={`w-full flex items-center justify-between gap-2 min-h-[34px] px-3 rounded-[9px] text-[13px] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff] ${
+                      className={`w-full flex items-center justify-between gap-2 min-h-[36px] px-3 rounded-[7px] text-[12.5px] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] dark:focus-visible:ring-[#0a84ff] ${
                         selected
                           ? 'bg-[#007aff]/12 dark:bg-[#0a84ff]/20 text-[#0062ce] dark:text-[#409cff] font-semibold'
                           : 'text-[var(--label-2)] hover:bg-black/[0.04] dark:hover:bg-white/[0.05] hover:text-[var(--label)]'
@@ -244,9 +244,9 @@ export function DashboardLayout({
           <button
             type="button"
             onClick={() => navigate('/exams?new=1')}
-            className="w-full min-h-[38px] px-3.5 rounded-[11px] bg-[#0071ec] hover:bg-[#0060cc] dark:bg-[#0974df] dark:hover:bg-[#1e88f5] text-white text-[13px] font-semibold inline-flex items-center justify-center gap-1.5 shadow-[0_1px_3px_rgba(0,113,236,0.28)] transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] focus-visible:ring-offset-2"
+            className="w-full min-h-[36px] px-3.5 rounded-[9px] bg-[#0071ec] hover:bg-[#0060cc] dark:bg-[#0974df] dark:hover:bg-[#1e88f5] text-white text-[12.5px] font-semibold inline-flex items-center justify-center gap-1.5 shadow-[0_1px_3px_rgba(0,113,236,0.28)] transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] focus-visible:ring-offset-2"
           >
-            <Plus className="w-4 h-4 stroke-[2.25]" />
+            <Plus className="w-7 h-7 stroke-[2.25]" />
             <span>New Exam</span>
           </button>
         </div>
@@ -263,35 +263,35 @@ export function DashboardLayout({
                 to="/"
                 {...prefetchProps('/')}
                 aria-label="PrimeQuiz Teacher — go to Home"
-                className="lg:hidden flex items-center gap-2 shrink-0 min-w-0 rounded-[10px] min-h-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]"
+                className="lg:hidden flex items-center gap-2 shrink-0 min-w-0 rounded-[8px] min-h-10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]"
               >
                 <img
                   src="/icon.svg"
                   alt=""
-                  className="w-7 h-7 rounded-[8px] shadow-[0_1px_4px_rgba(0,0,0,0.12)] shrink-0"
+                  className="w-7 h-7 rounded-[6px] shadow-[0_1px_4px_rgba(0,0,0,0.12)] shrink-0"
                   draggable={false}
                 />
-                <span className="text-[15px] font-bold tracking-[-0.02em] text-[#1d1d1f] dark:text-white whitespace-nowrap">
+                <span className="text-[12.5px] font-bold tracking-[-0.02em] text-[#1d1d1f] dark:text-white whitespace-nowrap">
                   PrimeQuiz
                 </span>
               </Link>
 
-              <div className="hidden lg:flex items-center gap-2 min-w-0 text-[14px]">
+              <div className="hidden lg:flex items-center gap-2 min-w-0 text-[12.5px]">
                 <span className="font-semibold text-[#1d1d1f] dark:text-white whitespace-nowrap">
                   {activeRouteLabel}
                 </span>
                 {activeBatch && (
                   <>
                     <span aria-hidden="true" className="text-[var(--label-3)]">/</span>
-                    <span className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#0062ce] dark:text-[#409cff] truncate max-w-[240px]">
+                    <span className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[#0062ce] dark:text-[#409cff] truncate max-w-[168px]">
                       <span className="truncate">{activeBatch.name}</span>
                       <button
                         type="button"
                         onClick={() => onSelectBatch('')}
                         aria-label={`Clear ${activeBatch.name} filter`}
-                        className="w-4 h-4 rounded-full hover:bg-[#007aff]/15 flex items-center justify-center shrink-0 cursor-pointer"
+                        className="w-7 h-7 rounded-full hover:bg-[#007aff]/15 flex items-center justify-center shrink-0 cursor-pointer"
                       >
-                        <X className="w-3 h-3" />
+                        <X className="w-5 h-5" />
                       </button>
                     </span>
                   </>
@@ -309,9 +309,9 @@ export function DashboardLayout({
                   aria-label="Notifications"
                   aria-expanded={notifOpen}
                 >
-                  <AnimatedBellIcon hasUnread={unreadCount > 0} className="w-[19px] h-[19px]" />
+                  <AnimatedBellIcon hasUnread={unreadCount > 0} className="w-[22px] h-[22px]" />
                   {unreadCount > 0 && (
-                    <span className="absolute top-1 right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-[#ff3b30] dark:bg-[#ff453a] text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#1c1c1e] tabular-nums">
+                    <span className="absolute top-1 right-1 min-w-[12px] h-[22px] px-1 rounded-full bg-[#ff3b30] dark:bg-[#ff453a] text-white text-[11px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#1c1c1e] tabular-nums">
                       {unreadCount > 9 ? '9+' : unreadCount}
                     </span>
                   )}
@@ -356,7 +356,7 @@ export function DashboardLayout({
                   size="sm"
                   align="left"
                   ariaLabel="Filter by batch"
-                  icon={<Layers className="w-3.5 h-3.5" />}
+                  icon={<Layers className="w-6 h-6" />}
                   value={activeBatchId}
                   onChange={onSelectBatch}
                   buttonClassName="w-full"
@@ -377,7 +377,7 @@ export function DashboardLayout({
                 <button
                   type="button"
                   onClick={() => onSelectBatch('')}
-                  className="shrink-0 px-3 min-h-9 rounded-[11px] bg-white dark:bg-[#2c2c2e] border border-black/10 dark:border-white/12 text-[13px] font-medium text-[#0062ce] dark:text-[#409cff] hover:bg-black/[0.03] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
+                  className="shrink-0 px-3 min-h-9 rounded-[9px] bg-white dark:bg-[#2c2c2e] border border-black/10 dark:border-white/12 text-[12.5px] font-medium text-[#0062ce] dark:text-[#409cff] hover:bg-black/[0.03] dark:hover:bg-white/[0.06] transition-colors cursor-pointer"
                 >
                   Clear
                 </button>
@@ -401,7 +401,7 @@ export function DashboardLayout({
       >
         <nav
           aria-label="Mobile navigation"
-          className="pointer-events-auto relative grid grid-cols-4 p-1 w-full max-w-[360px] rounded-full apple-glass"
+          className="pointer-events-auto relative grid grid-cols-4 p-1 w-full max-w-[252px] rounded-full apple-glass"
         >
           {/* Sliding Liquid Glass active lens */}
           <span
@@ -420,14 +420,14 @@ export function DashboardLayout({
                 to={to}
                 {...prefetchProps(to)}
                 aria-current={active ? 'page' : undefined}
-                className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-[46px] rounded-full transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] ${
+                className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-[36px] rounded-full transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] ${
                   active
                     ? 'text-[#0062ce] dark:text-[#409cff]'
                     : 'text-[var(--label-2)] hover:text-[var(--label)]'
                 }`}
               >
                 <span className={`pq-nav-icon ${active ? 'pq-nav-icon-active' : ''}`}>
-                  <Icon active={active} className="w-[19px] h-[19px]" />
+                  <Icon active={active} className="w-[22px] h-[22px]" />
                 </span>
                 <span className={`text-[11px] leading-none tracking-[-0.01em] ${active ? 'font-semibold' : 'font-medium'}`}>
                   {label}

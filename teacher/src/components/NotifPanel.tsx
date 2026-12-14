@@ -21,10 +21,10 @@ export function NotifPanel({
   return (
     <>
       <div className="fixed inset-0 z-40" onClick={onClose} />
-      <div className="animate-notif-in absolute right-0 top-12 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-[20px] apple-glass-popover overflow-hidden">
+      <div className="animate-notif-in absolute right-0 top-12 z-50 w-80 max-w-[calc(100vw-2rem)] rounded-[16px] apple-glass-popover overflow-hidden">
         <div className="flex items-center justify-between px-4 py-3.5 border-b border-[var(--separator)]">
-          <div className="flex items-center gap-2 text-[13px] font-semibold text-[#1d1d1f] dark:text-white">
-            <Bell className="w-4 h-4 text-[#0062ce] dark:text-[#409cff]" />
+          <div className="flex items-center gap-2 text-[12.5px] font-semibold text-[#1d1d1f] dark:text-white">
+            <Bell className="w-7 h-7 text-[#0062ce] dark:text-[#409cff]" />
             Recent submissions
           </div>
           {attempts.length > 0 && (
@@ -33,14 +33,14 @@ export function NotifPanel({
               onClick={onMarkAllRead}
               className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#0062ce] dark:text-[#409cff] hover:opacity-75 transition-opacity cursor-pointer"
             >
-              <CheckCheck className="w-3.5 h-3.5" /> Mark read
+              <CheckCheck className="w-6 h-6" /> Mark read
             </button>
           )}
         </div>
 
         <div className="max-h-72 overflow-y-auto">
           {attempts.length === 0 ? (
-            <div className="px-4 py-9 text-center text-[13px] text-[var(--label-2)]">
+            <div className="px-4 py-9 text-center text-[12.5px] text-[var(--label-2)]">
               No student submissions yet.
             </div>
           ) : (
@@ -61,16 +61,16 @@ export function NotifPanel({
                       className="absolute top-0 left-4 right-0 h-[0.5px] bg-[var(--separator)]"
                     />
                   )}
-                  <div className="mt-0.5 w-8 h-8 rounded-[10px] bg-[#007aff]/10 dark:bg-[#0a84ff]/18 text-[#0062ce] dark:text-[#409cff] flex items-center justify-center shrink-0">
+                  <div className="mt-0.5 w-8 h-8 rounded-[8px] bg-[#007aff]/10 dark:bg-[#0a84ff]/18 text-[#0062ce] dark:text-[#409cff] flex items-center justify-center shrink-0">
                     {a.student_type === 'telegram' ? (
-                      <Send className="w-3.5 h-3.5" />
+                      <Send className="w-6 h-6" />
                     ) : (
-                      <Globe className="w-3.5 h-3.5" />
+                      <Globe className="w-6 h-6" />
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[13px] font-semibold text-[#1d1d1f] dark:text-white truncate">
+                      <span className="text-[12.5px] font-semibold text-[#1d1d1f] dark:text-white truncate">
                         {a.student_name}
                       </span>
                       <span className="text-[12px] font-semibold text-[#248a3d] dark:text-[#30d158] shrink-0 tabular-nums">

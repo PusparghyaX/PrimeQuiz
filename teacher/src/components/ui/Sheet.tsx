@@ -43,9 +43,9 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
       <div
         ref={panelRef}
         className={`animate-sheet-in relative w-full ${
-          popup ? 'max-w-[440px]' : wide ? 'sm:max-w-5xl' : 'sm:max-w-md md:max-w-lg'
+          popup ? 'max-w-[308px]' : wide ? 'sm:max-w-5xl' : 'sm:max-w-md md:max-w-lg'
         } flex flex-col bg-white dark:bg-[#1c1c1e] ${
-          popup ? 'rounded-[22px]' : 'rounded-t-[24px] sm:rounded-[22px]'
+          popup ? 'rounded-[18px]' : 'rounded-t-[24px] sm:rounded-[18px]'
         } border border-black/[0.08] dark:border-white/[0.12] shadow-[var(--shadow-sheet)] overflow-hidden`}
         style={{
           maxHeight: popup ? 'min(88dvh, 88vh)' : 'min(92dvh, 92vh)',
@@ -55,21 +55,21 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
       >
         {popup ? null : (
           <div className="sm:hidden pt-2.5 pb-1 flex justify-center shrink-0" aria-hidden="true">
-            <span className="w-9 h-[5px] rounded-full bg-black/15 dark:bg-white/20" />
+            <span className="w-9 h-[22px] rounded-full bg-black/15 dark:bg-white/20" />
           </div>
         )}
         <div className="flex items-center gap-3 border-b border-[var(--separator)] px-5 py-4 shrink-0">
           {icon ? (
-            <div className="w-9 h-9 rounded-[11px] bg-[#007aff]/10 dark:bg-[#0a84ff]/18 text-[#0062ce] dark:text-[#409cff] flex items-center justify-center shrink-0">
+            <div className="w-9 h-9 rounded-[9px] bg-[#007aff]/10 dark:bg-[#0a84ff]/18 text-[#0062ce] dark:text-[#409cff] flex items-center justify-center shrink-0">
               {icon}
             </div>
           ) : null}
           <div className="min-w-0 flex-1">
-            <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-[#1d1d1f] dark:text-white leading-tight truncate">
+            <h2 className="text-[11px] font-semibold tracking-[-0.02em] text-[#1d1d1f] dark:text-white leading-tight truncate">
               {title}
             </h2>
             {subtitle ? (
-              <p className="text-[13px] text-[var(--label-2)] leading-snug truncate mt-0.5">
+              <p className="text-[12.5px] text-[var(--label-2)] leading-snug truncate mt-0.5">
                 {subtitle}
               </p>
             ) : null}
@@ -84,7 +84,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
             className="w-8 h-8 rounded-full bg-[#787880]/12 dark:bg-[#787880]/28 hover:bg-[#787880]/20 dark:hover:bg-[#787880]/40 flex items-center justify-center text-[var(--label-2)] hover:text-[var(--label)] shrink-0 cursor-pointer transition-[background-color,transform] duration-150 active:scale-[0.92] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]"
             aria-label="Close"
           >
-            <X className="w-4 h-4 stroke-[2.25]" />
+            <X className="w-7 h-7 stroke-[2.25]" />
           </button>
         </div>
 

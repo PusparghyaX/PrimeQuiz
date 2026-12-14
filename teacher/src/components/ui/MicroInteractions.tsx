@@ -53,7 +53,7 @@ function StatusIcon({ status, idleIcon }: { status: AsyncStatus; idleIcon?: Reac
     return (
       <span
         aria-hidden="true"
-        className="w-3.5 h-3.5 shrink-0 rounded-full border-2 border-current/30 border-t-current animate-spin"
+        className="w-6 h-6 shrink-0 rounded-full border-2 border-current/30 border-t-current animate-spin"
       />
     );
   }
@@ -67,7 +67,7 @@ function StatusIcon({ status, idleIcon }: { status: AsyncStatus; idleIcon?: Reac
         strokeWidth={3}
         strokeLinecap="round"
         strokeLinejoin="round"
-        className="w-4 h-4 shrink-0 pq-pop"
+        className="w-7 h-7 shrink-0 pq-pop"
       >
         <path d="M20 6 9 17l-5-5" className="pq-check-path" />
       </svg>
@@ -82,7 +82,7 @@ function StatusIcon({ status, idleIcon }: { status: AsyncStatus; idleIcon?: Reac
         stroke="currentColor"
         strokeWidth={3}
         strokeLinecap="round"
-        className="w-4 h-4 shrink-0 pq-pop"
+        className="w-7 h-7 shrink-0 pq-pop"
       >
         <path d="M18 6 6 18M6 6l12 12" className="pq-check-path" />
       </svg>
@@ -347,12 +347,12 @@ export function CopyButton({
           strokeWidth={3}
           strokeLinecap="round"
           strokeLinejoin="round"
-          className="w-3.5 h-3.5 shrink-0 pq-pop text-[#1d8338] dark:text-[#30d158]"
+          className="w-6 h-6 shrink-0 pq-pop text-[#1d8338] dark:text-[#30d158]"
         >
           <path d="M20 6 9 17l-5-5" className="pq-check-path" />
         </svg>
       ) : (
-        <Copy className="w-3.5 h-3.5 shrink-0" />
+        <Copy className="w-6 h-6 shrink-0" />
       )}
       <span key={copied ? 'copied' : 'idle'} className="pq-label-in">
         {copied ? copiedLabel : label}
@@ -389,7 +389,7 @@ export function BouncySwitch({
       } ${className}`}
     >
       <span className="min-w-0">
-        <span className="block text-[14px] font-medium text-[var(--label)]">
+        <span className="block text-[12.5px] font-medium text-[var(--label)]">
           {label}
         </span>
         {description && (
@@ -458,10 +458,10 @@ export function PlusMenu({
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        className="inline-flex items-center justify-center gap-1.5 rounded-full font-medium text-[14px] min-h-[40px] md:min-h-[38px] whitespace-nowrap bg-[var(--accent-fill)] text-white hover:brightness-[1.06] px-4 py-2 shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition-[transform,filter] duration-150 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-grouped)]"
+        className="inline-flex items-center justify-center gap-1.5 rounded-full font-medium text-[12.5px] min-h-[36px] md:min-h-[36px] whitespace-nowrap bg-[var(--accent-fill)] text-white hover:brightness-[1.06] px-4 py-2 shadow-[0_1px_2px_rgba(0,0,0,0.08)] transition-[transform,filter] duration-150 active:scale-[0.97] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg-grouped)]"
       >
         <Plus
-          className="w-4 h-4 pq-plus-icon"
+          className="w-7 h-7 pq-plus-icon"
           strokeWidth={2.25}
           style={{ transform: open ? 'rotate(45deg)' : 'rotate(0deg)' }}
         />
@@ -471,7 +471,7 @@ export function PlusMenu({
         <div
           role="menu"
           aria-label={label}
-          className="animate-pop-in apple-glass-popover absolute right-0 top-full mt-2 z-30 w-48 rounded-[16px] p-1.5"
+          className="animate-pop-in apple-glass-popover absolute right-0 top-full mt-2 z-30 w-48 rounded-[13px] p-1.5"
         >
           {items.map((item, i) => (
             <button
@@ -479,7 +479,7 @@ export function PlusMenu({
               type="button"
               role="menuitem"
               style={{ animationDelay: `${i * 40}ms` }}
-              className="pq-plus-item w-full flex items-center gap-2.5 rounded-[11px] px-3 py-2.5 min-h-10 text-left text-[13.5px] font-medium text-[var(--label)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent-text)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+              className="pq-plus-item w-full flex items-center gap-2.5 rounded-[9px] px-3 py-2.5 min-h-10 text-left text-[12.5px] font-medium text-[var(--label)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent-text)] transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               onClick={() => {
                 setOpen(false);
                 item.onClick();

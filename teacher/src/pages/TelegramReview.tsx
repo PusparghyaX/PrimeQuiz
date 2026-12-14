@@ -51,15 +51,15 @@ export function TelegramReviewPage() {
       <div className="min-h-dvh bg-[var(--bg-grouped)] p-4">
         <div className="max-w-xl mx-auto pt-8">
           <div className={card + ' p-6 space-y-2.5'}>
-            <p className="text-[15px] font-semibold text-[var(--label)]">
+            <p className="text-[12.5px] font-semibold text-[var(--label)]">
               Attempt review unavailable
             </p>
-            <p className="text-[13px] text-[var(--label-2)]">{error}</p>
+            <p className="text-[12.5px] text-[var(--label-2)]">{error}</p>
             <Link
               to="/results"
-              className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--accent-text)] hover:underline pt-1"
+              className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--accent-text)] hover:underline pt-1"
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> Back to Results
+              <ArrowLeft className="w-6 h-6" /> Back to Results
             </Link>
           </div>
         </div>
@@ -75,25 +75,25 @@ export function TelegramReviewPage() {
         <div className="flex items-center justify-between gap-2">
           <Link
             to="/results"
-            className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--accent-text)] hover:underline"
+            className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--accent-text)] hover:underline"
           >
-            <ArrowLeft className="w-4 h-4" /> Back to Results
+            <ArrowLeft className="w-7 h-7" /> Back to Results
           </Link>
           <ThemeToggleButton />
         </div>
 
         <div className={card + ' p-5 flex items-center justify-between gap-3'}>
           <div>
-            <h1 className="text-[18px] font-bold tracking-[-0.02em] text-[var(--label)]">{exam.title}</h1>
-            <p className="text-[13px] text-[var(--label-2)] mt-0.5 tabular-nums">
+            <h1 className="text-[12.5px] font-bold tracking-[-0.02em] text-[var(--label)]">{exam.title}</h1>
+            <p className="text-[12.5px] text-[var(--label-2)] mt-0.5 tabular-nums">
               {attempt.student_name} · {formatDuration(attempt.time_taken_seconds)}
             </p>
           </div>
           <div className="text-right tabular-nums">
-            <div className="text-[20px] font-bold tracking-[-0.02em] text-[var(--label)]">
+            <div className="text-[14px] font-bold tracking-[-0.02em] text-[var(--label)]">
               {attempt.score}/{attempt.max_score}
             </div>
-            <div className="text-[13px] font-semibold text-[#1c7c2c] dark:text-[#30d158]">
+            <div className="text-[12.5px] font-semibold text-[#1c7c2c] dark:text-[#30d158]">
               {attempt.percentage}%
             </div>
           </div>
@@ -118,7 +118,7 @@ export function TelegramReviewPage() {
               <div key={q.id} className={card + ' p-4 space-y-2.5'}>
                 <div className="flex items-center justify-between text-[12px]">
                   <span className="font-mono font-semibold text-[var(--label)] inline-flex items-center gap-1.5">
-                    <Icon className={`w-4 h-4 ${color}`} /> Q{q.order_index}
+                    <Icon className={`w-7 h-7 ${color}`} /> Q{q.order_index}
                   </span>
                   <span className="text-[var(--label-2)] tabular-nums">
                     Picked: {q.selected_option || 'Skipped'} · Key: {q.correct_option}
@@ -128,10 +128,10 @@ export function TelegramReviewPage() {
                   <img
                     src={resolveMediaUrl(q.question_diagram_url)}
                     alt={`Q${q.order_index} diagram`}
-                    className="max-h-36 object-contain rounded-[12px] border border-[var(--separator)] bg-white p-1.5"
+                    className="max-h-36 object-contain rounded-[10px] border border-[var(--separator)] bg-white p-1.5"
                   />
                 )}
-                <MathText text={q.question_text} className="text-[13.5px] font-medium text-[var(--label)]" />
+                <MathText text={q.question_text} className="text-[12.5px] font-medium text-[var(--label)]" />
                 <div className="space-y-1.5">
                   {(['A', 'B', 'C', 'D'] as OptionLetter[]).map((L) => {
                     const optText = q[
@@ -153,7 +153,7 @@ export function TelegramReviewPage() {
                     return (
                       <div
                         key={L}
-                        className={`rounded-[11px] border px-3 py-2 text-[13px] flex items-start gap-2 ${
+                        className={`rounded-[9px] border px-3 py-2 text-[12.5px] flex items-start gap-2 ${
                           isCorrect
                             ? 'border-[#28cd41]/40 bg-[#28cd41]/10 text-[#1c7c2c] dark:text-[#30d158] font-medium'
                             : isPicked
@@ -168,7 +168,7 @@ export function TelegramReviewPage() {
                             <img
                               src={resolveMediaUrl(optDiagram)}
                               alt={`Option ${L} diagram`}
-                              className="max-h-20 object-contain rounded-[8px] border border-[var(--separator)] bg-white p-0.5"
+                              className="max-h-20 object-contain rounded-[6px] border border-[var(--separator)] bg-white p-0.5"
                             />
                           )}
                         </div>

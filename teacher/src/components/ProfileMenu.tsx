@@ -47,7 +47,7 @@ export function ProfileMenu({ teacher, open, onToggle, onClose, onLogout }: Prof
         aria-haspopup="dialog"
         aria-expanded={open}
         title={teacher.name}
-        className="w-9 h-9 rounded-full bg-gradient-to-b from-[#1a8cff] to-[#0066dc] text-white text-[13px] font-semibold tracking-wide flex items-center justify-center shrink-0 shadow-[0_2px_6px_rgba(0,113,236,0.28)] transition-[transform,opacity] duration-150 hover:opacity-92 active:scale-[0.94] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-black"
+        className="w-9 h-9 rounded-full bg-gradient-to-b from-[#1a8cff] to-[#0066dc] text-white text-[12.5px] font-semibold tracking-wide flex items-center justify-center shrink-0 shadow-[0_2px_6px_rgba(0,113,236,0.28)] transition-[transform,opacity] duration-150 hover:opacity-92 active:scale-[0.94] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] focus-visible:ring-offset-2 focus-visible:ring-offset-white dark:focus-visible:ring-offset-black"
       >
         {initials}
       </button>
@@ -58,7 +58,7 @@ export function ProfileMenu({ teacher, open, onToggle, onClose, onLogout }: Prof
           <div
             role="dialog"
             aria-label="Account"
-            className="animate-notif-in absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-[20px] apple-glass-popover overflow-hidden"
+            className="animate-notif-in absolute right-0 top-12 z-50 w-72 max-w-[calc(100vw-2rem)] rounded-[16px] apple-glass-popover overflow-hidden"
           >
             {/* Identity Header */}
             <div className="px-5 pt-5 pb-4 flex flex-col items-center text-center">
@@ -68,15 +68,15 @@ export function ProfileMenu({ teacher, open, onToggle, onClose, onLogout }: Prof
               >
                 {initials}
               </span>
-              <p className="mt-3 text-[15px] font-semibold tracking-[-0.015em] text-[#1d1d1f] dark:text-white break-words max-w-full">
+              <p className="mt-3 text-[12.5px] font-semibold tracking-[-0.015em] text-[#1d1d1f] dark:text-white break-words max-w-full">
                 {teacher.name}
               </p>
-              <p className="text-[13px] text-[var(--label-2)] break-all max-w-full">
+              <p className="text-[12.5px] text-[var(--label-2)] break-all max-w-full">
                 {teacher.email}
               </p>
               {teacher.institute_name && !/^developer$/i.test(teacher.institute_name.trim()) && (
                 <p className="mt-1.5 inline-flex items-center gap-1.5 text-[12px] font-medium text-[var(--label-2)]">
-                  <Building2 className="w-3.5 h-3.5 text-[#0062ce] dark:text-[#409cff] shrink-0" />
+                  <Building2 className="w-6 h-6 text-[#0062ce] dark:text-[#409cff] shrink-0" />
                   <span className="break-words">{teacher.institute_name}</span>
                 </p>
               )}
@@ -109,13 +109,13 @@ export function ProfileMenu({ teacher, open, onToggle, onClose, onLogout }: Prof
                       role="radio"
                       aria-checked={active}
                       onClick={() => setMode(id)}
-                      className={`relative z-10 flex items-center justify-center gap-1.5 py-1.5 min-h-8 px-2 rounded-[8px] text-[12px] font-semibold transition-colors whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] ${
+                      className={`relative z-10 flex items-center justify-center gap-1.5 py-1.5 min-h-8 px-2 rounded-[6px] text-[12px] font-semibold transition-colors whitespace-nowrap cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff] ${
                         active
                           ? 'text-[#1d1d1f] dark:text-white'
                           : 'text-[var(--label-2)] hover:text-[var(--label)]'
                       }`}
                     >
-                      <AnimatedThemeIcon mode={id} className="w-3.5 h-3.5 shrink-0" />
+                      <AnimatedThemeIcon mode={id} className="w-6 h-6 shrink-0" />
                       <span>{label}</span>
                     </button>
                   );
@@ -131,9 +131,9 @@ export function ProfileMenu({ teacher, open, onToggle, onClose, onLogout }: Prof
                   onClose();
                   onLogout();
                 }}
-                className="w-full flex items-center gap-2 min-h-10 px-3 rounded-[11px] text-[13px] font-semibold text-[#d70015] dark:text-[#ff6961] hover:bg-[#ff3b30]/10 dark:hover:bg-[#ff453a]/16 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]"
+                className="w-full flex items-center gap-2 min-h-10 px-3 rounded-[9px] text-[12.5px] font-semibold text-[#d70015] dark:text-[#ff6961] hover:bg-[#ff3b30]/10 dark:hover:bg-[#ff453a]/16 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[#007aff]"
               >
-                <LogOut className="w-4 h-4" />
+                <LogOut className="w-7 h-7" />
                 Sign out
               </button>
             </div>

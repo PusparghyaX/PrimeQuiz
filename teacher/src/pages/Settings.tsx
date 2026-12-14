@@ -163,31 +163,31 @@ export function SettingsPage({
   };
 
   return (
-    <div className="space-y-7 max-w-[780px]">
+    <div className="space-y-7 max-w-[546px]">
       {/* Apple Large Title Header */}
       <div>
-        <h1 className="text-[28px] sm:text-[32px] font-bold tracking-[-0.03em] text-[var(--label)] leading-[1.12]">
+        <h1 className="text-[19.5px] sm:text-[22.5px] font-bold tracking-[-0.03em] text-[var(--label)] leading-[1.12]">
           Settings
         </h1>
-        <p className="text-[14px] text-[var(--label-2)] mt-1">
+        <p className="text-[12.5px] text-[var(--label-2)] mt-1">
           Manage your profile, security, appearance, and exam delivery links
         </p>
       </div>
 
       {/* Apple ID-style Profile Card */}
       <section className={`${card} p-5 flex items-center gap-4`}>
-        <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#007aff] to-[#0051d5] text-white font-bold text-[20px] flex items-center justify-center shrink-0 shadow-[0_4px_14px_rgba(0,122,255,0.28)]">
+        <div className="w-14 h-14 rounded-full bg-gradient-to-br from-[#007aff] to-[#0051d5] text-white font-bold text-[14px] flex items-center justify-center shrink-0 shadow-[0_4px_14px_rgba(0,122,255,0.28)]">
           {(teacher.name || '?').trim().charAt(0).toUpperCase()}
         </div>
         <div className="min-w-0 flex-1">
           <div className="inline-flex items-center gap-1 text-[12px] font-semibold text-[#1d8338] dark:text-[#30d158]">
-            <ShieldCheck className="w-3.5 h-3.5" />
+            <ShieldCheck className="w-6 h-6" />
             <span>Verified Teacher Account</span>
           </div>
-          <h2 className="text-[18px] font-bold tracking-[-0.02em] text-[var(--label)] truncate mt-0.5">
+          <h2 className="text-[12.5px] font-bold tracking-[-0.02em] text-[var(--label)] truncate mt-0.5">
             {teacher.name}
           </h2>
-          <p className="text-[13px] text-[var(--label-2)] truncate">
+          <p className="text-[12.5px] text-[var(--label-2)] truncate">
             {teacher.institute_name ? `${teacher.institute_name} · ` : ''}
             {teacher.email}
           </p>
@@ -196,7 +196,7 @@ export function SettingsPage({
 
       {/* Account & Institute */}
       <section className="space-y-3">
-        <SectionTitle icon={<User className="w-[18px] h-[18px]" />} title="Account & Institute" />
+        <SectionTitle icon={<User className="w-[22px] h-[22px]" />} title="Account & Institute" />
         <form ref={profileFormRef} onSubmit={handleSaveProfile} className={`${card} p-5 space-y-4`}>
           <div className="grid sm:grid-cols-[190px_minmax(0,1fr)] sm:items-center gap-1.5 sm:gap-4">
             <label className={labelReq + ' sm:mb-0'} htmlFor="settings-email">
@@ -227,7 +227,7 @@ export function SettingsPage({
               Institute / Coaching
             </label>
             <div className="relative">
-              <Building2 className="w-4 h-4 text-[var(--label-2)] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Building2 className="w-7 h-7 text-[var(--label-2)] absolute left-3.5 top-1/2 -translate-y-1/2" />
               <input
                 id="settings-institute"
                 className={inp + ' pl-10'}
@@ -241,7 +241,7 @@ export function SettingsPage({
             <AsyncButton
               type="submit"
               status={saving ? 'loading' : saveStatus.status}
-              idleIcon={<Check className="w-4 h-4" />}
+              idleIcon={<Check className="w-7 h-7" />}
               loadingLabel="Saving…"
               successLabel="Saved"
               disabledReason={!name.trim() ? 'Enter your teacher name to save your profile.' : null}
@@ -259,7 +259,7 @@ export function SettingsPage({
 
       {/* Change Password */}
       <section className="space-y-3">
-        <SectionTitle icon={<KeyRound className="w-[18px] h-[18px]" />} title="Security" />
+        <SectionTitle icon={<KeyRound className="w-[22px] h-[22px]" />} title="Security" />
         <form ref={passwordFormRef} onSubmit={handleChangePassword} className={`${card} p-5 space-y-4`}>
           <div className="grid sm:grid-cols-[190px_minmax(0,1fr)] sm:items-center gap-1.5 sm:gap-4">
             <label className={labelReq + ' sm:mb-0'} htmlFor="settings-current-password">
@@ -307,7 +307,7 @@ export function SettingsPage({
             <AsyncButton
               type="submit"
               status={changingPassword ? 'loading' : passwordStatus.status}
-              idleIcon={<KeyRound className="w-4 h-4" />}
+              idleIcon={<KeyRound className="w-7 h-7" />}
               loadingLabel="Updating…"
               successLabel="Password updated"
               disabledReason={
@@ -333,7 +333,7 @@ export function SettingsPage({
 
       {/* Appearance */}
       <section className="space-y-3">
-        <SectionTitle icon={<Monitor className="w-[18px] h-[18px]" />} title="Appearance" />
+        <SectionTitle icon={<Monitor className="w-[22px] h-[22px]" />} title="Appearance" />
         <div className={`${card} p-5`}>
           <ThemeSegmentedControl />
         </div>
@@ -341,19 +341,19 @@ export function SettingsPage({
 
       {/* Delivery Channels */}
       <section className="space-y-3">
-        <SectionTitle icon={<Send className="w-[18px] h-[18px]" />} title="Exam Delivery" />
+        <SectionTitle icon={<Send className="w-[22px] h-[22px]" />} title="Exam Delivery" />
         <div className="grouped-list">
           <div className="apple-row p-4 sm:px-5 flex items-start gap-3.5">
-            <div className="w-9 h-9 rounded-[11px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
-              <Send className="w-4 h-4" />
+            <div className="w-9 h-9 rounded-[9px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+              <Send className="w-7 h-7" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-[14.5px] font-semibold text-[var(--label)]">
+              <div className="text-[12.5px] font-semibold text-[var(--label)]">
                 Telegram Mini App
               </div>
-              <div className="text-[12.5px] text-[var(--label-2)] font-mono mt-1 break-all">
+              <div className="text-[12px] text-[var(--label-2)] font-mono mt-1 break-all">
                 https://t.me/{botUsername}/{appShortName}?startapp=exam_
-                <span className="rounded-[6px] bg-[var(--fill-tertiary)] px-1.5 py-0.5 text-[var(--label)]">
+                <span className="rounded-[5px] bg-[var(--fill-tertiary)] px-1.5 py-0.5 text-[var(--label)]">
                   code
                 </span>
               </div>
@@ -361,16 +361,16 @@ export function SettingsPage({
           </div>
 
           <div className="apple-row p-4 sm:px-5 flex items-start gap-3.5">
-            <div className="w-9 h-9 rounded-[11px] bg-[#28cd41]/12 text-[#1d8338] dark:text-[#30d158] flex items-center justify-center shrink-0">
-              <Globe className="w-4 h-4" />
+            <div className="w-9 h-9 rounded-[9px] bg-[#28cd41]/12 text-[#1d8338] dark:text-[#30d158] flex items-center justify-center shrink-0">
+              <Globe className="w-7 h-7" />
             </div>
             <div className="min-w-0 flex-1">
-              <div className="text-[14.5px] font-semibold text-[var(--label)]">
+              <div className="text-[12.5px] font-semibold text-[var(--label)]">
                 Open Website Link
               </div>
-              <div className="text-[12.5px] text-[var(--label-2)] font-mono mt-1 break-all">
+              <div className="text-[12px] text-[var(--label-2)] font-mono mt-1 break-all">
                 {getStudentAppOrigin(window.location.origin)}/exam/
-                <span className="rounded-[6px] bg-[var(--fill-tertiary)] px-1.5 py-0.5 text-[var(--label)]">
+                <span className="rounded-[5px] bg-[var(--fill-tertiary)] px-1.5 py-0.5 text-[var(--label)]">
                   code
                 </span>
               </div>
@@ -381,29 +381,29 @@ export function SettingsPage({
 
       {/* Developer & Contacts */}
       <section className="space-y-3">
-        <SectionTitle icon={<Code2 className="w-[18px] h-[18px]" />} title="Developer & Contacts" />
+        <SectionTitle icon={<Code2 className="w-[22px] h-[22px]" />} title="Developer & Contacts" />
         <div className={`${card} p-5 space-y-4`}>
-          <div className="relative overflow-hidden rounded-[16px] bg-gradient-to-br from-[#0071ec] via-[#0056d6] to-[#3634a3] px-5 py-5 text-center shadow-[0_8px_24px_-10px_rgba(0,113,236,0.45)]">
+          <div className="relative overflow-hidden rounded-[13px] bg-gradient-to-br from-[#0071ec] via-[#0056d6] to-[#3634a3] px-5 py-5 text-center shadow-[0_8px_24px_-10px_rgba(0,113,236,0.45)]">
             <div className="pointer-events-none absolute -top-12 -right-10 h-32 w-32 rounded-full bg-white/10" />
             <div className="pointer-events-none absolute -bottom-14 -left-10 h-32 w-32 rounded-full bg-white/10" />
             <div className="relative flex flex-col items-center gap-2">
               <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/16 text-white ring-1 ring-white/30">
-                <Code2 className="w-4 h-4" />
+                <Code2 className="w-7 h-7" />
               </span>
-              <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-white">
+              <h3 className="text-[12.5px] font-semibold tracking-[-0.015em] text-white">
                 Built &amp; Maintained by Pusparghya Manna
               </h3>
             </div>
           </div>
 
-          <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3 flex items-center justify-between gap-3">
+          <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3 flex items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-8 h-8 rounded-[10px] bg-[var(--bg-cell)] text-[var(--accent-text)] flex items-center justify-center shrink-0 shadow-[var(--shadow-card)]">
-                <Mail className="w-4 h-4" />
+              <div className="w-8 h-8 rounded-[8px] bg-[var(--bg-cell)] text-[var(--accent-text)] flex items-center justify-center shrink-0 shadow-[var(--shadow-card)]">
+                <Mail className="w-7 h-7" />
               </div>
               <div className="min-w-0">
                 <div className="text-[11px] font-medium text-[var(--label-2)]">Contact Email</div>
-                <div className="text-[13px] font-semibold text-[var(--label)] truncate select-all">
+                <div className="text-[12.5px] font-semibold text-[var(--label)] truncate select-all">
                   pusparghyamanna26@gmail.com
                 </div>
               </div>
@@ -423,9 +423,9 @@ export function SettingsPage({
               className="w-8 h-8 rounded-full bg-[var(--bg-cell)] hover:bg-[var(--fill-secondary)] text-[var(--label)] flex items-center justify-center shrink-0 shadow-[var(--shadow-card)] transition-colors cursor-pointer"
             >
               {copiedEmail ? (
-                <Check className="w-3.5 h-3.5 text-[#1d8338] dark:text-[#30d158]" />
+                <Check className="w-6 h-6 text-[#1d8338] dark:text-[#30d158]" />
               ) : (
-                <Copy className="w-3.5 h-3.5" />
+                <Copy className="w-6 h-6" />
               )}
             </button>
           </div>
@@ -440,21 +440,21 @@ export function SettingsPage({
       <section className="grouped-list">
         <div className="apple-row p-4 sm:px-5 flex items-center justify-between gap-4">
           <div>
-            <div className="text-[14.5px] font-semibold text-[var(--label)]">Sign out</div>
-            <div className="text-[12.5px] text-[var(--label-2)]">
+            <div className="text-[12.5px] font-semibold text-[var(--label)]">Sign out</div>
+            <div className="text-[12px] text-[var(--label-2)]">
               End your session on this device
             </div>
           </div>
           <button type="button" onClick={onLogout} className={btnS}>
-            <LogOut className="w-4 h-4" /> Sign out
+            <LogOut className="w-7 h-7" /> Sign out
           </button>
         </div>
         <div className="apple-row p-4 sm:px-5 flex items-center justify-between gap-4">
           <div>
-            <div className="text-[14.5px] font-semibold text-[#d70015] dark:text-[#ff453a]">
+            <div className="text-[12.5px] font-semibold text-[#d70015] dark:text-[#ff453a]">
               Delete account
             </div>
-            <div className="text-[12.5px] text-[var(--label-2)]">
+            <div className="text-[12px] text-[var(--label-2)]">
               Permanently erase all batches, exams, and results
             </div>
           </div>
@@ -464,7 +464,7 @@ export function SettingsPage({
             disabled={deletingAccount}
             className={btnD}
           >
-            <Trash2 className="w-4 h-4" />
+            <Trash2 className="w-7 h-7" />
             {deletingAccount ? 'Deleting…' : 'Delete'}
           </button>
         </div>
@@ -489,17 +489,17 @@ export function SettingsPage({
               deleteModalRef.current = el;
               deleteShakeRef.current = el;
             }}
-            className="animate-sheet-in relative w-full max-w-[400px] rounded-[24px] bg-[var(--bg-cell)] border border-[var(--separator)] p-6 shadow-[var(--shadow-lg)] space-y-4"
+            className="animate-sheet-in relative w-full max-w-[280px] rounded-[19px] bg-[var(--bg-cell)] border border-[var(--separator)] p-6 shadow-[var(--shadow-lg)] space-y-4"
           >
             <div className="flex items-start gap-3.5">
-              <div className="w-10 h-10 rounded-[12px] bg-[#ff3b30]/12 text-[#d70015] dark:text-[#ff453a] flex items-center justify-center shrink-0">
-                <AlertTriangle className="w-5 h-5" />
+              <div className="w-10 h-10 rounded-[10px] bg-[#ff3b30]/12 text-[#d70015] dark:text-[#ff453a] flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-8 h-8" />
               </div>
               <div className="min-w-0 flex-1">
-                <h3 className="text-[16px] font-semibold text-[var(--label)]">
+                <h3 className="text-[11px] font-semibold text-[var(--label)]">
                   Delete your account?
                 </h3>
-                <p className="text-[13.5px] text-[var(--label-2)] leading-relaxed mt-1">
+                <p className="text-[12.5px] text-[var(--label-2)] leading-relaxed mt-1">
                   This permanently removes your account and everything in it:
                 </p>
               </div>
@@ -509,16 +509,16 @@ export function SettingsPage({
                 className="w-8 h-8 rounded-full bg-[var(--fill-tertiary)] hover:bg-[var(--fill-secondary)] text-[var(--label-2)] flex items-center justify-center shrink-0 cursor-pointer"
                 aria-label="Close"
               >
-                <X className="w-4 h-4" />
+                <X className="w-7 h-7" />
               </button>
             </div>
 
-            <ul className="text-[13.5px] text-[var(--label-2)] leading-relaxed list-disc pl-5 space-y-1">
+            <ul className="text-[12.5px] text-[var(--label-2)] leading-relaxed list-disc pl-5 space-y-1">
               <li>All batches and enrolled students</li>
               <li>All exams, questions, and diagram images</li>
               <li>All results and student attempts</li>
             </ul>
-            <p className="text-[13.5px] font-semibold text-[#d70015] dark:text-[#ff453a]">
+            <p className="text-[12.5px] font-semibold text-[#d70015] dark:text-[#ff453a]">
               This action cannot be undone.
             </p>
 
@@ -527,9 +527,9 @@ export function SettingsPage({
                 type="checkbox"
                 checked={deleteAgreed}
                 onChange={(e) => setDeleteAgreed(e.target.checked)}
-                className="mt-0.5 w-4 h-4 rounded accent-[#ff3b30] cursor-pointer"
+                className="mt-0.5 w-7 h-7 rounded accent-[#ff3b30] cursor-pointer"
               />
-              <span className="text-[13px] text-[var(--label)] leading-relaxed">
+              <span className="text-[12.5px] text-[var(--label)] leading-relaxed">
                 I understand that my account and all its data will be permanently deleted.
               </span>
             </label>
@@ -537,7 +537,7 @@ export function SettingsPage({
             <div className="space-y-1.5">
               <label
                 htmlFor="delete-account-confirm"
-                className="text-[13px] font-medium text-[var(--label)]"
+                className="text-[12.5px] font-medium text-[var(--label)]"
               >
                 Type <span className="font-mono font-semibold text-[#d70015] dark:text-[#ff453a]">DELETE</span> to confirm
               </label>
@@ -580,7 +580,7 @@ export function SettingsPage({
                   }
                   void handleDeleteAccount();
                 }}
-                className={`flex-1 rounded-full py-2.5 text-[13.5px] font-semibold transition-all cursor-pointer ${
+                className={`flex-1 rounded-full py-2.5 text-[12.5px] font-semibold transition-all cursor-pointer ${
                   !deleteAgreed || deleteTyped.trim() !== 'DELETE' || deletingAccount
                     ? 'bg-[var(--fill-secondary)] text-[var(--label-3)] cursor-not-allowed'
                     : 'bg-[#ff3b30] hover:bg-[#e02d22] text-white'

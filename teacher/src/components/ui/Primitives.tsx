@@ -59,12 +59,12 @@ export function SectionTitle({
     <div className="flex items-baseline justify-between gap-3">
       <div className="flex items-center gap-2 min-w-0">
         {icon && <span className="text-[var(--label-2)] shrink-0">{icon}</span>}
-        <h2 className="text-[17px] font-semibold tracking-[-0.02em] text-[var(--label)] truncate">
+        <h2 className="text-[12px] font-semibold tracking-[-0.02em] text-[var(--label)] truncate">
           {title}
         </h2>
       </div>
       {sub && (
-        <span className="text-[13px] text-[var(--label-2)] shrink-0 tabular-nums">
+        <span className="text-[12.5px] text-[var(--label-2)] shrink-0 tabular-nums">
           {sub}
         </span>
       )}
@@ -75,7 +75,7 @@ export function SectionTitle({
 export function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label className="block space-y-1.5">
-      <span className="text-[13px] font-medium text-[var(--label)]">{label}</span>
+      <span className="text-[12.5px] font-medium text-[var(--label)]">{label}</span>
       {children}
     </label>
   );
@@ -97,9 +97,9 @@ export function ActionOverlay({
       aria-busy="true"
       aria-label={label}
     >
-      <div className="animate-sheet-in apple-glass-popover mx-4 w-full max-w-[260px] rounded-[22px] px-6 py-6">
+      <div className="animate-sheet-in apple-glass-popover mx-4 w-full max-w-[182px] rounded-[18px] px-6 py-6">
         <div className="mx-auto w-7 h-7 border-[2.5px] border-[var(--accent)] border-t-transparent rounded-full animate-spin" />
-        <p className="mt-3.5 text-center text-[14px] font-medium text-[var(--label)]">
+        <p className="mt-3.5 text-center text-[12.5px] font-medium text-[var(--label)]">
           {label}
         </p>
       </div>
@@ -112,8 +112,8 @@ export function HomeSkeleton() {
     <div className="space-y-7" aria-busy="true" aria-label="Loading dashboard">
       <div className="flex items-end justify-between gap-3">
         <div className="space-y-2">
-          <div className="h-8 w-44 skeleton-bar rounded-[10px]" />
-          <div className="h-4 w-72 max-w-full skeleton-bar rounded-[8px]" />
+          <div className="h-8 w-44 skeleton-bar rounded-[8px]" />
+          <div className="h-4 w-72 max-w-full skeleton-bar rounded-[6px]" />
         </div>
         <div className="h-10 w-28 skeleton-bar rounded-full shrink-0" />
       </div>
@@ -122,9 +122,9 @@ export function HomeSkeleton() {
           <div key={i} className="apple-card p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div className="h-3.5 w-20 skeleton-bar rounded" />
-              <div className="w-8 h-8 skeleton-bar rounded-[10px]" />
+              <div className="w-8 h-8 skeleton-bar rounded-[8px]" />
             </div>
-            <div className="h-8 w-16 skeleton-bar rounded-[8px]" />
+            <div className="h-8 w-16 skeleton-bar rounded-[6px]" />
             <div className="h-3 w-24 skeleton-bar rounded" />
           </div>
         ))}
@@ -134,7 +134,7 @@ export function HomeSkeleton() {
         <div className="flex flex-col sm:flex-row items-center gap-6">
           <div className="w-24 h-24 rounded-full skeleton-bar shrink-0" />
           <div className="flex-1 w-full space-y-3">
-            <div className="h-20 w-full skeleton-bar rounded-[12px]" />
+            <div className="h-20 w-full skeleton-bar rounded-[10px]" />
             <div className="h-3 w-2/3 skeleton-bar rounded" />
           </div>
         </div>

@@ -8,7 +8,7 @@ export function ListRowsSkeleton({ rows = 5, label }: { rows?: number; label?: s
     >
       {Array.from({ length: rows }, (_, i) => (
         <div key={i} className="apple-row px-4 sm:px-5 py-3.5 flex items-center gap-3.5">
-          <div className="skeleton-bar w-9 h-9 rounded-[11px] shrink-0" />
+          <div className="skeleton-bar w-9 h-9 rounded-[9px] shrink-0" />
           <div className="min-w-0 flex-1 space-y-2">
             <div className="skeleton-bar h-3.5 w-44 max-w-[70%] rounded" />
             <div className="skeleton-bar h-3 w-60 max-w-[85%] rounded" />

@@ -247,7 +247,7 @@ export function BatchManageModal({
     <Sheet
       title={batch.name}
       subtitle={`${joinCode ? `#${joinCode} · ` : ''}${rosterLoaded ? students.length : '—'} enrolled · ${batchExams.length} exam${batchExams.length === 1 ? '' : 's'}`}
-      icon={<Users className="w-4 h-4" />}
+      icon={<Users className="w-7 h-7" />}
       onClose={onClose}
     >
       <div className="space-y-4">
@@ -264,21 +264,21 @@ export function BatchManageModal({
           <button
             type="button"
             onClick={() => setTab('students')}
-            className={`relative z-10 py-2 px-3 rounded-[9px] text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            className={`relative z-10 py-2 px-3 rounded-[7px] text-[12.5px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               tab === 'students' ? 'text-[var(--label)]' : 'text-[var(--label-2)] hover:text-[var(--label)]'
             }`}
           >
-            <Users className="w-4 h-4" />
+            <Users className="w-7 h-7" />
             Students &amp; Invite ({rosterLoaded ? students.length : '—'})
           </button>
           <button
             type="button"
             onClick={() => setTab('exams')}
-            className={`relative z-10 py-2 px-3 rounded-[9px] text-[13px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+            className={`relative z-10 py-2 px-3 rounded-[7px] text-[12.5px] font-medium flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
               tab === 'exams' ? 'text-[var(--label)]' : 'text-[var(--label-2)] hover:text-[var(--label)]'
             }`}
           >
-            <BookOpen className="w-4 h-4" />
+            <BookOpen className="w-7 h-7" />
             Student Feed ({batchExams.length})
           </button>
         </div>
@@ -286,13 +286,13 @@ export function BatchManageModal({
         {tab === 'students' ? (
           <div className="space-y-4">
             {/* Batch Invite & Join Code Panel */}
-            <div className="rounded-[16px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-4 space-y-3.5">
+            <div className="rounded-[13px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-4 space-y-3.5">
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <div className="text-[12px] font-medium text-[var(--label-2)]">
                     Batch join code
                   </div>
-                  <div className="font-mono text-[20px] font-bold tracking-[0.22em] text-[var(--label)] mt-0.5">
+                  <div className="font-mono text-[14px] font-bold tracking-[0.22em] text-[var(--label)] mt-0.5">
                     {joinCode || '------'}
                   </div>
                 </div>
@@ -305,7 +305,7 @@ export function BatchManageModal({
                 />
               </div>
 
-              <p className="text-[13px] text-[var(--label-2)] leading-relaxed">
+              <p className="text-[12.5px] text-[var(--label-2)] leading-relaxed">
                 Enrolled students automatically see this batch&apos;s scheduled, live, and practice exams.
               </p>
 
@@ -322,9 +322,9 @@ export function BatchManageModal({
                   className={btnP + ' w-full'}
                 >
                   {sharedInvite ? (
-                    <AnimatedCheckIcon className="w-4 h-4" />
+                    <AnimatedCheckIcon className="w-7 h-7" />
                   ) : (
-                    <Share2 className="w-4 h-4" />
+                    <Share2 className="w-7 h-7" />
                   )}
                   {sharedInvite ? 'Ready' : 'Share invite'}
                 </button>
@@ -335,29 +335,29 @@ export function BatchManageModal({
                   href={telegramHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--accent-tint)] hover:brightness-95 px-3 py-2 text-[13px] font-medium text-[var(--accent-text)] transition-[filter]"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--accent-tint)] hover:brightness-95 px-3 py-2 text-[12.5px] font-medium text-[var(--accent-text)] transition-[filter]"
                 >
-                  <Send className="w-4 h-4" />
+                  <Send className="w-7 h-7" />
                   Telegram
-                  <ExternalLink className="w-3.5 h-3.5 opacity-60" />
+                  <ExternalLink className="w-6 h-6 opacity-60" />
                 </a>
                 <a
                   href={whatsappHref}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#28cd41]/14 hover:brightness-95 px-3 py-2 text-[13px] font-medium text-[#1d8338] dark:text-[#30d158] transition-[filter]"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#28cd41]/14 hover:brightness-95 px-3 py-2 text-[12.5px] font-medium text-[#1d8338] dark:text-[#30d158] transition-[filter]"
                 >
-                  <MessageCircle className="w-4 h-4" />
+                  <MessageCircle className="w-7 h-7" />
                   WhatsApp
-                  <ExternalLink className="w-3.5 h-3.5 opacity-60" />
+                  <ExternalLink className="w-6 h-6 opacity-60" />
                 </a>
               </div>
             </div>
 
             {/* Enroll Student Manually */}
             <form onSubmit={handleEnrollStudent} className="space-y-2.5">
-              <div className="text-[14px] font-semibold text-[var(--label)] flex items-center gap-1.5">
-                <UserPlus className="w-4 h-4 text-[var(--accent-text)]" />
+              <div className="text-[12.5px] font-semibold text-[var(--label)] flex items-center gap-1.5">
+                <UserPlus className="w-7 h-7 text-[var(--accent-text)]" />
                 Add student
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-[1fr_115px_auto] gap-2">
@@ -382,17 +382,17 @@ export function BatchManageModal({
 
             {/* Enrolled Students Roster */}
             <div className="space-y-2">
-              <div className="flex items-center justify-between text-[12.5px] font-medium text-[var(--label-2)]">
+              <div className="flex items-center justify-between text-[12px] font-medium text-[var(--label-2)]">
                 <span>Enrolled students</span>
                 <span className="tabular-nums">{rosterLoaded ? students.length : '—'}</span>
               </div>
 
               {loading && !rosterLoaded ? (
-                <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-5 text-center text-[13.5px] text-[var(--label-2)]">
+                <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-5 text-center text-[12.5px] text-[var(--label-2)]">
                   Loading roster…
                 </div>
               ) : rosterError && !rosterLoaded ? (
-                <div className="rounded-[14px] border border-[#ff3b30]/25 bg-[#ff3b30]/10 p-5 text-center text-[13.5px] text-[#d70015] dark:text-[#ff6961] space-y-2">
+                <div className="rounded-[11px] border border-[#ff3b30]/25 bg-[#ff3b30]/10 p-5 text-center text-[12.5px] text-[#d70015] dark:text-[#ff6961] space-y-2">
                   <p>Could not load enrolled students. {rosterError}</p>
                   <button
                     type="button"
@@ -403,7 +403,7 @@ export function BatchManageModal({
                   </button>
                 </div>
               ) : students.length === 0 ? (
-                <div className="rounded-[14px] border border-dashed border-[var(--separator)] p-5 text-center text-[13.5px] text-[var(--label-2)]">
+                <div className="rounded-[11px] border border-dashed border-[var(--separator)] p-5 text-center text-[12.5px] text-[var(--label-2)]">
                   No students enrolled yet. Share the batch code or add a student above.
                 </div>
               ) : (
@@ -414,7 +414,7 @@ export function BatchManageModal({
                       className="apple-row px-4 py-3 flex items-center justify-between gap-2"
                     >
                       <div className="min-w-0">
-                        <div className="text-[14px] font-semibold text-[var(--label)] truncate">
+                        <div className="text-[12.5px] font-semibold text-[var(--label)] truncate">
                           {st.student_name}
                         </div>
                         <div className="text-[12px] text-[var(--label-2)] truncate tabular-nums mt-0.5">
@@ -430,7 +430,7 @@ export function BatchManageModal({
                         className="w-8 h-8 rounded-full bg-[var(--fill-tertiary)] hover:bg-[#ff3b30]/12 flex items-center justify-center text-[var(--label-2)] hover:text-[#d70015] dark:hover:text-[#ff453a] shrink-0 cursor-pointer transition-colors"
                         aria-label={`Remove ${st.student_name}`}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-6 h-6" />
                       </button>
                     </div>
                   ))}
@@ -440,29 +440,29 @@ export function BatchManageModal({
           </div>
         ) : (
           <div className="space-y-3.5">
-            <p className="text-[13px] text-[var(--label-2)] leading-relaxed">
+            <p className="text-[12.5px] text-[var(--label-2)] leading-relaxed">
               Students see <span className="font-semibold text-[var(--label)]">{batch.name}</span>. Scheduled exams unlock automatically at start time; past exams stay open for unranked practice when enabled.
             </p>
 
             {batchExams.length === 0 ? (
-              <div className="rounded-[14px] border border-dashed border-[var(--separator)] p-6 text-center text-[13.5px] text-[var(--label-2)]">
+              <div className="rounded-[11px] border border-dashed border-[var(--separator)] p-6 text-center text-[12.5px] text-[var(--label-2)]">
                 No exams assigned to this batch yet. Assign exams to this batch from the Exams tab.
               </div>
             ) : (
               <div className="space-y-4 max-h-80 overflow-y-auto pr-0.5">
                 {groupedExams.live.length > 0 && (
                   <div className="space-y-2">
-                    <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[#1d8338] dark:text-[#30d158]">
+                    <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[#1d8338] dark:text-[#30d158]">
                       <span className="w-1.5 h-1.5 rounded-full bg-[#28cd41]" />
                       Live now · Leaderboard open ({groupedExams.live.length})
                     </div>
                     <div className="grouped-list">
                       {groupedExams.live.map((ex) => (
                         <div key={ex.id} className="apple-row px-4 py-3">
-                          <div className="text-[14px] font-semibold text-[var(--label)] truncate">
+                          <div className="text-[12.5px] font-semibold text-[var(--label)] truncate">
                             {ex.title}
                           </div>
-                          <div className="text-[12.5px] text-[var(--label-2)] tabular-nums mt-0.5">
+                          <div className="text-[12px] text-[var(--label-2)] tabular-nums mt-0.5">
                             {ex.duration_minutes} min · {ex.question_count ?? 0} questions
                             {ex.ends_at
                               ? ` · Auto-submits ${formatScheduleCompact(ex.ends_at)}`
@@ -476,17 +476,17 @@ export function BatchManageModal({
 
                 {groupedExams.scheduled.length > 0 && (
                   <div className="space-y-2">
-                    <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--accent-text)]">
-                      <CalendarClock className="w-4 h-4" />
+                    <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--accent-text)]">
+                      <CalendarClock className="w-7 h-7" />
                       Scheduled · Opens at start ({groupedExams.scheduled.length})
                     </div>
                     <div className="grouped-list">
                       {groupedExams.scheduled.map((ex) => (
                         <div key={ex.id} className="apple-row px-4 py-3">
-                          <div className="text-[14px] font-semibold text-[var(--label)] truncate">
+                          <div className="text-[12.5px] font-semibold text-[var(--label)] truncate">
                             {ex.title}
                           </div>
-                          <div className="text-[12.5px] text-[var(--label-2)] tabular-nums mt-0.5">
+                          <div className="text-[12px] text-[var(--label-2)] tabular-nums mt-0.5">
                             Starts {formatScheduleCompact(ex.starts_at)}
                             {ex.ends_at ? ` – ${formatScheduleCompact(ex.ends_at)}` : ''}
                           </div>
@@ -498,7 +498,7 @@ export function BatchManageModal({
 
                 {groupedExams.past.length > 0 && (
                   <div className="space-y-2">
-                    <div className="flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--label-2)]">
+                    <div className="flex items-center gap-1.5 text-[12px] font-semibold text-[var(--label-2)]">
                       <span className="w-1.5 h-1.5 rounded-full bg-[var(--label-3)]" />
                       Past exams ({groupedExams.past.length})
                     </div>
@@ -511,15 +511,15 @@ export function BatchManageModal({
                             className="apple-row px-4 py-3 flex items-center justify-between gap-2"
                           >
                             <div className="min-w-0">
-                              <div className="text-[14px] font-semibold text-[var(--label)] truncate">
+                              <div className="text-[12.5px] font-semibold text-[var(--label)] truncate">
                                 {ex.title}
                               </div>
-                              <div className="text-[12.5px] text-[var(--label-2)] tabular-nums mt-0.5">
+                              <div className="text-[12px] text-[var(--label-2)] tabular-nums mt-0.5">
                                 {ex.duration_minutes} min · {ex.question_count ?? 0} questions
                               </div>
                             </div>
                             <span
-                              className={`text-[11.5px] font-medium px-2.5 py-0.5 rounded-full shrink-0 ${
+                              className={`text-[11px] font-medium px-2.5 py-0.5 rounded-full shrink-0 ${
                                 practiceOn
                                   ? 'bg-[var(--accent-tint)] text-[var(--accent-text)]'
                                   : 'bg-[var(--fill-tertiary)] text-[var(--label-2)]'

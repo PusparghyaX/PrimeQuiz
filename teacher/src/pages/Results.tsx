@@ -308,24 +308,24 @@ export function ResultsPage({
     return (
       <div className="space-y-6">
         <div>
-          <h1 className="text-[28px] sm:text-[32px] font-bold tracking-[-0.03em] text-[var(--label)] leading-[1.12]">
+          <h1 className="text-[19.5px] sm:text-[22.5px] font-bold tracking-[-0.03em] text-[var(--label)] leading-[1.12]">
             Results
           </h1>
-          <p className="text-[14px] text-[var(--label-2)] mt-1">
+          <p className="text-[12.5px] text-[var(--label-2)] mt-1">
             Select an exam to inspect leaderboards, question accuracy, and export CSV
           </p>
         </div>
 
         {visibleExams.length === 0 ? (
           <div className={`${card} p-10 text-center`}>
-            <div className="mx-auto w-12 h-12 rounded-[14px] bg-[var(--accent-tint)] flex items-center justify-center text-[var(--accent-text)] mb-3.5">
-              <Trophy className="w-5 h-5" />
+            <div className="mx-auto w-12 h-12 rounded-[11px] bg-[var(--accent-tint)] flex items-center justify-center text-[var(--accent-text)] mb-3.5">
+              <Trophy className="w-8 h-8" />
             </div>
-            <p className="text-[15px] font-semibold text-[var(--label)]">
+            <p className="text-[12.5px] font-semibold text-[var(--label)]">
               {workspaceLoading ? 'Loading exams…' : 'No exams available yet'}
             </p>
             {!workspaceLoading && (
-              <p className="text-[13px] text-[var(--label-2)] mt-1">
+              <p className="text-[12.5px] text-[var(--label-2)] mt-1">
                 Create an exam first to review submissions and analytics.
               </p>
             )}
@@ -343,10 +343,10 @@ export function ResultsPage({
                 className="apple-row w-full text-left px-4 sm:px-5 py-4 flex items-center gap-3.5 hover:bg-[var(--fill-tertiary)] transition-colors cursor-pointer"
               >
                 <div className="min-w-0 flex-1">
-                  <div className="text-[15px] font-semibold text-[var(--label)] truncate">
+                  <div className="text-[12.5px] font-semibold text-[var(--label)] truncate">
                     {exam.title}
                   </div>
-                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[13px] text-[var(--label-2)] mt-1 tabular-nums">
+                  <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12.5px] text-[var(--label-2)] mt-1 tabular-nums">
                     <Badge s={resolveEffectiveStatus(exam)} />
                     <span aria-hidden="true" className="opacity-40">·</span>
                     <span>{exam.attempt_count ?? 0} submission{(exam.attempt_count ?? 0) === 1 ? '' : 's'}</span>
@@ -354,7 +354,7 @@ export function ResultsPage({
                     <span>{exam.delivery_mode === 'telegram' ? 'Telegram' : 'Website'}</span>
                   </div>
                 </div>
-                <ChevronRight className="w-4 h-4 text-[var(--label-3)] shrink-0" />
+                <ChevronRight className="w-7 h-7 text-[var(--label-3)] shrink-0" />
               </button>
             ))}
           </div>
@@ -378,7 +378,7 @@ export function ResultsPage({
   return (
     <div className="space-y-6">
       {loadError && loadErrorExamId === selectedExamId && !loading ? (
-        <div className="flex items-center justify-between gap-3 rounded-[14px] border border-[#ff3b30]/25 bg-[#ff3b30]/10 px-4 py-3 text-[13px] text-[#d70015] dark:text-[#ff6961]">
+        <div className="flex items-center justify-between gap-3 rounded-[11px] border border-[#ff3b30]/25 bg-[#ff3b30]/10 px-4 py-3 text-[12.5px] text-[#d70015] dark:text-[#ff6961]">
           <span>Could not load results. {loadError}</span>
           <button
             type="button"
@@ -398,14 +398,14 @@ export function ResultsPage({
               setSelectedExamId('');
               setSearchParams({}, { replace: true });
             }}
-            className="inline-flex items-center gap-1 text-[13.5px] font-medium text-[var(--accent-text)] hover:underline mb-2 cursor-pointer"
+            className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[var(--accent-text)] hover:underline mb-2 cursor-pointer"
           >
-            <ArrowLeft className="w-4 h-4" /> All exams
+            <ArrowLeft className="w-7 h-7" /> All exams
           </button>
-          <h1 className="text-[24px] sm:text-[28px] font-bold tracking-[-0.03em] text-[var(--label)] truncate leading-tight">
+          <h1 className="text-[17px] sm:text-[19.5px] font-bold tracking-[-0.03em] text-[var(--label)] truncate leading-tight">
             {selectedExam.title}
           </h1>
-          <p className="text-[13.5px] text-[var(--label-2)] mt-1 tabular-nums">
+          <p className="text-[12.5px] text-[var(--label-2)] mt-1 tabular-nums">
             {filteredResults.length} attempt{filteredResults.length === 1 ? '' : 's'}
             {!resultsStale && analytics && analytics.summary.totalSubmissions > 0
               ? ` · Avg ${analytics.summary.avgScore} · Highest ${analytics.summary.highestScore}`
@@ -427,7 +427,7 @@ export function ResultsPage({
             onClick={exportCsv}
             className={btnS}
           >
-            <Download className="w-4 h-4" /> Export CSV
+            <Download className="w-7 h-7" /> Export CSV
           </button>
         </div>
       </div>
@@ -439,17 +439,17 @@ export function ResultsPage({
             <RadialGauge percentage={visualStats.avgPct} size={104} strokeWidth={9} label="Average" />
             <ScoreDistributionChart buckets={visualStats.buckets} title="Score distribution" />
             <div className="grid grid-cols-2 sm:grid-cols-1 gap-2.5 w-full sm:w-36 shrink-0">
-              <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] px-3.5 py-3 text-center">
-                <div className="text-[20px] font-bold text-[var(--label)] tabular-nums leading-none">
+              <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] px-3.5 py-3 text-center">
+                <div className="text-[14px] font-bold text-[var(--label)] tabular-nums leading-none">
                   <AnimatedCounter value={visualStats.passRate} suffix="%" />
                 </div>
-                <div className="text-[11.5px] text-[var(--label-2)] mt-1">Pass rate (&ge;40%)</div>
+                <div className="text-[11px] text-[var(--label-2)] mt-1">Pass rate (&ge;40%)</div>
               </div>
-              <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] px-3.5 py-3 text-center">
-                <div className="text-[20px] font-bold text-[#1d8338] dark:text-[#30d158] tabular-nums leading-none">
+              <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] px-3.5 py-3 text-center">
+                <div className="text-[14px] font-bold text-[#1d8338] dark:text-[#30d158] tabular-nums leading-none">
                   <AnimatedCounter value={visualStats.highestPct} suffix="%" />
                 </div>
-                <div className="text-[11.5px] text-[var(--label-2)] mt-1">Highest score</div>
+                <div className="text-[11px] text-[var(--label-2)] mt-1">Highest score</div>
               </div>
             </div>
           </div>
@@ -474,7 +474,7 @@ export function ResultsPage({
                 key={m.id}
                 type="button"
                 onClick={() => setModeFilter(m.id)}
-                className={`relative z-10 px-2 py-1.5 min-h-9 rounded-[9px] text-[12.5px] font-medium tabular-nums transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] whitespace-nowrap ${
+                className={`relative z-10 px-2 py-1.5 min-h-9 rounded-[7px] text-[12px] font-medium tabular-nums transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] whitespace-nowrap ${
                   active ? 'text-[var(--label)]' : 'text-[var(--label-2)] hover:text-[var(--label)]'
                 }`}
               >
@@ -500,7 +500,7 @@ export function ResultsPage({
                 key={c.id}
                 type="button"
                 onClick={() => setChannelFilter(c.id)}
-                className={`relative z-10 px-2 py-1.5 min-h-9 rounded-[9px] text-[12.5px] font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                className={`relative z-10 px-2 py-1.5 min-h-9 rounded-[7px] text-[12px] font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                   active ? 'text-[var(--label)]' : 'text-[var(--label-2)] hover:text-[var(--label)]'
                 }`}
               >
@@ -515,7 +515,7 @@ export function ResultsPage({
       {loading && resultsStale ? (
         <ListRowsSkeleton rows={5} label="Loading submissions" />
       ) : filteredResults.length === 0 ? (
-        <div className={`${card} p-10 text-center text-[14px] text-[var(--label-2)]`}>
+        <div className={`${card} p-10 text-center text-[12.5px] text-[var(--label-2)]`}>
           {modeFilter === 'practice'
             ? 'No practice attempts for this exam yet.'
             : 'No student submissions for this exam yet.'}
@@ -523,13 +523,13 @@ export function ResultsPage({
       ) : (
         <div className="grouped-list">
           <div
-            className="flex items-center gap-3 px-4 sm:px-5 py-2.5 bg-[var(--fill-tertiary)] text-[11.5px] font-semibold uppercase tracking-[0.04em] text-[var(--label-2)]"
+            className="flex items-center gap-3 px-4 sm:px-5 py-2.5 bg-[var(--fill-tertiary)] text-[11px] font-semibold uppercase tracking-[0.04em] text-[var(--label-2)]"
             aria-hidden="true"
           >
             <span className="w-8 shrink-0">Rank</span>
             <span className="flex-1 min-w-0">Student</span>
             <span className="w-20 shrink-0 text-right">Score</span>
-            <span className="w-[64px] shrink-0 text-right">Percent</span>
+            <span className="w-[45px] shrink-0 text-right">Percent</span>
             <span className="w-4 shrink-0" />
           </div>
           {filteredResults.map((r, idx) => {
@@ -541,12 +541,12 @@ export function ResultsPage({
                 onClick={() => void openAttemptDetail(r)}
                 className="apple-row w-full text-left px-4 sm:px-5 py-3.5 flex items-center gap-3 hover:bg-[var(--fill-tertiary)] transition-colors cursor-pointer"
               >
-                <span className="w-8 text-[14px] font-semibold text-[var(--label-2)] shrink-0 tabular-nums">
+                <span className="w-8 text-[12.5px] font-semibold text-[var(--label-2)] shrink-0 tabular-nums">
                   {isPractice ? '—' : (r.rank ?? idx + 1)}
                 </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span className="text-[14.5px] font-semibold text-[var(--label)] truncate">
+                    <span className="text-[12.5px] font-semibold text-[var(--label)] truncate">
                       {r.student_name}
                     </span>
                     {isPractice && (
@@ -560,19 +560,19 @@ export function ResultsPage({
                       </span>
                     )}
                   </div>
-                  <div className="text-[12.5px] text-[var(--label-2)] truncate mt-0.5 tabular-nums">
+                  <div className="text-[12px] text-[var(--label-2)] truncate mt-0.5 tabular-nums">
                     {r.student_type === 'telegram' ? 'Telegram' : 'Website'}
                     {r.student_roll ? ` · Roll ${r.student_roll}` : ''}
                     {` · ${r.correct_count} correct · ${r.wrong_count} wrong · ${r.skipped_count} skipped · ${formatDuration(r.time_taken_seconds)}`}
                   </div>
                 </div>
-                <div className="w-20 shrink-0 text-right text-[14px] font-semibold text-[var(--label)] tabular-nums">
+                <div className="w-20 shrink-0 text-right text-[12.5px] font-semibold text-[var(--label)] tabular-nums">
                   {r.score}/{r.max_score}
                 </div>
-                <div className="w-[64px] shrink-0 text-right text-[14px] font-medium text-[var(--label-2)] tabular-nums">
+                <div className="w-[45px] shrink-0 text-right text-[12.5px] font-medium text-[var(--label-2)] tabular-nums">
                   {r.percentage}%
                 </div>
-                <ChevronRight className="w-4 h-4 text-[var(--label-3)] shrink-0" />
+                <ChevronRight className="w-7 h-7 text-[var(--label-3)] shrink-0" />
               </button>
             );
           })}
@@ -602,12 +602,12 @@ export function ResultsPage({
 
                 return (
                   <div key={qs.questionId} className="apple-row px-4 sm:px-5 py-3.5 flex items-center gap-3.5">
-                    <span className="text-[13px] font-semibold text-[var(--label-2)] w-8 shrink-0 tabular-nums">
+                    <span className="text-[12.5px] font-semibold text-[var(--label-2)] w-8 shrink-0 tabular-nums">
                       Q{qs.orderIndex}
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="text-[14px] text-[var(--label)] truncate">
+                        <div className="text-[12.5px] text-[var(--label)] truncate">
                           <MathText text={qs.questionText} inline />
                         </div>
                         <span className="text-[12px] text-[var(--label-2)] shrink-0 tabular-nums hidden sm:inline">
@@ -618,7 +618,7 @@ export function ResultsPage({
                         <AccuracyBar percentage={qs.accuracyPct} delay={Math.min(idx * 0.03, 0.3)} />
                       </div>
                     </div>
-                    <span className="flex items-center justify-end gap-1.5 w-16 shrink-0 text-[14px] font-semibold text-[var(--label)] tabular-nums">
+                    <span className="flex items-center justify-end gap-1.5 w-16 shrink-0 text-[12.5px] font-semibold text-[var(--label)] tabular-nums">
                       <span
                         aria-hidden="true"
                         className={`w-2 h-2 rounded-full shrink-0 ${
@@ -643,7 +643,7 @@ export function ResultsPage({
         <Sheet
           title={detailAttempt.student_name}
           subtitle={`${selectedExam.title}${detailAttempt.student_roll ? ` · Roll ${detailAttempt.student_roll}` : ''}`}
-          icon={<Trophy className="w-4 h-4" />}
+          icon={<Trophy className="w-7 h-7" />}
           onClose={() => setDetailOpen(false)}
           footer={
             <button
@@ -651,26 +651,26 @@ export function ResultsPage({
               onClick={() => void deleteAttempt(detailAttempt)}
               className={btnD + ' w-full justify-center'}
             >
-              <Trash2 className="w-4 h-4" /> Remove attempt
+              <Trash2 className="w-7 h-7" /> Remove attempt
             </button>
           }
         >
           <div className="space-y-4">
             <div className="grid grid-cols-3 gap-2.5">
-              <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
-                <div className="text-[18px] font-bold text-[var(--label)] tabular-nums">
+              <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
+                <div className="text-[12.5px] font-bold text-[var(--label)] tabular-nums">
                   {detailAttempt.score}/{detailAttempt.max_score}
                 </div>
                 <div className="text-[12px] text-[var(--label-2)] mt-0.5">Score</div>
               </div>
-              <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
-                <div className="text-[18px] font-bold text-[var(--label)] tabular-nums">
+              <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
+                <div className="text-[12.5px] font-bold text-[var(--label)] tabular-nums">
                   {detailAttempt.percentage}%
                 </div>
                 <div className="text-[12px] text-[var(--label-2)] mt-0.5">Percentage</div>
               </div>
-              <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
-                <div className="text-[18px] font-bold text-[var(--label)] tabular-nums">
+              <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
+                <div className="text-[12.5px] font-bold text-[var(--label)] tabular-nums">
                   {formatDuration(detailAttempt.time_taken_seconds)}
                 </div>
                 <div className="text-[12px] text-[var(--label-2)] mt-0.5">Time taken</div>
@@ -684,14 +684,14 @@ export function ResultsPage({
                 {detailQuestions.map((q, idx) => (
                   <div
                     key={q.id}
-                    className="rounded-[16px] border border-[var(--separator)] bg-[var(--bg-grouped)]/60 dark:bg-[#2c2c2e]/50 p-4 space-y-3"
+                    className="rounded-[13px] border border-[var(--separator)] bg-[var(--bg-grouped)]/60 dark:bg-[#2c2c2e]/50 p-4 space-y-3"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[12.5px] font-semibold text-[var(--label-2)] tabular-nums">
+                      <span className="text-[12px] font-semibold text-[var(--label-2)] tabular-nums">
                         Question {idx + 1}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1.5 text-[13px] font-semibold tabular-nums ${
+                        className={`inline-flex items-center gap-1.5 text-[12.5px] font-semibold tabular-nums ${
                           q.result_status === 'correct'
                             ? 'text-[#1d8338] dark:text-[#30d158]'
                             : q.result_status === 'wrong'
@@ -700,11 +700,11 @@ export function ResultsPage({
                         }`}
                       >
                         {q.result_status === 'correct' ? (
-                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <CheckCircle2 className="w-6 h-6" />
                         ) : q.result_status === 'wrong' ? (
-                          <XCircle className="w-3.5 h-3.5" />
+                          <XCircle className="w-6 h-6" />
                         ) : (
-                          <MinusCircle className="w-3.5 h-3.5" />
+                          <MinusCircle className="w-6 h-6" />
                         )}
                         {q.marks_awarded > 0 ? `+${q.marks_awarded}` : q.marks_awarded}
                       </span>
@@ -714,13 +714,13 @@ export function ResultsPage({
                       <img
                         src={resolveMediaUrl(q.question_diagram_url)}
                         alt={`Q${idx + 1} diagram`}
-                        className="max-h-36 object-contain rounded-[10px] border border-[var(--separator)] bg-white p-1.5"
+                        className="max-h-36 object-contain rounded-[8px] border border-[var(--separator)] bg-white p-1.5"
                       />
                     )}
 
                     <MathText
                       text={q.question_text}
-                      className="text-[14px] font-medium text-[var(--label)]"
+                      className="text-[12.5px] font-medium text-[var(--label)]"
                     />
 
                     <div className="space-y-1.5">
@@ -744,7 +744,7 @@ export function ResultsPage({
                         return (
                           <div
                             key={L}
-                            className={`rounded-[11px] border px-3 py-2 text-[13.5px] flex items-start gap-2.5 ${
+                            className={`rounded-[9px] border px-3 py-2 text-[12.5px] flex items-start gap-2.5 ${
                               isCorrect
                                 ? 'border-[#28cd41]/40 bg-[#28cd41]/10 text-[#1d8338] dark:text-[#30d158] font-medium'
                                 : isPicked
@@ -759,7 +759,7 @@ export function ResultsPage({
                                 <img
                                   src={resolveMediaUrl(optDiagram)}
                                   alt={`Option ${L} diagram`}
-                                  className="max-h-20 object-contain rounded-[8px] border border-[var(--separator)] bg-white p-1"
+                                  className="max-h-20 object-contain rounded-[6px] border border-[var(--separator)] bg-white p-1"
                                 />
                               )}
                             </div>

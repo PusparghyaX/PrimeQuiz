@@ -153,7 +153,7 @@ export function HomePage({
       label: 'Total Exams',
       value: metrics?.totalExams ?? 0,
       hint: 'Published & drafts',
-      icon: <FileText className="w-[17px] h-[17px]" />,
+      icon: <FileText className="w-[22px] h-[22px]" />,
       iconBg: 'bg-[var(--accent-tint)] text-[var(--accent-text)]',
       tone: 'text-[var(--label)]',
     },
@@ -161,7 +161,7 @@ export function HomePage({
       label: 'Live Now',
       value: metrics?.publishedExams ?? 0,
       hint: 'Accepting attempts',
-      icon: <CircleDot className="w-[17px] h-[17px]" />,
+      icon: <CircleDot className="w-[22px] h-[22px]" />,
       iconBg: 'bg-[#28cd41]/12 text-[#1d8338] dark:text-[#30d158]',
       tone: 'text-[#1d8338] dark:text-[#30d158]',
     },
@@ -169,7 +169,7 @@ export function HomePage({
       label: 'Submissions',
       value: metrics?.totalSubmissions ?? 0,
       hint: 'Completed attempts',
-      icon: <ClipboardCheck className="w-[17px] h-[17px]" />,
+      icon: <ClipboardCheck className="w-[22px] h-[22px]" />,
       iconBg: 'bg-[#5856d6]/12 text-[#5856d6] dark:text-[#7d7aff]',
       tone: 'text-[var(--label)]',
     },
@@ -177,7 +177,7 @@ export function HomePage({
       label: 'Students',
       value: metrics?.totalStudents ?? students.length,
       hint: 'Unique participants',
-      icon: <Users className="w-[17px] h-[17px]" />,
+      icon: <Users className="w-[22px] h-[22px]" />,
       iconBg: 'bg-[#ff9500]/12 text-[#b25000] dark:text-[#ff9f0a]',
       tone: 'text-[var(--label)]',
     },
@@ -188,26 +188,26 @@ export function HomePage({
       {/* Apple Large Title Header */}
       <div className="flex items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-[28px] sm:text-[32px] font-bold tracking-[-0.03em] text-[var(--label)] leading-[1.12]">
+          <h1 className="text-[19.5px] sm:text-[22.5px] font-bold tracking-[-0.03em] text-[var(--label)] leading-[1.12]">
             Overview
           </h1>
-          <p className="text-[14px] text-[var(--label-2)] mt-1 leading-snug">
-            {activeBatchName
-              ? `Showing analytics for ${activeBatchName}`
-              : 'Track live exams, batches, and student performance'}
-          </p>
+          {activeBatchName ? (
+            <p className="text-[12.5px] text-[var(--label-2)] mt-1 leading-snug">
+              {`Showing analytics for ${activeBatchName}`}
+            </p>
+          ) : null}
         </div>
         <PlusMenu
           label="New"
           items={[
             {
               label: 'New exam',
-              icon: <Plus className="w-4 h-4" />,
+              icon: <Plus className="w-7 h-7" />,
               onClick: () => navigate('/exams?new=1'),
             },
             {
               label: 'New batch',
-              icon: <Layers className="w-4 h-4" />,
+              icon: <Layers className="w-7 h-7" />,
               onClick: openNewBatch,
             },
           ]}
@@ -219,22 +219,22 @@ export function HomePage({
         {stats.map((st) => (
           <div key={st.label} className={`${card} min-w-0 p-4 sm:p-5 flex flex-col justify-between`}>
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[12.5px] font-medium text-[var(--label-2)] truncate">
+              <span className="text-[12px] font-medium text-[var(--label-2)] truncate">
                 {st.label}
               </span>
               <span
-                className={`w-8 h-8 rounded-[10px] inline-flex items-center justify-center shrink-0 ${st.iconBg}`}
+                className={`w-8 h-8 rounded-[8px] inline-flex items-center justify-center shrink-0 ${st.iconBg}`}
               >
                 {st.icon}
               </span>
             </div>
             <div className="mt-3">
               <div
-                className={`text-[28px] sm:text-[30px] font-bold tracking-[-0.03em] leading-none tabular-nums ${st.tone}`}
+                className={`text-[19.5px] sm:text-[21px] font-bold tracking-[-0.03em] leading-none tabular-nums ${st.tone}`}
               >
                 <AnimatedCounter value={st.value} />
               </div>
-              <p className="text-[11.5px] text-[var(--label-2)] mt-1.5 truncate">{st.hint}</p>
+              <p className="text-[11px] text-[var(--label-2)] mt-1.5 truncate">{st.hint}</p>
             </div>
           </div>
         ))}
@@ -244,7 +244,7 @@ export function HomePage({
       {metrics && metrics.totalSubmissions > 0 && (
         <section className="space-y-3">
           <SectionTitle
-            icon={<BarChart3 className="w-[18px] h-[18px]" />}
+            icon={<BarChart3 className="w-[22px] h-[22px]" />}
             title="Performance"
             sub={`${metrics.totalSubmissions} submission${metrics.totalSubmissions === 1 ? '' : 's'}`}
           />
@@ -269,13 +269,13 @@ export function HomePage({
       <section className="space-y-3">
         <div className="flex items-center justify-between gap-3">
           <SectionTitle
-            icon={<Layers className="w-[18px] h-[18px]" />}
+            icon={<Layers className="w-[22px] h-[22px]" />}
             title="Batches"
             sub={batches.length > 0 ? `${batches.length}` : undefined}
           />
           {batches.length > 0 && (
             <button type="button" onClick={openNewBatch} className={btnS}>
-              <Plus className="w-4 h-4" /> New batch
+              <Plus className="w-7 h-7" /> New batch
             </button>
           )}
         </div>
@@ -283,18 +283,18 @@ export function HomePage({
         {batches.length === 0 ? (
           <div className={`${card} p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4`}>
             <div className="flex items-center gap-3.5">
-              <div className="w-10 h-10 rounded-[12px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
-                <Layers className="w-5 h-5" />
+              <div className="w-10 h-10 rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+                <Layers className="w-8 h-8" />
               </div>
               <div>
-                <div className="text-[14.5px] font-semibold text-[var(--label)]">Organize with batches</div>
-                <div className="text-[13px] text-[var(--label-2)] mt-0.5">
+                <div className="text-[12.5px] font-semibold text-[var(--label)]">Organize with batches</div>
+                <div className="text-[12.5px] text-[var(--label-2)] mt-0.5">
                   Group exams by class, invite students with a join code, and filter analytics.
                 </div>
               </div>
             </div>
             <button type="button" onClick={openNewBatch} className={btnP + ' shrink-0'}>
-              <Plus className="w-4 h-4" /> Create batch
+              <Plus className="w-7 h-7" /> Create batch
             </button>
           </div>
         ) : (
@@ -314,25 +314,25 @@ export function HomePage({
                     type="button"
                     onClick={() => onSelectBatch(selected ? '' : batch.id)}
                     aria-pressed={selected}
-                    className="min-w-0 text-left cursor-pointer rounded-[10px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                    className="min-w-0 text-left cursor-pointer rounded-[8px] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="text-[15px] font-semibold text-[var(--label)] truncate">
+                      <span className="text-[12.5px] font-semibold text-[var(--label)] truncate">
                         {batch.name}
                       </span>
                       {batch.join_code && (
-                        <span className="text-[11.5px] font-mono font-medium text-[var(--accent-text)] bg-[var(--accent-tint)] px-2 py-0.5 rounded-full shrink-0 tabular-nums">
+                        <span className="text-[11px] font-mono font-medium text-[var(--accent-text)] bg-[var(--accent-tint)] px-2 py-0.5 rounded-full shrink-0 tabular-nums">
                           #{batch.join_code}
                         </span>
                       )}
                     </div>
-                    <div className="text-[13px] text-[var(--label-2)] truncate mt-1.5 tabular-nums">
+                    <div className="text-[12.5px] text-[var(--label-2)] truncate mt-1.5 tabular-nums">
                       {batch.exam_count ?? 0} exam{(batch.exam_count ?? 0) === 1 ? '' : 's'}
                       {' · '}
                       {batch.student_count ?? 0} student{(batch.student_count ?? 0) === 1 ? '' : 's'}
                     </div>
                     {batch.description && (
-                      <p className="text-[12.5px] text-[var(--label-2)] line-clamp-1 mt-1">
+                      <p className="text-[12px] text-[var(--label-2)] line-clamp-1 mt-1">
                         {batch.description}
                       </p>
                     )}
@@ -342,10 +342,10 @@ export function HomePage({
                     <button
                       type="button"
                       onClick={() => setManagingBatchId(batch.id)}
-                      className="h-8 px-3 rounded-full bg-[var(--accent-tint)] text-[var(--accent-text)] hover:brightness-95 flex items-center justify-center gap-1.5 text-[12.5px] font-medium cursor-pointer transition-[filter,transform] active:scale-[0.97]"
+                      className="h-8 px-3 rounded-full bg-[var(--accent-tint)] text-[var(--accent-text)] hover:brightness-95 flex items-center justify-center gap-1.5 text-[12px] font-medium cursor-pointer transition-[filter,transform] active:scale-[0.97]"
                       aria-label={`Manage students and invite for ${batch.name}`}
                     >
-                      <Users className="w-3.5 h-3.5" />
+                      <Users className="w-6 h-6" />
                       <span>Students</span>
                     </button>
                     <div className="flex items-center gap-1">
@@ -355,7 +355,7 @@ export function HomePage({
                         className="w-8 h-8 rounded-full bg-[var(--fill-tertiary)] hover:bg-[var(--fill-secondary)] flex items-center justify-center text-[var(--label-2)] hover:text-[var(--label)] cursor-pointer transition-colors"
                         aria-label={`Edit ${batch.name}`}
                       >
-                        <Edit3 className="w-3.5 h-3.5" />
+                        <Edit3 className="w-6 h-6" />
                       </button>
                       <button
                         type="button"
@@ -363,7 +363,7 @@ export function HomePage({
                         className="w-8 h-8 rounded-full bg-[var(--fill-tertiary)] hover:bg-[#ff3b30]/12 flex items-center justify-center text-[var(--label-2)] hover:text-[#d70015] dark:hover:text-[#ff453a] cursor-pointer transition-colors"
                         aria-label={`Delete ${batch.name}`}
                       >
-                        <Trash2 className="w-3.5 h-3.5" />
+                        <Trash2 className="w-6 h-6" />
                       </button>
                     </div>
                   </div>
@@ -377,7 +377,7 @@ export function HomePage({
       {/* Students · by performance (Apple Inset Grouped List) */}
       <section className="space-y-3">
         <SectionTitle
-          icon={<Trophy className="w-[18px] h-[18px]" />}
+          icon={<Trophy className="w-[22px] h-[22px]" />}
           title="Top Students"
           sub={
             metrics && metrics.totalSubmissions > 0
@@ -388,11 +388,11 @@ export function HomePage({
 
         {students.length === 0 ? (
           <div className={`${card} p-8 text-center`}>
-            <div className="mx-auto w-12 h-12 rounded-[14px] bg-[var(--fill-tertiary)] flex items-center justify-center text-[var(--label-2)] mb-3.5">
-              <Users className="w-5 h-5" />
+            <div className="mx-auto w-12 h-12 rounded-[11px] bg-[var(--fill-tertiary)] flex items-center justify-center text-[var(--label-2)] mb-3.5">
+              <Users className="w-8 h-8" />
             </div>
-            <p className="text-[15px] font-semibold text-[var(--label)]">No student attempts yet</p>
-            <p className="text-[13px] text-[var(--label-2)] mt-1 max-w-xs mx-auto">
+            <p className="text-[12.5px] font-semibold text-[var(--label)]">No student attempts yet</p>
+            <p className="text-[12.5px] text-[var(--label-2)] mt-1 max-w-xs mx-auto">
               Publish an exam and share its Telegram or web link to start tracking scores.
             </p>
             <button
@@ -400,7 +400,7 @@ export function HomePage({
               onClick={() => navigate('/exams?new=1')}
               className={btnP + ' mt-5'}
             >
-              <Plus className="w-4 h-4" /> Create first exam
+              <Plus className="w-7 h-7" /> Create first exam
             </button>
           </div>
         ) : (
@@ -436,10 +436,10 @@ export function HomePage({
                     {rank}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <div className="text-[14.5px] font-semibold text-[var(--label)] truncate">
+                    <div className="text-[12.5px] font-semibold text-[var(--label)] truncate">
                       {st.student_name}
                     </div>
-                    <div className="text-[12.5px] text-[var(--label-2)] truncate mt-0.5 tabular-nums">
+                    <div className="text-[12px] text-[var(--label-2)] truncate mt-0.5 tabular-nums">
                       {st.student_type === 'telegram' ? 'Telegram' : 'Website'}
                       {' · '}
                       {st.examsCount} exam{st.examsCount === 1 ? '' : 's'}
@@ -447,10 +447,10 @@ export function HomePage({
                       {st.student_username ? ` · @${st.student_username}` : ''}
                     </div>
                   </div>
-                  <span className={`text-[15px] font-semibold tabular-nums shrink-0 ${pctTone}`}>
+                  <span className={`text-[12.5px] font-semibold tabular-nums shrink-0 ${pctTone}`}>
                     {st.avgPct}%
                   </span>
-                  <ChevronRight className="w-4 h-4 text-[var(--label-3)] shrink-0" />
+                  <ChevronRight className="w-7 h-7 text-[var(--label-3)] shrink-0" />
                 </button>
               );
             })}
@@ -464,7 +464,7 @@ export function HomePage({
           title={editingBatch ? 'Edit batch' : 'New batch'}
           popup
           subtitle="Group exams and students by class"
-          icon={<Layers className="w-4 h-4" />}
+          icon={<Layers className="w-7 h-7" />}
           onClose={() => setBatchModalOpen(false)}
         >
           <form onSubmit={handleSaveBatch} className="space-y-4">
@@ -483,7 +483,7 @@ export function HomePage({
             <div>
               <label className={labelReq}>Description (optional)</label>
               <textarea
-                className={inp + ' min-h-[88px]'}
+                className={inp + ' min-h-[62px]'}
                 placeholder="Weekly mock tests and practice sheets"
                 value={batchDesc}
                 onChange={(e) => setBatchDesc(e.target.value)}
@@ -510,25 +510,25 @@ export function HomePage({
         <Sheet
           title={selectedStudent.student_name}
           subtitle={`${selectedStudent.examsCount} exam${selectedStudent.examsCount === 1 ? '' : 's'} · Avg ${selectedStudent.avgPct}%`}
-          icon={<Users className="w-4 h-4" />}
+          icon={<Users className="w-7 h-7" />}
           onClose={() => setSelectedStudent(null)}
         >
           <div className="space-y-5">
             <div className="grid grid-cols-3 gap-2.5">
-              <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
-                <div className="text-[20px] font-bold text-[var(--label)] tabular-nums">
+              <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
+                <div className="text-[14px] font-bold text-[var(--label)] tabular-nums">
                   {selectedStudent.avgPct}%
                 </div>
                 <div className="text-[12px] text-[var(--label-2)] mt-0.5">Average</div>
               </div>
-              <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
-                <div className="text-[20px] font-bold text-[var(--label)] tabular-nums">
+              <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
+                <div className="text-[14px] font-bold text-[var(--label)] tabular-nums">
                   {selectedStudent.examsCount}
                 </div>
                 <div className="text-[12px] text-[var(--label-2)] mt-0.5">Exams</div>
               </div>
-              <div className="rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
-                <div className="text-[14px] font-semibold text-[var(--label)] truncate mt-1.5">
+              <div className="rounded-[11px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3.5 text-center">
+                <div className="text-[12.5px] font-semibold text-[var(--label)] truncate mt-1.5">
                   {selectedStudent.student_roll ||
                     (selectedStudent.student_username
                       ? `@${selectedStudent.student_username}`
@@ -545,7 +545,7 @@ export function HomePage({
                   className="apple-row px-4 py-3 flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <div className="text-[14px] font-semibold text-[var(--label)] truncate">
+                    <div className="text-[12.5px] font-semibold text-[var(--label)] truncate">
                       {a.exam_title}
                     </div>
                     <div className="text-[12px] text-[var(--label-2)] mt-0.5">
@@ -553,10 +553,10 @@ export function HomePage({
                     </div>
                   </div>
                   <div className="text-right shrink-0">
-                    <div className="text-[14px] font-semibold text-[var(--label)] tabular-nums">
+                    <div className="text-[12.5px] font-semibold text-[var(--label)] tabular-nums">
                       {a.score} / {a.max_score}
                     </div>
-                    <div className="text-[12.5px] font-medium text-[#1d8338] dark:text-[#30d158] tabular-nums">
+                    <div className="text-[12px] font-medium text-[#1d8338] dark:text-[#30d158] tabular-nums">
                       {a.percentage}%
                     </div>
                   </div>

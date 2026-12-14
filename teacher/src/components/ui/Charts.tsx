@@ -113,7 +113,7 @@ export function RadialGauge({
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none">
-        <span className="text-[22px] font-bold tracking-[-0.025em] text-[var(--label)] leading-none tabular-nums">
+        <span className="text-[15.5px] font-bold tracking-[-0.025em] text-[var(--label)] leading-none tabular-nums">
           <AnimatedCounter value={clamped} suffix="%" />
         </span>
         <span className="text-[11px] font-medium text-[var(--label-2)] mt-1">
@@ -151,7 +151,7 @@ export function ScoreDistributionChart({
   return (
     <div className="flex-1 min-w-0">
       <div className="flex items-center justify-between gap-2 mb-3">
-        <span className="text-[13px] font-semibold text-[var(--label)]">{title}</span>
+        <span className="text-[12.5px] font-semibold text-[var(--label)]">{title}</span>
         <span className="text-[12px] font-medium text-[var(--label-2)] tabular-nums truncate">
           {activeBucket
             ? `${activeBucket.range}: ${activeBucket.count} (${activeBucket.pct}%)`
@@ -159,7 +159,7 @@ export function ScoreDistributionChart({
         </span>
       </div>
       <div
-        className="grid grid-cols-5 gap-2 items-end h-[88px]"
+        className="grid grid-cols-5 gap-2 items-end h-[62px]"
         onMouseLeave={() => setActiveLabel(null)}
       >
         {buckets.map((bucket) => {
@@ -188,7 +188,7 @@ export function ScoreDistributionChart({
               <div className="w-full flex-1 flex items-end justify-center">
                 <div
                   style={{ transform: `scaleY(${heightRatio})`, transformOrigin: 'bottom' }}
-                  className={`w-full max-w-[34px] h-full rounded-t-[7px] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
+                  className={`w-full max-w-[24px] h-full rounded-t-[7px] transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] ${
                     bucket.count > 0
                       ? BUCKET_BAR_CLASS[bucket.tone]
                       : 'bg-[var(--fill-secondary)]'
@@ -226,7 +226,7 @@ export function ChannelSplitBar({
 
   return (
     <div className="space-y-2">
-      <div className="flex items-center justify-between text-[13px] tabular-nums">
+      <div className="flex items-center justify-between text-[12.5px] tabular-nums">
         <span className="inline-flex items-center gap-2 font-medium text-[var(--label)]">
           <span className="w-2.5 h-2.5 rounded-full bg-[#007aff] dark:bg-[#0a84ff]" />
           Telegram
