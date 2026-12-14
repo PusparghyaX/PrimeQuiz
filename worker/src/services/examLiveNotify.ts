@@ -1,4 +1,5 @@
 import type { ExamRow, WorkerEnv } from '../types.ts';
+import { effectiveEndsAt } from './schedule.ts';
 import {
   buildOpenExamKeyboard,
   sendTelegramMessage,
@@ -8,7 +9,7 @@ import {
 
 export type LiveExamCandidate = Pick<
   ExamRow,
-  'id' | 'batch_id' | 'public_code' | 'title' | 'status' | 'starts_at' | 'ends_at'
+  'id' | 'batch_id' | 'public_code' | 'title' | 'status' | 'starts_at' | 'ends_at' | 'duration_minutes' | 'created_at'
 > & { live_notified_at?: number | null; batch_name?: string | null };
 
 /**
@@ -24,7 +25,8 @@ export function isExamLiveForNotification(
   if (exam.status !== 'published' && exam.status !== 'scheduled') return false;
   if (exam.live_notified_at) return false;
   if (exam.starts_at && now < exam.starts_at) return false;
-  if (exam.ends_at && now >= exam.ends_at) return false;
+  const end = effectiveEndsAt(exam);
+  if (end && now >= end) return false;
   return true;
 }
 
@@ -42,7 +44,8 @@ export function formatExamEndTime(endsAt: number): string {
 export function buildExamLiveMessage(exam: LiveExamCandidate): string {
   const lines = ['🔴 Exam is live!', '', exam.title];
   if (exam.batch_name) lines.push(`Batch: ${exam.batch_name}`);
-  if (exam.ends_at) lines.push(`Ends: ${formatExamEndTime(exam.ends_at)}`);
+  const end = effectiveEndsAt(exam);
+  if (end) lines.push(`Ends: ${formatExamEndTime(end)}`);
   lines.push('', 'Tap below to start your exam. All the best!');
   return lines.join('\n');
 }
@@ -131,7 +134,7 @@ export async function notifyLiveExams(
   const now = options.now ?? Date.now();
 
   const candidatesRes = await env.DB.prepare(
-    `SELECT e.id, e.batch_id, e.public_code, e.title, e.status, e.starts_at, e.ends_at,
+    `SELECT e.id, e.batch_id, e.public_code, e.title, e.status, e.starts_at, e.ends_at, e.duration_minutes, e.created_at,
             e.live_notified_at, b.name AS batch_name
      FROM exams e
      LEFT JOIN batches b ON b.id = e.batch_id
@@ -139,7 +142,7 @@ export async function notifyLiveExams(
        AND e.status IN ('published', 'scheduled')
        AND e.live_notified_at IS NULL
        AND (e.starts_at IS NULL OR e.starts_at <= ?)
-       AND (e.ends_at IS NULL OR e.ends_at > ?)
+       AND COALESCE(e.ends_at, COALESCE(e.starts_at, e.created_at) + e.duration_minutes * 60000) > ?
        AND EXISTS (SELECT 1 FROM questions q WHERE q.exam_id = e.id)
        ${options.examId ? 'AND e.id = ?' : ''}
      ORDER BY COALESCE(e.starts_at, e.created_at) ASC

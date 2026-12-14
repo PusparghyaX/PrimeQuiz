@@ -1210,6 +1210,18 @@ teacherRoutes.put('/exams/:id', async (c) => {
   ) {
     return c.json({ error: 'duration_minutes, marks and schedule must be valid numbers' }, 400);
   }
+  // Publishing a draft/reopening a closed exam with no schedule: anchor
+  // the window at publish time so it ends after its duration, instead of
+  // instantly ending from an old created_at.
+  if (
+    updated.status === 'published' &&
+    existing.status !== 'published' &&
+    existing.status !== 'scheduled' &&
+    updated.starts_at === null &&
+    updated.ends_at === null
+  ) {
+    updated.starts_at = Date.now();
+  }
   const scheduleCheck = validateExamSchedule(updated.status, updated.starts_at, updated.ends_at);
   if (!scheduleCheck.valid) {
     return c.json({ error: scheduleCheck.error }, 400);

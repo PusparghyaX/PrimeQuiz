@@ -4,7 +4,7 @@ import { sendTelegramMessage, type FetchFn } from './telegramBot.ts';
 
 export type RankExamCandidate = Pick<
   ExamRow,
-  'id' | 'public_code' | 'title' | 'status' | 'ends_at'
+  'id' | 'public_code' | 'title' | 'status' | 'starts_at' | 'ends_at' | 'duration_minutes' | 'created_at' | 'allow_practice_after_close'
 > & { results_notified_at?: number | null };
 
 /**
@@ -115,11 +115,11 @@ export async function notifyPublishedRanks(
   const now = options.now ?? Date.now();
 
   const candidatesRes = await env.DB.prepare(
-    `SELECT e.id, e.public_code, e.title, e.status, e.ends_at, e.results_notified_at
+    `SELECT e.id, e.public_code, e.title, e.status, e.starts_at, e.ends_at, e.duration_minutes, e.created_at, e.allow_practice_after_close, e.results_notified_at
      FROM exams e
      WHERE e.status != 'draft'
        AND e.results_notified_at IS NULL
-       AND (e.status = 'closed' OR (e.ends_at IS NOT NULL AND e.ends_at <= ?))
+       AND (e.status = 'closed' OR COALESCE(e.ends_at, COALESCE(e.starts_at, e.created_at) + e.duration_minutes * 60000) <= ?)
        AND EXISTS (
          SELECT 1 FROM attempts a
          WHERE a.exam_id = e.id AND a.status = 'submitted'

@@ -20,21 +20,29 @@ export type SchedulePreset =
 
 export type EndWindowPreset = 'none' | 'duration' | '2h' | '24h' | 'custom';
 
+export function effectiveEndsAt(
+  exam: Pick<Exam, 'starts_at' | 'ends_at' | 'duration_minutes' | 'created_at'>
+): number | null {
+  if (exam.ends_at) return exam.ends_at;
+  const base = exam.starts_at ?? exam.created_at ?? null;
+  if (!base || !(exam.duration_minutes > 0)) return null;
+  return base + Math.max(1, exam.duration_minutes) * 60 * 1000;
+}
+
 export function resolveEffectiveStatus(
-  exam: Pick<Exam, 'status' | 'starts_at' | 'ends_at'>,
+  exam: Pick<Exam, 'status' | 'starts_at' | 'ends_at' | 'duration_minutes' | 'created_at'>,
   now: number = Date.now()
 ): EffectiveExamStatus {
   if (exam.status === 'closed') return 'ENDED';
-  if (exam.ends_at && now > exam.ends_at) return 'ENDED';
+  if (exam.status === 'draft') return 'DRAFT';
+  const end = effectiveEndsAt(exam);
+  if (end && now >= end) return 'ENDED';
   if (exam.status === 'scheduled') {
     if (exam.starts_at && now < exam.starts_at) return 'SCHEDULED';
     return 'LIVE';
   }
   if (exam.status === 'published' && exam.starts_at && now < exam.starts_at) {
     return 'SCHEDULED';
-  }
-  if (exam.status === 'draft') {
-    return 'DRAFT';
   }
   return 'LIVE';
 }

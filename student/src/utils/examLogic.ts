@@ -304,14 +304,31 @@ export interface ExamAvailabilityState {
  * Computes real-time student availability for an exam based on scheduled start/end windows
  * and the default-ON allow_practice_after_close setting.
  */
+/** Effective ranked-window end: ends_at, else (starts_at ?? created_at) + duration. */
+export function effectiveEndsAt(
+  exam: Pick<ExamMeta, 'starts_at' | 'ends_at' | 'duration_minutes' | 'created_at'>
+): number | null {
+  if (exam.ends_at) return exam.ends_at;
+  const base = exam.starts_at ?? exam.created_at ?? null;
+  if (!base || !(exam.duration_minutes > 0)) return null;
+  return base + Math.max(1, exam.duration_minutes) * 60 * 1000;
+}
+
 export function getExamAvailabilityState(
   exam: Pick<
     ExamMeta,
-    'status' | 'starts_at' | 'ends_at' | 'allow_practice_after_close' | 'effective_status'
+    | 'status'
+    | 'starts_at'
+    | 'ends_at'
+    | 'duration_minutes'
+    | 'created_at'
+    | 'allow_practice_after_close'
+    | 'effective_status'
   >,
   now: number = Date.now()
 ): ExamAvailabilityState {
   const practiceAllowed = exam.allow_practice_after_close !== false;
+  const endsAt = effectiveEndsAt(exam);
 
   // Check if scheduled exam hasn't started yet
   if (exam.starts_at && now < exam.starts_at && exam.status !== 'ended') {
@@ -321,13 +338,13 @@ export function getExamAvailabilityState(
       startMode: null,
       label: formatStartsInCountdown(exam.starts_at, now),
       detail: `Opens ${formatWindowTimestamp(exam.starts_at)}${
-        exam.ends_at ? ` – ${formatWindowTimestamp(exam.ends_at)}` : ''
+        endsAt ? ` – ${formatWindowTimestamp(endsAt)}` : ''
       }`,
     };
   }
 
   // Check if exam ended manually or window closed
-  const windowExpired = Boolean(exam.ends_at && now >= exam.ends_at);
+  const windowExpired = Boolean(endsAt && now >= endsAt);
   if (exam.status === 'ended' || exam.effective_status === 'ENDED' || windowExpired) {
     if (practiceAllowed) {
       return {
@@ -335,8 +352,8 @@ export function getExamAvailabilityState(
         canStart: true,
         startMode: 'practice',
         label: 'Practice Open',
-        detail: exam.ends_at
-          ? `Window closed ${formatWindowTimestamp(exam.ends_at)} · Unranked practice open`
+        detail: endsAt
+          ? `Window closed ${formatWindowTimestamp(endsAt)} · Unranked practice open`
           : 'Unranked practice open (not shown on leaderboard)',
       };
     }
@@ -355,8 +372,8 @@ export function getExamAvailabilityState(
     canStart: true,
     startMode: 'ranked',
     label: 'Live Now',
-    detail: exam.ends_at
-      ? `Leaderboard open · Auto-submits ${formatWindowTimestamp(exam.ends_at)}`
+    detail: endsAt
+      ? `Leaderboard open · Auto-submits ${formatWindowTimestamp(endsAt)}`
       : 'Leaderboard open',
   };
 }

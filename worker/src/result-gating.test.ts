@@ -226,7 +226,7 @@ test('ranked score/solutions instant, rank/leaderboard hidden until ends_at', as
   assert.equal(lbBody.leaderboard[0].score, 4);
 });
 
-test('practice result is instant; no-end ranked rank publishes on teacher close', async () => {
+test('practice result is instant; no-end ranked result shows at once, rank at duration end or close', async () => {
   const { env } = await makeEnv();
   const now = Date.now();
 
@@ -246,7 +246,8 @@ test('practice result is instant; no-end ranked rank publishes on teacher close'
   assert.equal(practice.submitted.scorecard?.score, 4);
   assert.ok(practice.submitted.solutions);
 
-  // Published exam with no end time: rank pending until teacher closes it.
+  // Published exam with no end time: result/score shows immediately,
+  // rank pending until duration finishes (created + 30m) or teacher closes.
   const { token, exam: openExam } = await setupExam(env, { status: 'published' });
   const ranked = await startAndSubmit(
     env,
@@ -255,8 +256,27 @@ test('practice result is instant; no-end ranked rank publishes on teacher close'
     'web_client_gate_000003'
   );
   assert.equal(ranked.submitted.rankPublished, false);
-  assert.equal(ranked.submitted.rankPublishAt, null);
+  assert.ok(
+    typeof ranked.submitted.rankPublishAt === 'number' &&
+      ranked.submitted.rankPublishAt > Date.now() &&
+      ranked.submitted.rankPublishAt <= Date.now() + 30 * 60_000
+  );
   assert.equal(ranked.submitted.scorecard?.score, 4);
+  assert.ok(ranked.submitted.solutions);
+  // Server-side own-results list includes it immediately (website client id).
+  const ownRes = await workerApp.fetch(
+    req('/api/student/results', {
+      headers: { 'X-Student-Client-Id': 'web_client_gate_000003' },
+    }),
+    env
+  );
+  assert.equal(ownRes.status, 200);
+  const own = (await ownRes.json()) as {
+    results: Array<{ attemptId: string; scorecard: { score: number } }>;
+  };
+  assert.equal(own.results.length, 1);
+  assert.equal(own.results[0].attemptId, ranked.started.attemptId);
+  assert.equal(own.results[0].scorecard.score, 4);
   assert.equal(ranked.submitted.scorecard?.rank, null);
 
   const closeRes = await workerApp.fetch(

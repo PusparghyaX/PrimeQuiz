@@ -56,6 +56,7 @@ export function buildExamShareMessage(
     | 'status'
     | 'starts_at'
     | 'ends_at'
+    | 'created_at'
   >,
   url: string,
   now: number = Date.now()

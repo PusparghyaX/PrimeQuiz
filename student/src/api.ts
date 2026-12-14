@@ -409,6 +409,7 @@ interface WorkerExamPayload {
   negative_marks: number;
   starts_at?: number | null;
   ends_at?: number | null;
+  created_at?: number | null;
   allow_multiple_attempts?: boolean;
   show_solutions_after?: boolean;
   rank_published?: boolean;
@@ -539,6 +540,7 @@ function mapWorkerExamToMeta(
     bucket: raw.bucket,
     starts_at: raw.starts_at ?? null,
     ends_at: raw.ends_at ?? null,
+    created_at: raw.created_at ?? null,
     can_start: raw.can_start,
     attempt_mode_on_start: raw.attempt_mode_on_start ?? null,
     allow_practice_after_close: allowPractice,
@@ -1233,8 +1235,92 @@ async function fetchReviewResult(
   };
 }
 
+interface ServerResultPayload {
+  attemptId: string;
+  attemptMode?: AttemptMode;
+  countsForLeaderboard?: boolean;
+  autoSubmitted?: boolean;
+  rankPublished?: boolean;
+  rankPublishAt?: number | null;
+  exam?: { title?: string; public_code?: string; duration_minutes?: number };
+  attempt?: {
+    student_name?: string;
+    student_roll?: string;
+    submitted_at?: number | null;
+    time_taken_seconds?: number;
+  };
+  scorecard?: WorkerScorecardPayload | null;
+  solutions?: WorkerQuestionPayload[] | null;
+}
+
+/**
+ * Own submitted results from the server, so the Results tab shows every
+ * submission immediately — even if this client has no local record
+ * (submitted on another device, storage cleared, record pruned).
+ */
+async function fetchServerResults(): Promise<AttemptResultRecord[]> {
+  try {
+    const res = await fetchWorkerJson<{ results?: ServerResultPayload[] }>(
+      '/api/student/results'
+    );
+    if (!Array.isArray(res.results)) return [];
+    return res.results
+      .filter((r) => r.attemptId && r.scorecard)
+      .map((r) => {
+        const scorecard = r.scorecard as WorkerScorecardPayload;
+        const attempted = (scorecard.correctCount || 0) + (scorecard.wrongCount || 0);
+        const rankPublished = r.rankPublished !== false;
+        const isPractice = r.attemptMode === 'practice';
+        return {
+          attemptId: r.attemptId,
+          examCode: r.exam?.public_code || '',
+          examTitle: r.exam?.title || 'Exam',
+          subject: 'Assessment',
+          candidateName: r.attempt?.student_name || '',
+          rollNumber: r.attempt?.student_roll || '',
+          isPractice,
+          attemptMode: isPractice ? 'practice' : 'ranked',
+          countsForLeaderboard: !isPractice,
+          autoSubmitted: Boolean(r.autoSubmitted),
+          submittedAt: r.attempt?.submitted_at ?? Date.now(),
+          timeTakenSeconds:
+            scorecard.timeTakenSeconds || r.attempt?.time_taken_seconds || 0,
+          durationSeconds: Math.max(60, (r.exam?.duration_minutes || 30) * 60),
+          score: scorecard.score,
+          maxScore: scorecard.maxScore,
+          percentage: scorecard.percentage,
+          accuracy:
+            attempted > 0
+              ? Math.round(((scorecard.correctCount || 0) / attempted) * 1000) / 10
+              : 0,
+          correctCount: scorecard.correctCount,
+          incorrectCount: scorecard.wrongCount,
+          unansweredCount: scorecard.skippedCount,
+          rank: !isPractice && rankPublished ? scorecard.rank : null,
+          totalParticipants:
+            !isPractice && rankPublished ? scorecard.totalSubmitted ?? 0 : 0,
+          solutionsHidden: r.solutions === null || r.solutions === undefined,
+          reviewItems: mapWorkerSolutionsToReviewItems(r.solutions, 'Assessment'),
+          rankPublished,
+          rankPublishAt: rankPublished ? null : r.rankPublishAt ?? null,
+        } satisfies AttemptResultRecord;
+      });
+  } catch {
+    return [];
+  }
+}
+
 export async function listStudentResults(): Promise<AttemptResultRecord[]> {
   const stored = readStoredResults();
+  const serverResults = await fetchServerResults();
+  if (serverResults.length > 0) {
+    const known = new Set(stored.map((r) => r.attemptId));
+    const missing = serverResults.filter((r) => !known.has(r.attemptId));
+    if (missing.length > 0) {
+      stored.push(...missing);
+      writeStoredResults(stored);
+    }
+  }
   if (stored.length === 0) return stored;
   // Prune results whose exam/attempt was deleted by the teacher so they
   // vanish from Results and averages. Validate in chunks of 100 ids and

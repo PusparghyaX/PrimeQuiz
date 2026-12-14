@@ -74,27 +74,42 @@ test('schedule presets and end window calculations produce valid future timestam
 test('resolveEffectiveStatus and formatRelativeCountdown handle lifecycle transitions', () => {
   const now = 1_750_000_000_000;
   assert.equal(
-    resolveEffectiveStatus({ status: 'draft', starts_at: null, ends_at: null }, now),
+    resolveEffectiveStatus({ status: 'draft', starts_at: null, ends_at: null, duration_minutes: 30, created_at: now }, now),
     'DRAFT'
   );
   assert.equal(
-    resolveEffectiveStatus({ status: 'draft', starts_at: now - 10_000, ends_at: null }, now),
+    resolveEffectiveStatus({ status: 'draft', starts_at: now - 10_000, ends_at: null, duration_minutes: 30, created_at: now }, now),
     'DRAFT'
   );
   assert.equal(
-    resolveEffectiveStatus({ status: 'scheduled', starts_at: now + 3_600_000, ends_at: null }, now),
+    resolveEffectiveStatus({ status: 'scheduled', starts_at: now + 3_600_000, ends_at: null, duration_minutes: 30, created_at: now }, now),
     'SCHEDULED'
   );
   assert.equal(
-    resolveEffectiveStatus({ status: 'scheduled', starts_at: now - 10_000, ends_at: null }, now),
+    resolveEffectiveStatus({ status: 'scheduled', starts_at: now - 10_000, ends_at: null, duration_minutes: 30, created_at: now }, now),
     'LIVE'
   );
   assert.equal(
     resolveEffectiveStatus(
-      { status: 'scheduled', starts_at: now - 7_200_000, ends_at: now - 1_000 },
+      { status: 'scheduled', starts_at: now - 7_200_000, ends_at: now - 1_000, duration_minutes: 30, created_at: now },
       now
     ),
     'ENDED'
+  );
+  // No ends_at: ends after duration from publish (created_at).
+  assert.equal(
+    resolveEffectiveStatus(
+      { status: 'published', starts_at: null, ends_at: null, duration_minutes: 30, created_at: now - 31 * 60_000 },
+      now
+    ),
+    'ENDED'
+  );
+  assert.equal(
+    resolveEffectiveStatus(
+      { status: 'published', starts_at: null, ends_at: null, duration_minutes: 30, created_at: now - 10 * 60_000 },
+      now
+    ),
+    'LIVE'
   );
   assert.equal(formatRelativeCountdown(now + 45 * 60 * 1000, now), 'Starts in 45m');
   assert.equal(formatRelativeCountdown(now + 150 * 60 * 1000, now), 'Starts in 2h 30m');

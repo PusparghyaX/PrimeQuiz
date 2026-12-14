@@ -416,3 +416,19 @@ test('tokenizeMath parses inline, display, bracket, and paren LaTeX delimiters s
     { type: 'math', value: '\\int_0^1 x\\,dx', display: true },
   ]);
 });
+
+test('getExamAvailabilityState ends no-ends_at exam after duration from created_at', () => {
+  const created = 1_700_000_000_000;
+  const exam = {
+    status: 'live' as const,
+    starts_at: null,
+    ends_at: null,
+    created_at: created,
+    duration_minutes: 30,
+    allow_practice_after_close: true,
+  };
+  assert.equal(getExamAvailabilityState(exam, created + 29 * 60_000).status, 'live');
+  const ended = getExamAvailabilityState(exam, created + 30 * 60_000);
+  assert.equal(ended.status, 'ended');
+  assert.equal(ended.startMode, 'practice');
+});

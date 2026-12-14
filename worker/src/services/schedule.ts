@@ -6,7 +6,25 @@ export type BatchExamBucket = 'live' | 'scheduled' | 'past';
 export type ScheduleLike = Pick<
   ExamRow,
   'status' | 'starts_at' | 'ends_at' | 'allow_practice_after_close'
->;
+> & {
+  duration_minutes?: number | null;
+  created_at?: number | null;
+};
+
+/**
+ * Effective end of the ranked window: explicit ends_at when set, otherwise
+ * (starts_at ?? created_at/publish time) + duration. An exam therefore
+ * ends just after its duration finishes instead of staying live forever.
+ */
+export function effectiveEndsAt(
+  exam: Pick<ScheduleLike, 'starts_at' | 'ends_at' | 'duration_minutes' | 'created_at'>
+): number | null {
+  if (exam.ends_at) return exam.ends_at;
+  const base = exam.starts_at ?? exam.created_at ?? null;
+  const duration = exam.duration_minutes ?? 0;
+  if (!base || !Number.isFinite(base) || !(duration > 0)) return null;
+  return base + Math.max(1, duration) * 60 * 1000;
+}
 
 export function isPracticeAfterCloseEnabled(
   exam: Pick<ExamRow, 'allow_practice_after_close'>
@@ -50,11 +68,13 @@ export function validateExamSchedule(
 }
 
 export function resolveExamLifecycleStatus(
-  exam: Pick<ExamRow, 'status' | 'starts_at' | 'ends_at'>,
+  exam: ScheduleLike,
   now: number = Date.now()
 ): EffectiveExamStatus {
   if (exam.status === 'closed') return 'ENDED';
-  if (exam.ends_at && now > exam.ends_at) return 'ENDED';
+  if (exam.status === 'draft') return 'SCHEDULED';
+  const end = effectiveEndsAt(exam);
+  if (end && now >= end) return 'ENDED';
   if (exam.status === 'scheduled') {
     if (exam.starts_at && now < exam.starts_at) return 'SCHEDULED';
     return 'LIVE';
@@ -62,23 +82,21 @@ export function resolveExamLifecycleStatus(
   if (exam.status === 'published' && exam.starts_at && now < exam.starts_at) {
     return 'SCHEDULED';
   }
-  if (exam.status === 'draft') {
-    return 'SCHEDULED';
-  }
   return 'LIVE';
 }
 
 /**
- * An exam is complete once its window has ended (ends_at passed) or the
- * teacher has manually closed/ended it. A published exam with no end time
- * completes only when the teacher closes it.
+ * An exam is complete once its effective window has ended (explicit
+ * ends_at, or start/publish + duration) or the teacher closed it.
  */
 export function isExamCompleted(
-  exam: Pick<ExamRow, 'status' | 'ends_at'>,
+  exam: ScheduleLike,
   now: number = Date.now()
 ): boolean {
   if (exam.status === 'closed') return true;
-  return Boolean(exam.ends_at && now >= exam.ends_at);
+  if (exam.status === 'draft') return false;
+  const end = effectiveEndsAt(exam);
+  return Boolean(end && now >= end);
 }
 
 /**
@@ -88,7 +106,7 @@ export function isExamCompleted(
  * Practice attempts are unranked, so nothing is held back for them.
  */
 export function isRankPublished(
-  exam: Pick<ExamRow, 'status' | 'ends_at'>,
+  exam: ScheduleLike,
   attemptMode: AttemptMode,
   now: number = Date.now()
 ): boolean {
@@ -98,12 +116,12 @@ export function isRankPublished(
 
 /** When a pending rank will publish (null = when teacher closes the exam). */
 export function rankPublishAt(
-  exam: Pick<ExamRow, 'status' | 'ends_at'>,
+  exam: ScheduleLike,
   attemptMode: AttemptMode,
   now: number = Date.now()
 ): number | null {
   if (isRankPublished(exam, attemptMode, now)) return null;
-  return exam.ends_at ?? null;
+  return effectiveEndsAt(exam);
 }
 
 export function canStudentStartExam(
@@ -136,8 +154,9 @@ export function canStudentStartExam(
     };
   }
 
-  // Exam closed manually OR scheduled window ended
-  const windowEnded = Boolean(exam.ends_at && now > exam.ends_at);
+  // Exam closed manually OR effective window ended
+  const end = effectiveEndsAt(exam);
+  const windowEnded = Boolean(end && now >= end);
   if (exam.status === 'closed' || windowEnded) {
     if (isPracticeAfterCloseEnabled(exam)) {
       return { ok: true, mode: 'practice' };
@@ -147,7 +166,7 @@ export function canStudentStartExam(
         ok: false,
         code: 'ENDED',
         message: 'This exam window has closed.',
-        ends_at: exam.ends_at,
+        ends_at: end,
       };
     }
     return {
@@ -168,13 +187,14 @@ export function canStudentStartExam(
  * In practice mode (after window close), the student gets the full exam duration.
  */
 export function computeAttemptExpiresAt(
-  exam: Pick<ExamRow, 'duration_minutes' | 'ends_at'>,
+  exam: Pick<ExamRow, 'duration_minutes' | 'ends_at' | 'starts_at' | 'created_at'>,
   mode: AttemptMode,
   now: number = Date.now()
 ): number {
   const durationDeadline = now + Math.max(1, exam.duration_minutes) * 60 * 1000;
-  if (mode === 'ranked' && exam.ends_at && exam.ends_at > now) {
-    return Math.min(durationDeadline, exam.ends_at);
+  const end = effectiveEndsAt(exam);
+  if (mode === 'ranked' && end && end > now) {
+    return Math.min(durationDeadline, end);
   }
   return durationDeadline;
 }

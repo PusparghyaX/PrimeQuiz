@@ -70,6 +70,7 @@ export interface ExamMeta {
   bucket?: BatchBucket;
   starts_at?: number | null;
   ends_at?: number | null;
+  created_at?: number | null;
   can_start?: boolean;
   attempt_mode_on_start?: AttemptMode | null;
   allow_practice_after_close?: boolean;

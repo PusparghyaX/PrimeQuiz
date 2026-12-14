@@ -4,6 +4,7 @@ import {
   canStudentStartExam,
   categorizeBatchExamForStudent,
   computeAttemptExpiresAt,
+  effectiveEndsAt,
   isExamCompleted,
   isPracticeAfterCloseEnabled,
   isRankPublished,
@@ -184,7 +185,7 @@ function parseSavedAnswers(attempt: AttemptRow): Record<string, string> {
  */
 async function publishedRankFields(
   db: WorkerEnv['DB'],
-  exam: Pick<ExamRow, 'id' | 'status' | 'ends_at'>,
+  exam: ExamRow,
   attemptId: string,
   attemptMode: AttemptMode,
   now: number = Date.now()
@@ -206,7 +207,7 @@ async function publishedRankFields(
 }
 
 function gatedRankFields(
-  exam: Pick<ExamRow, 'status' | 'ends_at'>,
+  exam: ExamRow,
   attemptMode: AttemptMode,
   now: number = Date.now()
 ) {
@@ -441,11 +442,12 @@ studentRoutes.get('/exam/:public_code/meta', async (c) => {
       positive_marks: exam.positive_marks,
       negative_marks: exam.negative_marks,
       starts_at: exam.starts_at,
-      ends_at: exam.ends_at,
+      ends_at: effectiveEndsAt(exam),
+      created_at: exam.created_at,
       allow_multiple_attempts: Boolean(exam.allow_multiple_attempts),
       show_solutions_after: Boolean(exam.show_solutions_after),
       rank_published: isExamCompleted(exam, now),
-      rank_publish_at: isExamCompleted(exam, now) ? null : exam.ends_at,
+      rank_publish_at: isExamCompleted(exam, now) ? null : effectiveEndsAt(exam),
       require_roll_in_web: Boolean(exam.require_roll_in_web),
       allow_practice_after_close: isPracticeAfterCloseEnabled(exam),
       status: exam.status,
@@ -634,7 +636,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     if (prior.status !== 'in_progress') continue;
     const priorMode: AttemptMode = prior.attempt_mode === 'practice' ? 'practice' : 'ranked';
     const priorWindowClosed =
-      priorMode === 'ranked' && Boolean(exam.ends_at && now >= exam.ends_at);
+      priorMode === 'ranked' && isExamCompleted(exam, now);
     // Practice attempts have no hard deadline: never auto-finalize them
     // just because expires_at passed (pause/resume must keep working).
     const priorExpired = priorMode === 'ranked' && (now >= prior.expires_at || priorWindowClosed);
@@ -680,7 +682,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
           serverNow: now,
           startedAt: prior.started_at,
           expiresAt: prior.expires_at,
-          windowEndsAt: exam.ends_at,
+          windowEndsAt: effectiveEndsAt(exam),
           exam: {
             id: exam.id,
             public_code: exam.public_code,
@@ -690,7 +692,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
             positive_marks: exam.positive_marks,
             negative_marks: exam.negative_marks,
             starts_at: exam.starts_at,
-            ends_at: exam.ends_at,
+            ends_at: effectiveEndsAt(exam),
             show_solutions_after: Boolean(exam.show_solutions_after),
             allow_practice_after_close: isPracticeAfterCloseEnabled(exam),
           },
@@ -808,7 +810,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       serverNow: now,
       startedAt: now,
       expiresAt,
-      windowEndsAt: exam.ends_at,
+      windowEndsAt: effectiveEndsAt(exam),
       exam: {
         id: exam.id,
         public_code: exam.public_code,
@@ -818,7 +820,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
         positive_marks: exam.positive_marks,
         negative_marks: exam.negative_marks,
         starts_at: exam.starts_at,
-        ends_at: exam.ends_at,
+        ends_at: effectiveEndsAt(exam),
         show_solutions_after: Boolean(exam.show_solutions_after),
         allow_practice_after_close: isPracticeAfterCloseEnabled(exam),
       },
@@ -917,7 +919,7 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
   const cleanAnswers = normalizeAnswersMap(mergedAnswers, questionIds);
   const now = Date.now();
   const hardWindowClosed =
-    attemptMode === 'ranked' && Boolean(exam.ends_at && now >= exam.ends_at);
+    attemptMode === 'ranked' && isExamCompleted(exam, now);
   // Practice has no hard cutoff: autosave keeps working past expires_at so
   // a paused practice attempt can resume later.
   const timeExpired = attemptMode === 'ranked' && (now >= attempt.expires_at || hardWindowClosed);
@@ -1046,7 +1048,7 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
 
   const now = Date.now();
   const hardWindowClosed =
-    attemptMode === 'ranked' && Boolean(exam.ends_at && now >= exam.ends_at);
+    attemptMode === 'ranked' && isExamCompleted(exam, now);
   const pastDeadline =
     attemptMode === 'ranked' && (now >= attempt.expires_at || hardWindowClosed);
   const isAuto = Boolean(body.autoSubmitted) || pastDeadline;
@@ -1100,10 +1102,10 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
   if (limited) return limited;
   const code = c.req.param('public_code').trim().toUpperCase();
   const exam = await c.env.DB.prepare(
-    'SELECT id, title, public_code, status, ends_at FROM exams WHERE public_code = ?'
+    'SELECT id, title, public_code, status, starts_at, ends_at, duration_minutes, created_at, allow_practice_after_close FROM exams WHERE public_code = ?'
   )
     .bind(code)
-    .first<Pick<ExamRow, 'id' | 'title' | 'public_code' | 'status' | 'ends_at'>>();
+    .first<ExamRow>();
 
   if (!exam || exam.status === 'draft') {
     return c.json({ error: 'Exam not found' }, 404);
@@ -1111,11 +1113,11 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
 
   // Leaderboard publishes only after the exam completes.
   if (!isExamCompleted(exam)) {
-    const { status: _s, ends_at: _e, ...pendingExam } = exam;
+    const { status: _s, ends_at: _e, starts_at: _st, duration_minutes: _d, created_at: _ca, allow_practice_after_close: _ap, ...pendingExam } = exam;
     return c.json({
       exam: pendingExam,
       rankPublished: false,
-      rankPublishAt: exam.ends_at,
+      rankPublishAt: effectiveEndsAt(exam),
       leaderboard: [],
     });
   }
@@ -1136,7 +1138,7 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
 
   // rankSubmittedAttempts automatically excludes attempt_mode === 'practice'
   const ranked = rankSubmittedAttempts(attemptsRes.results).slice(0, 50);
-  const { status: _status, ends_at: _endsAt, ...publicExam } = exam;
+  const { status: _status, ends_at: _endsAt, starts_at: _startsAt, duration_minutes: _dur, created_at: _createdAt, allow_practice_after_close: _allowPractice, ...publicExam } = exam;
   return c.json({
     exam: publicExam,
     rankPublished: true,
@@ -1264,7 +1266,7 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
       id: exam.id,
       title: exam.title,
       public_code: exam.public_code,
-      ends_at: exam.ends_at,
+      ends_at: effectiveEndsAt(exam),
       show_solutions_after: Boolean(exam.show_solutions_after),
     },
     scorecard: {
@@ -1347,7 +1349,8 @@ async function formatStudentExamFeed(
         positive_marks: exam.positive_marks,
         negative_marks: exam.negative_marks,
         starts_at: exam.starts_at,
-        ends_at: exam.ends_at,
+        ends_at: effectiveEndsAt(exam),
+        created_at: exam.created_at,
         status: exam.status,
         effective_status: cat.effective_status,
         bucket: cat.bucket,
@@ -1357,7 +1360,7 @@ async function formatStudentExamFeed(
         allow_multiple_attempts: Boolean(exam.allow_multiple_attempts),
         show_solutions_after: Boolean(exam.show_solutions_after),
         rank_published: isExamCompleted(exam, now),
-        rank_publish_at: isExamCompleted(exam, now) ? null : exam.ends_at,
+        rank_publish_at: isExamCompleted(exam, now) ? null : effectiveEndsAt(exam),
         require_roll_in_web: Boolean(exam.require_roll_in_web),
         question_count: qCountMap.get(exam.id) || 0,
         attempt_count: aCountMap.get(exam.id) || 0,
@@ -1920,6 +1923,116 @@ studentRoutes.get('/student/batches', async (c) => {
 // Validate locally-stored student results against the server so results of
 // exams/attempts deleted by the teacher disappear from the student portal
 // (including averages) instead of living forever in local storage.
+
+/**
+ * The caller's own submitted results, straight from the server. Result
+ * (score/correct/wrong/solutions) shows immediately after submission —
+ * no matter whether the exam window has finished — and must not depend
+ * on the client still holding a localStorage record. Identity: verified
+ * Telegram initData (full, incl. solutions) or website client id
+ * (scorecard only; solutions need stronger owner proof).
+ */
+studentRoutes.get('/student/results', async (c) => {
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `student-results:ip:${clientIp(c)}`, limit: 240, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
+
+  const initData = c.req.header('x-telegram-init-data') || '';
+  const botToken = c.env.BOT_TOKEN || '';
+  const verified =
+    initData && botToken ? await verifyTelegramInitData(initData, botToken) : null;
+  const clientId = sanitizeClientId(c.req.header('x-student-client-id'));
+  if (!verified && !clientId) return c.json({ results: [] });
+
+  const attemptsRes = verified
+    ? await c.env.DB.prepare(
+        `SELECT * FROM attempts WHERE student_tg_id = ? AND status = 'submitted'
+         ORDER BY submitted_at DESC LIMIT 100`
+      )
+        .bind(String(verified.user.id))
+        .all<AttemptRow>()
+    : await c.env.DB.prepare(
+        `SELECT * FROM attempts WHERE student_client_id = ? AND status = 'submitted'
+         ORDER BY submitted_at DESC LIMIT 100`
+      )
+        .bind(clientId as string)
+        .all<AttemptRow>();
+
+  const now = Date.now();
+  const results = [];
+  for (const attempt of attemptsRes.results) {
+    const exam = await c.env.DB.prepare('SELECT * FROM exams WHERE id = ?')
+      .bind(attempt.exam_id)
+      .first<ExamRow>();
+    if (!exam || exam.status === 'draft') continue;
+    const attemptMode: AttemptMode =
+      attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
+    const gate = gatedRankFields(exam, attemptMode, now);
+    const { rank, totalSubmitted } = await publishedRankFields(
+      c.env.DB,
+      exam,
+      attempt.id,
+      attemptMode,
+      now
+    );
+    let solutions = null;
+    let percentage = 0;
+    if (verified) {
+      const questionsRes = await c.env.DB.prepare(
+        'SELECT * FROM questions WHERE exam_id = ? ORDER BY order_index ASC'
+      )
+        .bind(exam.id)
+        .all<QuestionRow>();
+      let answers: Record<string, string> = {};
+      try {
+        answers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
+      } catch {
+        answers = {};
+      }
+      const calc = calculateExamScore(exam, questionsRes.results, answers);
+      percentage = calc.percentage;
+      solutions = buildEnrichedSolutions(exam, questionsRes.results, calc);
+    } else if (attempt.max_score > 0) {
+      percentage = Math.round((attempt.score / attempt.max_score) * 1000) / 10;
+    }
+    results.push({
+      attemptId: attempt.id,
+      attemptMode,
+      countsForLeaderboard: attemptMode === 'ranked',
+      autoSubmitted: Boolean(attempt.auto_submitted),
+      ...gate,
+      exam: {
+        id: exam.id,
+        title: exam.title,
+        public_code: exam.public_code,
+        duration_minutes: exam.duration_minutes,
+        ends_at: effectiveEndsAt(exam),
+        show_solutions_after: Boolean(exam.show_solutions_after),
+      },
+      attempt: {
+        student_name: attempt.student_name,
+        student_roll: attempt.student_roll,
+        submitted_at: attempt.submitted_at,
+        time_taken_seconds: attempt.time_taken_seconds,
+      },
+      scorecard: {
+        score: attempt.score,
+        maxScore: attempt.max_score,
+        percentage,
+        correctCount: attempt.correct_count,
+        wrongCount: attempt.wrong_count,
+        skippedCount: attempt.skipped_count,
+        rank,
+        totalSubmitted,
+        timeTakenSeconds: attempt.time_taken_seconds,
+      },
+      solutions,
+    });
+  }
+  return c.json({ results });
+});
+
 studentRoutes.post('/student/results/validate', async (c) => {
   const limited = await rateLimitResponse(c.env.DB, [
     { key: `results-validate:ip:${clientIp(c)}`, limit: 240, windowSec: 3600 },
@@ -1954,14 +2067,14 @@ studentRoutes.post('/student/results/validate', async (c) => {
     const found = rows.results ?? [];
     if (found.length === 0) continue;
     const examIds = [...new Set(found.map((r) => r.exam_id))];
-    const examById = new Map<string, Pick<ExamRow, 'id' | 'status' | 'ends_at'>>();
+    const examById = new Map<string, ExamRow>();
     for (const examChunk of chunkArray(examIds)) {
       const examPlaceholders = examChunk.map(() => '?').join(', ');
       const examRows = await c.env.DB.prepare(
-        `SELECT id, status, ends_at FROM exams WHERE id IN (${examPlaceholders})`
+        `SELECT id, status, starts_at, ends_at, duration_minutes, created_at, allow_practice_after_close FROM exams WHERE id IN (${examPlaceholders})`
       )
         .bind(...examChunk)
-        .all<Pick<ExamRow, 'id' | 'status' | 'ends_at'>>();
+        .all<ExamRow>();
       for (const r of examRows.results ?? []) examById.set(r.id, r);
     }
     for (const r of found) {

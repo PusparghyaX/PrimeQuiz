@@ -4,6 +4,7 @@ import {
   canStudentStartExam,
   categorizeBatchExamForStudent,
   computeAttemptExpiresAt,
+  effectiveEndsAt,
   isExamCompleted,
   isPracticeAfterCloseEnabled,
   isRankPublished,
@@ -42,7 +43,8 @@ test('resolveExamLifecycleStatus transitions scheduled exam automatically from S
 
   assert.equal(resolveExamLifecycleStatus(scheduled, start - 60_000), 'SCHEDULED');
   assert.equal(resolveExamLifecycleStatus(scheduled, start), 'LIVE');
-  assert.equal(resolveExamLifecycleStatus(scheduled, end), 'LIVE');
+  assert.equal(resolveExamLifecycleStatus(scheduled, end - 1), 'LIVE');
+  assert.equal(resolveExamLifecycleStatus(scheduled, end), 'ENDED');
   assert.equal(resolveExamLifecycleStatus(scheduled, end + 1), 'ENDED');
 
   assert.equal(
@@ -158,10 +160,17 @@ test('categorizeBatchExamForStudent buckets live, scheduled (locked), and past (
 
 test('rank gating: ranked rank publishes after completion, practice instantly', () => {
   const now = 1_700_005_000_000;
-  const live = { status: 'published' as const, ends_at: now + 60_000 };
-  const ended = { status: 'scheduled' as const, ends_at: now - 1 };
-  const openEnded = { status: 'published' as const, ends_at: null };
-  const closed = { status: 'closed' as const, ends_at: now + 60_000 };
+  const live = { status: 'published' as const, starts_at: null, ends_at: now + 60_000 };
+  const ended = { status: 'scheduled' as const, starts_at: null, ends_at: now - 1 };
+  // No explicit end: ends at created_at + duration (30m), so still live here.
+  const openEnded = {
+    status: 'published' as const,
+    starts_at: null,
+    ends_at: null,
+    created_at: now,
+    duration_minutes: 30,
+  };
+  const closed = { status: 'closed' as const, starts_at: null, ends_at: now + 60_000 };
 
   assert.equal(isExamCompleted(live, now), false);
   assert.equal(isExamCompleted(ended, now), true);
@@ -175,7 +184,44 @@ test('rank gating: ranked rank publishes after completion, practice instantly', 
   assert.equal(isRankPublished(closed, 'ranked', now), true);
 
   assert.equal(rankPublishAt(live, 'ranked', now), now + 60_000);
-  assert.equal(rankPublishAt(openEnded, 'ranked', now), null);
+  assert.equal(rankPublishAt(openEnded, 'ranked', now), now + 30 * 60_000);
   assert.equal(rankPublishAt(ended, 'ranked', now), null);
   assert.equal(rankPublishAt(live, 'practice', now), null);
+});
+
+test('no-ends_at exam ends after duration from start/publish; rank publishes then', () => {
+  const created = 1_700_000_000_000;
+  const exam = {
+    status: 'published' as const,
+    starts_at: null,
+    ends_at: null,
+    created_at: created,
+    duration_minutes: 30,
+    allow_practice_after_close: 1,
+  };
+  const end = created + 30 * 60_000;
+  assert.equal(effectiveEndsAt(exam), end);
+  assert.equal(resolveExamLifecycleStatus(exam, end - 1), 'LIVE');
+  assert.equal(resolveExamLifecycleStatus(exam, end), 'ENDED');
+  assert.equal(isExamCompleted(exam, end), true);
+  assert.equal(isRankPublished(exam, 'ranked', end), true);
+  assert.equal(rankPublishAt(exam, 'ranked', created), end);
+  assert.deepEqual(canStudentStartExam(exam, end + 1), { ok: true, mode: 'practice' });
+  const noPractice = canStudentStartExam(
+    { ...exam, allow_practice_after_close: 0 },
+    end + 1
+  );
+  assert.equal(noPractice.ok, false);
+  if (!noPractice.ok) assert.equal(noPractice.code, 'ENDED');
+  // Explicit ends_at wins over duration; starts_at anchors when set.
+  assert.equal(
+    effectiveEndsAt({ ...exam, starts_at: created + 3_600_000 }),
+    created + 3_600_000 + 30 * 60_000
+  );
+  assert.equal(effectiveEndsAt({ ...exam, ends_at: created + 7_200_000 }), created + 7_200_000);
+  // Drafts never auto-end.
+  assert.equal(
+    resolveExamLifecycleStatus({ ...exam, status: 'draft' as const }, end + 1),
+    'SCHEDULED'
+  );
 });
