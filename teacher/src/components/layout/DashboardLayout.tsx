@@ -154,7 +154,7 @@ export function DashboardLayout({
     <div className="min-h-dvh flex flex-col bg-pq-paper dark:bg-pq-dark-paper text-stone-900 dark:text-stone-100">
       {/* Floating pill header (student portal style) */}
       <header className="sticky top-0 z-30 px-2.5 sm:px-5 pt-2 pb-1 pointer-events-none">
-        <div className="pq-glass pointer-events-auto max-w-4xl mx-auto rounded-full bg-white dark:bg-pq-dark-surface border border-stone-200/90 dark:border-stone-800 shadow-pq-header dark:shadow-pq-header-dark px-2.5 sm:px-3 h-14 flex items-center justify-between gap-2">
+        <div className="pq-glass pointer-events-auto max-w-4xl mx-auto rounded-full bg-white dark:bg-pq-dark-surface border border-stone-200/90 dark:border-stone-800 shadow-pq-header dark:shadow-pq-header-dark px-2.5 sm:px-3 h-12 flex items-center justify-between gap-2">
           <Link
             to="/"
             {...prefetchProps('/')}
@@ -324,7 +324,7 @@ export function DashboardLayout({
       )}
 
       {/* Content — student container width/rhythm; instant swaps */}
-      <main className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 pb-24 md:pb-8">
+      <main className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-4 py-2.5 sm:py-4 pb-20 md:pb-6">
         {children}
       </main>
 
@@ -348,7 +348,7 @@ export function DashboardLayout({
                   to={to}
                   {...prefetchProps(to)}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-12 min-w-11 rounded-full transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                  className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1 min-h-11 min-w-11 rounded-full transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                     active
                       ? 'text-white'
                       : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'

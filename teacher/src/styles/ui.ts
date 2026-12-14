@@ -2,32 +2,32 @@
  *  design system (warm #FAF9F6, stone, teal-700, exam-surface cards) with
  *  dark-mode equivalents. */
 export const card =
-  'gpu-card bg-white dark:bg-pq-dark-surface rounded-2xl border border-stone-200 dark:border-stone-800 shadow-[0_1px_2px_0_rgba(28,25,23,0.04),0_6px_18px_-12px_rgba(28,25,23,0.07)] dark:shadow-none';
+  'gpu-card bg-white dark:bg-pq-dark-surface rounded-xl border border-stone-200 dark:border-stone-800 shadow-[0_1px_2px_0_rgba(28,25,23,0.04),0_6px_18px_-12px_rgba(28,25,23,0.07)] dark:shadow-none';
 
 export const cardInteractive =
   card +
   ' hover:border-teal-300 dark:hover:border-teal-700 hover:shadow-sm dark:hover:shadow-[0_8px_20px_-10px_rgba(0,0,0,0.6)]';
 
 export const btn =
-  'inline-flex items-center justify-center gap-1.5 rounded-[10px] font-semibold text-[13px] min-h-11 md:min-h-9 whitespace-nowrap transition-[transform,background-color,border-color,color,box-shadow] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600';
+  'inline-flex items-center justify-center gap-1.5 rounded-[10px] font-semibold text-[12.5px] min-h-10 md:min-h-8 whitespace-nowrap transition-[transform,background-color,border-color,color,box-shadow] duration-150 active:scale-[0.97] disabled:opacity-50 disabled:pointer-events-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600';
 
 export const btnP =
   btn +
-  ' bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600 px-4 py-2';
+  ' bg-teal-700 text-white hover:bg-teal-800 dark:bg-teal-700 dark:hover:bg-teal-600 px-3 py-1.5';
 
 export const btnS =
   btn +
-  ' bg-white dark:bg-pq-dark-control text-stone-700 dark:text-stone-200 border border-stone-300 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 px-4 py-2';
+  ' bg-white dark:bg-pq-dark-control text-stone-700 dark:text-stone-200 border border-stone-300 dark:border-stone-700 hover:bg-stone-50 dark:hover:bg-stone-800 px-3 py-1.5';
 
 export const btnD =
   btn +
   ' text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 px-3 py-2';
 
 export const inp =
-  'w-full min-h-11 md:min-h-10 rounded-[10px] border border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-input px-3 py-2 text-base md:text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-500 dark:placeholder:text-stone-500 outline-none transition-shadow focus:ring-2 focus:ring-teal-600';
+  'w-full min-h-10 md:min-h-9 rounded-[9px] border border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-input px-2.5 py-1.5 text-base md:text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-500 dark:placeholder:text-stone-500 outline-none transition-shadow focus:ring-2 focus:ring-teal-600';
 
 export const inpIconWrap =
-  'flex items-center gap-2 min-h-11 md:min-h-10 rounded-[10px] border border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-input px-3 py-2 transition-shadow focus-within:ring-2 focus-within:ring-teal-600';
+  'flex items-center gap-2 min-h-10 md:min-h-9 rounded-[9px] border border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-input px-2.5 py-1.5 transition-shadow focus-within:ring-2 focus-within:ring-teal-600';
 
 export const inpBare =
   'flex-1 min-w-0 bg-transparent text-base md:text-sm text-stone-900 dark:text-stone-100 placeholder:text-stone-500 dark:placeholder:text-stone-500 outline-none border-0 p-0';

@@ -166,11 +166,11 @@ export function HomePage({
   ];
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       {/* Header Row */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">Home</h1>
+          <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">Home</h1>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
             {activeBatchId
               ? `Filtered: ${batches.find((b) => b.id === activeBatchId)?.name || 'Batch'}`
@@ -212,7 +212,7 @@ export function HomePage({
 
       {/* Performance & Channel Visualizations */}
       {metrics && metrics.totalSubmissions > 0 && (
-        <div className={`${card} p-4 space-y-3.5`}>
+        <div className={`${card} p-3.5 space-y-3`}>
           <div className="flex items-center justify-between gap-2">
             <div className="flex items-center gap-1.5">
               <BarChart3 className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500" />
@@ -258,7 +258,7 @@ export function HomePage({
         </div>
 
         {batches.length === 0 ? (
-          <div className={card + ' p-4 flex items-center justify-between gap-3'}>
+          <div className={card + ' p-3.5 flex items-center justify-between gap-3'}>
             <div className="text-xs text-stone-500 dark:text-stone-400">
               Group exams by class or batch.
             </div>
@@ -407,6 +407,7 @@ export function HomePage({
       {batchModalOpen && (
         <Sheet
           title={editingBatch ? 'Edit batch' : 'New batch'}
+          popup
           subtitle="Group exams by class"
           icon={<Layers className="w-4 h-4" />}
           onClose={() => setBatchModalOpen(false)}

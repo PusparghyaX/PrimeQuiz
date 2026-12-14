@@ -157,9 +157,9 @@ export function SettingsPage({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div>
-        <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
+        <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
           Settings
         </h1>
         <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
@@ -170,7 +170,7 @@ export function SettingsPage({
       {/* Teacher Profile */}
       <div className="space-y-2">
         <SectionTitle icon={<User className="w-3.5 h-3.5" />} title="Account & Institute" />
-        <form ref={profileFormRef} onSubmit={handleSaveProfile} className={card + ' p-4 space-y-3'}>
+        <form ref={profileFormRef} onSubmit={handleSaveProfile} className={card + ' p-3.5 space-y-3'}>
           <div>
             <label className={labelReq} htmlFor="settings-email">Email</label>
             <input
@@ -228,7 +228,7 @@ export function SettingsPage({
       {/* Change password */}
       <div className="space-y-2">
         <SectionTitle icon={<KeyRound className="w-3.5 h-3.5" />} title="Change password" />
-        <form ref={passwordFormRef} onSubmit={handleChangePassword} className={card + ' p-4 space-y-3'}>
+        <form ref={passwordFormRef} onSubmit={handleChangePassword} className={card + ' p-3.5 space-y-3'}>
           <div>
             <label className={labelReq} htmlFor="settings-current-password">
               Current password

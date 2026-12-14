@@ -89,6 +89,7 @@ export function ShareExamModal({
   return (
     <Sheet
       title="Share exam"
+      popup
       subtitle={`${exam.delivery_mode === 'telegram' ? 'Telegram Mini App' : 'Website Link'} · #${exam.public_code}`}
       icon={<Share2 className="w-4 h-4" />}
       onClose={onClose}
