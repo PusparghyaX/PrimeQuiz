@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Layers, LogOut } from 'lucide-react';
+import { Layers } from 'lucide-react';
 import type { AttemptSummary, Batch, TeacherProfile } from '../../types';
 import { prefetchRoute } from '../../lib/preload';
 import {
@@ -9,7 +9,7 @@ import {
   unseenNotificationCount,
 } from '../../lib/notifications';
 import { NotifPanel } from '../NotifPanel';
-import { ThemeToggleButton } from '../ThemeToggle';
+import { ProfileMenu } from '../ProfileMenu';
 import { CustomSelect } from '../ui/CustomSelect';
 import {
   AnimatedBellIcon,
@@ -56,6 +56,7 @@ export function DashboardLayout({
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   // Read state persists in localStorage per teacher: reopening the site
   // must not show already-read notifications as unread again. Only
   // submissions whose id is not in the stored set count as unseen.
@@ -69,11 +70,22 @@ export function DashboardLayout({
   useEffect(() => {
     setSeenIds(loadReadNotificationIds(teacher.id));
     setNotifOpen(false);
+    setProfileOpen(false);
   }, [teacher.id]);
 
   useEffect(() => {
     setNotifOpen(false);
+    setProfileOpen(false);
   }, [pathname]);
+
+  useEffect(() => {
+    if (!notifOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setNotifOpen(false);
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [notifOpen]);
 
   const unreadCount = unseenNotificationCount(recentAttempts, seenIds);
 
@@ -88,6 +100,7 @@ export function DashboardLayout({
   }, [teacher.id, recentAttempts]);
 
   const toggleNotifications = () => {
+    setProfileOpen(false);
     if (!notifOpen) {
       // Opening the panel = reading: persist current ids as read so the
       // badge clears and stays cleared on the next visit. Notifications
@@ -228,8 +241,6 @@ export function DashboardLayout({
               </div>
             )}
 
-            <ThemeToggleButton />
-
             <div className="relative">
               <button
                 type="button"
@@ -259,15 +270,16 @@ export function DashboardLayout({
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={onLogout}
-              className="w-11 h-11 md:w-10 md:h-10 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-control hover:bg-red-50 dark:hover:bg-red-950/50 hover:text-red-600 dark:hover:text-red-400 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-stone-500 dark:text-stone-400 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
-              aria-label="Sign out"
-              title="Sign out"
-            >
-              <LogOut className="w-3.5 h-3.5" />
-            </button>
+            <ProfileMenu
+              teacher={teacher}
+              open={profileOpen}
+              onToggle={() => {
+                setNotifOpen(false);
+                setProfileOpen((o) => !o);
+              }}
+              onClose={() => setProfileOpen(false)}
+              onLogout={onLogout}
+            />
           </div>
         </div>
       </header>
