@@ -151,7 +151,7 @@ export function Login(_props: LoginProps) {
                   Full name
                 </label>
                 <div className={inpIconWrap}>
-                  <User className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
+                  <User className="w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0" />
                   <input
                     id="login-name"
                     type="text"
@@ -173,7 +173,7 @@ export function Login(_props: LoginProps) {
                   Institute / Coaching (optional)
                 </label>
                 <div className={inpIconWrap}>
-                  <Building2 className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
+                  <Building2 className="w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0" />
                   <input
                     id="login-institute"
                     type="text"
@@ -195,7 +195,7 @@ export function Login(_props: LoginProps) {
               Email
             </label>
             <div className={inpIconWrap}>
-              <Mail className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
+              <Mail className="w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0" />
               <input
                 id="login-email"
                 type="email"
@@ -227,7 +227,7 @@ export function Login(_props: LoginProps) {
               )}
             </div>
             <div className={inpIconWrap}>
-              <Lock className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
+              <Lock className="w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0" />
               <input
                 id="login-password"
                 type={showPw ? 'text' : 'password'}
@@ -258,7 +258,7 @@ export function Login(_props: LoginProps) {
                 Confirm password
               </label>
               <div className={inpIconWrap}>
-                <Lock className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
+                <Lock className="w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0" />
                 <input
                   id="login-confirm-password"
                   type={showPw ? 'text' : 'password'}

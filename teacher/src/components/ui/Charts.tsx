@@ -110,7 +110,7 @@ export function ScoreDistributionChart({
     <div className="flex-1 min-w-0">
       <div className="flex items-center justify-between mb-2">
         <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">{title}</span>
-        <span className="text-[10px] text-stone-400 dark:text-stone-500 tabular-nums">
+        <span className="text-[10px] text-stone-500 dark:text-stone-400 tabular-nums">
           % bands
         </span>
       </div>

@@ -491,7 +491,7 @@ export function DiagramWorkbench({
               <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">
                 Options
               </span>
-              <span className="text-[10px] text-stone-400 dark:text-stone-500">
+              <span className="text-[10px] text-stone-500 dark:text-stone-400">
                 Tap letter to mark correct
               </span>
             </div>

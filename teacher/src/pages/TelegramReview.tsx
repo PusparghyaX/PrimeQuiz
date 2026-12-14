@@ -112,7 +112,7 @@ export function TelegramReviewPage() {
                 ? 'text-emerald-600 dark:text-emerald-400'
                 : q.result_status === 'wrong'
                   ? 'text-red-600 dark:text-red-400'
-                  : 'text-stone-400 dark:text-stone-500';
+                  : 'text-stone-500 dark:text-stone-400';
 
             return (
               <div key={q.id} className={card + ' p-3.5 space-y-2'}>

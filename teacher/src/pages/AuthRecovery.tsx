@@ -150,7 +150,7 @@ export function AuthRecoveryPage() {
             ) : (
               <form onSubmit={handleCompleteReset} className="space-y-3">
                 <div className={inpIconWrap}>
-                  <Lock className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
+                  <Lock className="w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0" />
                   <label htmlFor="recovery-new-password" className="sr-only">
                     New password
                   </label>
@@ -167,7 +167,7 @@ export function AuthRecoveryPage() {
                   />
                 </div>
                 <div className={inpIconWrap}>
-                  <Lock className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
+                  <Lock className="w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0" />
                   <label htmlFor="recovery-confirm-password" className="sr-only">
                     Confirm new password
                   </label>
@@ -207,7 +207,7 @@ export function AuthRecoveryPage() {
             ) : (
               <form onSubmit={handleRequestReset} className="space-y-3">
                 <div className={inpIconWrap}>
-                  <Mail className="w-4 h-4 text-stone-400 dark:text-stone-500 shrink-0" />
+                  <Mail className="w-4 h-4 text-stone-500 dark:text-stone-400 shrink-0" />
                   <label htmlFor="recovery-email" className="sr-only">
                     Email
                   </label>

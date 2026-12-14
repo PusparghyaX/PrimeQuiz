@@ -151,7 +151,7 @@ export function CustomSelect({
           </span>
         </span>
         <ChevronDown
-          className={`w-3.5 h-3.5 text-stone-400 dark:text-stone-500 shrink-0 transition-transform duration-150 ${
+          className={`w-3.5 h-3.5 text-stone-500 dark:text-stone-400 shrink-0 transition-transform duration-150 ${
             open ? 'rotate-180 text-teal-700 dark:text-teal-500' : ''
           }`}
         />

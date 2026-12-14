@@ -169,7 +169,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
                   {WEEKDAYS.map((wd) => (
                     <div
                       key={wd}
-                      className="text-[10px] font-semibold text-stone-400 dark:text-stone-500 py-0.5"
+                      className="text-[10px] font-semibold text-stone-500 dark:text-stone-400 py-0.5"
                     >
                       {wd}
                     </div>

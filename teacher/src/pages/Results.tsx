@@ -296,7 +296,7 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
     return (
       <div className="space-y-3.5">
         <div>
-          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
+          <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
             Results
           </h1>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
@@ -452,7 +452,7 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
                 key={m.id}
                 type="button"
                 onClick={() => setModeFilter(m.id)}
-                className={`relative flex-1 py-1.5 min-h-9 rounded-full text-[11px] font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 whitespace-nowrap ${
+                className={`relative flex-1 py-1.5 min-h-10 rounded-full text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 whitespace-nowrap ${
                   active
                     ? 'text-stone-900 dark:text-stone-100'
                     : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
@@ -478,7 +478,7 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
                 key={ch}
                 type="button"
                 onClick={() => setChannelFilter(ch)}
-                className={`relative flex-1 py-1.5 min-h-9 rounded-full text-[11px] font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                className={`relative flex-1 py-1.5 min-h-10 rounded-full text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                   active
                     ? 'text-stone-900 dark:text-stone-100'
                     : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-200'
@@ -518,7 +518,7 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
                 onClick={() => void openAttemptDetail(r)}
                 className="w-full text-left px-3.5 py-2.5 flex items-center gap-3 hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors cursor-pointer"
               >
-                <span className="w-6 text-xs font-mono font-semibold text-stone-400 dark:text-stone-500 text-center shrink-0 tabular-nums">
+                <span className="w-6 text-xs font-mono font-semibold text-stone-500 dark:text-stone-400 text-center shrink-0 tabular-nums">
                   {isPractice ? '—' : (r.rank ?? idx + 1)}
                 </span>
                 <div className="min-w-0 flex-1">
@@ -532,7 +532,7 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
                       </span>
                     )}
                     {Boolean(r.auto_submitted) && (
-                      <span className="text-[10px] font-medium text-stone-400 dark:text-stone-500 shrink-0">
+                      <span className="text-[10px] font-medium text-stone-500 dark:text-stone-400 shrink-0">
                         · Auto-submitted
                       </span>
                     )}
@@ -575,7 +575,7 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
 
               return (
                 <div key={qs.questionId} className="px-3.5 py-2.5 flex items-center gap-3">
-                  <span className="text-xs font-mono font-semibold text-stone-400 dark:text-stone-500 w-7 shrink-0">
+                  <span className="text-xs font-mono font-semibold text-stone-500 dark:text-stone-400 w-7 shrink-0">
                     Q{qs.orderIndex}
                   </span>
                   <div className="min-w-0 flex-1">
@@ -583,7 +583,7 @@ export function ResultsPage({ loading: workspaceLoading = false, exams, activeBa
                       <div className="text-xs text-stone-800 dark:text-stone-200 truncate">
                         <MathText text={qs.questionText} inline />
                       </div>
-                      <span className="text-[10px] font-mono text-stone-400 dark:text-stone-500 shrink-0 tabular-nums hidden sm:inline">
+                      <span className="text-[10px] font-mono text-stone-500 dark:text-stone-400 shrink-0 tabular-nums hidden sm:inline">
                         {correctCount}✓, {wrongCount}✕, {skippedCount} skipped
                       </span>
                     </div>

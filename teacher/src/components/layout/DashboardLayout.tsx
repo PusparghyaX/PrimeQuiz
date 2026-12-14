@@ -102,7 +102,7 @@ export function DashboardLayout({
     <div className="min-h-dvh flex flex-col bg-pq-paper dark:bg-pq-dark-paper text-stone-900 dark:text-stone-100">
       {/* Floating pill header (student portal style) */}
       <header className="sticky top-0 z-30 px-2.5 sm:px-5 pt-2 pb-1 pointer-events-none">
-        <div className="pointer-events-auto max-w-4xl mx-auto rounded-full bg-white dark:bg-pq-dark-surface border border-stone-200/90 dark:border-stone-800 shadow-pq-header dark:shadow-pq-header-dark px-2.5 sm:px-3 h-12 flex items-center justify-between gap-2">
+        <div className="pointer-events-auto max-w-4xl mx-auto rounded-full bg-white dark:bg-pq-dark-surface border border-stone-200/90 dark:border-stone-800 shadow-pq-header dark:shadow-pq-header-dark px-2.5 sm:px-3 h-14 flex items-center justify-between gap-2">
           <Link
             to="/"
             {...prefetchProps('/')}
@@ -119,7 +119,7 @@ export function DashboardLayout({
               <span className="block text-[14px] font-extrabold tracking-tight text-stone-900 dark:text-stone-100 whitespace-nowrap">
                 Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
               </span>
-              <span className="hidden min-[400px]:block text-[10.5px] font-semibold text-stone-400 dark:text-stone-500 whitespace-nowrap mt-0.5 truncate max-w-[140px]">
+              <span className="hidden min-[400px]:block text-[11px] font-semibold text-stone-500 dark:text-stone-400 whitespace-nowrap mt-0.5 truncate max-w-[140px]">
                 {teacher.institute_name || teacher.name}
               </span>
             </span>
@@ -149,7 +149,7 @@ export function DashboardLayout({
                   to={to}
                   {...prefetchProps(to)}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative z-10 inline-flex items-center justify-center gap-1.5 px-3 py-1 min-h-9 min-w-10 rounded-full text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                  className={`relative z-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 min-h-10 min-w-11 rounded-full text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                     active
                       ? 'text-teal-800 dark:text-teal-400'
                       : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
@@ -195,7 +195,7 @@ export function DashboardLayout({
               <button
                 type="button"
                 onClick={() => setNotifOpen((o) => !o)}
-                className="relative w-9 h-9 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-control hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-700 dark:text-stone-300 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                className="relative w-11 h-11 md:w-10 md:h-10 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-control hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-700 dark:text-stone-300 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 aria-label="Notifications"
                 aria-expanded={notifOpen}
               >
@@ -223,7 +223,7 @@ export function DashboardLayout({
             <button
               type="button"
               onClick={onLogout}
-              className="w-9 h-9 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-control hover:bg-red-50 dark:hover:bg-red-950/50 hover:text-red-600 dark:hover:text-red-400 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-stone-500 dark:text-stone-400 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+              className="w-11 h-11 md:w-10 md:h-10 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-control hover:bg-red-50 dark:hover:bg-red-950/50 hover:text-red-600 dark:hover:text-red-400 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-stone-500 dark:text-stone-400 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               aria-label="Sign out"
               title="Sign out"
             >
@@ -258,14 +258,14 @@ export function DashboardLayout({
                   to={to}
                   {...prefetchProps(to)}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-10 min-w-10 rounded-full transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                  className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-12 min-w-11 rounded-full transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                     active
                       ? 'text-white'
                       : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
                   }`}
                 >
                   <Icon active={active} className="w-4 h-4" />
-                  <span className="text-[10.5px] font-semibold leading-none">{label}</span>
+                  <span className="text-[11px] font-semibold leading-none">{label}</span>
                 </Link>
               );
             })}

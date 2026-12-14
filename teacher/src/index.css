@@ -91,7 +91,14 @@ html.dark {
     overflow-x: clip;
   }
 
+  body {
+    font-size: 15px;
+    line-height: 1.45;
+    letter-spacing: -0.01em;
+  }
+
   h1, h2, h3 {
+    letter-spacing: -0.02em;
     text-wrap: balance;
     overflow-wrap: break-word;
     min-width: 0;
@@ -128,6 +135,18 @@ html.dark {
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+/* Apple HIG grouped/inset list: one rounded group, hairline separators
+   inset from the leading edge (lists-and-tables.md > Style). */
+.grouped-list {
+  background-color: var(--pq-surface);
+  border: 1px solid var(--pq-surface-border);
+  border-radius: 16px;
+  overflow: hidden;
+}
+.grouped-list > * + * {
+  border-top: 1px solid var(--pq-surface-border);
 }
 
 /* Student portal card surfaces (dark equivalents for teacher dark mode) */

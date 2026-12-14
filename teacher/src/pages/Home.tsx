@@ -169,7 +169,7 @@ export function HomePage({
       {/* Header Row */}
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">Home</h1>
+          <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">Home</h1>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
             {activeBatchId
               ? `Filtered: ${batches.find((b) => b.id === activeBatchId)?.name || 'Batch'}`
@@ -235,7 +235,7 @@ export function HomePage({
           <div className="flex items-center gap-1.5">
             <Layers className="w-3.5 h-3.5 text-teal-700 dark:text-teal-500" />
             <h2 className="font-bold text-sm text-stone-900 dark:text-stone-100">Batches</h2>
-            <span className="text-[11px] font-mono text-stone-400 dark:text-stone-500 tabular-nums">
+            <span className="text-[11px] font-mono text-stone-500 dark:text-stone-400 tabular-nums">
               ({batches.length})
             </span>
           </div>
@@ -367,7 +367,7 @@ export function HomePage({
                   onClick={() => setSelectedStudent(st)}
                   className="w-full text-left px-3.5 py-2.5 flex items-center gap-3 hover:bg-stone-50 dark:hover:bg-stone-800/50 transition-colors cursor-pointer"
                 >
-                  <span className="w-6 text-xs font-mono font-semibold text-stone-400 dark:text-stone-500 text-center shrink-0 tabular-nums">
+                  <span className="w-6 text-xs font-mono font-semibold text-stone-500 dark:text-stone-400 text-center shrink-0 tabular-nums">
                     {rank}
                   </span>
                   <div className="min-w-0 flex-1">

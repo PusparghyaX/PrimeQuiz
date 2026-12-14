@@ -856,7 +856,7 @@ export function ExamsPage({
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
+            <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
               Exams
             </h1>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
@@ -874,7 +874,7 @@ export function ExamsPage({
 
         {/* Search bar with `/` shortcut */}
         <div className="relative">
-          <Search className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500 absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             ref={searchInputRef}
             className={inp + ' pl-9 pr-10'}
@@ -892,7 +892,7 @@ export function ExamsPage({
               <X className="w-3.5 h-3.5" />
             </button>
           ) : (
-            <kbd className="hidden sm:inline-flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 h-5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/80 text-[10px] font-mono text-stone-400 dark:text-stone-500 pointer-events-none">
+            <kbd className="hidden sm:inline-flex items-center justify-center absolute right-2.5 top-1/2 -translate-y-1/2 px-1.5 h-5 rounded border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/80 text-[10px] font-mono text-stone-500 dark:text-stone-400 pointer-events-none">
               /
             </kbd>
           )}
@@ -959,7 +959,7 @@ export function ExamsPage({
                         <Calendar className="w-3 h-3 shrink-0" />
                         <span>Starts {formatScheduleCompact(exam.starts_at)}</span>
                         {exam.ends_at && (
-                          <span className="text-stone-400 dark:text-stone-500">
+                          <span className="text-stone-500 dark:text-stone-400">
                             · Closes {formatScheduleCompact(exam.ends_at)}
                           </span>
                         )}
@@ -1005,7 +1005,7 @@ export function ExamsPage({
                         {exam.delivery_mode === 'telegram' ? 'Telegram' : 'Website'}
                       </span>
                       <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
-                      <span className="font-mono text-[11px] text-stone-400 dark:text-stone-500">
+                      <span className="font-mono text-[11px] text-stone-500 dark:text-stone-400">
                         #{exam.public_code}
                       </span>
                     </div>
@@ -1095,7 +1095,7 @@ export function ExamsPage({
                               ? 'bg-white dark:bg-pq-dark-surface border-teal-700 dark:border-teal-600 text-teal-700 dark:text-teal-500'
                               : done
                                 ? 'bg-teal-700 border-teal-700 text-white'
-                                : 'bg-white dark:bg-pq-dark-surface border-stone-200 dark:border-stone-700 text-stone-400 dark:text-stone-500'
+                                : 'bg-white dark:bg-pq-dark-surface border-stone-200 dark:border-stone-700 text-stone-500 dark:text-stone-400'
                           }`}
                         >
                           {done && !active ? <Check className="w-4 h-4" /> : s.n}
@@ -1109,7 +1109,7 @@ export function ExamsPage({
                         >
                           {s.label}
                         </span>
-                        <span className="text-[10px] text-stone-400 dark:text-stone-500 truncate w-full hidden sm:block">
+                        <span className="text-[10px] text-stone-500 dark:text-stone-400 truncate w-full hidden sm:block">
                           {s.sub}
                         </span>
                       </button>
@@ -1143,7 +1143,7 @@ export function ExamsPage({
                           key={t.id}
                           type="button"
                           onClick={() => setInfoTab(t.id)}
-                          className={`relative flex-1 py-1.5 min-h-9 rounded-full text-[11px] font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 inline-flex items-center justify-center gap-1.5 ${
+                          className={`relative flex-1 py-1.5 min-h-10 rounded-full text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 inline-flex items-center justify-center gap-1.5 ${
                             active
                               ? 'text-teal-800 dark:text-teal-400'
                               : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
@@ -1573,7 +1573,7 @@ export function ExamsPage({
                             setQMode(m.id);
                             if (m.id === 'manual' && !editQ) setEditQ(emptyQuestion());
                           }}
-                          className={`relative flex-1 py-1.5 min-h-9 rounded-full text-[11px] font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 whitespace-nowrap ${
+                          className={`relative flex-1 py-1.5 min-h-10 rounded-full text-xs font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 whitespace-nowrap ${
                             active
                               ? 'text-teal-800 dark:text-teal-400'
                               : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
@@ -1755,7 +1755,7 @@ export function ExamsPage({
                                 {item.name}
                               </span>
                               {item.status === 'pending' && (
-                                <span className="text-stone-400 dark:text-stone-500">Queued</span>
+                                <span className="text-stone-500 dark:text-stone-400">Queued</span>
                               )}
                               {item.status === 'running' && (
                                 <span className="text-teal-700 dark:text-teal-500 font-semibold">
@@ -1904,7 +1904,7 @@ export function ExamsPage({
                           <span className="text-[11px] font-semibold text-stone-700 dark:text-stone-300">
                             Options
                           </span>
-                          <span className="text-[10px] text-stone-400 dark:text-stone-500">
+                          <span className="text-[10px] text-stone-500 dark:text-stone-400">
                             Tap row to select correct answer
                           </span>
                         </div>
@@ -1944,7 +1944,7 @@ export function ExamsPage({
                                   {L}
                                 </span>
                                 <input
-                                  className="flex-1 min-w-0 bg-transparent border-0 outline-none text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-400 dark:placeholder:text-stone-500"
+                                  className="flex-1 min-w-0 bg-transparent border-0 outline-none text-xs text-stone-900 dark:text-stone-100 placeholder:text-stone-500 dark:placeholder:text-stone-500"
                                   value={editQ[field]}
                                   placeholder={`Option ${L}`}
                                   onClick={(e) => e.stopPropagation()}
@@ -2082,7 +2082,7 @@ export function ExamsPage({
                         key={q.id}
                         className="border border-stone-200 dark:border-stone-800 rounded-lg p-2.5 text-xs"
                       >
-                        <div className="font-mono font-semibold text-stone-400 dark:text-stone-500 text-[10px] mb-1">
+                        <div className="font-mono font-semibold text-stone-500 dark:text-stone-400 text-[10px] mb-1">
                           Q{i + 1}
                         </div>
                         {q.question_diagram_url && (

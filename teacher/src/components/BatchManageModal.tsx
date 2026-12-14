@@ -273,7 +273,7 @@ export function BatchManageModal({
             <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/80 dark:bg-pq-dark-input p-3 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-[11px] font-semibold text-stone-400 dark:text-stone-500">
+                  <div className="text-[11px] font-semibold text-stone-500 dark:text-stone-400">
                     Batch join code
                   </div>
                   <div className="font-mono text-base font-bold tracking-widest text-stone-900 dark:text-stone-100 mt-0.5">
@@ -507,7 +507,7 @@ export function BatchManageModal({
                               className={`text-[11px] font-semibold shrink-0 ${
                                 practiceOn
                                   ? 'text-teal-700 dark:text-teal-500'
-                                  : 'text-stone-400 dark:text-stone-500'
+                                  : 'text-stone-500 dark:text-stone-400'
                               }`}
                             >
                               {practiceOn ? 'Practice open' : 'Closed'}

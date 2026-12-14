@@ -74,7 +74,7 @@ export function NotifPanel({
                     <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate">
                       {a.exam_title}
                     </p>
-                    <p className="text-[10px] text-stone-400 dark:text-stone-500 mt-0.5">
+                    <p className="text-[10px] text-stone-500 dark:text-stone-400 mt-0.5">
                       {formatRelativeTime(a.submitted_at || a.started_at)}
                     </p>
                   </div>

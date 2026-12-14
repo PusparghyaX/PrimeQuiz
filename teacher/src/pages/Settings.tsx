@@ -136,7 +136,7 @@ export function SettingsPage({
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
+        <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
           Settings
         </h1>
         <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
@@ -174,7 +174,7 @@ export function SettingsPage({
           <div>
             <label className={labelReq} htmlFor="settings-institute">Institute / Coaching name</label>
             <div className="relative">
-              <Building2 className="w-3.5 h-3.5 text-stone-400 dark:text-stone-500 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Building2 className="w-3.5 h-3.5 text-stone-500 dark:text-stone-400 absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 id="settings-institute"
                 className={inp + ' pl-9'}
