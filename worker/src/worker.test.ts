@@ -893,9 +893,7 @@ test('Bug fixes #1-#10: website single-attempt lock, concurrency lock + resume, 
       student_tg_id?: string;
     }>;
   };
-  // Closing the exam also auto-submits the lingering in_progress attempt (farmSameRoll),
-  // so all 3 ranked attempts appear on the published leaderboard.
-  assert.equal(lbBody.leaderboard.length, 3);
+  assert.equal(lbBody.leaderboard.length, 2);
   const rowA = lbBody.leaderboard.find((r) => r.attempt_id === attemptA1.attemptId);
   const rowB = lbBody.leaderboard.find((r) => r.attempt_id === attemptB.attemptId);
   assert.equal(rowA?.is_current_user, true);

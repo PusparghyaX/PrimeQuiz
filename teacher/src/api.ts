@@ -162,11 +162,27 @@ export async function apiRequest<T = unknown>(
   }
 
   try {
-    const res = await fetch(`${API_BASE}${path}`, {
+    let res = await fetch(`${API_BASE}${path}`, {
       ...options,
       headers,
       signal: controller.signal,
     });
+
+    // One retry on 401 with a force-refreshed Firebase ID token: a token
+    // that expired (or was minted before a profile claim landed) must not
+    // sign the teacher out or leave the dashboard empty.
+    if (res.status === 401 && !callerSignal?.aborted) {
+      const fresh = await getFirebaseIdToken(true);
+      if (fresh && fresh !== token) {
+        const retryHeaders = new Headers(headers);
+        retryHeaders.set('Authorization', `Bearer ${fresh}`);
+        res = await fetch(`${API_BASE}${path}`, {
+          ...options,
+          headers: retryHeaders,
+          signal: controller.signal,
+        });
+      }
+    }
 
     const contentType = res.headers.get('content-type') || '';
     const isJson = contentType.includes('application/json');

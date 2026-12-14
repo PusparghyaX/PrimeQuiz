@@ -87,7 +87,11 @@ function loadAuth(): Promise<Auth | null> {
       const auth = authMod.getAuth(app);
       await authMod.setPersistence(auth, authMod.browserLocalPersistence).catch(() => undefined);
       return auth;
-    })().catch(() => null);
+    })().catch(() => {
+      // Do not cache a failed SDK load forever: the next call retries.
+      authPromise = null;
+      return null;
+    });
   }
   return authPromise;
 }
@@ -128,12 +132,12 @@ function friendlyAuthError(err: unknown, fallback: string): Error {
   }
 }
 
-export async function getFirebaseIdToken(): Promise<string | null> {
+export async function getFirebaseIdToken(forceRefresh = false): Promise<string | null> {
   const auth = await loadAuth();
   if (!auth) return null;
   try {
     await auth.authStateReady();
-    return (await auth.currentUser?.getIdToken()) ?? null;
+    return (await auth.currentUser?.getIdToken(forceRefresh)) ?? null;
   } catch {
     return null;
   }

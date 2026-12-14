@@ -36,12 +36,13 @@ import type {
 } from '../types';
 
 interface ResultsPageProps {
+  loading?: boolean;
   exams: Exam[];
   activeBatchId: string;
   onRefresh: () => void;
 }
 
-export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProps) {
+export function ResultsPage({ loading: workspaceLoading = false, exams, activeBatchId, onRefresh }: ResultsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedExamId, setSelectedExamId] = useState<string>(
     () => searchParams.get('examId') || ''
@@ -51,6 +52,7 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
   const [results, setResults] = useState<AttemptSummary[]>([]);
   const [analytics, setAnalytics] = useState<ExamAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(false);
+  const [loadError, setLoadError] = useState('');
   const [loadedExamId, setLoadedExamId] = useState('');
 
   const [detailOpen, setDetailOpen] = useState(false);
@@ -107,11 +109,14 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
       if (seq !== loadSeqRef.current) return;
       setResults(resData.results || []);
       setAnalytics(anaData);
+      setLoadError('');
       setLoadedExamId(examId);
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
       if (err instanceof DOMException && err.name === 'AbortError') return;
-      toastError(err instanceof Error ? err.message : 'Failed to load results');
+      const message = err instanceof Error ? err.message : 'Failed to load results';
+      setLoadError(message);
+      toastError(message);
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
     }
@@ -304,7 +309,9 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
             <div className="mx-auto w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-100 dark:border-teal-900/60 flex items-center justify-center text-teal-700 dark:text-teal-500 mb-2">
               <Trophy className="w-4 h-4" />
             </div>
-            No exams available yet. Create an exam first to view student results.
+            {workspaceLoading
+              ? 'Loading exams…'
+              : 'No exams available yet. Create an exam first to view student results.'}
           </div>
         ) : (
           <div className={card + ' divide-y divide-stone-100 dark:divide-stone-800 overflow-hidden'}>
@@ -342,6 +349,18 @@ export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProp
   // VIEW 2: Selected Exam Ranked Student Results + Analytics
   return (
     <div className="space-y-3.5">
+      {loadError && !loading ? (
+        <div className="flex items-center justify-between gap-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-3.5 py-2.5 text-xs text-red-800 dark:text-red-300">
+          <span>Could not load results. {loadError}</span>
+          <button
+            type="button"
+            onClick={() => void loadExamResults(selectedExamId)}
+            className="shrink-0 font-semibold underline underline-offset-2 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <button

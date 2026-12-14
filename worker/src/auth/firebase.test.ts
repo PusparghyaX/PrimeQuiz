@@ -118,3 +118,82 @@ test('rejects unknown kid and malformed tokens', async () => {
   await assert.rejects(verifyTeacherToken(token, env, mockFetch(jwk)), /Unknown/);
   await assert.rejects(verifyTeacherToken('not-a-jwt', env, mockFetch(jwk)), /Malformed/);
 });
+
+import { AuthUnavailableError, requireTeacherAuth } from './firebase.ts';
+
+test('JWKS fetch failure is AuthUnavailableError (503), not a 401 token error', async () => {
+  const { pair, kid } = await makeKeys();
+  const token = await signToken(pair.privateKey, kid);
+  const failingFetch = (async () => {
+    throw new Error('network down');
+  }) as typeof fetch;
+  await assert.rejects(verifyTeacherToken(token, env, failingFetch), AuthUnavailableError);
+});
+
+function fakeContext(token: string, db: unknown) {
+  const vars = new Map<string, unknown>();
+  return {
+    req: { header: (n: string) => (n === 'authorization' ? `Bearer ${token}` : undefined) },
+    env: { FIREBASE_PROJECT_ID: PROJECT_ID, DB: db },
+    set: (k: string, v: unknown) => vars.set(k, v),
+    get: (k: string) => vars.get(k),
+    json: (body: unknown, status = 200) =>
+      new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } }),
+    vars,
+  };
+}
+
+test('middleware: DB failure during linking returns 503, never proceeds as empty account', async () => {
+  const { pair, kid, jwk } = await makeKeys();
+  const token = await signToken(pair.privateKey, kid);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = mockFetch(jwk);
+  try {
+    const db = {
+      prepare: () => ({
+        bind: () => ({
+          first: async () => {
+            throw new Error('D1 unavailable');
+          },
+        }),
+      }),
+    };
+    const c = fakeContext(token, db);
+    let nextCalled = false;
+    const res = (await requireTeacherAuth(c as never, async () => {
+      nextCalled = true;
+    })) as Response;
+    assert.equal(res.status, 503);
+    assert.equal(nextCalled, false);
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});
+
+test('middleware: linking resolves uid to the existing data-bearing row', async () => {
+  const { pair, kid, jwk } = await makeKeys();
+  const token = await signToken(pair.privateKey, kid);
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = mockFetch(jwk);
+  try {
+    const db = {
+      prepare: (sql: string) => ({
+        bind: () => ({
+          first: async () =>
+            sql.includes('deleted_teachers') ? null : { id: 'tch_old_data_row' },
+        }),
+      }),
+    };
+    const c = fakeContext(token, db);
+    let nextCalled = false;
+    await requireTeacherAuth(c as never, async () => {
+      nextCalled = true;
+    });
+    assert.equal(nextCalled, true);
+    const teacher = c.vars.get('teacher') as { uid: string; firebaseUid: string };
+    assert.equal(teacher.uid, 'tch_old_data_row');
+    assert.equal(teacher.firebaseUid, 'fb-user-123');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

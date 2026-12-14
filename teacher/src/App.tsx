@@ -87,6 +87,14 @@ function AuthenticatedWorkspace({
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [activeBatchId, setActiveBatchId] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
+  // Latest callbacks in refs: loadWorkspace must keep a stable identity.
+  // Previously a new onLogout prop on every App render recreated
+  // loadWorkspace, the effect refired as an overview-only load and ABORTED
+  // the in-flight first full load — batches/exams stayed [] ("No exams")
+  // while the overview arrived. That was the intermittent empty dashboard.
+  const onLogoutRef = useRef(onLogout);
+  onLogoutRef.current = onLogout;
 
   const loadSeqRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
@@ -102,14 +110,14 @@ function AuthenticatedWorkspace({
     if (!hasLoadedRef.current) setLoading(true);
     try {
       const qs = activeBatchId ? `?batchId=${encodeURIComponent(activeBatchId)}` : '';
-      if (overviewOnly) {
+      if (overviewOnly && hasLoadedRef.current) {
         // Only the overview is batch-scoped; batches/exams don't change.
         const overviewRes = await apiRequest<OverviewResponse>(`/api/teacher/overview${qs}`, {
           signal: controller.signal,
         });
         if (seq !== loadSeqRef.current) return;
         setOverview(overviewRes);
-        hasLoadedRef.current = true;
+        setLoadError('');
         return;
       }
       const [batchesRes, examsRes, overviewRes] = await Promise.all([
@@ -122,23 +130,34 @@ function AuthenticatedWorkspace({
         }),
       ]);
       if (seq !== loadSeqRef.current) return; // superseded by a newer load
-      setBatches(batchesRes.batches || []);
+      const nextBatches = batchesRes.batches || [];
+      setBatches(nextBatches);
       setExams(examsRes.exams || []);
       setOverview(overviewRes);
+      setLoadError('');
       hasLoadedRef.current = true;
+      // A stale batch filter (deleted batch / other account) must not hide
+      // every exam behind an empty list.
+      if (activeBatchId && !nextBatches.some((b) => b.id === activeBatchId)) {
+        setActiveBatchId('');
+      }
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
       if (err instanceof DOMException && err.name === 'AbortError') return;
       const status = (err as { status?: number })?.status;
       if (status === 401) {
-        onLogout();
+        onLogoutRef.current();
         return;
       }
-      toastError(err instanceof Error ? err.message : 'Failed to load dashboard');
+      // Never present a failed fetch as "No exams": keep an explicit
+      // error state with retry until a load succeeds.
+      const message = err instanceof Error ? err.message : 'Failed to load dashboard';
+      if (!hasLoadedRef.current) setLoadError(message);
+      toastError(message);
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
     }
-  }, [activeBatchId, onLogout]);
+  }, [activeBatchId]);
 
   useEffect(() => {
     prefetchAllRoutesOnIdle();
@@ -163,6 +182,18 @@ function AuthenticatedWorkspace({
       recentAttempts={overview?.recentAttempts || []}
       onLogout={onLogout}
     >
+      {loadError && !loading ? (
+        <div className="mb-3 flex items-center justify-between gap-3 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 px-3.5 py-2.5 text-xs text-red-800 dark:text-red-300">
+          <span>Could not load your data. {loadError}</span>
+          <button
+            type="button"
+            onClick={() => void loadWorkspace()}
+            className="shrink-0 font-semibold underline underline-offset-2 cursor-pointer"
+          >
+            Retry
+          </button>
+        </div>
+      ) : null}
       <Suspense fallback={<PageFallback />}>
       <Routes>
         <Route
@@ -185,6 +216,7 @@ function AuthenticatedWorkspace({
           path="/exams"
           element={
             <ExamsPage
+              loading={loading}
               exams={exams}
               batches={batches}
               activeBatchId={activeBatchId}
@@ -198,6 +230,7 @@ function AuthenticatedWorkspace({
           path="/results"
           element={
             <ResultsPage
+              loading={loading}
               exams={exams}
               activeBatchId={activeBatchId}
               onRefresh={() => void loadWorkspace()}
@@ -393,6 +426,10 @@ export default function App() {
     setLeaving(false);
   }, []);
 
+  const stableLogout = useCallback(() => {
+    void handleLogout();
+  }, [handleLogout]);
+
   // Central 401 handling: any authenticated API call that returns 401
   // (expired/revoked session) signs the teacher out immediately.
   useEffect(() => {
@@ -422,11 +459,12 @@ export default function App() {
               ) : teacher ? (
                 <div key="app" className={`animate-fade-in ${leaving ? 'auth-leaving' : 'auth-present'}`}>
                 <AuthenticatedWorkspace
+                  key={teacher.id}
                   teacher={teacher}
                   botUsername={botUsername}
                   appShortName={appShortName}
                   onTeacherChange={handleTeacherChange}
-                  onLogout={() => void handleLogout()}
+                  onLogout={stableLogout}
                 />
                 </div>
               ) : (

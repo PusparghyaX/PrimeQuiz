@@ -60,6 +60,7 @@ import type {
 } from '../types';
 
 interface ExamsPageProps {
+  loading?: boolean;
   exams: Exam[];
   batches: Batch[];
   activeBatchId: string;
@@ -200,6 +201,7 @@ function NumberField({
 }
 
 export function ExamsPage({
+  loading = false,
   exams,
   batches,
   activeBatchId,
@@ -898,7 +900,12 @@ export function ExamsPage({
 
         {/* Exam Cards List */}
         <div className="space-y-2">
-          {filtered.length === 0 && (
+          {loading && exams.length === 0 && (
+            <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'} role="status">
+              Loading exams…
+            </div>
+          )}
+          {!loading && filtered.length === 0 && (
             <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
               <div className="mx-auto w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-100 dark:border-teal-900/60 flex items-center justify-center text-teal-700 dark:text-teal-500 mb-2">
                 <FileText className="w-4 h-4" />

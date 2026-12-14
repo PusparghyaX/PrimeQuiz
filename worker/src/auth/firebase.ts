@@ -4,6 +4,31 @@ import { SessionConfigError, verifyTeacherSessionJwt } from './session.ts';
 
 export const DEFAULT_FIREBASE_PROJECT_ID = 'primequiz-web';
 
+/** Transient auth-infrastructure failure: answer 503, never 401, so the
+ *  client does not sign the teacher out over a Google/D1 hiccup. */
+export class AuthUnavailableError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'AuthUnavailableError';
+  }
+}
+
+/**
+ * Deterministic teacher-row resolution for a Firebase identity. Migration
+ * history (D1 password -> Firebase -> Supabase -> Firebase) can leave two
+ * rows for one person: the old row carrying batches/exams and a newer
+ * empty row keyed by an auth uid. Picking by id first intermittently
+ * landed teachers on the empty row ("No exams"). Prefer the row that
+ * actually holds data, then the oldest row.
+ */
+export const TEACHER_LINK_SQL = `SELECT t.id FROM teachers t
+  WHERE t.id = ? OR lower(t.email) = ?
+  ORDER BY
+    (SELECT COUNT(*) FROM exams e WHERE e.teacher_id = t.id)
+    + (SELECT COUNT(*) FROM batches b WHERE b.teacher_id = t.id) DESC,
+    t.created_at ASC
+  LIMIT 1`;
+
 // Google publishes Firebase Auth signing keys as a JWK set here.
 export const FIREBASE_JWKS_URL =
   'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
@@ -72,9 +97,14 @@ async function getFirebasePublicKey(
     // Unknown kid may be a freshly rotated Google key — refetch below.
   }
 
-  const res = await fetchFn(FIREBASE_JWKS_URL);
+  let res: Response;
+  try {
+    res = await fetchFn(FIREBASE_JWKS_URL);
+  } catch {
+    throw new AuthUnavailableError('Could not reach Firebase signing keys');
+  }
   if (!res.ok) {
-    throw new Error(`Failed to fetch Firebase JWKS (${res.status})`);
+    throw new AuthUnavailableError(`Failed to fetch Firebase JWKS (${res.status})`);
   }
 
   const cacheControl = res.headers.get('cache-control') || '';
@@ -220,22 +250,20 @@ export const requireTeacherAuth: MiddlewareHandler<{
         'SELECT id FROM deleted_teachers WHERE id = ? OR lower(email) = ?'
       )
         .bind(teacher.uid, teacher.email)
-        .first<{ id: string }>()
-        .catch(() => null);
+        .first<{ id: string }>();
       if (tombstone) {
         return c.json({ error: 'This account was deleted.' }, 401);
       }
 
       // Link to the existing teacher row (pre-Firebase accounts keep all
-      // their batches/exams/results): match by id first, then by email.
-      // Downstream routes key everything by auth.uid, so resolve it to the
-      // existing row id here.
-      const existing = await c.env.DB.prepare(
-        'SELECT id FROM teachers WHERE id = ? OR lower(email) = ? ORDER BY CASE WHEN id = ? THEN 0 ELSE 1 END LIMIT 1'
-      )
-        .bind(teacher.uid, teacher.email, teacher.uid)
-        .first<{ id: string }>()
-        .catch(() => null);
+      // their batches/exams/results). TEACHER_LINK_SQL prefers the row
+      // holding data over an empty migration-era row. Downstream routes
+      // key everything by auth.uid, so resolve it to that row id here.
+      // DB failures throw and become 503 below — never proceed with the
+      // raw Firebase uid, which queries as an empty account.
+      const existing = await c.env.DB.prepare(TEACHER_LINK_SQL)
+        .bind(teacher.uid, teacher.email)
+        .first<{ id: string }>();
       if (existing) {
         teacher.uid = existing.id;
       }
@@ -257,13 +285,26 @@ export const requireTeacherAuth: MiddlewareHandler<{
       }
     }
     c.set('teacher', teacher);
-    await next();
   } catch (err) {
+    if (err instanceof AuthUnavailableError) {
+      console.error('[PrimeQuiz Worker] Auth unavailable:', err.message);
+      return c.json({ error: 'Authentication is temporarily unavailable. Please retry.' }, 503);
+    }
     if (err instanceof SessionConfigError) {
       console.error('[PrimeQuiz Worker] Configuration error:', err.message);
       return c.json({ error: 'Server authentication is not properly configured.' }, 503);
     }
+    // Token-verification failures are 401; anything else here is a DB /
+    // infrastructure failure during linking and must be retryable (503),
+    // not a sign-out.
     const message = err instanceof Error ? err.message : 'Unauthorized';
+    const isTokenError =
+      /token|signature|issuer|audience|subject|algorithm|kid|Malformed|email/i.test(message);
+    if (!isTokenError) {
+      console.error('[PrimeQuiz Worker] Teacher linking failed:', message);
+      return c.json({ error: 'Could not load your account. Please retry.' }, 503);
+    }
     return c.json({ error: message }, 401);
   }
+  await next();
 };
