@@ -22,7 +22,6 @@ import {
   formatClock,
   formatWindowTimestamp,
   getExamAvailabilityState,
-  resolveEffectiveEndTime,
   validateCandidateIdentity,
 } from '../../utils/examLogic';
 import { ConfirmModal } from '../ConfirmModal';
@@ -101,7 +100,6 @@ export function ExamDetailsScreen({
   }, [exam.public_code]);
 
   const isTelegramAuthenticated = Boolean(telegramUser);
-  const effectiveEnd = useMemo(() => resolveEffectiveEndTime(exam), [exam]);
   const availability = useMemo(
     () => getExamAvailabilityState(exam, nowMs),
     [exam, nowMs]
@@ -284,11 +282,11 @@ export function ExamDetailsScreen({
                 </div>
                 <p className="text-amber-900/85 leading-relaxed">
                   Opens <span className="font-semibold">{formatWindowTimestamp(exam.starts_at)}</span>
-                  {effectiveEnd ? (
+                  {exam.ends_at ? (
                     <>
                       {' '}
                       and closes{' '}
-                      <span className="font-semibold">{formatWindowTimestamp(effectiveEnd)}</span>
+                      <span className="font-semibold">{formatWindowTimestamp(exam.ends_at)}</span>
                     </>
                   ) : null}
                   . Unlocks automatically once the exam starts.
@@ -303,10 +301,10 @@ export function ExamDetailsScreen({
               <div className="space-y-0.5 text-xs text-emerald-950">
                 <div className="font-bold">Live Ranked Window · Official Leaderboard</div>
                 <p className="text-emerald-900/85 leading-relaxed">
-                  {effectiveEnd ? (
+                  {exam.ends_at ? (
                     <>
                       Window closes{' '}
-                      <span className="font-semibold">{formatWindowTimestamp(effectiveEnd)}</span>.
+                      <span className="font-semibold">{formatWindowTimestamp(exam.ends_at)}</span>.
                       Active attempts auto-submit when the window or timer ends.
                     </>
                   ) : (
@@ -327,7 +325,7 @@ export function ExamDetailsScreen({
                 <div className="font-bold">Exam Window Closed · Practice Mode Open</div>
                 <p className="text-indigo-900/85 leading-relaxed">
                   Ranked window closed
-                  {effectiveEnd ? ` (${formatWindowTimestamp(effectiveEnd)})` : ''}, but you can
+                  {exam.ends_at ? ` (${formatWindowTimestamp(exam.ends_at)})` : ''}, but you can
                   still practice anytime and view your scorecard
                   {exam.show_solutions_after ? ' & solutions' : ''}.{' '}
                   <span className="font-semibold">Not shown on the leaderboard.</span>

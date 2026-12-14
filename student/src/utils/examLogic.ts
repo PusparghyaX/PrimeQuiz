@@ -274,25 +274,6 @@ export interface ExamAvailabilityState {
 }
 
 /**
- * Resolves the effective closing timestamp for a scheduled exam.
- * Falls back to starts_at + duration_minutes when ends_at is not explicitly stored.
- */
-export function resolveEffectiveEndTime(
-  exam: Pick<ExamMeta, 'starts_at' | 'ends_at'> & { duration_minutes?: number | null }
-): number | null {
-  if (exam.ends_at != null && exam.ends_at > 0) return exam.ends_at;
-  if (
-    exam.starts_at != null &&
-    exam.starts_at > 0 &&
-    exam.duration_minutes != null &&
-    exam.duration_minutes > 0
-  ) {
-    return exam.starts_at + Math.max(1, exam.duration_minutes) * 60_000;
-  }
-  return null;
-}
-
-/**
  * Computes real-time student availability for an exam based on scheduled start/end windows
  * and the default-ON allow_practice_after_close setting.
  */
@@ -300,11 +281,10 @@ export function getExamAvailabilityState(
   exam: Pick<
     ExamMeta,
     'status' | 'starts_at' | 'ends_at' | 'allow_practice_after_close' | 'effective_status'
-  > & { duration_minutes?: number | null },
+  >,
   now: number = Date.now()
 ): ExamAvailabilityState {
   const practiceAllowed = exam.allow_practice_after_close !== false;
-  const effectiveEnd = resolveEffectiveEndTime(exam);
 
   // Check if scheduled exam hasn't started yet
   if (exam.starts_at && now < exam.starts_at && exam.status !== 'ended') {
@@ -314,13 +294,13 @@ export function getExamAvailabilityState(
       startMode: null,
       label: formatStartsInCountdown(exam.starts_at, now),
       detail: `Opens ${formatWindowTimestamp(exam.starts_at)}${
-        effectiveEnd ? ` – ${formatWindowTimestamp(effectiveEnd)}` : ''
+        exam.ends_at ? ` – ${formatWindowTimestamp(exam.ends_at)}` : ''
       }`,
     };
   }
 
   // Check if exam ended manually or window closed
-  const windowExpired = Boolean(effectiveEnd && now >= effectiveEnd);
+  const windowExpired = Boolean(exam.ends_at && now >= exam.ends_at);
   if (exam.status === 'ended' || exam.effective_status === 'ENDED' || windowExpired) {
     if (practiceAllowed) {
       return {
@@ -328,8 +308,8 @@ export function getExamAvailabilityState(
         canStart: true,
         startMode: 'practice',
         label: 'Practice Open',
-        detail: effectiveEnd
-          ? `Window closed ${formatWindowTimestamp(effectiveEnd)} · Unranked practice open`
+        detail: exam.ends_at
+          ? `Window closed ${formatWindowTimestamp(exam.ends_at)} · Unranked practice open`
           : 'Unranked practice open (not shown on leaderboard)',
       };
     }
@@ -348,8 +328,8 @@ export function getExamAvailabilityState(
     canStart: true,
     startMode: 'ranked',
     label: 'Live Now',
-    detail: effectiveEnd
-      ? `Leaderboard open · Auto-submits ${formatWindowTimestamp(effectiveEnd)}`
+    detail: exam.ends_at
+      ? `Leaderboard open · Auto-submits ${formatWindowTimestamp(exam.ends_at)}`
       : 'Leaderboard open',
   };
 }
@@ -555,4 +535,25 @@ export function validateCandidateIdentity(params: {
     nameError,
     rollError,
   };
+}
+
+/** Feed refetch throttle: refresh on focus/tab only when data is stale. */
+export const FEED_STALE_MS = 30_000;
+export function shouldRefetchFeeds(params: {
+  lastLoadedAt: number | null;
+  now: number;
+  inLiveAttempt: boolean;
+}): boolean {
+  if (params.inLiveAttempt) return false;
+  if (params.lastLoadedAt === null) return true;
+  return params.now - params.lastLoadedAt >= FEED_STALE_MS;
+}
+
+/** A selected batch filter that no longer exists must not hide all exams. */
+export function resolveSelectedBatchId(
+  selectedBatchId: string,
+  batchIds: string[]
+): string {
+  if (!selectedBatchId) return '';
+  return batchIds.includes(selectedBatchId) ? selectedBatchId : '';
 }

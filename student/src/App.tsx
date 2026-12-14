@@ -84,7 +84,9 @@ import type {
 import {
   computeRemainingSecondsFromDeadline,
   parseDirectLinkTarget,
+  resolveSelectedBatchId,
   shouldBlockWithTelegramGate,
+  shouldRefetchFeeds,
 } from './utils/examLogic';
 
 function pushUrlSilently(path: string) {
@@ -135,27 +137,62 @@ export default function App() {
     setSavedAttempts(listAllSavedAttempts());
   }, []);
 
+  // Sequencing: only the latest feed load may apply its result, so a slow
+  // earlier refresh can never overwrite newer data (e.g. just-enrolled
+  // batch vanishing back to an empty feed).
+  const feedSeqRef = useRef(0);
+  const feedLoadedAtRef = useRef<number | null>(null);
+  const [feedRefreshing, setFeedRefreshing] = useState(false);
+
   const refreshPortalFeeds = useCallback(async () => {
+    const seq = ++feedSeqRef.current;
+    setFeedRefreshing(true);
     try {
-      const [freshBatches, freshResults] = await Promise.all([
+      // Partial success applies: one failing feed must not discard the
+      // other (all-or-nothing left stale/empty exams and results).
+      const [batchesRes, resultsRes] = await Promise.allSettled([
         listStudentBatches(),
         listStudentResults(),
       ]);
-      const freshExams = await listExams(freshBatches);
-      setBatches(freshBatches);
-      setExams(freshExams);
-      setResults(freshResults);
-      setFeedError(null);
+      if (seq !== feedSeqRef.current) return null;
+      let freshBatches: EnrolledBatchFeed[] | null = null;
+      let freshExams: ExamMeta[] | null = null;
+      let freshResults: AttemptResultRecord[] | null = null;
+      const errors: string[] = [];
+      if (batchesRes.status === 'fulfilled') {
+        freshBatches = batchesRes.value;
+        freshExams = await listExams(freshBatches);
+        if (seq !== feedSeqRef.current) return null;
+        setBatches(freshBatches);
+        setExams(freshExams);
+        setSelectedBatchId((prev) =>
+          resolveSelectedBatchId(prev, freshBatches!.map((b) => b.batch.id))
+        );
+      } else {
+        errors.push(
+          batchesRes.reason instanceof Error
+            ? batchesRes.reason.message
+            : 'Could not load your batches.'
+        );
+      }
+      if (resultsRes.status === 'fulfilled') {
+        freshResults = resultsRes.value;
+        setResults(freshResults);
+      } else {
+        errors.push(
+          resultsRes.reason instanceof Error
+            ? resultsRes.reason.message
+            : 'Could not load your results.'
+        );
+      }
+      // Keep showing previous data for the failed part; surface a
+      // retryable error instead of pretending there are no exams/results.
+      setFeedError(errors.length > 0 ? errors.join(' ') : null);
+      if (errors.length === 0) feedLoadedAtRef.current = Date.now();
       refreshSavedAttempts();
       return { freshBatches, freshExams, freshResults };
-    } catch (err) {
-      // Keep showing previous data; surface a retryable error instead of
-      // pretending the student is not enrolled / has no exams.
-      setFeedError(
-        err instanceof Error ? err.message : 'Could not refresh. Check your connection.'
-      );
-      refreshSavedAttempts();
-      return null;
+    } finally {
+      if (seq === feedSeqRef.current) setFeedRefreshing(false);
     }
   }, [refreshSavedAttempts]);
 
@@ -169,7 +206,7 @@ export default function App() {
       .filter((t): t is number => typeof t === 'number' && t > Date.now());
     const timers: number[] = [];
     if (publishTimes.length > 0) {
-      const delay = Math.max(1500, Math.min(...publishTimes) - Date.now() + 1000);
+      const delay = Math.min(...publishTimes) - Date.now() + 1000;
       timers.push(
         window.setTimeout(() => void refreshPortalFeeds(), Math.min(delay, 2_147_483_647))
       );
@@ -180,6 +217,35 @@ export default function App() {
       window.clearInterval(interval);
     };
   }, [results, refreshPortalFeeds]);
+
+  // Refetch feeds when the app regains focus / becomes visible and data
+  // is stale (exam went live, enrollment changed elsewhere). Never during
+  // a live attempt.
+  const screenRef = useRef(screen);
+  screenRef.current = screen;
+  useEffect(() => {
+    const maybeRefetch = () => {
+      if (
+        shouldRefetchFeeds({
+          lastLoadedAt: feedLoadedAtRef.current,
+          now: Date.now(),
+          inLiveAttempt:
+            screenRef.current === 'live-exam' || screenRef.current === 'exam-review',
+        })
+      ) {
+        void refreshPortalFeeds();
+      }
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'visible') maybeRefetch();
+    };
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('focus', maybeRefetch);
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('focus', maybeRefetch);
+    };
+  }, [refreshPortalFeeds]);
 
   // Immediate server-side kickout handler when autosave detects expired timer or closed scheduled window
   const handleServerKickout = useCallback(
@@ -241,21 +307,39 @@ export default function App() {
     }
 
     let mounted = true;
+    const bootSeq = ++feedSeqRef.current;
     (async () => {
       try {
-        const batchFeeds = await listStudentBatches().catch((err) => {
-          if (mounted) {
-            setFeedError(
-              err instanceof Error ? err.message : 'Could not load your batches.'
-            );
-          }
-          return [] as EnrolledBatchFeed[];
-        });
-        const [allExams, allResults] = await Promise.all([
-          listExams(batchFeeds),
+        // allSettled: a failing feed must not silently empty the other,
+        // and failures surface as error+retry, never fake empty states.
+        const [batchesRes, resultsRes] = await Promise.allSettled([
+          listStudentBatches(),
           listStudentResults(),
         ]);
-        if (!mounted) return;
+        if (!mounted || bootSeq !== feedSeqRef.current) return;
+        const batchFeeds =
+          batchesRes.status === 'fulfilled' ? batchesRes.value : [];
+        const allResults =
+          resultsRes.status === 'fulfilled' ? resultsRes.value : [];
+        const bootErrors: string[] = [];
+        if (batchesRes.status === 'rejected') {
+          bootErrors.push(
+            batchesRes.reason instanceof Error
+              ? batchesRes.reason.message
+              : 'Could not load your batches.'
+          );
+        }
+        if (resultsRes.status === 'rejected') {
+          bootErrors.push(
+            resultsRes.reason instanceof Error
+              ? resultsRes.reason.message
+              : 'Could not load your results.'
+          );
+        }
+        if (bootErrors.length > 0) setFeedError(bootErrors.join(' '));
+        else feedLoadedAtRef.current = Date.now();
+        const allExams = await listExams(batchFeeds);
+        if (!mounted || bootSeq !== feedSeqRef.current) return;
         setBatches(batchFeeds);
         setExams(allExams);
         setResults(allResults);
@@ -310,8 +394,6 @@ export default function App() {
 
     return () => {
       mounted = false;
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('focus', refreshTelegramUser);
     };
   }, []);
 
@@ -329,8 +411,17 @@ export default function App() {
       setScreen(tab);
       pushUrlSilently(homeBasePath);
       refreshSavedAttempts();
+      if (
+        shouldRefetchFeeds({
+          lastLoadedAt: feedLoadedAtRef.current,
+          now: Date.now(),
+          inLiveAttempt: false,
+        })
+      ) {
+        void refreshPortalFeeds();
+      }
     },
-    [homeBasePath, refreshSavedAttempts]
+    [homeBasePath, refreshSavedAttempts, refreshPortalFeeds]
   );
 
   const handleOpenExam = useCallback(async (publicCode: string) => {
@@ -473,7 +564,6 @@ export default function App() {
     return clockOffsetRef.current.offset;
   }, [activeSession]);
 
-  const setRemainingSeconds = attemptSync.setRemainingSeconds;
   const handleTickSecond = useCallback(() => {
     if (!activeSession) return;
     if (!activeSession.isPractice && activeSession.expiresAt) {
@@ -482,25 +572,17 @@ export default function App() {
         activeSession.expiresAt,
         getClockOffset()
       );
-      setRemainingSeconds(wallLeft);
+      attemptSync.setRemainingSeconds(wallLeft);
     } else {
-      setRemainingSeconds((prev) => Math.max(0, prev - 1));
+      attemptSync.setRemainingSeconds((prev) => Math.max(0, prev - 1));
     }
-  }, [activeSession, setRemainingSeconds, getClockOffset]);
+  }, [activeSession, attemptSync, getClockOffset]);
 
-  const latestAnswersRef = useRef(attemptSync.answers);
-  latestAnswersRef.current = attemptSync.answers;
-  const latestRemainingRef = useRef(attemptSync.remainingSeconds);
-  latestRemainingRef.current = attemptSync.remainingSeconds;
   const submittingRef = useRef(false);
   const submitRetryRef = useRef<{ attempts: number; timer: number | null }>({
     attempts: 0,
     timer: null,
   });
-  const handleFinalizeSubmitRef = useRef<(autoSubmitted?: boolean) => Promise<boolean>>(
-    async () => false
-  );
-
   const handleFinalizeSubmit = useCallback(
     async (autoSubmitted = false): Promise<boolean> => {
       if (!activeSession || submittingRef.current) return false;
@@ -509,7 +591,7 @@ export default function App() {
       try {
         const timeTakenSeconds = Math.max(
           1,
-          activeSession.durationSeconds - latestRemainingRef.current
+          activeSession.durationSeconds - attemptSync.remainingSeconds
         );
         const kickoutReason: KickoutReason = autoSubmitted
           ? activeSession.windowEndsAt &&
@@ -520,7 +602,7 @@ export default function App() {
 
         const result = await submitExamAttempt({
           session: activeSession,
-          answers: latestAnswersRef.current,
+          answers: attemptSync.answers,
           timeTakenSeconds,
           autoSubmitted,
           kickoutReason,
@@ -563,7 +645,7 @@ export default function App() {
             window.clearTimeout(submitRetryRef.current.timer);
           }
           submitRetryRef.current.timer = window.setTimeout(() => {
-            void handleFinalizeSubmitRef.current(true);
+            void handleFinalizeSubmit(true);
           }, delay);
         }
         return false;
@@ -572,9 +654,14 @@ export default function App() {
         setIsSubmittingExam(false);
       }
     },
-    [activeSession, refreshPortalFeeds, getClockOffset]
+    [
+      activeSession,
+      attemptSync.answers,
+      attemptSync.remainingSeconds,
+      refreshPortalFeeds,
+      getClockOffset,
+    ]
   );
-  handleFinalizeSubmitRef.current = handleFinalizeSubmit;
 
   // Clear pending submit retry when session ends/changes
   useEffect(() => {
@@ -583,37 +670,29 @@ export default function App() {
         window.clearTimeout(submitRetryRef.current.timer);
         submitRetryRef.current.timer = null;
       }
-      submitRetryRef.current.attempts = 0;
     };
   }, [activeSession?.attemptId]);
 
-  // Keep hard-cutoff countdown running smoothly while on ExamReviewScreen
-  // without recreating the interval every second.
-  const reviewTickRef = useRef(handleTickSecond);
-  reviewTickRef.current = handleTickSecond;
-
+  // Also keep hard-cutoff countdown running while on ExamReviewScreen
   useEffect(() => {
     if (screen !== 'exam-review' || !activeSession) return;
     if (attemptSync.isPaused && activeSession.isPractice) return;
+    if (attemptSync.remainingSeconds <= 0) {
+      void handleFinalizeSubmit(true);
+      return;
+    }
     const id = window.setInterval(() => {
-      reviewTickRef.current();
+      handleTickSecond();
     }, 1000);
     return () => window.clearInterval(id);
-  }, [screen, activeSession, attemptSync.isPaused]);
-
-  const reviewAutoSubmitFiredRef = useRef(false);
-  useEffect(() => {
-    reviewAutoSubmitFiredRef.current = false;
-  }, [activeSession?.attemptId, screen]);
-
-  useEffect(() => {
-    if (screen !== 'exam-review' || !activeSession) return;
-    if (attemptSync.isPaused && activeSession.isPractice) return;
-    if (attemptSync.remainingSeconds <= 0 && !reviewAutoSubmitFiredRef.current) {
-      reviewAutoSubmitFiredRef.current = true;
-      void handleFinalizeSubmit(true);
-    }
-  }, [screen, activeSession, attemptSync.isPaused, attemptSync.remainingSeconds, handleFinalizeSubmit]);
+  }, [
+    screen,
+    activeSession,
+    attemptSync.isPaused,
+    attemptSync.remainingSeconds,
+    handleFinalizeSubmit,
+    handleTickSecond,
+  ]);
 
 
 
@@ -930,10 +1009,11 @@ export default function App() {
             </span>
             <button
               type="button"
+              disabled={feedRefreshing}
               onClick={() => void refreshPortalFeeds()}
-              className="shrink-0 min-h-10 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer"
+              className="shrink-0 min-h-10 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-semibold cursor-pointer"
             >
-              Retry
+              {feedRefreshing ? 'Retrying…' : 'Retry'}
             </button>
           </div>
         )}

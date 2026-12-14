@@ -13,8 +13,9 @@ import {
   getQuestionPaletteStatus,
   isRankPending,
   parseDirectLinkTarget,
-  resolveEffectiveEndTime,
   resolveMediaUrl,
+  resolveSelectedBatchId,
+  shouldRefetchFeeds,
   scoreAttempt,
   shouldBlockWithTelegramGate,
   validateCandidateIdentity,
@@ -138,26 +139,6 @@ test('getExamAvailabilityState transitions scheduled -> live -> practice open / 
   assert.equal(closed.status, 'ended');
   assert.equal(closed.canStart, false);
   assert.equal(closed.startMode, null);
-
-  // Scheduled exam without explicit ends_at ends at starts_at + duration_minutes -> practice open
-  const implicitStart = now - 30 * 60_000;
-  assert.equal(
-    resolveEffectiveEndTime({ starts_at: implicitStart, ends_at: null, duration_minutes: 30 }),
-    now
-  );
-  const implicitEnded = getExamAvailabilityState(
-    {
-      status: 'live',
-      starts_at: implicitStart,
-      ends_at: null,
-      duration_minutes: 30,
-      allow_practice_after_close: true,
-    },
-    now
-  );
-  assert.equal(implicitEnded.status, 'ended');
-  assert.equal(implicitEnded.canStart, true);
-  assert.equal(implicitEnded.startMode, 'practice');
 });
 
 test('resolveMediaUrl prefixes relative Worker media paths across origins and preserves absolute/data URLs', () => {
@@ -364,4 +345,18 @@ test('isRankPending: only unpublished ranked ranks are pending', () => {
   // 2026-12-13T13:00:00Z = 6:30 pm IST
   assert.match(formatRankPublishTime(Date.UTC(2026, 11, 13, 13, 0)), /6:30 pm IST/);
   assert.equal(formatRankPublishTime(null), '');
+});
+
+test('shouldRefetchFeeds: stale/focus refetch, never during live attempt', () => {
+  assert.equal(shouldRefetchFeeds({ lastLoadedAt: null, now: 1000, inLiveAttempt: false }), true);
+  assert.equal(shouldRefetchFeeds({ lastLoadedAt: 1000, now: 2000, inLiveAttempt: false }), false);
+  assert.equal(shouldRefetchFeeds({ lastLoadedAt: 1000, now: 31000, inLiveAttempt: false }), true);
+  assert.equal(shouldRefetchFeeds({ lastLoadedAt: null, now: 1000, inLiveAttempt: true }), false);
+});
+
+test('resolveSelectedBatchId: stale batch filter clears instead of hiding exams', () => {
+  assert.equal(resolveSelectedBatchId('', ['a']), '');
+  assert.equal(resolveSelectedBatchId('a', ['a', 'b']), 'a');
+  assert.equal(resolveSelectedBatchId('gone', ['a', 'b']), '');
+  assert.equal(resolveSelectedBatchId('a', []), '');
 });
