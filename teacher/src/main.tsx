@@ -20,8 +20,8 @@ class ErrorBoundary extends React.Component<
   render() {
     if (this.state.error) {
       return (
-        <div className="min-h-dvh flex items-center justify-center px-4 bg-[#FAF9F6] dark:bg-[#0B0D10]">
-          <div className="w-full max-w-sm rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] p-6 text-center space-y-3">
+        <div className="min-h-dvh flex items-center justify-center px-4 bg-pq-paper dark:bg-pq-dark-paper">
+          <div className="w-full max-w-sm rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface p-6 text-center space-y-3">
             <h1 className="text-base font-bold text-stone-900 dark:text-stone-100">
               Something went wrong
             </h1>

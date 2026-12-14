@@ -105,8 +105,8 @@ export function ShareExamModal({
         </div>
 
         {/* Full Message Preview */}
-        <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] p-3">
-          <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500 mb-1.5">
+        <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-3">
+          <div className="text-[11px] font-semibold text-stone-400 dark:text-stone-500 mb-1.5">
             Full student invitation message
           </div>
           <pre className="whitespace-pre-wrap break-words font-sans text-xs text-stone-800 dark:text-stone-200 leading-relaxed select-all">

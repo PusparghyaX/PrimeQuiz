@@ -81,7 +81,7 @@ export function ActionOverlay({
       aria-busy="true"
       aria-label={label}
     >
-      <div className="animate-sheet-in mx-4 w-full max-w-xs rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] px-6 py-5 shadow-2xl">
+      <div className="animate-sheet-in mx-4 w-full max-w-xs rounded-2xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface px-6 py-5 shadow-2xl">
         <div className="mx-auto w-7 h-7 border-2 border-teal-700 dark:border-teal-600 border-t-transparent rounded-full animate-spin" />
         <p className="mt-3.5 text-center text-xs font-semibold text-stone-700 dark:text-stone-200">
           {label}
@@ -98,7 +98,7 @@ export function HomeSkeleton() {
         {[1, 2, 3, 4].map((i) => (
           <div
             key={i}
-            className="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] p-3.5"
+            className="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface p-3.5"
           >
             <div className="h-2.5 w-14 skeleton-bar rounded mb-2.5" />
             <div className="h-6 w-12 skeleton-bar rounded" />
@@ -109,7 +109,7 @@ export function HomeSkeleton() {
         {[1, 2, 3, 4].map((i) => (
           <div
             key={i}
-            className="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] p-3 flex items-center gap-3"
+            className="rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface p-3 flex items-center gap-3"
           >
             <div className="w-7 h-7 rounded-md skeleton-bar shrink-0" />
             <div className="min-w-0 flex-1 space-y-1.5">

@@ -25,7 +25,6 @@ import { Badge, SectionTitle } from '../components/ui/Primitives';
 import { Sheet } from '../components/ui/Sheet';
 import { computePassRate, computeScoreBuckets } from '../lib/analytics';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
-import { resolveEffectiveStatus } from '../lib/schedule';
 import { formatDuration } from '../lib/time';
 import { btnD, btnS, card } from '../styles/ui';
 import type {
@@ -39,16 +38,10 @@ import type {
 interface ResultsPageProps {
   exams: Exam[];
   activeBatchId: string;
-  workspaceLoading?: boolean;
   onRefresh: () => void;
 }
 
-export function ResultsPage({
-  exams,
-  activeBatchId,
-  workspaceLoading = false,
-  onRefresh,
-}: ResultsPageProps) {
+export function ResultsPage({ exams, activeBatchId, onRefresh }: ResultsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const [selectedExamId, setSelectedExamId] = useState<string>(
     () => searchParams.get('examId') || ''
@@ -58,7 +51,6 @@ export function ResultsPage({
   const [results, setResults] = useState<AttemptSummary[]>([]);
   const [analytics, setAnalytics] = useState<ExamAnalyticsResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [loadError, setLoadError] = useState<string | null>(null);
   const [loadedExamId, setLoadedExamId] = useState('');
 
   const [detailOpen, setDetailOpen] = useState(false);
@@ -92,7 +84,6 @@ export function ResultsPage({
     if (!examId) {
       setResults([]);
       setAnalytics(null);
-      setLoadError(null);
       setLoading(false);
       return;
     }
@@ -102,7 +93,6 @@ export function ResultsPage({
     // skeleton flash); when switching exams the stale data is hidden by
     // the loadedExamId checks below until the new data arrives.
     setLoading(true);
-    setLoadError(null);
     try {
       const [resData, anaData] = await Promise.all([
         apiRequest<{ results: AttemptSummary[] }>(
@@ -121,9 +111,7 @@ export function ResultsPage({
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
       if (err instanceof DOMException && err.name === 'AbortError') return;
-      const message = err instanceof Error ? err.message : 'Failed to load results';
-      setLoadError(message);
-      toastError(message);
+      toastError(err instanceof Error ? err.message : 'Failed to load results');
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
     }
@@ -133,9 +121,6 @@ export function ResultsPage({
     if (selectedExamId) {
       void loadExamResults(selectedExamId);
     }
-    return () => {
-      loadAbortRef.current?.abort();
-    };
   }, [selectedExamId]);
 
   const rankedCount = useMemo(
@@ -220,7 +205,7 @@ export function ResultsPage({
       ...source.map((r, i) =>
         r.attempt_mode === 'practice'
           ? `• ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} [Practice] — ${r.score}/${r.max_score} (${r.percentage}%)`
-          : `${r.rank ?? i + 1}. ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} — ${r.score}/${r.max_score} (${r.percentage}%)`
+          : `${i + 1}. ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} — ${r.score}/${r.max_score} (${r.percentage}%)`
       ),
     ];
     try {
@@ -267,7 +252,7 @@ export function ResultsPage({
       const isPractice = r.attempt_mode === 'practice';
       lines.push(
         [
-          isPractice ? '' : (r.rank ?? i + 1),
+          isPractice ? '' : i + 1,
           isPractice ? 'Practice' : 'Ranked',
           r.student_name,
           r.student_roll || '',
@@ -314,9 +299,7 @@ export function ResultsPage({
           </p>
         </div>
 
-        {workspaceLoading && visibleExams.length === 0 ? (
-          <ListRowsSkeleton rows={4} label="Loading exams" />
-        ) : visibleExams.length === 0 ? (
+        {visibleExams.length === 0 ? (
           <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
             <div className="mx-auto w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-100 dark:border-teal-900/60 flex items-center justify-center text-teal-700 dark:text-teal-500 mb-2">
               <Trophy className="w-4 h-4" />
@@ -340,10 +323,10 @@ export function ResultsPage({
                     {exam.title}
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">
-                    <Badge s={resolveEffectiveStatus(exam)} />
-                    <span aria-hidden="true">·</span>
+                    <Badge s={exam.status} />
+                    <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
                     <span>{exam.attempt_count ?? 0} submissions</span>
-                    <span aria-hidden="true">·</span>
+                    <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
                     <span>{exam.delivery_mode === 'telegram' ? 'Telegram' : 'Website'}</span>
                   </div>
                 </div>
@@ -417,13 +400,13 @@ export function ResultsPage({
               title="Score distribution"
             />
             <div className="grid grid-cols-2 sm:grid-cols-1 gap-2 w-full sm:w-28 shrink-0">
-              <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] px-3 py-2 text-center">
+              <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input px-3 py-2 text-center">
                 <div className="text-sm font-bold text-emerald-700 dark:text-emerald-400">
                   <AnimatedCounter value={visualStats.passRate} suffix="%" />
                 </div>
                 <div className="text-[10px] text-stone-500 dark:text-stone-400">Pass (&ge;40%)</div>
               </div>
-              <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] px-3 py-2 text-center">
+              <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input px-3 py-2 text-center">
                 <div className="text-sm font-bold text-stone-900 dark:text-stone-100">
                   <AnimatedCounter value={visualStats.highestPct} suffix="%" />
                 </div>
@@ -458,7 +441,7 @@ export function ResultsPage({
               >
                 {active && (
                   <span
-                    className="absolute inset-0 rounded-full bg-white dark:bg-[#1C2029] shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80"
+                    className="absolute inset-0 rounded-full bg-white dark:bg-pq-dark-raised shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80"
                   />
                 )}
                 <span className="relative z-10">{m.label}</span>
@@ -484,7 +467,7 @@ export function ResultsPage({
               >
                 {active && (
                   <span
-                    className="absolute inset-0 rounded-full bg-white dark:bg-[#1C2029] shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80"
+                    className="absolute inset-0 rounded-full bg-white dark:bg-pq-dark-raised shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80"
                   />
                 )}
                 <span className="relative z-10">
@@ -499,19 +482,6 @@ export function ResultsPage({
       {/* Ranked / Practice Attempts List */}
       {loading && resultsStale ? (
         <ListRowsSkeleton rows={5} label="Loading submissions" />
-      ) : loadError && resultsStale ? (
-        <div className={card + ' p-6 text-center space-y-2.5'}>
-          <p className="text-xs font-medium text-red-600 dark:text-red-400">
-            Could not load results: {loadError}
-          </p>
-          <button
-            type="button"
-            onClick={() => void loadExamResults(selectedExamId)}
-            className={btnS + ' !py-1.5 !px-3 text-xs'}
-          >
-            Retry
-          </button>
-        </div>
       ) : filteredResults.length === 0 ? (
         <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
           {modeFilter === 'practice'
@@ -595,7 +565,7 @@ export function ResultsPage({
                         <MathText text={qs.questionText} inline />
                       </div>
                       <span className="text-[10px] font-mono text-stone-400 dark:text-stone-500 shrink-0 tabular-nums hidden sm:inline">
-                        {correctCount}✓ · {wrongCount}✕ · {skippedCount}–
+                        {correctCount}✓, {wrongCount}✕, {skippedCount} skipped
                       </span>
                     </div>
                     <div className="mt-1.5">
@@ -639,19 +609,19 @@ export function ResultsPage({
         >
           <div className="space-y-3">
             <div className="grid grid-cols-3 gap-2">
-              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] p-2.5 text-center">
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-2.5 text-center">
                 <div className="text-base font-mono font-bold text-stone-900 dark:text-stone-100 tabular-nums">
                   {detailAttempt.score}/{detailAttempt.max_score}
                 </div>
                 <div className="text-[11px] text-stone-500 dark:text-stone-400">Score</div>
               </div>
-              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] p-2.5 text-center">
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-2.5 text-center">
                 <div className="text-base font-mono font-bold text-emerald-700 dark:text-emerald-400 tabular-nums">
                   {detailAttempt.percentage}%
                 </div>
                 <div className="text-[11px] text-stone-500 dark:text-stone-400">Percent</div>
               </div>
-              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-[#101318] p-2.5 text-center">
+              <div className="rounded-lg border border-stone-200 dark:border-stone-800 bg-stone-50 dark:bg-pq-dark-input p-2.5 text-center">
                 <div className="text-base font-mono font-bold text-stone-900 dark:text-stone-100 tabular-nums">
                   {formatDuration(detailAttempt.time_taken_seconds)}
                 </div>
@@ -724,7 +694,7 @@ export function ResultsPage({
                                 ? 'border-emerald-300 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/35 text-emerald-900 dark:text-emerald-200 font-semibold'
                                 : isPicked
                                   ? 'border-red-300 dark:border-red-800 bg-red-50/70 dark:bg-red-950/35 text-red-900 dark:text-red-200'
-                                  : 'border-stone-200/80 dark:border-stone-800 bg-stone-50/50 dark:bg-[#101318] text-stone-700 dark:text-stone-300'
+                                  : 'border-stone-200/80 dark:border-stone-800 bg-stone-50/50 dark:bg-pq-dark-input text-stone-700 dark:text-stone-300'
                             }`}
                           >
                             <span className="font-mono font-bold w-4 shrink-0">{L}.</span>

@@ -1,38 +1,119 @@
+/* Hallmark · checked: 2026-12-14 · genre: modern-minimal (inferred) · scope: app
+ * floor: tokens, focus-visible, active states, overflow-x clip · fixed: 48, 26a, 26b, 34, 67
+ * built: the project · redesign: polish · theme kept: warm paper, stone, teal · v2.0.0
+ * Hallmark · waive 64 · mono only on question numbers and score figures · tabular figures are the data here */
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
+  --color-pq-paper: #faf9f6;
+  --color-pq-dark-paper: #0b0d10;
+  --color-pq-dark-surface: #14171d;
+  --color-pq-dark-control: #1a1e26;
+  --color-pq-dark-input: #101318;
+  --color-pq-dark-raised: #1c2029;
+  --color-pq-dark-row: #13171f;
+  --color-pq-dark-tab: #1b2029;
+  --color-pq-dark-panel: #181c24;
+  --shadow-pq-header: 0 6px 18px -10px rgba(28, 25, 23, 0.12);
+  --shadow-pq-header-dark: 0 10px 24px -12px rgba(0, 0, 0, 0.7);
+  --shadow-pq-dock: 0 10px 24px -8px rgba(28, 25, 23, 0.16);
+  --shadow-pq-dock-dark: 0 14px 30px -10px rgba(0, 0, 0, 0.75);
   --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+/* Design tokens — every colour below resolves through these. Values are the
+   existing student-matching theme, unchanged. */
+:root {
+  --pq-paper: #faf9f6;
+  --pq-ink: #1c1917;
+  --pq-surface: #ffffff;
+  --pq-surface-border: #e7e5e4;
+  --pq-surface-border-strong: #d6d3d1;
+  --pq-shadow-card: 0 1px 2px 0 rgba(28, 25, 23, 0.04), 0 6px 18px -12px rgba(28, 25, 23, 0.07);
+  --pq-shadow-elevated: 0 14px 34px -12px rgba(28, 25, 23, 0.11), 0 2px 6px -2px rgba(28, 25, 23, 0.05);
+  --pq-select-bg: #ccfbf1;
+  --pq-select-ink: #134e4a;
+  --pq-scroll-thumb: #d6d3d1;
+  --pq-scroll-thumb-hover: #a8a29e;
+  --pq-skeleton-a: #e7e5e4;
+  --pq-skeleton-b: #f5f5f4;
+  --pq-focus: #0f766e;
+  --pq-dark-ink: #f4f5f7;
+  --pq-dark-border: #292524;
+  --pq-dark-shadow-elevated: 0 18px 40px -16px rgba(0, 0, 0, 0.7);
+  --pq-dark-select-bg: #134e4a;
+  --pq-dark-select-ink: #ccfbf1;
+  --pq-dark-scroll-thumb: #44403c;
+  --pq-dark-scroll-thumb-hover: #57534e;
+  --pq-dark-skeleton-a: #292524;
+  --pq-dark-skeleton-b: #3a3633;
+  --pq-dark-focus: #2dd4bf;
+  --pq-ease: cubic-bezier(0.16, 1, 0.3, 1);
+  --pq-dur-micro: 140ms;
+  --pq-dur-short: 200ms;
+}
+html.dark {
+  --pq-paper: var(--color-pq-dark-paper);
+  --pq-ink: var(--pq-dark-ink);
+  --pq-surface: var(--color-pq-dark-surface);
+  --pq-surface-border: var(--pq-dark-border);
+  --pq-surface-border-strong: var(--pq-dark-border);
+  --pq-shadow-card: none;
+  --pq-shadow-elevated: var(--pq-dark-shadow-elevated);
+  --pq-select-bg: var(--pq-dark-select-bg);
+  --pq-select-ink: var(--pq-dark-select-ink);
+  --pq-scroll-thumb: var(--pq-dark-scroll-thumb);
+  --pq-scroll-thumb-hover: var(--pq-dark-scroll-thumb-hover);
+  --pq-skeleton-a: var(--pq-dark-skeleton-a);
+  --pq-skeleton-b: var(--pq-dark-skeleton-b);
+  --pq-focus: var(--pq-dark-focus);
 }
 
 @layer base {
   html {
     font-family: var(--font-sans);
-    background-color: #faf9f6;
-    color: #1c1917;
+    background-color: var(--pq-paper);
+    color: var(--pq-ink);
+    overflow-x: clip;
     -webkit-tap-highlight-color: transparent;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
   }
 
   body {
     margin: 0;
     min-height: 100dvh;
-    background-color: #faf9f6;
-    color: #1c1917;
+    background-color: var(--pq-paper);
+    color: var(--pq-ink);
     overflow-x: clip;
   }
 
-  html.dark,
-  html.dark body {
-    background-color: #0b0d10;
-    color: #f4f5f7;
+  h1, h2, h3 {
+    text-wrap: balance;
+    overflow-wrap: break-word;
+    min-width: 0;
   }
 
   button:not(:disabled),
   a[href] {
     cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  /* Instant, visible keyboard focus on every interactive element */
+  :focus-visible {
+    outline: 2px solid var(--pq-focus);
+    outline-offset: 2px;
+  }
+  /* Press feedback (component-level scale in ui.ts still applies) */
+  button:not(:disabled):active,
+  a[href]:active {
+    filter: brightness(0.98);
   }
 
   img {
@@ -40,12 +121,8 @@
   }
 
   ::selection {
-    background-color: #ccfbf1;
-    color: #134e4a;
-  }
-  html.dark ::selection {
-    background-color: #134e4a;
-    color: #ccfbf1;
+    background-color: var(--pq-select-bg);
+    color: var(--pq-select-ink);
   }
 }
 
@@ -55,29 +132,17 @@
 
 /* Student portal card surfaces (dark equivalents for teacher dark mode) */
 .exam-surface {
-  background-color: #ffffff;
-  border: 1px solid #e7e5e4;
-  box-shadow:
-    0 1px 2px 0 rgba(28, 25, 23, 0.04),
-    0 6px 18px -12px rgba(28, 25, 23, 0.07);
-}
-html.dark .exam-surface {
-  background-color: #14171d;
-  border-color: #292524;
-  box-shadow: none;
+  background-color: var(--pq-surface);
+  color: var(--pq-ink);
+  border: 1px solid var(--pq-surface-border);
+  box-shadow: var(--pq-shadow-card);
 }
 
 .exam-surface-elevated {
-  background-color: #ffffff;
-  border: 1px solid #d6d3d1;
-  box-shadow:
-    0 14px 34px -12px rgba(28, 25, 23, 0.11),
-    0 2px 6px -2px rgba(28, 25, 23, 0.05);
-}
-html.dark .exam-surface-elevated {
-  background-color: #14171d;
-  border-color: #292524;
-  box-shadow: 0 18px 40px -16px rgba(0, 0, 0, 0.7);
+  background-color: var(--pq-surface);
+  color: var(--pq-ink);
+  border: 1px solid var(--pq-surface-border-strong);
+  box-shadow: var(--pq-shadow-elevated);
 }
 
 .safe-pb {
@@ -92,17 +157,11 @@ html.dark .exam-surface-elevated {
   background: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background: #d6d3d1;
+  background: var(--pq-scroll-thumb);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #a8a29e;
-}
-html.dark ::-webkit-scrollbar-thumb {
-  background: #44403c;
-}
-html.dark ::-webkit-scrollbar-thumb:hover {
-  background: #57534e;
+  background: var(--pq-scroll-thumb-hover);
 }
 
 /* Cards: border/shadow hover only (no transform, no blur — cheap to paint) */
@@ -125,7 +184,7 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   }
 }
 .animate-pop-in {
-  animation: pop-in 140ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: pop-in var(--pq-dur-micro) var(--pq-ease) both;
   transform-origin: top center;
 }
 
@@ -140,7 +199,7 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   }
 }
 .animate-sheet-in {
-  animation: sheet-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: sheet-in var(--pq-dur-short) var(--pq-ease) both;
 }
 
 @keyframes fade-in {
@@ -166,7 +225,7 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   }
 }
 .animate-rise-in {
-  animation: rise-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rise-in var(--pq-dur-short) var(--pq-ease) both;
 }
 
 @keyframes notif-in {
@@ -180,7 +239,7 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   }
 }
 .animate-notif-in {
-  animation: notif-in 160ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: notif-in 160ms var(--pq-ease) both;
 }
 
 /* Auth screen <-> workspace transition: short fade/settle, transform+opacity only */
@@ -188,24 +247,20 @@ html.dark ::-webkit-scrollbar-thumb:hover {
   from { opacity: 0; transform: translateY(6px) scale(0.995); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
-.animate-auth-in { animation: auth-in 220ms cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+.animate-auth-in { animation: auth-in 220ms var(--pq-ease) backwards; }
 /* Opacity-only for the app shell: a transform here would break the
    sticky header / fixed mobile dock positioning. */
 .auth-leaving { opacity: 0; transition: opacity 180ms ease; }
 .auth-present { opacity: 1; transition: opacity 180ms ease; }
 /* Quiet loading indicator that only appears if a wait is actually long
    (fast/prefetched loads show nothing instead of a skeleton flash) */
-.loading-delayed { opacity: 0; animation: fade-in 200ms ease 180ms both; }
+.loading-delayed { opacity: 0; animation: fade-in var(--pq-dur-short) ease 180ms both; }
 
-/* Skeleton shimmer (matches student portal) */
+/* Skeleton shimmer (matches student portal; real loading waits only) */
 .skeleton-bar {
-  background: linear-gradient(100deg, #e7e5e4 40%, #f5f5f4 50%, #e7e5e4 60%);
+  background: linear-gradient(100deg, var(--pq-skeleton-a) 40%, var(--pq-skeleton-b) 50%, var(--pq-skeleton-a) 60%);
   background-size: 200% 100%;
   animation: skeleton-shimmer 1.1s ease-in-out infinite;
-}
-html.dark .skeleton-bar {
-  background: linear-gradient(100deg, #292524 40%, #3a3633 50%, #292524 60%);
-  background-size: 200% 100%;
 }
 @keyframes skeleton-shimmer {
   from {
@@ -238,5 +293,9 @@ html.dark .skeleton-bar {
   }
   .skeleton-bar {
     animation: none;
+  }
+  button:not(:disabled):active,
+  a[href]:active {
+    filter: none;
   }
 }

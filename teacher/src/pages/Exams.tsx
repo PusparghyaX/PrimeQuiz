@@ -26,14 +26,12 @@ import { CustomSelect } from '../components/ui/CustomSelect';
 import { ActionOverlay, Badge } from '../components/ui/Primitives';
 import { SchedulePicker } from '../components/ui/SchedulePicker';
 import { Sheet } from '../components/ui/Sheet';
-import { ListRowsSkeleton } from '../components/ui/Skeletons';
 import { MAX_OCR_FILE_BYTES, prepareImageForOcr } from '../lib/image';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import {
   formatRelativeCountdown,
   formatScheduleCompact,
   getDefaultScheduleStart,
-  resolveEffectiveEndTime,
   resolveEffectiveStatus,
 } from '../lib/schedule';
 import {
@@ -67,7 +65,6 @@ interface ExamsPageProps {
   activeBatchId: string;
   botUsername: string;
   appShortName: string;
-  loading?: boolean;
   onRefresh: () => void;
 }
 
@@ -208,7 +205,6 @@ export function ExamsPage({
   activeBatchId,
   botUsername,
   appShortName,
-  loading = false,
   onRefresh,
 }: ExamsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -236,9 +232,8 @@ export function ExamsPage({
   const [uploadingImg, setUploadingImg] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
-  // Split snapshots so typing in exam details never stringifies the whole question list.
-  const initialFormSnapshotRef = useRef<string>('');
-  const initialQsSnapshotRef = useRef<string>('');
+  // Snapshot of form+questions when the wizard opened, for dirty checking.
+  const initialSnapshotRef = useRef<string>('');
   // OCR cancellation: bumping the generation invalidates in-flight work.
   const ocrGenerationRef = useRef(0);
   const ocrAbortRef = useRef<Set<AbortController>>(new Set());
@@ -252,8 +247,7 @@ export function ExamsPage({
   const startCreate = () => {
     cancelOcr();
     const initialForm = emptyForm(activeBatchId);
-    initialFormSnapshotRef.current = JSON.stringify(initialForm);
-    initialQsSnapshotRef.current = '[]';
+    initialSnapshotRef.current = JSON.stringify({ form: initialForm, qs: [] });
     setEditId(null);
     setForm(initialForm);
     setQs([]);
@@ -331,15 +325,6 @@ export function ExamsPage({
       cancelOcr();
       const normalizedStatus: ExamStatus = data.exam.status;
       setEditId(data.exam.id);
-      const loadedStartsAt =
-        normalizedStatus === 'scheduled'
-          ? data.exam.starts_at ?? getDefaultScheduleStart()
-          : data.exam.starts_at ?? null;
-      const loadedEndsAt =
-        normalizedStatus === 'scheduled' && loadedStartsAt
-          ? data.exam.ends_at ??
-            loadedStartsAt + Math.max(1, data.exam.duration_minutes) * 60_000
-          : data.exam.ends_at ?? null;
       const loadedForm: ExamFormState = {
         title: data.exam.title,
         description: data.exam.description || '',
@@ -348,8 +333,11 @@ export function ExamsPage({
         duration_minutes: data.exam.duration_minutes,
         positive_marks: data.exam.positive_marks,
         negative_marks: data.exam.negative_marks,
-        starts_at: loadedStartsAt,
-        ends_at: loadedEndsAt,
+        starts_at:
+          normalizedStatus === 'scheduled'
+            ? data.exam.starts_at ?? getDefaultScheduleStart()
+            : data.exam.starts_at ?? null,
+        ends_at: data.exam.ends_at ?? null,
         allow_multiple_attempts: Boolean(data.exam.allow_multiple_attempts),
         show_solutions_after: Boolean(data.exam.show_solutions_after),
         send_tg_receipt: Boolean(data.exam.send_tg_receipt),
@@ -357,11 +345,12 @@ export function ExamsPage({
         allow_practice_after_close: data.exam.allow_practice_after_close !== 0,
         status: normalizedStatus,
       };
-      const loadedQs = data.questions || [];
-      initialFormSnapshotRef.current = JSON.stringify(loadedForm);
-      initialQsSnapshotRef.current = JSON.stringify(loadedQs);
+      initialSnapshotRef.current = JSON.stringify({
+        form: loadedForm,
+        qs: data.questions || [],
+      });
       setForm(loadedForm);
-      setQs(loadedQs);
+      setQs(data.questions || []);
       setStep('info');
       setInfoTab(initialTab);
       setQMode('list');
@@ -433,27 +422,18 @@ export function ExamsPage({
     });
   }, [exams, activeBatchId, deferredSearch]);
 
-  const formDirty = useMemo(
-    () => open && JSON.stringify(form) !== initialFormSnapshotRef.current,
-    [open, form]
-  );
-  const qsDirty = useMemo(
-    () => open && JSON.stringify(qs) !== initialQsSnapshotRef.current,
-    [open, qs]
-  );
-  const editQDirty = useMemo(() => {
-    if (!open || !editQ) return false;
-    const existing = qs.find((q) => q.id === editQ.id) ?? null;
-    if (JSON.stringify(editQ) === JSON.stringify(existing)) return false;
-    return Boolean(editQ.question_text.trim() || editQ.option_a.trim() || existing);
-  }, [open, editQ, qs]);
-
   const isDirty =
     open &&
-    (formDirty ||
-      qsDirty ||
-      editQDirty ||
-      ocrQueue.some((i) => i.status === 'pending' || i.status === 'running' || i.status === 'done'));
+    (JSON.stringify({ form, qs }) !== initialSnapshotRef.current ||
+      ocrQueue.some((i) => i.status === 'pending' || i.status === 'running' || i.status === 'done') ||
+      Boolean(
+        editQ &&
+          JSON.stringify(editQ) !==
+            JSON.stringify(qs.find((q) => q.id === editQ.id) ?? null) &&
+          (editQ.question_text.trim() ||
+            editQ.option_a.trim() ||
+            qs.some((q) => q.id === editQ.id))
+      ));
 
   const closeSheet = async () => {
     if (isDirty) {
@@ -812,15 +792,11 @@ export function ExamsPage({
     setSaving(true);
     let createdThisAttempt = false;
     try {
-      const effectiveEndsAt =
-        form.status === 'scheduled' && form.starts_at
-          ? form.ends_at ?? form.starts_at + Math.max(1, form.duration_minutes) * 60_000
-          : null;
       const payload = {
         ...form,
         batch_id: form.batch_id || null,
         starts_at: form.status === 'scheduled' ? form.starts_at : null,
-        ends_at: effectiveEndsAt,
+        ends_at: form.status === 'scheduled' ? form.ends_at : null,
       };
       let examId = editId;
       let savedExam: Exam;
@@ -850,8 +826,7 @@ export function ExamsPage({
       });
 
       toastSuccess(createdThisAttempt ? 'Exam created' : 'Exam updated');
-      initialFormSnapshotRef.current = JSON.stringify(form);
-      initialQsSnapshotRef.current = JSON.stringify(qs);
+      initialSnapshotRef.current = JSON.stringify({ form, qs });
       cancelOcr();
       setOpen(false);
       setShareExam(savedExam);
@@ -923,11 +898,7 @@ export function ExamsPage({
 
         {/* Exam Cards List */}
         <div className="space-y-2">
-          {loading && exams.length === 0 && (
-            <ListRowsSkeleton rows={4} label="Loading exams" />
-          )}
-
-          {!(loading && exams.length === 0) && filtered.length === 0 && (
+          {filtered.length === 0 && (
             <div className={card + ' p-6 text-center text-xs text-stone-500 dark:text-stone-400'}>
               <div className="mx-auto w-9 h-9 rounded-xl bg-teal-50 dark:bg-teal-950/40 border border-teal-100 dark:border-teal-900/60 flex items-center justify-center text-teal-700 dark:text-teal-500 mb-2">
                 <FileText className="w-4 h-4" />
@@ -939,7 +910,6 @@ export function ExamsPage({
 
           {filtered.map((exam) => {
             const effectiveStatus = resolveEffectiveStatus(exam);
-            const effectiveEnd = resolveEffectiveEndTime(exam);
             const scheduleCountdown =
               effectiveStatus === 'SCHEDULED' && exam.starts_at
                 ? formatRelativeCountdown(exam.starts_at)
@@ -959,19 +929,19 @@ export function ExamsPage({
                             <Layers className="w-3 h-3" />
                             {exam.batch_name}
                           </span>
-                          <span aria-hidden="true">·</span>
+                          <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
                         </>
                       ) : null}
                       <span className="inline-flex items-center gap-1">
                         <FileText className="w-3 h-3" />
                         {exam.question_count ?? 0} Qs
                       </span>
-                      <span aria-hidden="true">·</span>
+                      <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
                       <span className="inline-flex items-center gap-1">
                         <Clock className="w-3 h-3" />
                         {exam.duration_minutes}m
                       </span>
-                      <span aria-hidden="true">·</span>
+                      <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
                       <span className="font-mono text-[11px]">
                         +{exam.positive_marks} / -{exam.negative_marks}
                       </span>
@@ -981,9 +951,9 @@ export function ExamsPage({
                       <div className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 text-[11px] text-amber-700 dark:text-amber-400 font-medium tabular-nums">
                         <Calendar className="w-3 h-3 shrink-0" />
                         <span>Starts {formatScheduleCompact(exam.starts_at)}</span>
-                        {effectiveEnd && (
+                        {exam.ends_at && (
                           <span className="text-stone-400 dark:text-stone-500">
-                            · Ends {formatScheduleCompact(effectiveEnd)}
+                            · Closes {formatScheduleCompact(exam.ends_at)}
                           </span>
                         )}
                         {scheduleCountdown && (
@@ -991,13 +961,6 @@ export function ExamsPage({
                             ({scheduleCountdown})
                           </span>
                         )}
-                      </div>
-                    )}
-
-                    {effectiveStatus === 'LIVE' && effectiveEnd && (
-                      <div className="mt-1.5 inline-flex flex-wrap items-center gap-1.5 text-[11px] text-emerald-700 dark:text-emerald-400 font-medium tabular-nums">
-                        <Clock className="w-3 h-3 shrink-0" />
-                        <span>Ends &amp; publishes ranks {formatScheduleCompact(effectiveEnd)}</span>
                       </div>
                     )}
 
@@ -1019,13 +982,13 @@ export function ExamsPage({
                       </button>
                       {effectiveStatus === 'ENDED' && exam.allow_practice_after_close !== 0 && (
                         <>
-                          <span aria-hidden="true">·</span>
+                          <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
                           <span className="text-teal-700 dark:text-teal-500 font-medium">
                             Practice open
                           </span>
                         </>
                       )}
-                      <span aria-hidden="true">·</span>
+                      <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
                       <span className="inline-flex items-center gap-1 font-medium text-stone-600 dark:text-stone-300">
                         {exam.delivery_mode === 'telegram' ? (
                           <Send className="w-2.5 h-2.5" />
@@ -1034,7 +997,7 @@ export function ExamsPage({
                         )}
                         {exam.delivery_mode === 'telegram' ? 'Telegram' : 'Website'}
                       </span>
-                      <span aria-hidden="true">·</span>
+                      <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
                       <span className="font-mono text-[11px] text-stone-400 dark:text-stone-500">
                         #{exam.public_code}
                       </span>
@@ -1053,7 +1016,7 @@ export function ExamsPage({
                     <div className="flex gap-1">
                       <button
                         type="button"
-                        className="w-8 h-8 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] flex items-center justify-center text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 cursor-pointer transition-colors"
+                        className="w-8 h-8 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control flex items-center justify-center text-stone-600 dark:text-stone-300 hover:bg-stone-50 dark:hover:bg-stone-800 cursor-pointer transition-colors"
                         onClick={() => void startEdit(exam)}
                         aria-label={`Edit ${exam.title}`}
                       >
@@ -1061,7 +1024,7 @@ export function ExamsPage({
                       </button>
                       <button
                         type="button"
-                        className="w-8 h-8 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] flex items-center justify-center text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 hover:border-red-200 dark:hover:border-red-900/60 cursor-pointer transition-colors"
+                        className="w-8 h-8 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control flex items-center justify-center text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40 hover:border-red-200 dark:hover:border-red-900/60 cursor-pointer transition-colors"
                         onClick={() => void deleteExam(exam)}
                         aria-label={`Delete ${exam.title}`}
                       >
@@ -1122,10 +1085,10 @@ export function ExamsPage({
                         <span
                           className={`w-7 h-7 sm:w-8 sm:h-8 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors ${
                             active
-                              ? 'bg-white dark:bg-[#14171D] border-teal-700 dark:border-teal-600 text-teal-700 dark:text-teal-500'
+                              ? 'bg-white dark:bg-pq-dark-surface border-teal-700 dark:border-teal-600 text-teal-700 dark:text-teal-500'
                               : done
                                 ? 'bg-teal-700 border-teal-700 text-white'
-                                : 'bg-white dark:bg-[#14171D] border-stone-200 dark:border-stone-700 text-stone-400 dark:text-stone-500'
+                                : 'bg-white dark:bg-pq-dark-surface border-stone-200 dark:border-stone-700 text-stone-400 dark:text-stone-500'
                           }`}
                         >
                           {done && !active ? <Check className="w-4 h-4" /> : s.n}
@@ -1148,9 +1111,9 @@ export function ExamsPage({
                 </div>
                 <div className="mt-2 h-0.5 rounded-full bg-stone-100 dark:bg-stone-800 overflow-hidden">
                   <div
-                    className="h-full bg-teal-700 dark:bg-teal-600 rounded-full transition-all duration-300"
+                    className="h-full w-full origin-left bg-teal-700 dark:bg-teal-600 rounded-full transition-transform duration-300 motion-reduce:transition-none"
                     style={{
-                      width: step === 'info' ? '33%' : step === 'questions' ? '66%' : '100%',
+                      transform: `scaleX(${step === 'info' ? 0.33 : step === 'questions' ? 0.66 : 1})`,
                     }}
                   />
                 </div>
@@ -1181,7 +1144,7 @@ export function ExamsPage({
                         >
                           {active && (
                             <span
-                              className="absolute inset-0 rounded-full bg-white dark:bg-[#1C2029] shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80"
+                              className="absolute inset-0 rounded-full bg-white dark:bg-pq-dark-raised shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80"
                             />
                           )}
                           <span className="relative z-10 inline-flex items-center gap-1.5">
@@ -1235,19 +1198,11 @@ export function ExamsPage({
                             onChange={(val) => {
                               const next = val as ExamStatus;
                               if (next === 'scheduled') {
-                                setForm((prev) => {
-                                  const nextStart = prev.starts_at ?? getDefaultScheduleStart();
-                                  const nextEnd =
-                                    prev.ends_at && prev.ends_at > nextStart
-                                      ? prev.ends_at
-                                      : nextStart + Math.max(1, prev.duration_minutes) * 60_000;
-                                  return {
-                                    ...prev,
-                                    status: 'scheduled',
-                                    starts_at: nextStart,
-                                    ends_at: nextEnd,
-                                  };
-                                });
+                                setForm((prev) => ({
+                                  ...prev,
+                                  status: 'scheduled',
+                                  starts_at: prev.starts_at ?? getDefaultScheduleStart(),
+                                }));
                                 setInfoTab('schedule');
                               } else {
                                 setForm((prev) => ({
@@ -1302,7 +1257,7 @@ export function ExamsPage({
                             </span>
                           </span>
                           <span className="text-[11px] font-semibold text-teal-700 dark:text-teal-500 shrink-0">
-                            Edit time →
+                            Edit time
                           </span>
                         </button>
                       )}
@@ -1317,7 +1272,7 @@ export function ExamsPage({
                             className={`rounded-lg border p-2.5 text-left transition-colors cursor-pointer ${
                               form.delivery_mode === 'telegram'
                                 ? 'border-teal-700 dark:border-teal-600 bg-teal-50/60 dark:bg-teal-950/35'
-                                : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-[#101318] hover:bg-stone-50 dark:hover:bg-stone-800/70'
+                                : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-input hover:bg-stone-50 dark:hover:bg-stone-800/70'
                             }`}
                           >
                             <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-900 dark:text-stone-100">
@@ -1335,7 +1290,7 @@ export function ExamsPage({
                             className={`rounded-lg border p-2.5 text-left transition-colors cursor-pointer ${
                               form.delivery_mode === 'website'
                                 ? 'border-teal-700 dark:border-teal-600 bg-teal-50/60 dark:bg-teal-950/35'
-                                : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-[#101318] hover:bg-stone-50 dark:hover:bg-stone-800/70'
+                                : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-input hover:bg-stone-50 dark:hover:bg-stone-800/70'
                             }`}
                           >
                             <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-900 dark:text-stone-100">
@@ -1356,27 +1311,9 @@ export function ExamsPage({
                             ariaLabel="Duration in minutes"
                             value={form.duration_minutes}
                             min={1}
-                            max={360}
+                            max={600}
                             onCommit={(next) =>
-                              setForm((prev) => {
-                                const prevEndMatchedDuration =
-                                  prev.status === 'scheduled' &&
-                                  prev.starts_at != null &&
-                                  (prev.ends_at == null ||
-                                    Math.abs(
-                                      prev.ends_at -
-                                        prev.starts_at -
-                                        Math.max(1, prev.duration_minutes) * 60_000
-                                    ) < 60_000);
-                                return {
-                                  ...prev,
-                                  duration_minutes: next,
-                                  ends_at:
-                                    prevEndMatchedDuration && prev.starts_at != null
-                                      ? prev.starts_at + Math.max(1, next) * 60_000
-                                      : prev.ends_at,
-                                };
-                              })
+                              setForm((prev) => ({ ...prev, duration_minutes: next }))
                             }
                           />
                         </div>
@@ -1517,19 +1454,11 @@ export function ExamsPage({
                               type="button"
                               onClick={() => {
                                 if (opt.id === 'scheduled') {
-                                  setForm((prev) => {
-                                    const nextStart = prev.starts_at ?? getDefaultScheduleStart();
-                                    const nextEnd =
-                                      prev.ends_at && prev.ends_at > nextStart
-                                        ? prev.ends_at
-                                        : nextStart + Math.max(1, prev.duration_minutes) * 60_000;
-                                    return {
-                                      ...prev,
-                                      status: 'scheduled',
-                                      starts_at: nextStart,
-                                      ends_at: nextEnd,
-                                    };
-                                  });
+                                  setForm((prev) => ({
+                                    ...prev,
+                                    status: 'scheduled',
+                                    starts_at: prev.starts_at ?? getDefaultScheduleStart(),
+                                  }));
                                 } else {
                                   setForm((prev) => ({
                                     ...prev,
@@ -1542,7 +1471,7 @@ export function ExamsPage({
                               className={`rounded-xl border p-2.5 text-left transition-colors cursor-pointer ${
                                 active
                                   ? 'border-teal-700 dark:border-teal-600 bg-teal-50/60 dark:bg-teal-950/35'
-                                  : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-[#101318] hover:bg-stone-50 dark:hover:bg-stone-800/70'
+                                  : 'border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-input hover:bg-stone-50 dark:hover:bg-stone-800/70'
                               }`}
                             >
                               <div className="flex items-center gap-1.5 text-xs font-semibold text-stone-900 dark:text-stone-100">
@@ -1571,8 +1500,8 @@ export function ExamsPage({
                           }
                         />
                       ) : (
-                        <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-[#101318] p-4 text-center space-y-2.5">
-                          <div className="mx-auto w-9 h-9 rounded-xl bg-white dark:bg-[#181C24] border border-stone-200 dark:border-stone-700 flex items-center justify-center text-stone-500 dark:text-stone-400">
+                        <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/70 dark:bg-pq-dark-input p-4 text-center space-y-2.5">
+                          <div className="mx-auto w-9 h-9 rounded-xl bg-white dark:bg-pq-dark-panel border border-stone-200 dark:border-stone-700 flex items-center justify-center text-stone-500 dark:text-stone-400">
                             <Clock className="w-4 h-4" />
                           </div>
                           <div className="text-xs font-semibold text-stone-800 dark:text-stone-200">
@@ -1610,7 +1539,7 @@ export function ExamsPage({
                     className={btnP + ' w-full py-2.5 text-[13px]'}
                     onClick={() => setStep('questions')}
                   >
-                    Next: Questions →
+                    Next: Questions
                   </button>
                 </div>
               )}
@@ -1645,7 +1574,7 @@ export function ExamsPage({
                         >
                           {active && (
                             <span
-                              className="absolute inset-0 rounded-full bg-white dark:bg-[#1C2029] shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80"
+                              className="absolute inset-0 rounded-full bg-white dark:bg-pq-dark-raised shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80"
                             />
                           )}
                           <span className="relative z-10">{m.label}</span>
@@ -1748,7 +1677,7 @@ export function ExamsPage({
                           className={btnP + ' flex-1'}
                           onClick={() => setStep('review')}
                         >
-                          Review →
+                          Review
                         </button>
                       </div>
                     </>
@@ -1773,7 +1702,7 @@ export function ExamsPage({
                         className={`rounded-xl border border-dashed p-4 text-center transition-colors ${
                           dragOverOcr
                             ? 'border-teal-600 bg-teal-50/70 dark:bg-teal-950/35'
-                            : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-[#101318]'
+                            : 'border-stone-300 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-input'
                         }`}
                       >
                         <div className="mx-auto w-10 h-10 rounded-xl bg-white dark:bg-stone-800/90 border border-stone-200/80 dark:border-stone-700 flex items-center justify-center text-teal-700 dark:text-teal-500 mb-2 shadow-xs">
@@ -1786,11 +1715,9 @@ export function ExamsPage({
                             </p>
                             <div className="h-1.5 w-full max-w-[220px] mx-auto rounded-full bg-stone-200 dark:bg-stone-800 overflow-hidden">
                               <div
-                                className="h-full rounded-full bg-teal-700 dark:bg-teal-600 transition-all duration-300"
+                                className="h-full w-full origin-left rounded-full bg-teal-700 dark:bg-teal-600 transition-transform duration-300 motion-reduce:transition-none"
                                 style={{
-                                  width: ocrQueue.length
-                                    ? `${Math.max(15, Math.round((ocrDoneCount / ocrQueue.length) * 100))}%`
-                                    : '30%',
+                                  transform: `scaleX(${ocrQueue.length ? Math.max(0.15, ocrDoneCount / ocrQueue.length) : 0.3})`,
                                 }}
                               />
                             </div>
@@ -1815,7 +1742,7 @@ export function ExamsPage({
                           {ocrQueue.map((item) => (
                             <li
                               key={item.id}
-                              className="flex items-center gap-2 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#101318] px-2.5 py-2 text-[11px]"
+                              className="flex items-center gap-2 rounded-lg border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-input px-2.5 py-2 text-[11px]"
                             >
                               <span className="truncate flex-1 font-medium text-stone-700 dark:text-stone-200">
                                 {item.name}
@@ -1956,7 +1883,7 @@ export function ExamsPage({
                           }
                         />
                         {editQ.question_text.includes('$') && (
-                          <div className="mt-1 rounded-lg bg-stone-50 dark:bg-[#101318] border border-stone-200 dark:border-stone-800 px-2.5 py-1.5">
+                          <div className="mt-1 rounded-lg bg-stone-50 dark:bg-pq-dark-input border border-stone-200 dark:border-stone-800 px-2.5 py-1.5">
                             <MathText
                               text={editQ.question_text}
                               className="text-xs text-stone-900 dark:text-stone-100"
@@ -1997,7 +1924,7 @@ export function ExamsPage({
                                 className={`w-full flex items-center gap-2 rounded-lg border px-2.5 py-1.5 cursor-pointer transition-colors ${
                                   selected
                                     ? 'border-emerald-500 dark:border-emerald-600 bg-emerald-50/70 dark:bg-emerald-950/35'
-                                    : 'border-stone-200 dark:border-stone-700/90 bg-white dark:bg-[#101318]'
+                                    : 'border-stone-200 dark:border-stone-700/90 bg-white dark:bg-pq-dark-input'
                                 }`}
                               >
                                 <span
@@ -2118,7 +2045,7 @@ export function ExamsPage({
                     </div>
                     <div className="pt-1 flex flex-wrap items-center gap-2 text-stone-600 dark:text-stone-300 tabular-nums">
                       <Badge s={form.status} />
-                      <span aria-hidden="true">·</span>
+                      <span aria-hidden="true" className="w-px h-3 bg-stone-200 dark:bg-stone-700 shrink-0" />
                       <span className="font-semibold">
                         {qs.length} questions · {qs.length * form.positive_marks} max marks
                       </span>

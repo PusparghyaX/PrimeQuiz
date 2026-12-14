@@ -244,9 +244,9 @@ export function BatchManageModal({
           <button
             type="button"
             onClick={() => setTab('students')}
-            className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-[background-color,color,box-shadow] duration-150 cursor-pointer ${
               tab === 'students'
-                ? 'bg-white dark:bg-[#1B2029] text-stone-900 dark:text-stone-100 shadow-xs'
+                ? 'bg-white dark:bg-pq-dark-tab text-stone-900 dark:text-stone-100 shadow-xs'
                 : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
             }`}
           >
@@ -256,9 +256,9 @@ export function BatchManageModal({
           <button
             type="button"
             onClick={() => setTab('exams')}
-            className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-all cursor-pointer ${
+            className={`py-1.5 px-2.5 rounded-lg text-xs font-semibold flex items-center justify-center gap-1.5 transition-[background-color,color,box-shadow] duration-150 cursor-pointer ${
               tab === 'exams'
-                ? 'bg-white dark:bg-[#1B2029] text-stone-900 dark:text-stone-100 shadow-xs'
+                ? 'bg-white dark:bg-pq-dark-tab text-stone-900 dark:text-stone-100 shadow-xs'
                 : 'text-stone-500 dark:text-stone-400 hover:text-stone-800 dark:hover:text-stone-200'
             }`}
           >
@@ -270,10 +270,10 @@ export function BatchManageModal({
         {tab === 'students' ? (
           <div className="space-y-3.5">
             {/* Batch Invite & Join Code Panel */}
-            <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/80 dark:bg-[#101318] p-3 space-y-2.5">
+            <div className="rounded-xl border border-stone-200 dark:border-stone-800 bg-stone-50/80 dark:bg-pq-dark-input p-3 space-y-2.5">
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <div className="text-[10px] font-semibold uppercase tracking-wider text-stone-400 dark:text-stone-500">
+                  <div className="text-[11px] font-semibold text-stone-400 dark:text-stone-500">
                     Batch join code
                   </div>
                   <div className="font-mono text-base font-bold tracking-widest text-stone-900 dark:text-stone-100 mt-0.5">
@@ -399,7 +399,7 @@ export function BatchManageModal({
                   {students.map((st) => (
                     <div
                       key={st.id}
-                      className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-[#13171F]"
+                      className="px-3 py-2 flex items-center justify-between gap-2 bg-white dark:bg-pq-dark-row"
                     >
                       <div className="min-w-0">
                         <div className="text-xs font-semibold text-stone-900 dark:text-stone-100 truncate">
@@ -446,7 +446,7 @@ export function BatchManageModal({
                     </div>
                     <div className="rounded-xl border border-stone-200 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800">
                       {groupedExams.live.map((ex) => (
-                        <div key={ex.id} className="px-3 py-2 bg-white dark:bg-[#13171F]">
+                        <div key={ex.id} className="px-3 py-2 bg-white dark:bg-pq-dark-row">
                           <div className="text-xs font-semibold text-stone-900 dark:text-stone-100 truncate">
                             {ex.title}
                           </div>
@@ -470,7 +470,7 @@ export function BatchManageModal({
                     </div>
                     <div className="rounded-xl border border-stone-200 dark:border-stone-800 divide-y divide-stone-100 dark:divide-stone-800">
                       {groupedExams.scheduled.map((ex) => (
-                        <div key={ex.id} className="px-3 py-2 bg-white dark:bg-[#13171F]">
+                        <div key={ex.id} className="px-3 py-2 bg-white dark:bg-pq-dark-row">
                           <div className="text-xs font-semibold text-stone-900 dark:text-stone-100 truncate">
                             {ex.title}
                           </div>
@@ -494,7 +494,7 @@ export function BatchManageModal({
                       {groupedExams.past.map((ex) => {
                         const practiceOn = ex.allow_practice_after_close !== 0;
                         return (
-                          <div key={ex.id} className="px-3 py-2 bg-white dark:bg-[#13171F] flex items-center justify-between gap-2">
+                          <div key={ex.id} className="px-3 py-2 bg-white dark:bg-pq-dark-row flex items-center justify-between gap-2">
                             <div className="min-w-0">
                               <div className="text-xs font-semibold text-stone-900 dark:text-stone-100 truncate">
                                 {ex.title}

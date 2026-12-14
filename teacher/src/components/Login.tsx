@@ -8,33 +8,18 @@ import {
   Mail,
   User,
 } from 'lucide-react';
-import {
-  apiLogin,
-  apiRegister,
-  apiRequest,
-  clearAllAuthSessions,
-} from '../api';
-import {
-  clearPendingProfile,
-  isFirebaseConfigured,
-  registerWithEmail,
-  signInWithEmail,
-} from '../firebase';
+import { registerWithEmail, signInWithEmail } from '../firebase';
 import { toastSuccess } from '../lib/notify';
 import { inpBare, inpIconWrap } from '../styles/ui';
 import type { TeacherProfile } from '../types';
 import { ThemeToggleButton } from './ThemeToggle';
 
 interface LoginProps {
-  onAuthenticated: (
-    teacher: TeacherProfile,
-    botUsername?: string,
-    appShortName?: string,
-    firebaseUid?: string
-  ) => void;
+  onAuthenticated: (teacher: TeacherProfile, botUsername?: string, appShortName?: string) => void;
 }
 
-export function Login({ onAuthenticated }: LoginProps) {
+export function Login(_props: LoginProps) {
+  void _props;
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [institute, setInstitute] = useState('');
@@ -72,59 +57,16 @@ export function Login({ onAuthenticated }: LoginProps) {
 
     setBusy(true);
     try {
-      if (isFirebaseConfigured) {
-        const fbUser =
-          tab === 'register'
-            ? await registerWithEmail(name.trim(), cleanEmail, password, institute.trim())
-            : await signInWithEmail(cleanEmail, password);
-
-        const idToken = await fbUser.getIdToken(true);
-        try {
-          const synced = await apiRequest<{
-            teacher: TeacherProfile;
-            botUsername?: string;
-            appShortName?: string;
-          }>('/api/teacher/sync-profile', {
-            method: 'POST',
-            headers: { Authorization: `Bearer ${idToken}` },
-            body: JSON.stringify({
-              name:
-                tab === 'register'
-                  ? name.trim()
-                  : fbUser.displayName || cleanEmail.split('@')[0] || 'Teacher',
-              institute_name: tab === 'register' && institute.trim() ? institute.trim() : undefined,
-            }),
-            skipAuthRetry: true,
-          });
-          clearPendingProfile(cleanEmail);
-          toastSuccess(tab === 'register' ? 'Account created' : 'Signed in');
-          onAuthenticated(
-            synced.teacher,
-            synced.botUsername,
-            synced.appShortName,
-            fbUser.uid
-          );
-          return;
-        } catch (syncErr) {
-          // If backend profile sync fails, sign out of Firebase so the teacher
-          // isn't left in a broken half-signed-in state and can retry immediately.
-          await clearAllAuthSessions();
-          throw syncErr;
-        }
+      if (tab === 'register') {
+        await registerWithEmail(name.trim(), cleanEmail, password, institute.trim());
+      } else {
+        await signInWithEmail(cleanEmail, password);
       }
-
-      const res =
-        tab === 'register'
-          ? await apiRegister({
-              name: name.trim(),
-              email: cleanEmail,
-              password,
-              institute_name: institute.trim() || undefined,
-            })
-          : await apiLogin({ email: cleanEmail, password });
-
       toastSuccess(tab === 'register' ? 'Account created' : 'Signed in');
-      onAuthenticated(res.teacher, res.botUsername, res.appShortName);
+      // Stay in the busy state: the App-level Firebase subscription is
+      // still syncing the profile, and this screen unmounts when the
+      // workspace enters. Re-enabling the button here caused a visible
+      // "done but still on login" flash before the abrupt swap.
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Authentication failed';
       setErrorMsg(msg);
@@ -133,7 +75,7 @@ export function Login({ onAuthenticated }: LoginProps) {
   };
 
   return (
-    <div className="min-h-dvh flex flex-col items-center justify-center px-4 py-8 relative bg-[#FAF9F6] dark:bg-[#0B0D10]">
+    <div className="min-h-dvh flex flex-col items-center justify-center px-4 py-8 relative bg-pq-paper dark:bg-pq-dark-paper">
       <div className="absolute top-4 right-4">
         <ThemeToggleButton />
       </div>
@@ -159,7 +101,7 @@ export function Login({ onAuthenticated }: LoginProps) {
           >
             <span
               aria-hidden="true"
-              className="absolute top-0.5 bottom-0.5 left-0.5 rounded-full bg-white dark:bg-[#1C2029] shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80 pointer-events-none transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
+              className="absolute top-0.5 bottom-0.5 left-0.5 rounded-full bg-white dark:bg-pq-dark-raised shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80 pointer-events-none transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
               style={{
                 width: 'calc((100% - 4px) / 2)',
                 transform: `translateX(${tab === 'register' ? 100 : 0}%)`,
@@ -360,11 +302,11 @@ export function Login({ onAuthenticated }: LoginProps) {
         <Link to="/privacy" className="hover:text-stone-800 dark:hover:text-stone-200">
           Privacy Policy
         </Link>
-        <span aria-hidden="true">·</span>
+        <span aria-hidden="true" className="text-stone-300 dark:text-stone-600">/</span>
         <Link to="/terms" className="hover:text-stone-800 dark:hover:text-stone-200">
           Terms of Service
         </Link>
-        <span aria-hidden="true">·</span>
+        <span aria-hidden="true" className="text-stone-300 dark:text-stone-600">/</span>
         <Link to="/contact" className="hover:text-stone-800 dark:hover:text-stone-200">
           Contact
         </Link>

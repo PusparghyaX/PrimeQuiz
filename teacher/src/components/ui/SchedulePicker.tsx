@@ -125,8 +125,8 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
             onClick={() => setCalOpen((o) => !o)}
             className={`w-full flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-shadow cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
               calOpen
-                ? 'border-stone-300 dark:border-stone-700 ring-2 ring-teal-600 bg-white dark:bg-[#101318]'
-                : 'border-stone-300 dark:border-stone-700 bg-white dark:bg-[#101318] hover:border-stone-400 dark:hover:border-stone-600'
+                ? 'border-stone-300 dark:border-stone-700 ring-2 ring-teal-600 bg-white dark:bg-pq-dark-input'
+                : 'border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-input hover:border-stone-400 dark:hover:border-stone-600'
             } text-stone-900 dark:text-stone-100`}
             aria-label={`${label} date`}
           >
@@ -142,7 +142,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
           </button>
 
           {calOpen && (
-              <div className="animate-pop-in absolute left-0 top-full mt-1.5 z-[95] w-[264px] rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)] p-2.5">
+              <div className="animate-pop-in absolute left-0 top-full mt-1.5 z-[95] w-[264px] rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)] p-2.5">
                 <div className="flex items-center justify-between mb-2">
                   <button
                     type="button"
@@ -303,14 +303,19 @@ export function SchedulePicker({
   const endWindowOptions: CustomSelectOption[] = useMemo(
     () => [
       {
+        value: 'none',
+        label: 'No auto-close (open after start)',
+        description: 'Students can join anytime after the start time',
+      },
+      {
         value: 'duration',
-        label: `Start time + Duration (+${durationMinutes}m)`,
-        description: 'Auto-ends, submits live attempts & publishes leaderboard',
+        label: `Exam duration window (+${durationMinutes}m)`,
+        description: 'Auto-closes when the duration finishes',
       },
       {
         value: '2h',
         label: '2-hour join window',
-        description: 'Closes 2 hours after start time & publishes leaderboard',
+        description: 'Closes 2 hours after start time',
       },
       {
         value: '24h',
@@ -325,9 +330,6 @@ export function SchedulePicker({
     ],
     [durationMinutes]
   );
-
-  const effectiveEnd =
-    endsAt ?? computeEndTimeFromPreset(effectiveStart, endMode, durationMinutes, null);
 
   const handleStartChange = (nextStart: number) => {
     const nextEnd =
@@ -346,7 +348,7 @@ export function SchedulePicker({
     onChange({ starts_at: effectiveStart, ends_at: nextEnd });
   };
 
-  const invalidEnd = effectiveEnd <= effectiveStart;
+  const invalidEnd = endsAt !== null && endsAt <= effectiveStart;
   const countdown = formatRelativeCountdown(effectiveStart);
 
   return (
@@ -372,7 +374,7 @@ export function SchedulePicker({
               key={p.id}
               type="button"
               onClick={() => handleStartChange(applySchedulePreset(p.id))}
-              className="px-2.5 py-1 rounded-lg border border-stone-200/90 dark:border-stone-700/80 bg-white dark:bg-[#14171D] hover:border-teal-600/60 hover:text-teal-700 dark:hover:text-teal-500 text-[11px] font-semibold text-stone-700 dark:text-stone-300 transition-colors cursor-pointer"
+              className="px-2.5 py-1 rounded-lg border border-stone-200/90 dark:border-stone-700/80 bg-white dark:bg-pq-dark-surface hover:border-teal-600/60 hover:text-teal-700 dark:hover:text-teal-500 text-[11px] font-semibold text-stone-700 dark:text-stone-300 transition-colors cursor-pointer"
             >
               {p.label}
             </button>
@@ -402,7 +404,7 @@ export function SchedulePicker({
         {endMode === 'custom' && (
           <CustomDateTimeField
             label="Close date & time"
-            value={effectiveEnd}
+            value={endsAt ?? effectiveStart + Math.max(15, durationMinutes) * 60 * 1000}
             onChange={(nextEnd) => onChange({ starts_at: effectiveStart, ends_at: nextEnd })}
           />
         )}
@@ -415,20 +417,26 @@ export function SchedulePicker({
           Close time must be later than the start time.
         </div>
       ) : (
-        <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-[#14171D]/90 px-3 py-2 text-[11px] text-stone-600 dark:text-stone-300 flex flex-wrap items-center justify-between gap-1.5 tabular-nums">
+        <div className="rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-pq-dark-surface/90 px-3 py-2 text-[11px] text-stone-600 dark:text-stone-300 flex flex-wrap items-center justify-between gap-1.5 tabular-nums">
           <span>
             <strong className="text-stone-900 dark:text-stone-100">Opens:</strong>{' '}
             {formatScheduleCompact(effectiveStart)}
           </span>
-          <span className="text-stone-500 dark:text-stone-400">
-            <strong className="text-stone-700 dark:text-stone-200">Ends &amp; publishes ranks:</strong>{' '}
-            {formatScheduleCompact(effectiveEnd)}
+          <span className="text-stone-400">
+            {endsAt ? (
+              <>
+                <strong className="text-stone-700 dark:text-stone-200">Auto-submits at:</strong>{' '}
+                {formatScheduleCompact(endsAt)}
+              </>
+            ) : (
+              'Auto-goes Live at start time'
+            )}
           </span>
         </div>
       )}
 
       {/* Default-ON Practice After Close Setting */}
-      <label className="flex items-start gap-2.5 rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-[#14171D]/90 px-3 py-2.5 cursor-pointer hover:border-teal-600/40 transition-colors">
+      <label className="flex items-start gap-2.5 rounded-lg border border-stone-200/80 dark:border-stone-800 bg-white/90 dark:bg-pq-dark-surface/90 px-3 py-2.5 cursor-pointer hover:border-teal-600/40 transition-colors">
         <input
           type="checkbox"
           checked={allowPracticeAfterClose}

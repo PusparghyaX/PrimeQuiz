@@ -78,7 +78,7 @@ export function RadialGauge({
         <span className="text-base font-extrabold font-mono tracking-tight text-stone-900 dark:text-stone-100 leading-none">
           <AnimatedCounter value={clamped} suffix="%" />
         </span>
-        <span className="text-[9px] font-medium text-stone-500 dark:text-stone-400 mt-0.5">
+        <span className="text-[10px] font-medium text-stone-500 dark:text-stone-400 mt-0.5">
           {label}
         </span>
       </div>
@@ -123,7 +123,7 @@ export function ScoreDistributionChart({
               className="flex flex-col items-center justify-end h-full group"
               title={`${bucket.range}: ${bucket.count} (${bucket.pct}%)`}
             >
-              <span className="h-3.5 text-[9px] font-mono font-semibold text-stone-500 dark:text-stone-400 mb-0.5 tabular-nums leading-none flex items-center">
+              <span className="h-3.5 text-[10px] font-mono font-semibold text-stone-500 dark:text-stone-400 mb-0.5 tabular-nums leading-none flex items-center">
                 {bucket.count > 0 ? bucket.count : '\u00A0'}
               </span>
               <div className="w-full flex-1 flex items-end bg-stone-100/80 dark:bg-stone-800/70 rounded-md overflow-hidden">
@@ -136,7 +136,7 @@ export function ScoreDistributionChart({
                   }`}
                 />
               </div>
-              <span className="text-[9px] font-mono text-stone-500 dark:text-stone-400 mt-1 tabular-nums leading-none">
+              <span className="text-[10px] font-mono text-stone-500 dark:text-stone-400 mt-1 tabular-nums leading-none">
                 {bucket.label}
               </span>
             </div>

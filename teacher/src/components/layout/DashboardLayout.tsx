@@ -39,19 +39,6 @@ const NAV_ITEMS = [
  * indicator slides with a cheap CSS transform. Page content swaps
  * instantly — no transition wrapper, no remount flash.
  */
-const SEEN_NOTIF_KEY = 'primequiz_notif_seen_v1';
-
-function readSeenNotifIds(): string[] {
-  try {
-    const raw = localStorage.getItem(SEEN_NOTIF_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string').slice(0, 100) : [];
-  } catch {
-    return [];
-  }
-}
-
 export function DashboardLayout({
   teacher,
   batches,
@@ -64,23 +51,11 @@ export function DashboardLayout({
   const { pathname } = useLocation();
   const navigate = useNavigate();
   const [notifOpen, setNotifOpen] = useState(false);
-  const [seenIds, setSeenIds] = useState<string[]>(readSeenNotifIds);
+  const [seenIds, setSeenIds] = useState<string[]>([]);
 
   useEffect(() => {
     setNotifOpen(false);
   }, [pathname]);
-
-  const markAllRead = useCallback(() => {
-    setSeenIds((prev) => {
-      const merged = Array.from(new Set([...recentAttempts.map((a) => a.id), ...prev])).slice(0, 100);
-      try {
-        localStorage.setItem(SEEN_NOTIF_KEY, JSON.stringify(merged));
-      } catch {
-        // Ignore storage errors
-      }
-      return merged;
-    });
-  }, [recentAttempts]);
 
   const unreadCount = recentAttempts.filter((a) => !seenIds.includes(a.id)).length;
 
@@ -124,10 +99,10 @@ export function DashboardLayout({
   });
 
   return (
-    <div className="min-h-dvh flex flex-col bg-[#FAF9F6] dark:bg-[#0B0D10] text-stone-900 dark:text-stone-100">
+    <div className="min-h-dvh flex flex-col bg-pq-paper dark:bg-pq-dark-paper text-stone-900 dark:text-stone-100">
       {/* Floating pill header (student portal style) */}
       <header className="sticky top-0 z-30 px-2.5 sm:px-5 pt-2 pb-1 pointer-events-none">
-        <div className="pointer-events-auto max-w-4xl mx-auto rounded-full bg-white dark:bg-[#14171D] border border-stone-200/90 dark:border-stone-800 shadow-[0_6px_18px_-10px_rgba(28,25,23,0.12)] dark:shadow-[0_10px_24px_-12px_rgba(0,0,0,0.7)] px-2.5 sm:px-3 h-12 flex items-center justify-between gap-2">
+        <div className="pointer-events-auto max-w-4xl mx-auto rounded-full bg-white dark:bg-pq-dark-surface border border-stone-200/90 dark:border-stone-800 shadow-pq-header dark:shadow-pq-header-dark px-2.5 sm:px-3 h-12 flex items-center justify-between gap-2">
           <Link
             to="/"
             {...prefetchProps('/')}
@@ -144,7 +119,7 @@ export function DashboardLayout({
               <span className="block text-[14px] font-extrabold tracking-tight text-stone-900 dark:text-stone-100 whitespace-nowrap">
                 Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
               </span>
-              <span className="hidden min-[400px]:block text-[9.5px] font-semibold text-stone-400 dark:text-stone-500 whitespace-nowrap mt-0.5 truncate max-w-[140px]">
+              <span className="hidden min-[400px]:block text-[10.5px] font-semibold text-stone-400 dark:text-stone-500 whitespace-nowrap mt-0.5 truncate max-w-[140px]">
                 {teacher.institute_name || teacher.name}
               </span>
             </span>
@@ -159,7 +134,7 @@ export function DashboardLayout({
             {pill.ready && (
               <span
                 aria-hidden="true"
-                className="absolute top-0.5 bottom-0.5 left-0 rounded-full bg-white dark:bg-[#1C2029] shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80 pointer-events-none transition-[transform,width] duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
+                className="absolute top-0.5 bottom-0.5 left-0 rounded-full bg-white dark:bg-pq-dark-raised shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80 pointer-events-none transition-transform duration-200 motion-reduce:transition-none ease-[cubic-bezier(0.16,1,0.3,1)]"
                 style={{ width: pill.width, transform: `translateX(${pill.x}px)` }}
               />
             )}
@@ -220,13 +195,13 @@ export function DashboardLayout({
               <button
                 type="button"
                 onClick={() => setNotifOpen((o) => !o)}
-                className="relative w-9 h-9 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-[#1A1E26] hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-700 dark:text-stone-300 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                className="relative w-9 h-9 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-control hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center justify-center text-stone-700 dark:text-stone-300 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
                 aria-label="Notifications"
                 aria-expanded={notifOpen}
               >
                 <AnimatedBellIcon hasUnread={unreadCount > 0} className="w-4 h-4" />
                 {unreadCount > 0 && (
-                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-teal-700 text-white text-[9px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#14171D] tabular-nums">
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-teal-700 text-white text-[10px] font-bold flex items-center justify-center ring-2 ring-white dark:ring-pq-dark-surface tabular-nums">
                     {unreadCount > 9 ? '9+' : unreadCount}
                   </span>
                 )}
@@ -235,7 +210,7 @@ export function DashboardLayout({
                 <NotifPanel
                   attempts={recentAttempts}
                   seenIds={seenIds}
-                  onMarkAllRead={markAllRead}
+                  onMarkAllRead={() => setSeenIds(recentAttempts.map((a) => a.id))}
                   onClose={() => setNotifOpen(false)}
                   onOpenResults={(examId) => {
                     setNotifOpen(false);
@@ -248,7 +223,7 @@ export function DashboardLayout({
             <button
               type="button"
               onClick={onLogout}
-              className="w-9 h-9 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-[#1A1E26] hover:bg-red-50 dark:hover:bg-red-950/50 hover:text-red-600 dark:hover:text-red-400 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-stone-500 dark:text-stone-400 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+              className="w-9 h-9 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-control hover:bg-red-50 dark:hover:bg-red-950/50 hover:text-red-600 dark:hover:text-red-400 hover:border-red-200 dark:hover:border-red-900/60 flex items-center justify-center text-stone-500 dark:text-stone-400 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               aria-label="Sign out"
               title="Sign out"
             >
@@ -260,28 +235,6 @@ export function DashboardLayout({
 
       {/* Content — student container width/rhythm; instant swaps */}
       <main className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 pb-24 md:pb-8">
-        {batches.length > 0 && (
-          <div className="lg:hidden mb-3">
-            <CustomSelect
-              size="sm"
-              ariaLabel="Filter by batch"
-              icon={<Layers className="w-3.5 h-3.5" />}
-              value={activeBatchId}
-              onChange={onSelectBatch}
-              options={[
-                { value: '', label: 'All Batches' },
-                ...batches.map((b) => ({
-                  value: b.id,
-                  label: b.name,
-                  description:
-                    b.exam_count !== undefined
-                      ? `${b.exam_count} exam${b.exam_count === 1 ? '' : 's'}`
-                      : undefined,
-                })),
-              ]}
-            />
-          </div>
-        )}
         {children}
       </main>
 
@@ -289,12 +242,12 @@ export function DashboardLayout({
       <div className="md:hidden fixed bottom-2 inset-x-2.5 z-30 flex justify-center pointer-events-none safe-pb">
         <nav
           aria-label="Mobile navigation"
-          className="pointer-events-auto w-full max-w-sm rounded-full bg-white dark:bg-[#14171D] border border-stone-200/90 dark:border-stone-800 shadow-[0_10px_24px_-8px_rgba(28,25,23,0.16)] dark:shadow-[0_14px_30px_-10px_rgba(0,0,0,0.75)] p-1"
+          className="pointer-events-auto w-full max-w-sm rounded-full bg-white dark:bg-pq-dark-surface border border-stone-200/90 dark:border-stone-800 shadow-pq-dock dark:shadow-pq-dock-dark p-1"
         >
           <div className="relative grid grid-cols-4">
             <span
               aria-hidden="true"
-              className="absolute inset-y-0 left-0 w-1/4 rounded-full bg-teal-700 shadow-xs pointer-events-none transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
+              className="absolute inset-y-0 left-0 w-1/4 rounded-full bg-teal-700 shadow-xs pointer-events-none transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] motion-reduce:transition-none"
               style={{ transform: `translateX(${activeIndex * 100}%)` }}
             />
             {NAV_ITEMS.map(({ to, label, Icon }) => {
@@ -312,7 +265,7 @@ export function DashboardLayout({
                   }`}
                 >
                   <Icon active={active} className="w-4 h-4" />
-                  <span className="text-[9.5px] font-semibold leading-none">{label}</span>
+                  <span className="text-[10.5px] font-semibold leading-none">{label}</span>
                 </Link>
               );
             })}

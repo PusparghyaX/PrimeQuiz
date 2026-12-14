@@ -32,7 +32,6 @@ const AUTH_PATHS_EXEMPT_FROM_401_HANDLER = [
   '/api/auth/request-reset',
   '/api/auth/reset-password',
   '/api/auth/change-password',
-  '/api/teacher/sync-profile',
 ];
 
 function handleUnauthorized(path: string) {
@@ -127,36 +126,35 @@ export async function clearAllAuthSessions(): Promise<void> {
   await signOutFirebase();
 }
 
-async function resolveBearerToken(forceRefresh = false): Promise<string | null> {
-  const fbToken = await getFirebaseIdToken(forceRefresh);
+async function resolveBearerToken(): Promise<string | null> {
+  const fbToken = await getFirebaseIdToken();
   if (fbToken) return fbToken;
   return getSessionToken();
 }
 
 export async function apiRequest<T = unknown>(
   path: string,
-  options: RequestInit & { timeoutMs?: number; skipAuthRetry?: boolean } = {}
+  options: RequestInit & { timeoutMs?: number } = {}
 ): Promise<T> {
-  const { timeoutMs, skipAuthRetry, ...fetchOptions } = options;
-  const token = await resolveBearerToken(false);
-  const headers = new Headers(fetchOptions.headers);
+  const token = await resolveBearerToken();
+  const headers = new Headers(options.headers);
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }
   if (
-    fetchOptions.body &&
-    !(fetchOptions.body instanceof FormData) &&
+    options.body &&
+    !(options.body instanceof FormData) &&
     !headers.has('Content-Type')
   ) {
     headers.set('Content-Type', 'application/json');
   }
 
   const controller = new AbortController();
-  const timeout = timeoutMs ?? 60_000;
+  const timeout = options.timeoutMs ?? 60_000;
   const timer = setTimeout(() => controller.abort(), timeout);
   // Respect a caller-supplied AbortSignal instead of overwriting it:
   // abort our controller when either the timeout or the caller fires.
-  const callerSignal = fetchOptions.signal;
+  const callerSignal = options.signal;
   const onCallerAbort = () => controller.abort();
   if (callerSignal) {
     if (callerSignal.aborted) controller.abort();
@@ -164,26 +162,11 @@ export async function apiRequest<T = unknown>(
   }
 
   try {
-    let res = await fetch(`${API_BASE}${path}`, {
-      ...fetchOptions,
+    const res = await fetch(`${API_BASE}${path}`, {
+      ...options,
       headers,
       signal: controller.signal,
     });
-
-    // If a cached Firebase ID token was rejected (e.g. laptop woke from sleep
-    // with a stale token), force-refresh once before treating it as 401.
-    if (res.status === 401 && !skipAuthRetry && !callerSignal?.aborted) {
-      const refreshedToken = await getFirebaseIdToken(true);
-      if (refreshedToken && refreshedToken !== token) {
-        const retryHeaders = new Headers(headers);
-        retryHeaders.set('Authorization', `Bearer ${refreshedToken}`);
-        res = await fetch(`${API_BASE}${path}`, {
-          ...fetchOptions,
-          headers: retryHeaders,
-          signal: controller.signal,
-        });
-      }
-    }
 
     const contentType = res.headers.get('content-type') || '';
     const isJson = contentType.includes('application/json');

@@ -55,7 +55,7 @@ function PageFallback() {
 // skeleton page. Only shown when there is no cached teacher to render.
 function BootScreen() {
   return (
-    <div className="min-h-dvh flex flex-col items-center justify-center bg-[#FAF9F6] dark:bg-[#0B0D10] px-4">
+    <div className="min-h-dvh flex flex-col items-center justify-center bg-pq-paper dark:bg-pq-dark-paper px-4">
       <img src="/icon.svg" alt="" className="w-14 h-14 rounded-2xl shadow-xs" draggable={false} />
       <p className="mt-3 text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100">
         Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
@@ -87,38 +87,31 @@ function AuthenticatedWorkspace({
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
   const [activeBatchId, setActiveBatchId] = useState('');
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState<string | null>(null);
 
   const loadSeqRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
-  const onLogoutRef = useRef(onLogout);
-  onLogoutRef.current = onLogout;
 
-  // Track whether full workspace data (batches + exams + overview) has ever
-  // completed so batch switches never abort or skip the initial full fetch.
-  const hasCoreDataRef = useRef(false);
-
+  const hasLoadedRef = useRef(false);
   const loadWorkspace = useCallback(async (overviewOnly = false) => {
-    const fetchOverviewOnly = overviewOnly && hasCoreDataRef.current;
     const seq = ++loadSeqRef.current;
     loadAbortRef.current?.abort();
     const controller = new AbortController();
     loadAbortRef.current = controller;
-
-    if (!hasCoreDataRef.current) setLoading(true);
-    setLoadError(null);
-
+    // Skeleton only on the very first load; refreshes/batch switches keep
+    // the current screen visible and swap data in place (no flash/jank).
+    if (!hasLoadedRef.current) setLoading(true);
     try {
       const qs = activeBatchId ? `?batchId=${encodeURIComponent(activeBatchId)}` : '';
-      if (fetchOverviewOnly) {
+      if (overviewOnly) {
+        // Only the overview is batch-scoped; batches/exams don't change.
         const overviewRes = await apiRequest<OverviewResponse>(`/api/teacher/overview${qs}`, {
           signal: controller.signal,
         });
         if (seq !== loadSeqRef.current) return;
         setOverview(overviewRes);
+        hasLoadedRef.current = true;
         return;
       }
-
       const [batchesRes, examsRes, overviewRes] = await Promise.all([
         apiRequest<{ batches: Batch[] }>('/api/teacher/batches', {
           signal: controller.signal,
@@ -128,40 +121,37 @@ function AuthenticatedWorkspace({
           signal: controller.signal,
         }),
       ]);
-      if (seq !== loadSeqRef.current) return;
+      if (seq !== loadSeqRef.current) return; // superseded by a newer load
       setBatches(batchesRes.batches || []);
       setExams(examsRes.exams || []);
       setOverview(overviewRes);
-      hasCoreDataRef.current = true;
+      hasLoadedRef.current = true;
     } catch (err) {
       if (seq !== loadSeqRef.current) return;
       if (err instanceof DOMException && err.name === 'AbortError') return;
       const status = (err as { status?: number })?.status;
       if (status === 401) {
-        onLogoutRef.current();
+        onLogout();
         return;
       }
-      const message = err instanceof Error ? err.message : 'Failed to load dashboard';
-      setLoadError(message);
-      toastError(message);
+      toastError(err instanceof Error ? err.message : 'Failed to load dashboard');
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
     }
-  }, [activeBatchId]);
+  }, [activeBatchId, onLogout]);
 
   useEffect(() => {
     prefetchAllRoutesOnIdle();
-    return () => {
-      loadAbortRef.current?.abort();
-    };
   }, []);
 
+  const firstLoadRef = useRef(true);
   useEffect(() => {
-    void loadWorkspace(hasCoreDataRef.current);
-  }, [loadWorkspace]);
-
-  const handleRefresh = useCallback(() => {
-    void loadWorkspace(false);
+    if (firstLoadRef.current) {
+      firstLoadRef.current = false;
+      void loadWorkspace();
+    } else {
+      void loadWorkspace(true);
+    }
   }, [loadWorkspace]);
 
   return (
@@ -173,23 +163,6 @@ function AuthenticatedWorkspace({
       recentAttempts={overview?.recentAttempts || []}
       onLogout={onLogout}
     >
-      {loadError && (
-        <div
-          role="alert"
-          className="mb-3.5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50/90 dark:bg-red-950/35 px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs text-red-700 dark:text-red-300"
-        >
-          <span className="font-medium truncate">
-            Could not load latest data: {loadError}
-          </span>
-          <button
-            type="button"
-            onClick={handleRefresh}
-            className="shrink-0 rounded-lg border border-red-200 dark:border-red-800 bg-white dark:bg-[#14171D] px-2.5 py-1 text-[11px] font-semibold text-red-700 dark:text-red-300 hover:bg-red-50 dark:hover:bg-red-950/60 cursor-pointer"
-          >
-            Retry
-          </button>
-        </div>
-      )}
       <Suspense fallback={<PageFallback />}>
       <Routes>
         <Route
@@ -204,7 +177,7 @@ function AuthenticatedWorkspace({
               appShortName={appShortName}
               activeBatchId={activeBatchId}
               onSelectBatch={setActiveBatchId}
-              onRefresh={handleRefresh}
+              onRefresh={() => void loadWorkspace()}
             />
           }
         />
@@ -217,8 +190,7 @@ function AuthenticatedWorkspace({
               activeBatchId={activeBatchId}
               botUsername={botUsername}
               appShortName={appShortName}
-              loading={loading}
-              onRefresh={handleRefresh}
+              onRefresh={() => void loadWorkspace()}
             />
           }
         />
@@ -228,8 +200,7 @@ function AuthenticatedWorkspace({
             <ResultsPage
               exams={exams}
               activeBatchId={activeBatchId}
-              workspaceLoading={loading}
-              onRefresh={handleRefresh}
+              onRefresh={() => void loadWorkspace()}
             />
           }
         />
@@ -267,9 +238,6 @@ export default function App() {
   const [teacher, setTeacher] = useState<TeacherProfile | null>(initialCache?.teacher ?? null);
   const [botUsername, setBotUsername] = useState(initialCache?.botUsername ?? 'PrimeQuiz_Bot');
   const [appShortName, setAppShortName] = useState(initialCache?.appShortName ?? 'app');
-
-  const syncedUidRef = useRef<string | null>(null);
-  const logoutInFlightRef = useRef(false);
 
   useEffect(() => {
     initTheme();
@@ -327,6 +295,7 @@ export default function App() {
       // Sync each Firebase user once per sign-in; token refreshes for the
       // same uid must not re-sync (it would overwrite profile edits made
       // in Settings with the Firebase displayName).
+      let syncedUid: string | null = null;
       const unsub = subscribeFirebaseAuth(async (fbUser) => {
         if (!active) return;
         // The password-reset page handles its own flow; a signed-in
@@ -336,11 +305,11 @@ export default function App() {
           return;
         }
         if (!fbUser) {
-          syncedUidRef.current = null;
+          syncedUid = null;
           await hydrateExistingSession();
           return;
         }
-        if (fbUser.uid === syncedUidRef.current) {
+        if (fbUser.uid === syncedUid) {
           setBooting(false);
           return;
         }
@@ -364,7 +333,7 @@ export default function App() {
               institute_name: pending?.instituteName || undefined,
             }),
           });
-          syncedUidRef.current = fbUser.uid;
+          syncedUid = fbUser.uid;
           if (email) clearPendingProfile(email);
           const nextBot = synced.botUsername || 'PrimeQuiz_Bot';
           const nextShort = synced.appShortName || 'app';
@@ -381,13 +350,8 @@ export default function App() {
         } catch (err) {
           const status = (err as { status?: number })?.status;
           if (status === 401) {
-            syncedUidRef.current = null;
             await clearAllAuthSessions();
             if (active) setTeacher(null);
-          } else if (active && !getCachedTeacherSession()) {
-            // Surface backend sync failure when there is no cached workspace
-            // to display instead of hanging silently.
-            toastError(err instanceof Error ? err.message : 'Unable to sync teacher profile');
           }
         } finally {
           if (active) setBooting(false);
@@ -418,46 +382,16 @@ export default function App() {
   );
 
   const handleLogout = useCallback(async () => {
-    if (logoutInFlightRef.current) return;
-    logoutInFlightRef.current = true;
-    syncedUidRef.current = null;
     setLeaving(true);
     const started = Date.now();
-    try {
-      await clearAllAuthSessions();
-      // Let the fade-out finish (180ms) before swapping screens so logout
-      // doesn't jump-cut; clearing is usually faster than the transition.
-      const wait = 180 - (Date.now() - started);
-      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-      setTeacher(null);
-    } finally {
-      setLeaving(false);
-      logoutInFlightRef.current = false;
-    }
+    await clearAllAuthSessions();
+    // Let the fade-out finish (180ms) before swapping screens so logout
+    // doesn't jump-cut; clearing is usually faster than the transition.
+    const wait = 180 - (Date.now() - started);
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    setTeacher(null);
+    setLeaving(false);
   }, []);
-
-  const handleLogoutClick = useCallback(() => {
-    void handleLogout();
-  }, [handleLogout]);
-
-  const handleAuthenticated = useCallback(
-    (t: TeacherProfile, bot?: string, shortName?: string, firebaseUid?: string) => {
-      if (firebaseUid) {
-        syncedUidRef.current = firebaseUid;
-      }
-      const nextBot = bot || botUsername;
-      const nextShort = shortName || appShortName;
-      setTeacher(t);
-      setBotUsername(nextBot);
-      setAppShortName(nextShort);
-      setCachedTeacherSession({
-        teacher: t,
-        botUsername: nextBot,
-        appShortName: nextShort,
-      });
-    },
-    [botUsername, appShortName]
-  );
 
   // Central 401 handling: any authenticated API call that returns 401
   // (expired/revoked session) signs the teacher out immediately.
@@ -492,12 +426,25 @@ export default function App() {
                   botUsername={botUsername}
                   appShortName={appShortName}
                   onTeacherChange={handleTeacherChange}
-                  onLogout={handleLogoutClick}
+                  onLogout={() => void handleLogout()}
                 />
                 </div>
               ) : (
                 <div key="login" className="animate-auth-in">
-                <Login onAuthenticated={handleAuthenticated} />
+                <Login
+                  onAuthenticated={(t, bot, shortName) => {
+                    const nextBot = bot || botUsername;
+                    const nextShort = shortName || appShortName;
+                    setTeacher(t);
+                    setBotUsername(nextBot);
+                    setAppShortName(nextShort);
+                    setCachedTeacherSession({
+                      teacher: t,
+                      botUsername: nextBot,
+                      appShortName: nextShort,
+                    });
+                  }}
+                />
                 </div>
               )
             }

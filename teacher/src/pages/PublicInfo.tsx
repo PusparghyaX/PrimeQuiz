@@ -13,7 +13,7 @@ export function PublicInfoPage({ kind }: { kind: 'privacy' | 'terms' | 'contact'
         : 'Contact & Support';
 
   return (
-    <div className="min-h-dvh bg-[#FAF9F6] dark:bg-[#0B0D10]">
+    <div className="min-h-dvh bg-pq-paper dark:bg-pq-dark-paper">
       <div className="max-w-2xl mx-auto px-4 py-8 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <Link

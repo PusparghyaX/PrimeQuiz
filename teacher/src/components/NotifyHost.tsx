@@ -32,7 +32,7 @@ export const NotifyHost: React.FC = () => {
       {items.length > 0 && (
         <div
           aria-live="polite"
-          className="fixed top-15 right-3 sm:right-4 z-[150] flex flex-col gap-2 w-[min(340px,calc(100vw-1.5rem))]"
+          className="fixed top-15 right-3 sm:right-4 z-[150] flex flex-col gap-2 w-[min(340px,calc(100%-1.5rem))]"
         >
           {items.map((item) => {
             const Icon =
@@ -55,7 +55,7 @@ export const NotifyHost: React.FC = () => {
                 onMouseLeave={() => resumeToast(item.id)}
                 onFocus={() => pauseToast(item.id)}
                 onBlur={() => resumeToast(item.id)}
-                className="animate-notif-in flex items-start gap-2.5 bg-white dark:bg-[#14171D] border border-stone-200 dark:border-stone-800 rounded-xl px-3.5 py-2.5 shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)]"
+                className="animate-notif-in flex items-start gap-2.5 bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 rounded-xl px-3.5 py-2.5 shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)]"
               >
                 <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${iconColor}`} />
                 <div className="min-w-0 flex-1">
@@ -92,7 +92,7 @@ export const NotifyHost: React.FC = () => {
             className="animate-fade-in absolute inset-0 bg-stone-950/60"
             onClick={() => resolveConfirm(false)}
           />
-          <div ref={confirmRef} className="animate-sheet-in relative w-full max-w-sm rounded-2xl bg-white dark:bg-[#14171D] border border-stone-200 dark:border-stone-800 p-5 shadow-2xl space-y-4">
+          <div ref={confirmRef} className="animate-sheet-in relative w-full max-w-sm rounded-2xl bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 p-5 shadow-2xl space-y-4">
             <div className="flex items-start gap-3">
               <div
                 className={`w-9 h-9 rounded-xl border flex items-center justify-center shrink-0 ${
@@ -116,7 +116,7 @@ export const NotifyHost: React.FC = () => {
               <button
                 type="button"
                 onClick={() => resolveConfirm(false)}
-                className="min-h-10 px-4 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-stone-50 dark:hover:bg-stone-800 text-xs sm:text-sm font-semibold text-stone-700 dark:text-stone-200 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                className="min-h-10 px-4 rounded-xl border border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-control hover:bg-stone-50 dark:hover:bg-stone-800 text-xs sm:text-sm font-semibold text-stone-700 dark:text-stone-200 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               >
                 {confirmReq.cancelText || 'Cancel'}
               </button>

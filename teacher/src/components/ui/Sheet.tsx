@@ -37,7 +37,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide }
         ref={panelRef}
         className={`animate-sheet-in relative w-full ${
           wide ? 'sm:max-w-5xl' : 'sm:max-w-md md:max-w-lg'
-        } flex flex-col bg-white dark:bg-[#14171D] rounded-t-2xl sm:rounded-2xl shadow-2xl border border-stone-200 dark:border-stone-800`}
+        } flex flex-col bg-white dark:bg-pq-dark-surface rounded-t-2xl sm:rounded-2xl shadow-2xl border border-stone-200 dark:border-stone-800`}
         style={{
           maxHeight: 'min(95dvh, 95vh)',
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
@@ -67,7 +67,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide }
               e.stopPropagation();
               onClose();
             }}
-            className="w-8 h-8 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-[#1A1E26] flex items-center justify-center text-stone-500 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 shrink-0 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+            className="w-8 h-8 rounded-lg border border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-control flex items-center justify-center text-stone-500 dark:text-stone-400 hover:bg-stone-50 dark:hover:bg-stone-800 shrink-0 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -79,7 +79,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide }
         </div>
 
         {footer ? (
-          <div className="shrink-0 border-t border-stone-200/80 dark:border-stone-800 px-4 py-3 bg-white dark:bg-[#14171D] rounded-b-none sm:rounded-b-2xl">
+          <div className="shrink-0 border-t border-stone-200/80 dark:border-stone-800 px-4 py-3 bg-white dark:bg-pq-dark-surface rounded-b-none sm:rounded-b-2xl">
             {footer}
           </div>
         ) : null}

@@ -92,7 +92,7 @@ export function AuthRecoveryPage() {
   }
 
   return (
-    <div className="min-h-dvh flex items-center justify-center p-4 relative bg-[#FAF9F6] dark:bg-[#0B0D10]">
+    <div className="min-h-dvh flex items-center justify-center p-4 relative bg-pq-paper dark:bg-pq-dark-paper">
       <div className="absolute top-4 right-4">
         <ThemeToggleButton />
       </div>

@@ -23,7 +23,7 @@ export function ThemeToggleButton({ className = '' }: { className?: string }) {
       onClick={() => cycle()}
       aria-label={nextHint}
       title={nextHint}
-      className={`h-9 px-2.5 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-[#1A1E26] hover:bg-stone-100 dark:hover:bg-stone-800 inline-flex items-center justify-center gap-1.5 text-stone-700 dark:text-stone-300 transition-colors active:scale-[0.97] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${className}`}
+      className={`h-9 px-2.5 rounded-full border border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-control hover:bg-stone-100 dark:hover:bg-stone-800 inline-flex items-center justify-center gap-1.5 text-stone-700 dark:text-stone-300 transition-colors active:scale-[0.97] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${className}`}
     >
       <AnimatedThemeIcon mode={mode} className="w-3.5 h-3.5 shrink-0" />
       <span className="text-[11px] font-semibold hidden xl:inline whitespace-nowrap">
@@ -50,7 +50,7 @@ export function ThemeSegmentedControl() {
       >
         <span
           aria-hidden="true"
-          className="absolute top-0.5 bottom-0.5 left-0.5 rounded-full bg-white dark:bg-[#1C2029] shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80 pointer-events-none transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
+          className="absolute top-0.5 bottom-0.5 left-0.5 rounded-full bg-white dark:bg-pq-dark-raised shadow-xs ring-1 ring-stone-200/90 dark:ring-stone-700/80 pointer-events-none transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)]"
           style={{
             width: 'calc((100% - 4px) / 3)',
             transform: `translateX(${options.findIndex((o) => o.id === mode) * 100}%)`,

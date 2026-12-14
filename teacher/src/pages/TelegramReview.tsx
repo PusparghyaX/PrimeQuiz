@@ -38,7 +38,7 @@ export function TelegramReviewPage() {
 
   if (loading) {
     return (
-      <div className="min-h-dvh bg-[#FAF9F6] dark:bg-[#0B0D10] px-3 sm:px-5 py-6">
+      <div className="min-h-dvh bg-pq-paper dark:bg-pq-dark-paper px-3 sm:px-5 py-6">
         <div className="max-w-4xl mx-auto">
           <DetailSkeleton label="Loading review" />
         </div>
@@ -48,7 +48,7 @@ export function TelegramReviewPage() {
 
   if (error || !data) {
     return (
-      <div className="min-h-dvh bg-[#FAF9F6] dark:bg-[#0B0D10] p-4">
+      <div className="min-h-dvh bg-pq-paper dark:bg-pq-dark-paper p-4">
         <div className="max-w-xl mx-auto">
           <div className={card + ' p-5 space-y-2'}>
             <p className="text-sm font-bold text-stone-900 dark:text-stone-100">
@@ -70,7 +70,7 @@ export function TelegramReviewPage() {
   const { attempt, exam, questions } = data;
 
   return (
-    <div className="min-h-dvh bg-[#FAF9F6] dark:bg-[#0B0D10]">
+    <div className="min-h-dvh bg-pq-paper dark:bg-pq-dark-paper">
       <div className="max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <Link

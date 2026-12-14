@@ -1,5 +1,5 @@
 const cardCls =
-  'rounded-xl border border-stone-200/90 dark:border-stone-800 bg-white dark:bg-[#14171D]';
+  'rounded-xl border border-stone-200/90 dark:border-stone-800 bg-white dark:bg-pq-dark-surface';
 
 export function ListRowsSkeleton({ rows = 5, label }: { rows?: number; label?: string }) {
   return (

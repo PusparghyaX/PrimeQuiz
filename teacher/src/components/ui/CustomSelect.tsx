@@ -134,10 +134,10 @@ export function CustomSelect({
         onKeyDown={handleKeyDown}
         className={`flex items-center justify-between border transition-[border-color,background-color,box-shadow] duration-150 outline-none cursor-pointer disabled:opacity-50 disabled:pointer-events-none ${triggerSizing} ${
           open
-            ? 'border-stone-300 dark:border-stone-700 ring-2 ring-teal-600 bg-white dark:bg-[#101318]'
+            ? 'border-stone-300 dark:border-stone-700 ring-2 ring-teal-600 bg-white dark:bg-pq-dark-input'
             : size === 'sm'
-              ? 'border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-[#1A1E26] hover:bg-stone-100 dark:hover:bg-stone-800'
-              : 'border-stone-300 dark:border-stone-700 bg-white dark:bg-[#101318] hover:border-stone-400 dark:hover:border-stone-600'
+              ? 'border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-pq-dark-control hover:bg-stone-100 dark:hover:bg-stone-800'
+              : 'border-stone-300 dark:border-stone-700 bg-white dark:bg-pq-dark-input hover:border-stone-400 dark:hover:border-stone-600'
         } text-stone-900 dark:text-stone-100 ${buttonClassName}`}
       >
         <span className="flex items-center gap-1.5 min-w-0 flex-1 text-left">
@@ -161,7 +161,7 @@ export function CustomSelect({
           <ul
             id={listId}
             role="listbox"
-            className={`animate-pop-in absolute z-[90] min-w-full w-max max-w-[260px] rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-[#14171D] shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)] p-1 max-h-60 overflow-y-auto ${
+            className={`animate-pop-in absolute z-[90] min-w-full w-max max-w-[260px] rounded-xl border border-stone-200 dark:border-stone-800 bg-white dark:bg-pq-dark-surface shadow-[0_14px_34px_-12px_rgba(28,25,23,0.18)] dark:shadow-[0_18px_40px_-14px_rgba(0,0,0,0.8)] p-1 max-h-60 overflow-y-auto ${
               openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
             } ${align === 'right' ? 'right-0' : 'left-0'} ${menuClassName}`}
           >

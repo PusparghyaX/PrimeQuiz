@@ -17,7 +17,6 @@ import { useModalA11y } from '../lib/useModalA11y';
 import { ThemeSegmentedControl } from '../components/ThemeToggle';
 import { SectionTitle } from '../components/ui/Primitives';
 import { toastError, toastSuccess } from '../lib/notify';
-import { getStudentAppOrigin } from '../lib/share';
 import { btnD, btnP, card, inp, labelReq } from '../styles/ui';
 import type { TeacherProfile } from '../types';
 
@@ -280,7 +279,7 @@ export function SettingsPage({
                 Open Website Exam Link
               </div>
               <div className="text-[11px] text-stone-500 dark:text-stone-400 font-mono mt-0.5 break-all">
-                {getStudentAppOrigin(window.location.origin)}/exam/&lt;code&gt;
+                {window.location.origin}/exam/&lt;code&gt;
               </div>
             </div>
           </div>
@@ -293,7 +292,7 @@ export function SettingsPage({
           onClick={onLogout}
           className={
             btnD +
-            ' w-full justify-center border border-red-200/80 dark:border-red-900/60 bg-white dark:bg-[#14171D] py-2.5'
+            ' w-full justify-center border border-red-200/80 dark:border-red-900/60 bg-white dark:bg-pq-dark-surface py-2.5'
           }
         >
           <LogOut className="w-3.5 h-3.5" /> Sign out
@@ -323,7 +322,7 @@ export function SettingsPage({
             className="animate-fade-in absolute inset-0 bg-stone-950/60"
             onClick={() => !deletingAccount && setDeleteModalOpen(false)}
           />
-          <div ref={deleteModalRef} className="relative w-full max-w-sm rounded-xl bg-white dark:bg-[#14171D] border border-stone-200 dark:border-stone-800 p-5 shadow-2xl space-y-4">
+          <div ref={deleteModalRef} className="relative w-full max-w-sm rounded-xl bg-white dark:bg-pq-dark-surface border border-stone-200 dark:border-stone-800 p-5 shadow-2xl space-y-4">
             <div className="flex items-start gap-3">
               <div className="w-9 h-9 rounded-lg bg-red-50 dark:bg-red-950/50 text-red-600 dark:text-red-400 flex items-center justify-center shrink-0">
                 <AlertTriangle className="w-4.5 h-4.5" />
@@ -391,7 +390,7 @@ export function SettingsPage({
                 type="button"
                 onClick={() => setDeleteModalOpen(false)}
                 disabled={deletingAccount}
-                className="flex-1 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-[#1A1E26] hover:bg-stone-50 dark:hover:bg-stone-800 py-2 text-xs font-semibold text-stone-700 dark:text-stone-200 cursor-pointer disabled:opacity-60"
+                className="flex-1 rounded-lg border border-stone-200 dark:border-stone-700 bg-white dark:bg-pq-dark-control hover:bg-stone-50 dark:hover:bg-stone-800 py-2 text-xs font-semibold text-stone-700 dark:text-stone-200 cursor-pointer disabled:opacity-60"
               >
                 Cancel
               </button>
