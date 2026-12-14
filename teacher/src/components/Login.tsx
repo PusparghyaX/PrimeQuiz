@@ -179,15 +179,15 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
             : null;
 
   return (
-    <div className="min-h-dvh flex flex-col items-center justify-center px-4 py-8 relative bg-pq-paper dark:bg-pq-dark-paper">
-      <div className="absolute top-4 right-4">
+    <div className="pq-aurora min-h-dvh flex flex-col items-center justify-center px-4 py-8 relative">
+      <div className="absolute top-4 right-4 z-20">
         <ThemeToggleButton />
       </div>
 
-      <div className="w-full max-w-[376px] exam-surface-elevated rounded-2xl overflow-hidden">
+      <div className="animate-rise-in relative z-10 w-full max-w-[376px] exam-surface-elevated rounded-2xl overflow-hidden">
         {/* Brand Header */}
         <div className="px-6 pt-6 pb-4 text-center">
-          <img src="/icon.svg" alt="PrimeQuiz" className="mx-auto w-14 h-14 rounded-2xl mb-3 shadow-xs" draggable={false} />
+          <img src="/icon.svg" alt="PrimeQuiz" className="mx-auto w-14 h-14 rounded-[16px] mb-3 pq-boot-icon ring-1 ring-stone-200/60 dark:ring-white/10" draggable={false} />
           <h1 className="text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100">
             Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
           </h1>

@@ -948,7 +948,7 @@ export function ExamsPage({
         {/* Header */}
         <div className="flex items-center justify-between gap-3">
           <div>
-            <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
+            <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
               Exams
             </h1>
             <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5 tabular-nums">

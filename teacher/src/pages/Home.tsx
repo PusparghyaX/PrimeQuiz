@@ -166,11 +166,12 @@ export function HomePage({
   ];
 
   return (
-    <div className="space-y-3">
-      {/* Header Row */}
+    <div className="space-y-4">
+      {/* Student-style hero card: title + stat strip in one surface */}
+      <section className="exam-surface rounded-2xl p-4 sm:p-5">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">Home</h1>
+          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">Home</h1>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
             {activeBatchId
               ? `Filtered: ${batches.find((b) => b.id === activeBatchId)?.name || 'Batch'}`
@@ -194,21 +195,22 @@ export function HomePage({
         />
       </div>
 
-      {/* Crisp 4-Column GPU Metric Strip with Animated Counters */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-4 pt-3.5 border-t border-stone-100 dark:border-stone-800">
         {stats.map((st) => (
-          <div key={st.label} className={`${card} px-3.5 py-3`}>
-            <div className="text-[11px] font-medium text-stone-500 dark:text-stone-400">
-              {st.label}
+          <div key={st.label} className="flex items-center gap-2 min-w-0">
+            <div className="w-7 h-7 rounded-lg bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-500 border border-teal-100 dark:border-teal-900/60 hidden sm:flex items-center justify-center shrink-0">
+              <BarChart3 className="w-3.5 h-3.5" />
             </div>
-            <div
-              className={`mt-1.5 text-xl font-extrabold font-mono tracking-tight leading-none ${st.tone}`}
-            >
-              <AnimatedCounter value={st.value} />
+            <div className="min-w-0">
+              <div className="text-[11px] font-medium text-stone-500 dark:text-stone-400">{st.label}</div>
+              <div className={`text-base font-extrabold font-mono tabular-nums leading-tight ${st.tone}`}>
+                <AnimatedCounter value={st.value} />
+              </div>
             </div>
           </div>
         ))}
       </div>
+      </section>
 
       {/* Performance & Channel Visualizations */}
       {metrics && metrics.totalSubmissions > 0 && (

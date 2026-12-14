@@ -39,7 +39,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
         ref={panelRef}
         className={`animate-sheet-in relative w-full ${
           popup ? 'max-w-[440px]' : wide ? 'sm:max-w-5xl' : 'sm:max-w-md md:max-w-lg'
-        } flex flex-col bg-white dark:bg-pq-dark-surface ${popup ? 'rounded-[18px]' : 'rounded-t-[20px] sm:rounded-[20px]'} shadow-2xl border border-stone-200 dark:border-stone-800`}
+        } flex flex-col bg-white dark:bg-pq-dark-surface ${popup ? 'rounded-2xl' : 'rounded-t-2xl sm:rounded-2xl'} shadow-2xl border border-stone-200 dark:border-stone-800`}
         style={{
           maxHeight: popup ? 'min(88dvh, 88vh)' : 'min(95dvh, 95vh)',
           paddingBottom: 'env(safe-area-inset-bottom, 0px)',
@@ -47,7 +47,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
         onClick={(e) => e.stopPropagation()}
       >
         {popup ? null : <div className="sm:hidden pt-2 pb-0.5 flex justify-center shrink-0" aria-hidden="true"><span className="w-9 h-[5px] rounded-full bg-stone-300 dark:bg-stone-600" /></div>}
-        <div className="flex items-center gap-2.5 border-b border-stone-200/80 dark:border-stone-800 px-3.5 py-2.5 rounded-t-[18px] shrink-0">
+        <div className="flex items-center gap-2.5 border-b border-stone-200/80 dark:border-stone-800 px-3.5 py-2.5 rounded-t-2xl shrink-0">
           {icon ? (
             <div className="w-8 h-8 rounded-lg bg-teal-50 dark:bg-teal-950/40 border border-teal-200 dark:border-teal-900/60 text-teal-700 dark:text-teal-500 flex items-center justify-center shrink-0">
               {icon}

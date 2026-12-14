@@ -171,7 +171,7 @@ export function DashboardLayout({
               <span className="block text-[14px] font-extrabold tracking-tight text-stone-900 dark:text-stone-100 whitespace-nowrap">
                 Prime<span className="text-teal-700 dark:text-teal-500">Quiz</span>
               </span>
-              <span className="hidden min-[400px]:block text-[11px] font-semibold text-stone-500 dark:text-stone-400 whitespace-nowrap mt-0.5 truncate max-w-[140px]">
+              <span className="hidden min-[400px]:block text-[9.5px] font-semibold text-stone-500 dark:text-stone-400 whitespace-nowrap mt-0.5 truncate max-w-[140px]">
                 {teacher.institute_name || teacher.name}
               </span>
             </span>
@@ -201,7 +201,7 @@ export function DashboardLayout({
                   to={to}
                   {...prefetchProps(to)}
                   aria-current={active ? 'page' : undefined}
-                  className={`relative z-10 inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 min-h-10 min-w-11 rounded-full text-[13px] font-semibold whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                  className={`relative z-10 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 min-h-10 min-w-10 rounded-full text-xs font-semibold whitespace-nowrap transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
                     active
                       ? 'text-teal-800 dark:text-teal-400'
                       : 'text-stone-600 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
@@ -324,7 +324,7 @@ export function DashboardLayout({
       )}
 
       {/* Content — student container width/rhythm; instant swaps */}
-      <main className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-4 py-2.5 sm:py-4 pb-20 md:pb-6">
+      <main className="flex-1 w-full max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 pb-20 md:pb-8">
         {children}
       </main>
 
@@ -354,8 +354,8 @@ export function DashboardLayout({
                       : 'text-stone-500 dark:text-stone-400 hover:text-stone-900 dark:hover:text-stone-100'
                   }`}
                 >
-                  <Icon active={active} className="w-4 h-4" />
-                  <span className="text-[11px] font-semibold leading-none">{label}</span>
+                  <Icon active={active} className="w-3.5 h-3.5" />
+                  <span className="text-[9.5px] font-semibold leading-none">{label}</span>
                 </Link>
               );
             })}

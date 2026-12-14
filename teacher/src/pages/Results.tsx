@@ -317,7 +317,7 @@ export function ResultsPage({ teacherId, loading: workspaceLoading = false, exam
     return (
       <div className="space-y-3.5">
         <div>
-          <h1 className="text-[22px] sm:text-[24px] font-bold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
+          <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 dark:text-stone-100 leading-tight">
             Results
           </h1>
           <p className="text-xs text-stone-500 dark:text-stone-400 mt-0.5">
