@@ -57,7 +57,7 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
         aria-label={unseenCount > 0 ? `Notifications (${unseenCount} unread)` : 'Notifications'}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="relative w-10 h-10 sm:w-9 sm:h-9 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors cursor-pointer"
+        className="relative w-11 h-11 sm:w-10 sm:h-10 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors cursor-pointer"
       >
         <Bell className="w-[16px] h-[16px]" />
         {unseenCount > 0 && (
@@ -69,24 +69,24 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
         <>
           <div className="fixed inset-0 z-[70]" onClick={() => setOpen(false)} />
           <div className="animate-pop-in absolute right-0 top-12 sm:top-11 z-[80] w-[310px] max-w-[calc(100vw-2rem)] rounded-[12px] studio-popover overflow-hidden">
-            <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--border)]">
-              <span className="text-[12.5px] font-semibold text-[var(--ink)]">
+            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)]">
+              <span className="text-[13.5px] font-semibold text-[var(--ink)]">
                 Recent submissions
               </span>
               {attempts.length > 0 && (
                 <button
                   type="button"
                   onClick={handleMarkAllRead}
-                  className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[var(--accent-text)] hover:underline cursor-pointer"
+                  className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[var(--accent-text)] hover:underline cursor-pointer"
                 >
-                  <CheckCheck className="w-3.5 h-3.5" /> Mark read
+                  <CheckCheck className="w-4 h-4" /> Mark read
                 </button>
               )}
             </div>
 
             <div className="max-h-72 overflow-y-auto">
               {attempts.length === 0 ? (
-                <div className="px-4 py-7 text-center text-[12.5px] text-[var(--ink-3)]">
+                <div className="px-4 py-7 text-center text-[13.5px] text-[var(--ink-3)]">
                   No student submissions yet.
                 </div>
               ) : (
@@ -101,7 +101,7 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
                         setReadIds((prev) => markNotificationsRead(teacherId, prev, [a.id]));
                         navigate(`/results?examId=${encodeURIComponent(a.exam_id)}`);
                       }}
-                      className={`relative w-full text-left px-3.5 py-2.5 apple-row flex items-start gap-2.5 cursor-pointer ${
+                      className={`relative w-full text-left px-4 py-3 apple-row flex items-start gap-2.5 cursor-pointer ${
                         unread ? 'bg-[var(--accent-tint)]' : ''
                       }`}
                     >
@@ -111,7 +111,7 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
                           className="absolute top-0 left-3.5 right-3.5 h-px bg-[var(--border-subtle)]"
                         />
                       )}
-                      <div className="mt-0.5 w-7 h-7 rounded-[7px] bg-[var(--surface-subtle)] border border-[var(--border)] text-[var(--ink-2)] flex items-center justify-center shrink-0">
+                      <div className="mt-0.5 w-8 h-8 rounded-[7px] bg-[var(--surface-subtle)] border border-[var(--border)] text-[var(--ink-2)] flex items-center justify-center shrink-0">
                         {a.student_type === 'telegram' ? (
                           <Send className="w-3 h-3" />
                         ) : (
@@ -120,17 +120,17 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
                       </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-[12.5px] font-semibold text-[var(--ink)] truncate">
+                          <span className="text-[13.5px] font-semibold text-[var(--ink)] truncate">
                             {a.student_name}
                           </span>
-                          <span className="text-[11.5px] font-mono font-semibold text-[var(--emerald)] shrink-0 tabular-nums">
+                          <span className="text-[12.5px] font-mono font-semibold text-[var(--emerald)] shrink-0 tabular-nums">
                             {a.score}/{a.max_score}
                           </span>
                         </div>
-                        <p className="text-[11.5px] text-[var(--ink-2)] truncate">
+                        <p className="text-[12.5px] text-[var(--ink-2)] truncate">
                           {a.exam_title}
                         </p>
-                        <p className="text-[12px] text-[var(--ink-3)] mt-0.5">
+                        <p className="text-[13px] text-[var(--ink-3)] mt-0.5">
                           {formatRelativeTime(a.submitted_at || a.started_at)}
                         </p>
                       </div>

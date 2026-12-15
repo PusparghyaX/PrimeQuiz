@@ -94,8 +94,8 @@ export function DashboardLayout({
   return (
     <div className="min-h-dvh bg-[var(--canvas)] text-[var(--ink)] flex flex-col">
       {/* Spacious Top Studio Header (64px–68px) */}
-      <header className="sticky top-0 z-40 py-2 sm:py-0 sm:h-[68px] studio-topbar">
-        <div className="h-full max-w-[1200px] mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+      <header className="sticky top-0 z-40 py-2.5 sm:py-0 sm:h-[68px] studio-topbar">
+        <div className="h-full max-w-[1200px] mx-auto px-3.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Brand Lockup + Batch Switcher */}
           <div className="flex items-center gap-1.5 sm:gap-4 min-w-0 flex-1">
             <Link
@@ -105,13 +105,13 @@ export function DashboardLayout({
               <img
                 src="/icon.svg"
                 alt=""
-                className="w-7 h-7 sm:w-9 sm:h-9 rounded-[8px] sm:rounded-[9px] shrink-0 ring-1 ring-black/8 dark:ring-white/12 transition-transform duration-200 group-hover:scale-105"
+                className="w-8 h-8 sm:w-10 sm:h-10 rounded-[8px] sm:rounded-[9px] shrink-0 ring-1 ring-black/8 dark:ring-white/12 transition-transform duration-200 group-hover:scale-105"
               />
               <div className="block min-w-0 leading-tight">
-                <span className="block font-[family-name:var(--font-display)] text-[15px] sm:text-[18.5px] font-bold tracking-[-0.03em] text-[var(--ink)] whitespace-nowrap">
+                <span className="block font-[family-name:var(--font-display)] text-[16px] sm:text-[20px] font-bold tracking-[-0.03em] text-[var(--ink)] whitespace-nowrap">
                   PrimeQuiz
                 </span>
-                <span className="hidden sm:block text-[11px] font-medium text-[var(--ink-3)] truncate max-w-[160px]">
+                <span className="hidden sm:block text-[12px] font-medium text-[var(--ink-3)] truncate max-w-[160px]">
                   {teacher.institute_name || 'Teacher Portal'}
                 </span>
               </div>
@@ -124,11 +124,11 @@ export function DashboardLayout({
                   onClick={() => setBatchOpen((o) => !o)}
                   aria-haspopup="listbox"
                   aria-expanded={batchOpen}
-                  className="inline-flex items-center gap-1 sm:gap-1.5 h-9 px-2 sm:px-3 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] text-[12px] sm:text-[12.5px] font-medium text-[var(--ink)] w-auto max-w-[140px] sm:max-w-[210px] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 sm:gap-1.5 h-10 px-2 sm:px-3.5 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] text-[13px] sm:text-[13.5px] font-medium text-[var(--ink)] w-auto max-w-[152px] sm:max-w-[220px] transition-colors cursor-pointer"
                 >
-                  <Layers className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
+                  <Layers className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                   <span className="truncate min-w-0">{activeBatch ? activeBatch.name : 'All batches'}</span>
-                  <ChevronsUpDown className="w-3.5 h-3.5 shrink-0 text-[var(--ink-3)] ml-0.5" />
+                  <ChevronsUpDown className="w-4 h-4 shrink-0 text-[var(--ink-3)] ml-0.5" />
                 </button>
                 {batchOpen && (
                   <div
@@ -143,7 +143,7 @@ export function DashboardLayout({
                         onSelectBatch('');
                         setBatchOpen(false);
                       }}
-                      className={`w-full flex items-center justify-between gap-2 px-2.5 h-8 rounded-[7px] text-[12.5px] transition-colors cursor-pointer ${
+                      className={`w-full flex items-center justify-between gap-2 px-3 h-9 rounded-[7px] text-[13.5px] transition-colors cursor-pointer ${
                         activeBatchId === ''
                           ? 'bg-[var(--accent-tint)] text-[var(--accent-text)] font-semibold'
                           : 'text-[var(--ink)] hover:bg-[var(--surface-hover)]'
@@ -152,11 +152,11 @@ export function DashboardLayout({
                       <span className="truncate">All batches</span>
                       <span className="flex items-center gap-1.5 shrink-0">
                         {totalExamsCount > 0 && (
-                          <span className="text-[11px] font-mono opacity-65 tabular-nums">
+                          <span className="text-[12px] font-mono opacity-65 tabular-nums">
                             {totalExamsCount}
                           </span>
                         )}
-                        {activeBatchId === '' && <Check className="w-3.5 h-3.5" />}
+                        {activeBatchId === '' && <Check className="w-4 h-4" />}
                       </span>
                     </button>
                     {batches.map((b) => {
@@ -171,7 +171,7 @@ export function DashboardLayout({
                             onSelectBatch(b.id);
                             setBatchOpen(false);
                           }}
-                          className={`w-full flex items-center justify-between gap-2 px-2.5 h-8 rounded-[7px] text-[12.5px] transition-colors cursor-pointer ${
+                          className={`w-full flex items-center justify-between gap-2 px-3 h-9 rounded-[7px] text-[13.5px] transition-colors cursor-pointer ${
                             selected
                               ? 'bg-[var(--accent-tint)] text-[var(--accent-text)] font-semibold'
                               : 'text-[var(--ink)] hover:bg-[var(--surface-hover)]'
@@ -180,11 +180,11 @@ export function DashboardLayout({
                           <span className="truncate">{b.name}</span>
                           <span className="flex items-center gap-1.5 shrink-0">
                             {typeof b.exam_count === 'number' && (
-                              <span className="text-[11px] font-mono opacity-65 tabular-nums">
+                              <span className="text-[12px] font-mono opacity-65 tabular-nums">
                                 {b.exam_count}
                               </span>
                             )}
-                            {selected && <Check className="w-3.5 h-3.5" />}
+                            {selected && <Check className="w-4 h-4" />}
                           </span>
                         </button>
                       );
@@ -203,7 +203,7 @@ export function DashboardLayout({
             <button
               type="button"
               onClick={() => navigate('/exams?new=1')}
-              className="hidden sm:inline-flex items-center gap-1.5 h-9 px-3.5 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white text-[13px] font-semibold shadow-[0_2px_6px_rgba(37,99,235,0.28)] transition-[background-color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white text-[14px] font-semibold shadow-[0_2px_6px_rgba(37,99,235,0.28)] transition-[background-color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.4]" />
               New exam
@@ -222,7 +222,7 @@ export function DashboardLayout({
       {/* Floating GPU-Accelerated Liquid-Glass Pill Footer Navigation */}
       <nav
         aria-label="Primary navigation"
-        className="fixed bottom-4 left-1/2 z-30 rounded-full p-1.5 liquid-glass-pill w-[min(368px,calc(100%-1.5rem))]"
+        className="fixed bottom-4 left-1/2 z-30 rounded-full p-1.5 liquid-glass-pill w-[min(392px,calc(100%-1.5rem))]"
       >
         <div className="relative grid grid-cols-4 items-center">
           {/* Smooth GPU-composited sliding active capsule */}
@@ -244,7 +244,7 @@ export function DashboardLayout({
                 aria-current={active ? 'page' : undefined}
                 onMouseEnter={() => void item.prefetch()}
                 onTouchStart={() => void item.prefetch()}
-                className={`group relative z-10 flex flex-col items-center justify-center gap-0.5 h-[48px] rounded-full transition-colors duration-200 active:scale-95 ${
+                className={`group relative z-10 flex flex-col items-center justify-center gap-0.5 h-[54px] rounded-full transition-colors duration-200 active:scale-95 ${
                   active
                     ? 'text-[var(--accent-text)]'
                     : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
@@ -252,7 +252,7 @@ export function DashboardLayout({
               >
                 <Icon active={active} className="w-[19px] h-[19px]" />
                 <span
-                  className={`text-[12px] leading-none tracking-[-0.01em] transition-all duration-200 ${
+                  className={`text-[13px] leading-none tracking-[-0.01em] transition-all duration-200 ${
                     active ? 'font-semibold' : 'font-medium opacity-80 group-hover:opacity-100'
                   }`}
                 >

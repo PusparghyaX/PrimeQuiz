@@ -174,8 +174,8 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
       {/* Top Bar */}
       <header className="w-full max-w-[1120px] mx-auto flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
-          <img src="/icon.svg" alt="PrimeQuiz" className="w-8 h-8 rounded-[8px]" draggable={false} />
-          <span className="font-[family-name:var(--font-display)] text-[17px] font-bold tracking-[-0.03em] text-[var(--ink)]">
+          <img src="/icon.svg" alt="PrimeQuiz" className="w-9 h-9 rounded-[8px]" draggable={false} />
+          <span className="font-[family-name:var(--font-display)] text-[18px] font-bold tracking-[-0.03em] text-[var(--ink)]">
             PrimeQuiz
           </span>
         </div>
@@ -186,10 +186,10 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
       <main className="w-full max-w-[400px] mx-auto my-auto py-8 animate-rise-in">
         <div className="studio-panel p-6 sm:p-7 space-y-5">
           <div className="text-center">
-            <h1 className="font-[family-name:var(--font-display)] text-[22px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
+            <h1 className="font-[family-name:var(--font-display)] text-[24px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
               {tab === 'login' ? 'Teacher Sign In' : 'Create Account'}
             </h1>
-            <p className="text-[13px] text-[var(--ink-2)] mt-1.5">
+            <p className="text-[14px] text-[var(--ink-2)] mt-1.5">
               Manage batches, scan papers, and review live results.
             </p>
           </div>
@@ -225,7 +225,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                   setErrorMsg('');
                   setNeedsVerification(false);
                 }}
-                className={`relative z-10 h-8 rounded-[6.5px] text-[12.5px] font-medium transition-colors duration-150 cursor-pointer ${
+                className={`relative z-10 h-9 rounded-[6.5px] text-[13.5px] font-medium transition-colors duration-150 cursor-pointer ${
                   tab === id ? 'text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -236,7 +236,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
 
           <form ref={formRef} onSubmit={handleSubmit} className="space-y-3.5">
             {errorMsg && (
-              <div className="rounded-[10px] bg-[var(--crimson-tint)] border border-[var(--crimson)]/25 px-3.5 py-2.5 text-[12.5px] font-medium text-[var(--crimson)] space-y-2">
+              <div className="rounded-[10px] bg-[var(--crimson-tint)] border border-[var(--crimson)]/25 px-4 py-3 text-[13.5px] font-medium text-[var(--crimson)] space-y-2">
                 <p className="leading-relaxed">{errorMsg}</p>
                 {needsVerification && (
                   <div className="flex flex-wrap gap-2">
@@ -244,7 +244,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                       type="button"
                       disabled={sendingVerification}
                       onClick={() => void handleSendVerification()}
-                      className="rounded-[7px] bg-[var(--accent-fill)] text-white font-medium text-[12px] px-3 py-1.5 disabled:opacity-50 cursor-pointer"
+                      className="rounded-[7px] bg-[var(--accent-fill)] text-white font-medium text-[13px] px-3.5 py-2 disabled:opacity-50 cursor-pointer"
                     >
                       {sendingVerification
                         ? 'Sending…'
@@ -256,14 +256,14 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                       type="button"
                       disabled={busy}
                       onClick={() => void handleRetrySync()}
-                      className="rounded-[7px] bg-[var(--accent-tint)] text-[var(--accent-text)] font-medium text-[12px] px-3 py-1.5 disabled:opacity-50 cursor-pointer"
+                      className="rounded-[7px] bg-[var(--accent-tint)] text-[var(--accent-text)] font-medium text-[13px] px-3.5 py-2 disabled:opacity-50 cursor-pointer"
                     >
                       I&apos;ve verified — continue
                     </button>
                   </div>
                 )}
                 {verificationSent && needsVerification && (
-                  <p className="text-[11.5px] text-[var(--ink-2)]">
+                  <p className="text-[12.5px] text-[var(--ink-2)]">
                     Check your inbox (and spam folder) for the verification link.
                   </p>
                 )}
@@ -272,7 +272,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                     type="button"
                     disabled={busy}
                     onClick={() => void handleRetrySync()}
-                    className="rounded-[7px] bg-[var(--accent-fill)] text-white font-medium text-[12px] px-3 py-1.5 disabled:opacity-50 cursor-pointer"
+                    className="rounded-[7px] bg-[var(--accent-fill)] text-white font-medium text-[13px] px-3.5 py-2 disabled:opacity-50 cursor-pointer"
                   >
                     Try again
                   </button>
@@ -285,12 +285,12 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                 <div>
                   <label
                     htmlFor="login-name"
-                    className="block text-[12px] font-medium text-[var(--ink-2)] mb-1"
+                    className="block text-[13px] font-medium text-[var(--ink-2)] mb-1"
                   >
                     Full name
                   </label>
                   <div className={inpIconWrap}>
-                    <User className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" />
+                    <User className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                     <input
                       id="login-name"
                       type="text"
@@ -307,12 +307,12 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                 <div>
                   <label
                     htmlFor="login-institute"
-                    className="block text-[12px] font-medium text-[var(--ink-2)] mb-1"
+                    className="block text-[13px] font-medium text-[var(--ink-2)] mb-1"
                   >
                     Institute <span className="text-[var(--ink-3)] font-normal">(optional)</span>
                   </label>
                   <div className={inpIconWrap}>
-                    <Building2 className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" />
+                    <Building2 className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                     <input
                       id="login-institute"
                       type="text"
@@ -329,12 +329,12 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
             <div>
               <label
                 htmlFor="login-email"
-                className="block text-[12px] font-medium text-[var(--ink-2)] mb-1"
+                className="block text-[13px] font-medium text-[var(--ink-2)] mb-1"
               >
                 Email
               </label>
               <div className={inpIconWrap}>
-                <Mail className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" />
+                <Mail className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                 <input
                   id="login-email"
                   type="email"
@@ -352,21 +352,21 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
               <div className="flex items-center justify-between mb-1">
                 <label
                   htmlFor="login-password"
-                  className="text-[12px] font-medium text-[var(--ink-2)]"
+                  className="text-[13px] font-medium text-[var(--ink-2)]"
                 >
                   Password
                 </label>
                 {tab === 'login' && (
                   <Link
                     to="/auth-recovery"
-                    className="text-[12px] font-medium text-[var(--accent-text)] hover:underline"
+                    className="text-[13px] font-medium text-[var(--accent-text)] hover:underline"
                   >
                     Forgot password?
                   </Link>
                 )}
               </div>
               <div className={inpIconWrap}>
-                <Lock className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" />
+                <Lock className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                 <input
                   id="login-password"
                   type={showPw ? 'text' : 'password'}
@@ -383,7 +383,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                   className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
                   aria-label={showPw ? 'Hide password' : 'Show password'}
                 >
-                  {showPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
             </div>
@@ -392,12 +392,12 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
               <div>
                 <label
                   htmlFor="login-confirm-password"
-                  className="block text-[12px] font-medium text-[var(--ink-2)] mb-1"
+                  className="block text-[13px] font-medium text-[var(--ink-2)] mb-1"
                 >
                   Confirm password
                 </label>
                 <div className={inpIconWrap}>
-                  <Lock className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" />
+                  <Lock className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                   <input
                     id="login-confirm-password"
                     type={showPw ? 'text' : 'password'}
@@ -414,7 +414,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                     className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
                     aria-label={showPw ? 'Hide password' : 'Show password'}
                   >
-                    {showPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                    {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
@@ -431,17 +431,17 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
               loadingLabel={tab === 'login' ? 'Signing in…' : 'Creating account…'}
               successLabel={tab === 'login' ? 'Signed in' : 'Account created'}
               errorLabel={tab === 'login' ? 'Sign in' : 'Create account'}
-              className="w-full mt-1 h-[38px] inline-flex items-center justify-center gap-2 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white font-semibold text-[13.5px] shadow-[0_2px_6px_rgba(37,99,235,0.25)] transition-[background-color,transform] duration-150 active:scale-[0.985] cursor-pointer"
+              className="w-full mt-1 h-[38px] inline-flex items-center justify-center gap-2 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white font-semibold text-[14.5px] shadow-[0_2px_6px_rgba(37,99,235,0.25)] transition-[background-color,transform] duration-150 active:scale-[0.985] cursor-pointer"
             >
               <span>{tab === 'login' ? 'Sign in' : 'Create account'}</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowRight className="w-4 h-4" />
             </AsyncButton>
           </form>
         </div>
       </main>
 
       {/* Footer Links */}
-      <footer className="flex items-center justify-center gap-2.5 text-[12px] text-[var(--ink-3)]">
+      <footer className="flex items-center justify-center gap-2.5 text-[13px] text-[var(--ink-3)]">
         <Link to="/privacy" className="hover:text-[var(--ink)] transition-colors">
           Privacy
         </Link>

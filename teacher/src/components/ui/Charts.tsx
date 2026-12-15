@@ -173,14 +173,14 @@ export function PerformancePieChart({
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-2">
           <span
             className={`font-mono font-bold tracking-[-0.03em] text-[var(--ink)] tabular-nums leading-none ${
-              size <= 92 ? 'text-[15px]' : 'text-[20px]'
+              size <= 92 ? 'text-[16px]' : 'text-[22px]'
             }`}
           >
             {hovered ? `${hovered.pct}%` : `${Math.round(avgPercentage)}%`}
           </span>
           <span
             className={`font-medium text-[var(--ink-3)] mt-1 leading-none ${
-              size <= 92 ? 'text-[10px]' : 'text-[11.5px]'
+              size <= 92 ? 'text-[11px]' : 'text-[12.5px]'
             }`}
           >
             {hovered ? hovered.label : total > 0 ? 'Avg score' : 'No attempts'}
@@ -201,7 +201,7 @@ export function PerformancePieChart({
               onMouseLeave={() => setActiveIdx(null)}
               onFocus={() => setActiveIdx(s.idx)}
               onBlur={() => setActiveIdx(null)}
-              className={`inline-flex items-center gap-1 text-[11.5px] font-mono tabular-nums transition-opacity cursor-pointer ${
+              className={`inline-flex items-center gap-1 text-[12.5px] font-mono tabular-nums transition-opacity cursor-pointer ${
                 activeIdx !== null && !isActive ? 'opacity-40' : 'opacity-100'
               }`}
             >
@@ -281,14 +281,14 @@ export function RadialGauge({
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
         <span
           className={`font-bold tracking-[-0.02em] text-[var(--ink)] font-mono tabular-nums leading-none ${
-            size <= 76 ? 'text-[15px]' : 'text-[18px]'
+            size <= 76 ? 'text-[16px]' : 'text-[19px]'
           }`}
         >
           {Math.round(clamped)}%
         </span>
         <span
           className={`font-medium text-[var(--ink-3)] mt-1 leading-none ${
-            size <= 76 ? 'text-[10px]' : 'text-[11.5px]'
+            size <= 76 ? 'text-[11px]' : 'text-[12.5px]'
           }`}
         >
           {label}
@@ -324,9 +324,9 @@ export function ScoreDistributionChart({
 
   return (
     <div className={compact ? 'space-y-1.5' : 'space-y-2.5'}>
-      <div className="flex items-center justify-between gap-2 text-[12px]">
+      <div className="flex items-center justify-between gap-2 text-[13px]">
         <span className="font-medium text-[var(--ink-2)]">{title}</span>
-        <span className="font-mono text-[11.5px] text-[var(--ink-3)] tabular-nums">
+        <span className="font-mono text-[12.5px] text-[var(--ink-3)] tabular-nums">
           {activeBucket
             ? `${activeBucket.label}: ${activeBucket.count} (${Math.round(
                 (activeBucket.count / Math.max(1, total)) * 100
@@ -355,7 +355,7 @@ export function ScoreDistributionChart({
               className="group flex flex-col items-center gap-1 h-full justify-end outline-none cursor-pointer"
             >
               <span
-                className={`text-[11.5px] font-mono tabular-nums transition-transform duration-200 ${
+                className={`text-[12.5px] font-mono tabular-nums transition-transform duration-200 ${
                   isHovered
                     ? 'text-[var(--ink)] font-semibold -translate-y-0.5'
                     : 'text-[var(--ink-3)]'
@@ -381,7 +381,7 @@ export function ScoreDistributionChart({
               </div>
               <span
                 className={`font-mono text-[var(--ink-3)] tabular-nums whitespace-nowrap ${
-                  compact ? 'text-[10px] sm:text-[11px]' : 'text-[11.5px]'
+                  compact ? 'text-[11px] sm:text-[12px]' : 'text-[12.5px]'
                 }`}
               >
                 {bucket.label}
@@ -408,7 +408,7 @@ export function ChannelSplitBar({
 
   return (
     <div className="space-y-1.5">
-      <div className="flex items-center justify-between text-[11.5px] tabular-nums">
+      <div className="flex items-center justify-between text-[12.5px] tabular-nums">
         <span className="text-[var(--ink-2)] font-medium">
           Telegram <span className="font-mono text-[var(--ink)] ml-1">{telegram}</span>
           <span className="text-[var(--ink-3)] ml-1">({tgPct}%)</span>

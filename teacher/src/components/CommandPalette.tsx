@@ -64,7 +64,7 @@ export function CommandPalette({
         group: 'Actions',
         label: 'Create new exam',
         meta: 'Exam Studio',
-        icon: <Plus className="w-3.5 h-3.5 text-[var(--accent-text)]" />,
+        icon: <Plus className="w-4 h-4 text-[var(--accent-text)]" />,
         run: () => navigate('/exams?new=1'),
       },
       {
@@ -74,9 +74,9 @@ export function CommandPalette({
         meta: 'Appearance',
         icon:
           resolved === 'dark' ? (
-            <Sun className="w-3.5 h-3.5 text-[var(--amber)]" />
+            <Sun className="w-4 h-4 text-[var(--amber)]" />
           ) : (
-            <Moon className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+            <Moon className="w-4 h-4 text-[var(--accent-text)]" />
           ),
         run: () => setMode(resolved === 'dark' ? 'light' : 'dark'),
       },
@@ -85,7 +85,7 @@ export function CommandPalette({
         group: 'Navigation',
         label: 'Overview',
         meta: 'Workspace home',
-        icon: <Home className="w-3.5 h-3.5" />,
+        icon: <Home className="w-4 h-4" />,
         run: () => navigate('/'),
       },
       {
@@ -93,7 +93,7 @@ export function CommandPalette({
         group: 'Navigation',
         label: 'Exams',
         meta: `${exams.length} total`,
-        icon: <FileText className="w-3.5 h-3.5" />,
+        icon: <FileText className="w-4 h-4" />,
         run: () => navigate('/exams'),
       },
       {
@@ -101,7 +101,7 @@ export function CommandPalette({
         group: 'Navigation',
         label: 'Results & Analytics',
         meta: 'Leaderboards',
-        icon: <BarChart3 className="w-3.5 h-3.5" />,
+        icon: <BarChart3 className="w-4 h-4" />,
         run: () => navigate('/results'),
       },
       {
@@ -109,7 +109,7 @@ export function CommandPalette({
         group: 'Navigation',
         label: 'Settings',
         meta: 'Profile & security',
-        icon: <Settings className="w-3.5 h-3.5" />,
+        icon: <Settings className="w-4 h-4" />,
         run: () => navigate('/settings'),
       },
     ];
@@ -120,7 +120,7 @@ export function CommandPalette({
         group: 'Batches',
         label: 'Show all batches',
         meta: 'Clear filter',
-        icon: <Layers className="w-3.5 h-3.5" />,
+        icon: <Layers className="w-4 h-4" />,
         run: () => onSelectBatch(''),
       });
     }
@@ -131,7 +131,7 @@ export function CommandPalette({
         group: 'Batches',
         label: b.name,
         meta: b.id === activeBatchId ? 'Active filter' : `${b.exam_count ?? 0} exams`,
-        icon: <Layers className="w-3.5 h-3.5" />,
+        icon: <Layers className="w-4 h-4" />,
         run: () => onSelectBatch(b.id),
       });
     }
@@ -142,7 +142,7 @@ export function CommandPalette({
         group: 'Exams',
         label: ex.title,
         meta: `#${ex.public_code} · ${ex.question_count ?? 0} Qs`,
-        icon: <FileText className="w-3.5 h-3.5" />,
+        icon: <FileText className="w-4 h-4" />,
         run: () => navigate(`/results?examId=${encodeURIComponent(ex.id)}`),
       });
     }
@@ -200,7 +200,7 @@ export function CommandPalette({
         onClick={onClose}
       />
       <div className="animate-sheet-in relative w-full max-w-[520px] rounded-[12px] bg-[var(--surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] overflow-hidden">
-        <div className="flex items-center gap-2.5 px-3.5 h-[46px] border-b border-[var(--border)]">
+        <div className="flex items-center gap-2.5 px-4 h-[46px] border-b border-[var(--border)]">
           <Search className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
           <input
             ref={inputRef}
@@ -208,16 +208,16 @@ export function CommandPalette({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Jump to exam, batch, or action…"
-            className="w-full bg-transparent text-[13.5px] text-[var(--ink)] placeholder:text-[var(--ink-4)] outline-none"
+            className="w-full bg-transparent text-[14.5px] text-[var(--ink)] placeholder:text-[var(--ink-4)] outline-none"
           />
-          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[11.5px] font-mono text-[var(--ink-3)] bg-[var(--surface-subtle)] border border-[var(--border)] rounded">
+          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[12.5px] font-mono text-[var(--ink-3)] bg-[var(--surface-subtle)] border border-[var(--border)] rounded">
             Esc
           </kbd>
           <button
             type="button"
             onClick={onClose}
             aria-label="Close search"
-            className="sm:hidden w-9 h-9 -mr-1.5 rounded-[7px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] cursor-pointer shrink-0"
+            className="sm:hidden w-10 h-10 -mr-1.5 rounded-[7px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -225,7 +225,7 @@ export function CommandPalette({
 
         <div className="max-h-[340px] overflow-y-auto p-1.5">
           {items.length === 0 ? (
-            <div className="py-8 text-center text-[13px] text-[var(--ink-3)]">
+            <div className="py-8 text-center text-[14px] text-[var(--ink-3)]">
               No matching commands or records.
             </div>
           ) : (
@@ -233,7 +233,7 @@ export function CommandPalette({
               const groupItems = items.filter((i) => i.group === group);
               return (
                 <div key={group} className="mb-1.5 last:mb-0">
-                  <div className="px-2.5 py-1 text-[11px] font-semibold text-[var(--ink-3)]">
+                  <div className="px-3 py-1 text-[12px] font-semibold text-[var(--ink-3)]">
                     {group}
                   </div>
                   {groupItems.map((item) => {
@@ -245,7 +245,7 @@ export function CommandPalette({
                         type="button"
                         onMouseEnter={() => setActiveIdx(globalIndex)}
                         onClick={() => execute(item)}
-                        className={`w-full flex items-center justify-between gap-3 px-2.5 h-[36px] rounded-[8px] text-left transition-colors cursor-pointer ${
+                        className={`w-full flex items-center justify-between gap-3 px-3 h-[42px] rounded-[8px] text-left transition-colors cursor-pointer ${
                           selected
                             ? 'bg-[var(--accent-tint)] text-[var(--ink)]'
                             : 'text-[var(--ink-2)] hover:bg-[var(--surface-hover)]'
@@ -253,17 +253,17 @@ export function CommandPalette({
                       >
                         <span className="flex items-center gap-2.5 min-w-0">
                           <span className="text-[var(--ink-3)] shrink-0">{item.icon}</span>
-                          <span className="text-[13px] font-medium truncate text-[var(--ink)]">
+                          <span className="text-[14px] font-medium truncate text-[var(--ink)]">
                             {item.label}
                           </span>
                         </span>
                         <span className="flex items-center gap-2 shrink-0">
                           {item.meta && (
-                            <span className="text-[11.5px] text-[var(--ink-3)] font-mono tabular-nums">
+                            <span className="text-[12.5px] text-[var(--ink-3)] font-mono tabular-nums">
                               {item.meta}
                             </span>
                           )}
-                          {selected && <ArrowRight className="w-3.5 h-3.5 text-[var(--accent-text)]" />}
+                          {selected && <ArrowRight className="w-4 h-4 text-[var(--accent-text)]" />}
                         </span>
                       </button>
                     );

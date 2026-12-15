@@ -190,7 +190,7 @@ html.dark {
     min-height: 100dvh;
     background-color: var(--canvas);
     color: var(--ink);
-    font-size: 15px;
+    font-size: 16px;
     line-height: 1.5;
     letter-spacing: 0;
     word-spacing: 0.02em;

@@ -8,43 +8,43 @@ export const cardInteractive = 'studio-panel-interactive';
 
 /** Compact Studio Button Base — crisp 8px radius, horizontal ~2x vertical padding */
 export const btn =
-  'inline-flex items-center justify-center gap-1.5 rounded-[8px] font-medium text-[13px] leading-none transition-[background-color,border-color,color,transform,box-shadow] duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 select-none active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--surface)]';
+  'inline-flex items-center justify-center gap-1.5 rounded-[8px] font-medium text-[14px] leading-none transition-[background-color,border-color,color,transform,box-shadow] duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 select-none active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--surface)]';
 
 /** Primary CTA — Logo Teal (student-portal theme) */
 export const btnP =
   btn +
-  ' bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)] px-3.5 py-2 h-[34px] shadow-[0_1px_2px_rgba(15,118,110,0.22)]';
+  ' bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)] px-4 py-2.5 h-[40px] shadow-[0_1px_2px_rgba(15,118,110,0.22)]';
 
 /** Subtle Tinted Action */
 export const btnTinted =
   btn +
-  ' bg-[var(--accent-tint)] text-[var(--accent-text)] hover:bg-[var(--accent)]/15 px-3 py-1.5 h-[32px]';
+  ' bg-[var(--accent-tint)] text-[var(--accent-text)] hover:bg-[var(--accent)]/15 px-3.5 py-2 h-[38px]';
 
 /** Secondary Hairline Button */
 export const btnS =
   btn +
-  ' bg-[var(--surface)] text-[var(--ink)] border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] px-3 py-1.5 h-[34px]';
+  ' bg-[var(--surface)] text-[var(--ink)] border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] px-3.5 py-2 h-[40px]';
 
 /** Destructive Action */
 export const btnD =
   btn +
-  ' bg-[var(--crimson-tint)] text-[var(--crimson)] border border-[var(--crimson)]/20 hover:bg-[var(--crimson)]/16 px-3 py-1.5 h-[34px]';
+  ' bg-[var(--crimson-tint)] text-[var(--crimson)] border border-[var(--crimson)]/20 hover:bg-[var(--crimson)]/16 px-3.5 py-2 h-[40px]';
 
 /** Compact Studio Input */
 export const inp =
-  'w-full rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1.5 h-[36px] text-[13.5px] text-[var(--ink)] placeholder:text-[var(--ink-4)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/18 outline-none transition-[border-color,box-shadow,background-color] duration-150';
+  'w-full rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2 h-[42px] text-[14.5px] text-[var(--ink)] placeholder:text-[var(--ink-4)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/18 outline-none transition-[border-color,box-shadow,background-color] duration-150';
 
 /** Compact Icon-Prefixed Input Wrapper */
 export const inpIconWrap =
-  'flex items-center gap-2 rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] px-3 h-[36px] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/18 transition-[border-color,box-shadow,background-color] duration-150';
+  'flex items-center gap-2 rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 h-[42px] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/18 transition-[border-color,box-shadow,background-color] duration-150';
 
 /** Bare Input inside Icon Wrapper */
 export const inpBare =
-  'w-full min-w-0 bg-transparent text-[13.5px] text-[var(--ink)] placeholder:text-[var(--ink-4)] outline-none';
+  'w-full min-w-0 bg-transparent text-[14.5px] text-[var(--ink)] placeholder:text-[var(--ink-4)] outline-none';
 
 /** Required Field Label */
 export const labelReq =
-  'block text-[12px] font-medium text-[var(--ink-2)] mb-1.5';
+  'block text-[13px] font-medium text-[var(--ink-2)] mb-1.5';
 
 /** Unboxed Semantic Status Labels (Zero-Pill Discipline — clean text + icon/marker, never candy capsules) */
 export const STATUS_STYLE: Record<EffectiveExamStatus, { cls: string; dot: string; label: string }> = {

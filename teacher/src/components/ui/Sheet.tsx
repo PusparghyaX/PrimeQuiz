@@ -26,7 +26,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
   const content = (
     <div
       className={`fixed inset-0 z-[120] flex justify-center ${
-        popup ? 'items-center p-4' : 'items-end sm:items-center p-0 sm:p-4'
+        popup ? 'items-center p-5' : 'items-end sm:items-center p-0 sm:p-5'
       }`}
       role="dialog"
       aria-modal="true"
@@ -56,21 +56,21 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
         {!popup && (
           <div
             aria-hidden="true"
-            className={`sm:hidden w-9 h-1 rounded-full bg-[var(--border-strong)] mx-auto shrink-0 ${compact ? 'mt-1.5' : 'mt-2'}`}
+            className={`sm:hidden w-10 h-1 rounded-full bg-[var(--border-strong)] mx-auto shrink-0 ${compact ? 'mt-1.5' : 'mt-2'}`}
           />
         )}
-        <div className={`flex items-center border-b border-[var(--border)] shrink-0 ${compact ? 'gap-2 px-3.5 py-2' : 'gap-2.5 px-4 py-3'}`}>
+        <div className={`flex items-center border-b border-[var(--border)] shrink-0 ${compact ? 'gap-2 px-4 py-2.5' : 'gap-2.5 px-4 py-3.5'}`}>
           {icon ? (
-            <div className={`${compact ? 'w-7 h-7 rounded-[7px]' : 'w-8 h-8 rounded-[8px]'} bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0`}>
+            <div className={`${compact ? 'w-8 h-8 rounded-[7px]' : 'w-9 h-9 rounded-[8px]'} bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0`}>
               {icon}
             </div>
           ) : null}
           <div className="min-w-0 flex-1">
-            <h2 className={`${compact ? 'text-[14px]' : 'text-[15px]'} font-semibold tracking-[-0.02em] text-[var(--ink)] leading-tight truncate`}>
+            <h2 className={`${compact ? 'text-[15px]' : 'text-[16px]'} font-semibold tracking-[-0.02em] text-[var(--ink)] leading-tight truncate`}>
               {title}
             </h2>
             {subtitle ? (
-              <p className={`${compact ? 'text-[11px]' : 'text-[12px] mt-0.5'} text-[var(--ink-3)] leading-snug truncate`}>
+              <p className={`${compact ? 'text-[12px]' : 'text-[13px] mt-0.5'} text-[var(--ink-3)] leading-snug truncate`}>
                 {subtitle}
               </p>
             ) : null}
@@ -82,19 +82,19 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
               e.stopPropagation();
               onClose();
             }}
-            className={`${compact ? 'w-8 h-8 sm:w-7 sm:h-7' : 'w-9 h-9 sm:w-7 sm:h-7'} rounded-[7px] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] shrink-0 cursor-pointer transition-colors`}
+            className={`${compact ? 'w-9 h-9 sm:w-8 sm:h-8' : 'w-10 h-10 sm:w-8 sm:h-8'} rounded-[7px] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] shrink-0 cursor-pointer transition-colors`}
             aria-label="Close"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className={`${compact ? 'p-3 sm:p-4' : 'p-4 sm:p-5'} overflow-y-auto flex-1 overscroll-contain min-h-0`}>
+        <div className={`${compact ? 'p-3.5 sm:p-5' : 'p-5 sm:p-5'} overflow-y-auto flex-1 overscroll-contain min-h-0`}>
           {children}
         </div>
 
         {footer ? (
-          <div className={`shrink-0 border-t border-[var(--border)] bg-[var(--surface)] ${compact ? 'px-3.5 py-2' : 'px-4 py-3'}`}>
+          <div className={`shrink-0 border-t border-[var(--border)] bg-[var(--surface)] ${compact ? 'px-4 py-2.5' : 'px-4 py-3.5'}`}>
             {footer}
           </div>
         ) : null}

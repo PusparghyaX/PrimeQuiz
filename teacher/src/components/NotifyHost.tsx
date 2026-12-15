@@ -56,15 +56,15 @@ export const NotifyHost: React.FC = () => {
                 onMouseLeave={() => resumeToast(item.id)}
                 onFocus={() => pauseToast(item.id)}
                 onBlur={() => resumeToast(item.id)}
-                className="animate-notif-in flex items-start gap-2.5 studio-popover rounded-[12px] px-3.5 py-3"
+                className="animate-notif-in flex items-start gap-2.5 studio-popover rounded-[12px] px-4 py-3.5"
               >
                 <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${iconColor}`} />
                 <div className="min-w-0 flex-1">
-                  <p className="text-[13px] font-semibold text-[var(--ink)] leading-snug">
+                  <p className="text-[14px] font-semibold text-[var(--ink)] leading-snug">
                     {item.title}
                   </p>
                   {item.detail && (
-                    <p className="text-[12px] text-[var(--ink-2)] mt-0.5 leading-relaxed">
+                    <p className="text-[13px] text-[var(--ink-2)] mt-0.5 leading-relaxed">
                       {item.detail}
                     </p>
                   )}
@@ -75,7 +75,7 @@ export const NotifyHost: React.FC = () => {
                   className="text-[var(--ink-3)] hover:text-[var(--ink)] p-0.5 rounded-md transition-colors cursor-pointer"
                   aria-label="Dismiss notification"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               </div>
             );
@@ -85,7 +85,7 @@ export const NotifyHost: React.FC = () => {
 
       {confirmReq && (
         <div
-          className="fixed inset-0 z-[220] flex items-center justify-center p-4"
+          className="fixed inset-0 z-[220] flex items-center justify-center p-5"
           role="alertdialog"
           aria-modal="true"
         >
@@ -99,7 +99,7 @@ export const NotifyHost: React.FC = () => {
           >
             <div className="flex items-start gap-3">
               <div
-                className={`w-9 h-9 rounded-[10px] flex items-center justify-center shrink-0 ${
+                className={`w-10 h-10 rounded-[10px] flex items-center justify-center shrink-0 ${
                   confirmReq.danger
                     ? 'bg-[var(--crimson-tint)] text-[var(--crimson)]'
                     : 'bg-[var(--accent-tint)] text-[var(--accent-text)]'
@@ -108,10 +108,10 @@ export const NotifyHost: React.FC = () => {
                 <AlertTriangle className="w-4.5 h-4.5" />
               </div>
               <div className="min-w-0 space-y-1">
-                <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-[var(--ink)]">
+                <h3 className="text-[16px] font-semibold tracking-[-0.015em] text-[var(--ink)]">
                   {confirmReq.title}
                 </h3>
-                <p className="text-[13px] text-[var(--ink-2)] leading-relaxed">
+                <p className="text-[14px] text-[var(--ink-2)] leading-relaxed">
                   {confirmReq.message}
                 </p>
               </div>
@@ -120,14 +120,14 @@ export const NotifyHost: React.FC = () => {
               <button
                 type="button"
                 onClick={() => resolveConfirm(false)}
-                className="h-9 px-3.5 rounded-[9px] bg-[var(--surface-subtle)] hover:bg-[var(--surface-active)] border border-[var(--border)] text-[13px] font-semibold text-[var(--ink)] transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
+                className="h-10 px-4 rounded-[9px] bg-[var(--surface-subtle)] hover:bg-[var(--surface-active)] border border-[var(--border)] text-[14px] font-semibold text-[var(--ink)] transition-[background-color,transform] duration-150 active:scale-[0.97] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
               >
                 {confirmReq.cancelText || 'Cancel'}
               </button>
               <button
                 type="button"
                 onClick={() => resolveConfirm(true)}
-                className={`h-9 px-4 rounded-[9px] text-[13px] font-semibold text-white transition-[filter,transform] duration-150 active:scale-[0.97] cursor-pointer focus:outline-none focus-visible:ring-2 ${
+                className={`h-10 px-4 rounded-[9px] text-[14px] font-semibold text-white transition-[filter,transform] duration-150 active:scale-[0.97] cursor-pointer focus:outline-none focus-visible:ring-2 ${
                   confirmReq.danger
                     ? 'bg-[var(--crimson)] hover:brightness-95 focus-visible:ring-[var(--crimson)]'
                     : 'bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] focus-visible:ring-[var(--accent)]'

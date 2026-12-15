@@ -330,23 +330,23 @@ export function ResultsPage({
       <div className="space-y-4 pb-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-[10px] bg-[var(--amber-tint)] text-[var(--amber)] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-[10px] bg-[var(--amber-tint)] text-[var(--amber)] flex items-center justify-center shrink-0">
               <Trophy className="w-4.5 h-4.5" />
             </div>
             <div className="flex items-baseline gap-2">
-              <h1 className="font-display text-[22px] sm:text-[24px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
+              <h1 className="font-display text-[24px] sm:text-[26px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
                 Results
               </h1>
-              <span className="text-[12.5px] font-mono text-[var(--ink-3)] tabular-nums">
+              <span className="text-[13.5px] font-mono text-[var(--ink-3)] tabular-nums">
                 {visibleExams.length}
               </span>
             </div>
           </div>
           {visibleExams.length > 0 && (
             <div className="relative w-full sm:w-[240px]">
-              <Search className="w-3.5 h-3.5 text-[var(--ink-3)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-4 h-4 text-[var(--ink-3)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
-                className="w-full h-[40px] sm:h-[36px] rounded-[8px] bg-[var(--surface)] border border-[var(--border-strong)] pl-8 pr-9 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/18 transition-[border-color,box-shadow] duration-150"
+                className="w-full h-[44px] sm:h-[42px] rounded-[8px] bg-[var(--surface)] border border-[var(--border-strong)] pl-8 pr-9 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/18 transition-[border-color,box-shadow] duration-150"
                 placeholder="Filter exams…"
                 value={examQuery}
                 onChange={(e) => setExamQuery(e.target.value)}
@@ -355,10 +355,10 @@ export function ResultsPage({
                 <button
                   type="button"
                   onClick={() => setExamQuery('')}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-6 sm:h-6 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-6 sm:h-6 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
                   aria-label="Clear filter"
                 >
-                  <X className="w-3.5 h-3.5" />
+                  <X className="w-4 h-4" />
                 </button>
               )}
             </div>
@@ -372,12 +372,12 @@ export function ResultsPage({
             <div className="w-11 h-11 rounded-[12px] bg-[var(--amber-tint)] text-[var(--amber)] flex items-center justify-center">
               <Trophy className="w-5 h-5" />
             </div>
-            <h2 className="font-display text-[17px] font-semibold text-[var(--ink)] tracking-[-0.02em]">
+            <h2 className="font-display text-[18px] font-semibold text-[var(--ink)] tracking-[-0.02em]">
               No exam results yet
             </h2>
           </div>
         ) : filteredExams.length === 0 ? (
-          <div className={`${card} p-8 text-center text-[13px] text-[var(--ink-2)]`}>
+          <div className={`${card} p-8 text-center text-[14px] text-[var(--ink-2)]`}>
             No exams match “{examQuery}”.
           </div>
         ) : (
@@ -385,13 +385,13 @@ export function ResultsPage({
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse">
                 <thead>
-                  <tr className="border-b border-[var(--border)] bg-[var(--surface-2)]/70 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
-                    <th className="py-2.5 pl-4 pr-3 font-semibold">Exam</th>
-                    <th className="py-2.5 px-3 font-semibold hidden sm:table-cell">Batch</th>
-                    <th className="py-2.5 px-3 font-semibold hidden md:table-cell">Channel</th>
-                    <th className="py-2.5 px-3 font-semibold text-right">Submissions</th>
-                    <th className="py-2.5 px-3 font-semibold">Status</th>
-                    <th className="py-2.5 pl-2 pr-4 w-8" />
+                  <tr className="border-b border-[var(--border)] bg-[var(--surface-2)]/70 text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
+                    <th className="py-3 pl-4 pr-3 font-semibold">Exam</th>
+                    <th className="py-3 px-3.5 font-semibold hidden sm:table-cell">Batch</th>
+                    <th className="py-3 px-3.5 font-semibold hidden md:table-cell">Channel</th>
+                    <th className="py-3 px-3.5 font-semibold text-right">Submissions</th>
+                    <th className="py-3 px-3.5 font-semibold">Status</th>
+                    <th className="py-3 pl-2 pr-4 w-9" />
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border)]">
@@ -404,41 +404,41 @@ export function ResultsPage({
                       }}
                       className="group hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
                     >
-                      <td className="py-3 pl-4 pr-3 max-w-[300px]">
-                        <div className="text-[13.5px] font-medium text-[var(--ink)] group-hover:text-[var(--accent-text)] truncate transition-colors">
+                      <td className="py-3.5 pl-4 pr-3 max-w-[300px]">
+                        <div className="text-[14.5px] font-medium text-[var(--ink)] group-hover:text-[var(--accent-text)] truncate transition-colors">
                           {exam.title}
                         </div>
-                        <div className="text-[11.5px] font-mono text-[var(--ink-3)] mt-0.5 tabular-nums">
+                        <div className="text-[12.5px] font-mono text-[var(--ink-3)] mt-0.5 tabular-nums">
                           #{exam.public_code} · {exam.question_count ?? 0} Qs
                         </div>
                       </td>
-                      <td className="py-3 px-3 text-[12.5px] text-[var(--ink-2)] hidden sm:table-cell whitespace-nowrap">
+                      <td className="py-3.5 px-3.5 text-[13.5px] text-[var(--ink-2)] hidden sm:table-cell whitespace-nowrap">
                         {exam.batch_name ? (
                           <span className="inline-flex items-center gap-1.5">
-                            <Layers className="w-3.5 h-3.5 text-[var(--ink-3)]" />
+                            <Layers className="w-4 h-4 text-[var(--ink-3)]" />
                             {exam.batch_name}
                           </span>
                         ) : (
                           <span className="text-[var(--ink-3)]">—</span>
                         )}
                       </td>
-                      <td className="py-3 px-3 text-[12.5px] text-[var(--ink-2)] hidden md:table-cell whitespace-nowrap">
+                      <td className="py-3.5 px-3.5 text-[13.5px] text-[var(--ink-2)] hidden md:table-cell whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5">
                           {exam.delivery_mode === 'telegram' ? (
-                            <Send className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+                            <Send className="w-4 h-4 text-[var(--accent-text)]" />
                           ) : (
-                            <Globe className="w-3.5 h-3.5 text-[var(--emerald)]" />
+                            <Globe className="w-4 h-4 text-[var(--emerald)]" />
                           )}
                           {exam.delivery_mode === 'telegram' ? 'Telegram' : 'Website'}
                         </span>
                       </td>
-                      <td className="py-3 px-3 text-right text-[13px] font-semibold text-[var(--ink)] tabular-nums whitespace-nowrap">
+                      <td className="py-3.5 px-3.5 text-right text-[14px] font-semibold text-[var(--ink)] tabular-nums whitespace-nowrap">
                         {exam.attempt_count ?? 0}
                       </td>
-                      <td className="py-3 px-3 whitespace-nowrap">
+                      <td className="py-3.5 px-3.5 whitespace-nowrap">
                         <Badge s={resolveEffectiveStatus(exam)} />
                       </td>
-                      <td className="py-3 pl-2 pr-4 text-right">
+                      <td className="py-3.5 pl-2 pr-4 text-right">
                         <ChevronRight className="w-4 h-4 text-[var(--ink-3)] group-hover:text-[var(--ink)] inline-block transition-colors" />
                       </td>
                     </tr>
@@ -467,7 +467,7 @@ export function ResultsPage({
   return (
     <div className="space-y-3.5 sm:space-y-4 pb-8">
       {loadError && loadErrorExamId === selectedExamId && !loading ? (
-        <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--crimson)]/25 bg-[var(--crimson)]/10 px-3.5 py-2.5 text-[12.5px] text-[var(--crimson)]">
+        <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--crimson)]/25 bg-[var(--crimson)]/10 px-4 py-3 text-[13.5px] text-[var(--crimson)]">
           <span>Could not load results. {loadError}</span>
           <button
             type="button"
@@ -488,17 +488,17 @@ export function ResultsPage({
               setSelectedExamId('');
               setSearchParams({}, { replace: true });
             }}
-            className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent-text)] hover:underline mb-1 cursor-pointer"
+            className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent-text)] hover:underline mb-1 cursor-pointer"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to results
+            <ArrowLeft className="w-4 h-4" /> Back to results
           </button>
           <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-            <h1 className="font-display text-[20px] sm:text-[23px] font-semibold tracking-[-0.025em] text-[var(--ink)] truncate min-w-0 max-w-full leading-tight">
+            <h1 className="font-display text-[22px] sm:text-[25px] font-semibold tracking-[-0.025em] text-[var(--ink)] truncate min-w-0 max-w-full leading-tight">
               {selectedExam.title}
             </h1>
             <Badge s={resolveEffectiveStatus(selectedExam)} />
           </div>
-          <p className="text-[12.5px] text-[var(--ink-2)] mt-0.5 tabular-nums">
+          <p className="text-[13.5px] text-[var(--ink-2)] mt-0.5 tabular-nums">
             <span className="font-mono">#{selectedExam.public_code}</span> · {filteredResults.length} attempt
             {filteredResults.length === 1 ? '' : 's'}
             {!resultsStale && analytics && analytics.summary.totalSubmissions > 0
@@ -521,7 +521,7 @@ export function ResultsPage({
             onClick={exportCsv}
             className={btnS}
           >
-            <Download className="w-3.5 h-3.5" /> Export CSV
+            <Download className="w-4 h-4" /> Export CSV
           </button>
         </div>
       </div>
@@ -530,41 +530,41 @@ export function ResultsPage({
       {filteredResults.length > 0 && (
         <div className="space-y-3">
           <div className="studio-panel grid grid-cols-2 lg:grid-cols-4 gap-px bg-[var(--border)] overflow-hidden">
-            <div className="bg-[var(--surface)] px-3 sm:px-4 py-2.5 sm:py-3">
-              <div className="text-[11.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
+            <div className="bg-[var(--surface)] px-3.5 sm:px-4 py-3 sm:py-3.5">
+              <div className="text-[12.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
                 Submissions
               </div>
-              <div className="font-display text-[20px] sm:text-[22px] font-semibold text-[var(--ink)] tabular-nums mt-0.5 leading-none">
+              <div className="font-display text-[22px] sm:text-[24px] font-semibold text-[var(--ink)] tabular-nums mt-0.5 leading-none">
                 <AnimatedCounter value={filteredResults.length} />
               </div>
             </div>
-            <div className="bg-[var(--surface)] px-3 sm:px-4 py-2.5 sm:py-3">
-              <div className="text-[11.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
+            <div className="bg-[var(--surface)] px-3.5 sm:px-4 py-3 sm:py-3.5">
+              <div className="text-[12.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
                 Mean Score
               </div>
-              <div className="font-display text-[20px] sm:text-[22px] font-semibold text-[var(--accent-text)] tabular-nums mt-0.5 leading-none">
+              <div className="font-display text-[22px] sm:text-[24px] font-semibold text-[var(--accent-text)] tabular-nums mt-0.5 leading-none">
                 <AnimatedCounter value={visualStats.avgPct} suffix="%" />
               </div>
             </div>
-            <div className="bg-[var(--surface)] px-3 sm:px-4 py-2.5 sm:py-3">
-              <div className="text-[11.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
+            <div className="bg-[var(--surface)] px-3.5 sm:px-4 py-3 sm:py-3.5">
+              <div className="text-[12.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
                 Pass Rate (&ge;40%)
               </div>
-              <div className="font-display text-[20px] sm:text-[22px] font-semibold text-[var(--ink)] tabular-nums mt-0.5 leading-none">
+              <div className="font-display text-[22px] sm:text-[24px] font-semibold text-[var(--ink)] tabular-nums mt-0.5 leading-none">
                 <AnimatedCounter value={visualStats.passRate} suffix="%" />
               </div>
             </div>
-            <div className="bg-[var(--surface)] px-3 sm:px-4 py-2.5 sm:py-3">
-              <div className="text-[11.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
+            <div className="bg-[var(--surface)] px-3.5 sm:px-4 py-3 sm:py-3.5">
+              <div className="text-[12.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
                 Highest Score
               </div>
-              <div className="font-display text-[20px] sm:text-[22px] font-semibold text-[var(--emerald)] tabular-nums mt-0.5 leading-none">
+              <div className="font-display text-[22px] sm:text-[24px] font-semibold text-[var(--emerald)] tabular-nums mt-0.5 leading-none">
                 <AnimatedCounter value={visualStats.highestPct} suffix="%" />
               </div>
             </div>
           </div>
 
-          <div className={`${card} p-3 sm:p-4`}>
+          <div className={`${card} p-3.5 sm:p-5`}>
             <div className="flex items-center gap-3 sm:gap-5">
               <RadialGauge percentage={visualStats.passRate} size={72} strokeWidth={7} label="Pass rate" />
               <div className="flex-1 min-w-0 space-y-2.5">
@@ -601,7 +601,7 @@ export function ResultsPage({
                 key={m.id}
                 type="button"
                 onClick={() => setModeFilter(m.id)}
-                className={`relative z-10 px-1 sm:px-2 h-[28px] rounded-[6px] text-[11.5px] sm:text-[12px] truncate font-medium tabular-nums transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] whitespace-nowrap ${
+                className={`relative z-10 px-1 sm:px-2 h-[32px] rounded-[6px] text-[12.5px] sm:text-[13px] truncate font-medium tabular-nums transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] whitespace-nowrap ${
                   active ? 'text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -627,7 +627,7 @@ export function ResultsPage({
                 key={c.id}
                 type="button"
                 onClick={() => setChannelFilter(c.id)}
-                className={`relative z-10 px-1 sm:px-2 h-[28px] rounded-[6px] text-[11.5px] sm:text-[12px] truncate font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                className={`relative z-10 px-1 sm:px-2 h-[32px] rounded-[6px] text-[12.5px] sm:text-[13px] truncate font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                   active ? 'text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -642,7 +642,7 @@ export function ResultsPage({
       {loading && resultsStale ? (
         <ListRowsSkeleton rows={5} label="Loading submissions" />
       ) : filteredResults.length === 0 ? (
-        <div className={`${card} p-8 text-center text-[13px] text-[var(--ink-2)] space-y-3`}>
+        <div className={`${card} p-8 text-center text-[14px] text-[var(--ink-2)] space-y-3`}>
           <p>
             {modeFilter === 'practice'
               ? 'No practice attempts for this exam yet.'
@@ -671,13 +671,13 @@ export function ResultsPage({
                 <col className="hidden sm:table-column w-24" />
               </colgroup>
               <thead>
-                <tr className="border-b border-[var(--border)] bg-[var(--surface-2)]/70 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
-                  <th className="py-2.5 pl-3 sm:pl-4 pr-1 sm:pr-2 font-semibold">Rank</th>
-                  <th className="py-2.5 px-2 sm:px-3 font-semibold">Student</th>
-                  <th className="py-2.5 px-3 font-semibold hidden md:table-cell">Breakdown</th>
-                  <th className="py-2.5 px-3 font-semibold hidden sm:table-cell text-right">Time</th>
-                  <th className="py-2.5 px-2 sm:px-3 font-semibold text-right">Score</th>
-                  <th className="py-2.5 pl-2 pr-3 sm:pr-4 font-semibold text-right hidden sm:table-cell">Accuracy</th>
+                <tr className="border-b border-[var(--border)] bg-[var(--surface-2)]/70 text-[12px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
+                  <th className="py-3 pl-3 sm:pl-4 pr-1 sm:pr-2 font-semibold">Rank</th>
+                  <th className="py-3 px-2 sm:px-3.5 font-semibold">Student</th>
+                  <th className="py-3 px-3.5 font-semibold hidden md:table-cell">Breakdown</th>
+                  <th className="py-3 px-3.5 font-semibold hidden sm:table-cell text-right">Time</th>
+                  <th className="py-3 px-2 sm:px-3.5 font-semibold text-right">Score</th>
+                  <th className="py-3 pl-2 pr-3 sm:pr-4 font-semibold text-right hidden sm:table-cell">Accuracy</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
@@ -690,7 +690,7 @@ export function ResultsPage({
                       onClick={() => void openAttemptDetail(r)}
                       className="group hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
                     >
-                      <td className="py-2.5 pl-3 sm:pl-4 pr-1 sm:pr-2 font-mono text-[12.5px] font-semibold tabular-nums whitespace-nowrap">
+                      <td className="py-3 pl-3 sm:pl-4 pr-1 sm:pr-2 font-mono text-[13.5px] font-semibold tabular-nums whitespace-nowrap">
                         {isPractice ? (
                           <span className="text-[var(--ink-3)]">—</span>
                         ) : (
@@ -707,50 +707,50 @@ export function ResultsPage({
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-2 sm:px-3 min-w-0">
+                      <td className="py-3 px-2 sm:px-3.5 min-w-0">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[13.5px] font-medium text-[var(--ink)] group-hover:text-[var(--accent-text)] truncate min-w-0 transition-colors">
+                          <span className="text-[14.5px] font-medium text-[var(--ink)] group-hover:text-[var(--accent-text)] truncate min-w-0 transition-colors">
                             {r.student_name}
                           </span>
                           {isPractice && (
-                            <span className="text-[11.5px] font-semibold text-[var(--amber)] bg-[var(--amber-tint)] px-1.5 py-0.5 rounded-[5px] shrink-0">
+                            <span className="text-[12.5px] font-semibold text-[var(--amber)] bg-[var(--amber-tint)] px-1.5 py-0.5 rounded-[5px] shrink-0">
                               Practice
                             </span>
                           )}
                           {Boolean(r.auto_submitted) && (
-                            <span className="text-[11.5px] font-medium text-[var(--ink-2)] bg-[var(--surface-2)] px-1.5 py-0.5 rounded-[5px] shrink-0">
+                            <span className="text-[12.5px] font-medium text-[var(--ink-2)] bg-[var(--surface-2)] px-1.5 py-0.5 rounded-[5px] shrink-0">
                               Auto
                             </span>
                           )}
                         </div>
-                        <div className="text-[11.5px] text-[var(--ink-3)] truncate mt-0.5 tabular-nums">
+                        <div className="text-[12.5px] text-[var(--ink-3)] truncate mt-0.5 tabular-nums">
                           {r.student_type === 'telegram' ? 'Telegram' : 'Website'}
                           {r.student_roll ? ` · Roll ${r.student_roll}` : ''}
                         </div>
                       </td>
-                      <td className="py-2.5 px-3 hidden md:table-cell text-[12px] text-[var(--ink-2)] tabular-nums whitespace-nowrap">
+                      <td className="py-3 px-3.5 hidden md:table-cell text-[13px] text-[var(--ink-2)] tabular-nums whitespace-nowrap">
                         <span className="text-[var(--emerald)] font-medium">{r.correct_count}✓</span>
                         <span className="mx-1.5 opacity-30">·</span>
                         <span className="text-[var(--crimson)] font-medium">{r.wrong_count}✗</span>
                         <span className="mx-1.5 opacity-30">·</span>
                         <span className="text-[var(--ink-3)]">{r.skipped_count} skip</span>
                       </td>
-                      <td className="py-2.5 px-3 hidden sm:table-cell text-right font-mono text-[12px] text-[var(--ink-2)] tabular-nums whitespace-nowrap">
+                      <td className="py-3 px-3.5 hidden sm:table-cell text-right font-mono text-[13px] text-[var(--ink-2)] tabular-nums whitespace-nowrap">
                         {formatDuration(r.time_taken_seconds)}
                       </td>
-                      <td className="py-2.5 px-2 sm:px-3 text-right tabular-nums whitespace-nowrap">
-                        <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--ink)]">
+                      <td className="py-3 px-2 sm:px-3.5 text-right tabular-nums whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 text-[14px] font-semibold text-[var(--ink)]">
                           {r.score}/{r.max_score}
-                          <ChevronRight className="w-3.5 h-3.5 text-[var(--ink-3)] group-hover:text-[var(--ink)] transition-colors sm:hidden" />
+                          <ChevronRight className="w-4 h-4 text-[var(--ink-3)] group-hover:text-[var(--ink)] transition-colors sm:hidden" />
                         </span>
-                        <span className="block sm:hidden font-mono text-[11px] font-medium text-[var(--ink-3)] leading-tight">
+                        <span className="block sm:hidden font-mono text-[12px] font-medium text-[var(--ink-3)] leading-tight">
                           {r.percentage}%
                         </span>
                       </td>
-                      <td className="py-2.5 pl-2 pr-3 sm:pr-4 text-right whitespace-nowrap hidden sm:table-cell">
-                        <span className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-semibold text-[var(--ink)] tabular-nums">
+                      <td className="py-3 pl-2 pr-3 sm:pr-4 text-right whitespace-nowrap hidden sm:table-cell">
+                        <span className="inline-flex items-center gap-1.5 font-mono text-[13.5px] font-semibold text-[var(--ink)] tabular-nums">
                           {r.percentage}%
-                          <ChevronRight className="w-3.5 h-3.5 text-[var(--ink-3)] group-hover:text-[var(--ink)] transition-colors" />
+                          <ChevronRight className="w-4 h-4 text-[var(--ink-3)] group-hover:text-[var(--ink)] transition-colors" />
                         </span>
                       </td>
                     </tr>
@@ -787,17 +787,17 @@ export function ResultsPage({
                 return (
                   <div
                     key={qs.questionId}
-                    className="px-3 sm:px-4 py-2.5 sm:py-3 flex items-center gap-2.5 sm:gap-3.5 hover:bg-[var(--surface-hover)] transition-colors"
+                    className="px-3.5 sm:px-4 py-3 sm:py-3.5 flex items-center gap-2.5 sm:gap-3.5 hover:bg-[var(--surface-hover)] transition-colors"
                   >
-                    <span className="font-mono text-[12px] font-semibold text-[var(--ink-3)] w-8 shrink-0 tabular-nums">
+                    <span className="font-mono text-[13px] font-semibold text-[var(--ink-3)] w-9 shrink-0 tabular-nums">
                       Q{qs.orderIndex}
                     </span>
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <div className="text-[13px] text-[var(--ink)] truncate">
+                        <div className="text-[14px] text-[var(--ink)] truncate">
                           <MathText text={qs.questionText} inline />
                         </div>
-                        <span className="text-[11.5px] text-[var(--ink-3)] shrink-0 tabular-nums hidden sm:inline">
+                        <span className="text-[12.5px] text-[var(--ink-3)] shrink-0 tabular-nums hidden sm:inline">
                           {correctCount} correct · {wrongCount} wrong · {skippedCount} skipped
                         </span>
                       </div>
@@ -805,7 +805,7 @@ export function ResultsPage({
                         <AccuracyBar percentage={qs.accuracyPct} delay={Math.min(idx * 0.03, 0.3)} />
                       </div>
                     </div>
-                    <span className="flex items-center justify-end gap-1.5 w-14 shrink-0 font-mono text-[12.5px] font-semibold text-[var(--ink)] tabular-nums">
+                    <span className="flex items-center justify-end gap-1.5 w-14 shrink-0 font-mono text-[13.5px] font-semibold text-[var(--ink)] tabular-nums">
                       <span
                         aria-hidden="true"
                         className={`w-1.5 h-1.5 rounded-full shrink-0 ${
@@ -838,29 +838,29 @@ export function ResultsPage({
               onClick={() => void deleteAttempt(detailAttempt)}
               className={btnD + ' w-full justify-center'}
             >
-              <Trash2 className="w-3.5 h-3.5" /> Remove attempt
+              <Trash2 className="w-4 h-4" /> Remove attempt
             </button>
           }
         >
           <div className="space-y-4">
             <div className="studio-panel grid grid-cols-3 divide-x divide-[var(--border)] overflow-hidden">
-              <div className="p-3 text-center">
-                <div className="font-display text-[17px] font-semibold text-[var(--ink)] tabular-nums">
+              <div className="p-3.5 text-center">
+                <div className="font-display text-[18px] font-semibold text-[var(--ink)] tabular-nums">
                   {detailAttempt.score}/{detailAttempt.max_score}
                 </div>
-                <div className="text-[11px] text-[var(--ink-3)] mt-0.5">Score</div>
+                <div className="text-[12px] text-[var(--ink-3)] mt-0.5">Score</div>
               </div>
-              <div className="p-3 text-center">
-                <div className="font-display text-[17px] font-semibold text-[var(--ink)] tabular-nums">
+              <div className="p-3.5 text-center">
+                <div className="font-display text-[18px] font-semibold text-[var(--ink)] tabular-nums">
                   {detailAttempt.percentage}%
                 </div>
-                <div className="text-[11px] text-[var(--ink-3)] mt-0.5">Accuracy</div>
+                <div className="text-[12px] text-[var(--ink-3)] mt-0.5">Accuracy</div>
               </div>
-              <div className="p-3 text-center">
-                <div className="font-display text-[17px] font-semibold text-[var(--ink)] tabular-nums">
+              <div className="p-3.5 text-center">
+                <div className="font-display text-[18px] font-semibold text-[var(--ink)] tabular-nums">
                   {formatDuration(detailAttempt.time_taken_seconds)}
                 </div>
-                <div className="text-[11px] text-[var(--ink-3)] mt-0.5">Duration</div>
+                <div className="text-[12px] text-[var(--ink-3)] mt-0.5">Duration</div>
               </div>
             </div>
 
@@ -871,14 +871,14 @@ export function ResultsPage({
                 {detailQuestions.map((q, idx) => (
                   <div
                     key={q.id}
-                    className="rounded-[10px] border border-[var(--border)] bg-[var(--surface-2)]/50 p-3.5 space-y-2.5"
+                    className="rounded-[10px] border border-[var(--border)] bg-[var(--surface-2)]/50 p-4 space-y-2.5"
                   >
                     <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono text-[11.5px] font-semibold text-[var(--ink-3)] tabular-nums">
+                      <span className="font-mono text-[12.5px] font-semibold text-[var(--ink-3)] tabular-nums">
                         Q{idx + 1}
                       </span>
                       <span
-                        className={`inline-flex items-center gap-1 font-mono text-[12px] font-semibold tabular-nums ${
+                        className={`inline-flex items-center gap-1 font-mono text-[13px] font-semibold tabular-nums ${
                           q.result_status === 'correct'
                             ? 'text-[var(--emerald)]'
                             : q.result_status === 'wrong'
@@ -887,11 +887,11 @@ export function ResultsPage({
                         }`}
                       >
                         {q.result_status === 'correct' ? (
-                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <CheckCircle2 className="w-4 h-4" />
                         ) : q.result_status === 'wrong' ? (
-                          <XCircle className="w-3.5 h-3.5" />
+                          <XCircle className="w-4 h-4" />
                         ) : (
-                          <MinusCircle className="w-3.5 h-3.5" />
+                          <MinusCircle className="w-4 h-4" />
                         )}
                         {q.marks_awarded > 0 ? `+${q.marks_awarded}` : q.marks_awarded}
                       </span>
@@ -907,7 +907,7 @@ export function ResultsPage({
 
                     <MathText
                       text={q.question_text}
-                      className="text-[13.5px] font-medium text-[var(--ink)]"
+                      className="text-[14.5px] font-medium text-[var(--ink)]"
                     />
 
                     <div className="space-y-1.5">
@@ -931,7 +931,7 @@ export function ResultsPage({
                         return (
                           <div
                             key={L}
-                            className={`rounded-[8px] border px-3 py-2 text-[13px] flex items-start gap-2 ${
+                            className={`rounded-[8px] border px-3.5 py-2.5 text-[14px] flex items-start gap-2 ${
                               isCorrect
                                 ? 'border-[var(--emerald)]/40 bg-[var(--emerald)]/10 text-[var(--emerald)] font-medium'
                                 : isPicked
@@ -951,7 +951,7 @@ export function ResultsPage({
                               )}
                             </div>
                             {isPicked && (
-                              <span className="inline-flex items-center rounded-[5px] bg-black/8 dark:bg-white/12 px-1.5 py-0.5 text-[11.5px] font-medium shrink-0">
+                              <span className="inline-flex items-center rounded-[5px] bg-black/8 dark:bg-white/12 px-1.5 py-0.5 text-[12.5px] font-medium shrink-0">
                                 Chosen
                               </span>
                             )}

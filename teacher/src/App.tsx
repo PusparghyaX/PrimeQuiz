@@ -67,12 +67,12 @@ function BootScreen() {
         className="animate-fade-in w-14 h-14 rounded-[14px] shadow-[var(--shadow-md)] ring-1 ring-black/5 dark:ring-white/10"
         draggable={false}
       />
-      <p className="mt-4 font-[family-name:var(--font-display)] text-[18px] font-bold tracking-[-0.03em] text-[var(--ink)]">
+      <p className="mt-4 font-[family-name:var(--font-display)] text-[19px] font-bold tracking-[-0.03em] text-[var(--ink)]">
         PrimeQuiz
       </p>
       <span
         aria-hidden="true"
-        className="loading-delayed mt-6 w-8 h-8 rounded-full border-2 border-[var(--accent)]/25 border-t-[var(--accent)] animate-spin"
+        className="loading-delayed mt-6 w-9 h-9 rounded-full border-2 border-[var(--accent)]/25 border-t-[var(--accent)] animate-spin"
       />
     </div>
   );
@@ -236,7 +236,7 @@ function AuthenticatedWorkspace({
       onLogout={onLogout}
     >
       {loadError && !loading ? (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-[11px] border border-[var(--crimson)]/25 bg-[var(--crimson-tint)] px-4 py-3 text-[12.5px] text-[var(--crimson)]">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-[11px] border border-[var(--crimson)]/25 bg-[var(--crimson-tint)] px-4 py-3.5 text-[13.5px] text-[var(--crimson)]">
           <span>Could not load your data. {loadError}</span>
           <button
             type="button"

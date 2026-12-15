@@ -20,7 +20,7 @@ export function Badge(
 
   return (
     <span
-      className={`inline-flex items-center gap-1.5 text-[12px] font-medium whitespace-nowrap shrink-0 ${cls}`}
+      className={`inline-flex items-center gap-1.5 text-[13px] font-medium whitespace-nowrap shrink-0 ${cls}`}
     >
       {dot && <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${dot}`} aria-hidden="true" />}
       {content}
@@ -45,16 +45,16 @@ export function SectionTitle({
     <div className="flex items-center justify-between gap-3">
       <div className="flex items-center gap-2 min-w-0">
         {icon && <span className="text-[var(--ink-3)] shrink-0">{icon}</span>}
-        <h2 className="text-[14.5px] font-semibold tracking-[-0.015em] text-[var(--ink)] truncate">
+        <h2 className="text-[15.5px] font-semibold tracking-[-0.015em] text-[var(--ink)] truncate">
           {title}
         </h2>
         {count !== undefined && (
-          <span className="text-[12px] font-mono text-[var(--ink-3)] tabular-nums">
+          <span className="text-[13px] font-mono text-[var(--ink-3)] tabular-nums">
             {count}
           </span>
         )}
         {sub && (
-          <span className="text-[12px] text-[var(--ink-3)] truncate">
+          <span className="text-[13px] text-[var(--ink-3)] truncate">
             · {sub}
           </span>
         )}
@@ -78,11 +78,11 @@ export function Field({
   return (
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-2">
-        <label className="text-[12px] font-medium text-[var(--ink-2)]">
+        <label className="text-[13px] font-medium text-[var(--ink-2)]">
           {label}
           {required && <span className="text-[var(--crimson)] ml-0.5">*</span>}
         </label>
-        {hint && <span className="text-[11px] text-[var(--ink-3)]">{hint}</span>}
+        {hint && <span className="text-[12px] text-[var(--ink-3)]">{hint}</span>}
       </div>
       {children}
     </div>
@@ -105,7 +105,7 @@ export function ActionOverlay({
   const text = message ?? label ?? 'Working…';
   const content = (
     <div
-      className="fixed inset-0 z-[210] bg-slate-950/35 dark:bg-black/60 backdrop-blur-[4px] flex items-center justify-center p-4"
+      className="fixed inset-0 z-[210] bg-slate-950/35 dark:bg-black/60 backdrop-blur-[4px] flex items-center justify-center p-5"
       role="status"
       aria-live="assertive"
       aria-busy="true"
@@ -115,7 +115,7 @@ export function ActionOverlay({
           aria-hidden="true"
           className="w-4 h-4 rounded-full border-2 border-[var(--accent)]/25 border-t-[var(--accent)] animate-spin shrink-0"
         />
-        <span className="text-[13px] font-medium text-[var(--ink)] leading-snug">
+        <span className="text-[14px] font-medium text-[var(--ink)] leading-snug">
           {text}
         </span>
       </div>

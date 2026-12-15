@@ -20,9 +20,9 @@ export function ThemeToggleButton({ compact = false }: { compact?: boolean }) {
       onClick={cycle}
       aria-label={`Theme: ${current.label}. Click to cycle`}
       title={`Theme: ${current.label}`}
-      className="inline-flex items-center gap-1.5 h-9 sm:h-8 px-2.5 rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[12px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors cursor-pointer active:scale-[0.97]"
+      className="inline-flex items-center gap-1.5 h-10 sm:h-9 px-3 rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[13px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors cursor-pointer active:scale-[0.97]"
     >
-      <Icon className="w-3.5 h-3.5 shrink-0" />
+      <Icon className="w-4 h-4 shrink-0" />
       {!compact && <span>{current.label}</span>}
     </button>
   );
@@ -58,11 +58,11 @@ export function ThemeSegmentedControl() {
             role="radio"
             aria-checked={active}
             onClick={() => setMode(id)}
-            className={`relative z-10 flex items-center justify-center gap-1.5 h-8 px-2.5 rounded-[6.5px] text-[12.5px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
+            className={`relative z-10 flex items-center justify-center gap-1.5 h-9 px-3 rounded-[6.5px] text-[13.5px] font-medium transition-colors whitespace-nowrap cursor-pointer ${
               active ? 'text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
             }`}
           >
-            <Icon className="w-3.5 h-3.5 shrink-0" />
+            <Icon className="w-4 h-4 shrink-0" />
             <span>{label}</span>
           </button>
         );

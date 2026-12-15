@@ -95,13 +95,13 @@ export function AsyncButton({
         <>
           <span
             aria-hidden="true"
-            className="w-3.5 h-3.5 rounded-full border-2 border-current/25 border-t-current animate-spin shrink-0"
+            className="w-4 h-4 rounded-full border-2 border-current/25 border-t-current animate-spin shrink-0"
           />
           <span>{loadingLabel || busyText || 'Working…'}</span>
         </>
       ) : isSuccess && successLabel ? (
         <>
-          <Check className="w-3.5 h-3.5 shrink-0" />
+          <Check className="w-4 h-4 shrink-0" />
           <span>{successLabel}</span>
         </>
       ) : isError && errorLabel ? (
@@ -162,13 +162,13 @@ export function CopyButton({
       disabled={Boolean(disabledReason)}
       title={disabledReason || undefined}
       onClick={() => void handleClick()}
-      className={`inline-flex items-center justify-center gap-1.5 h-8 px-3 rounded-[8px] text-[12.5px] font-medium border transition-colors cursor-pointer active:scale-[0.98] whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${
+      className={`inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-[8px] text-[13.5px] font-medium border transition-colors cursor-pointer active:scale-[0.98] whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${
         isCopied
           ? 'bg-[var(--emerald-tint)] border-[var(--emerald)]/30 text-[var(--emerald)]'
           : 'bg-[var(--surface)] border-[var(--border-strong)] text-[var(--ink)] hover:bg-[var(--surface-hover)]'
       } ${className}`}
     >
-      {isCopied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
+      {isCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
       <span>{isCopied ? copiedLabel : label}</span>
     </button>
   );
@@ -211,11 +211,11 @@ export function BouncySwitch({
         className={`flex items-center justify-between gap-3 ${className ?? ''}`}
       >
         <div className="min-w-0 flex-1">
-          <div className="text-[13px] font-medium text-[var(--ink)] leading-snug">
+          <div className="text-[14px] font-medium text-[var(--ink)] leading-snug">
             {label}
           </div>
           {description && (
-            <div className="text-[11.5px] text-[var(--ink-3)] mt-0.5 leading-snug">
+            <div className="text-[12.5px] text-[var(--ink-3)] mt-0.5 leading-snug">
               {description}
             </div>
           )}
@@ -323,7 +323,7 @@ export function PlusMenu({
         aria-expanded={open}
         className={btnP}
       >
-        <Plus className="w-3.5 h-3.5 stroke-[2.3]" />
+        <Plus className="w-4 h-4 stroke-[2.3]" />
         <span>{label}</span>
       </button>
 
@@ -341,7 +341,7 @@ export function PlusMenu({
                 setOpen(false);
                 item.onClick();
               }}
-              className="w-full flex items-center gap-2 h-8 px-2.5 rounded-[7px] text-[12.5px] font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              className="w-full flex items-center gap-2 h-9 px-3 rounded-[7px] text-[13.5px] font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
             >
               {item.icon && <span className="text-[var(--ink-3)]">{item.icon}</span>}
               <span>{item.label}</span>

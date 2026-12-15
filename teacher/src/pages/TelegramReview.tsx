@@ -38,7 +38,7 @@ export function TelegramReviewPage() {
 
   if (loading) {
     return (
-      <div className="min-h-dvh bg-[var(--bg-grouped)] px-3 sm:px-5 py-6">
+      <div className="min-h-dvh bg-[var(--bg-grouped)] px-3.5 sm:px-5 py-6">
         <div className="max-w-4xl mx-auto">
           <DetailSkeleton label="Loading review" />
         </div>
@@ -48,18 +48,18 @@ export function TelegramReviewPage() {
 
   if (error || !data) {
     return (
-      <div className="min-h-dvh bg-[var(--bg-grouped)] p-4">
+      <div className="min-h-dvh bg-[var(--bg-grouped)] p-5">
         <div className="max-w-xl mx-auto pt-8">
           <div className={card + ' p-6 space-y-2.5'}>
-            <p className="text-[12.5px] font-semibold text-[var(--label)]">
+            <p className="text-[13.5px] font-semibold text-[var(--label)]">
               Attempt review unavailable
             </p>
-            <p className="text-[12.5px] text-[var(--label-2)]">{error}</p>
+            <p className="text-[13.5px] text-[var(--label-2)]">{error}</p>
             <Link
               to="/results"
-              className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--accent-text)] hover:underline pt-1"
+              className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[var(--accent-text)] hover:underline pt-1"
             >
-              <ArrowLeft className="w-3.5 h-3.5" /> Back to Results
+              <ArrowLeft className="w-4 h-4" /> Back to Results
             </Link>
           </div>
         </div>
@@ -71,29 +71,29 @@ export function TelegramReviewPage() {
 
   return (
     <div className="min-h-dvh bg-[var(--canvas)]">
-      <div className="max-w-4xl mx-auto px-3 sm:px-5 py-4 sm:py-6 space-y-4">
+      <div className="max-w-4xl mx-auto px-3.5 sm:px-5 py-4 sm:py-6 space-y-4">
         <div className="flex items-center justify-between gap-2">
           <Link
             to="/results"
-            className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--accent-text)] hover:underline"
+            className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[var(--accent-text)] hover:underline"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Back to Results
+            <ArrowLeft className="w-4 h-4" /> Back to Results
           </Link>
           <ThemeToggleButton />
         </div>
 
         <div className={card + ' p-5 flex items-center justify-between gap-3'}>
           <div className="min-w-0">
-            <h1 className="font-display text-[18px] sm:text-[20px] font-bold tracking-[-0.025em] text-[var(--ink)] truncate">{exam.title}</h1>
-            <p className="text-[12.5px] text-[var(--ink-2)] mt-0.5 tabular-nums">
+            <h1 className="font-display text-[19px] sm:text-[22px] font-bold tracking-[-0.025em] text-[var(--ink)] truncate">{exam.title}</h1>
+            <p className="text-[13.5px] text-[var(--ink-2)] mt-0.5 tabular-nums">
               {attempt.student_name} · {formatDuration(attempt.time_taken_seconds)}
             </p>
           </div>
           <div className="text-right tabular-nums shrink-0">
-            <div className="text-[14px] font-bold tracking-[-0.02em] text-[var(--ink)]">
+            <div className="text-[15px] font-bold tracking-[-0.02em] text-[var(--ink)]">
               {attempt.score}/{attempt.max_score}
             </div>
-            <div className="text-[12.5px] font-semibold text-[var(--emerald)]">
+            <div className="text-[13.5px] font-semibold text-[var(--emerald)]">
               {attempt.percentage}%
             </div>
           </div>
@@ -115,8 +115,8 @@ export function TelegramReviewPage() {
                   : 'text-[var(--ink-3)]';
 
             return (
-              <div key={q.id} className={card + ' p-4 space-y-2.5'}>
-                <div className="flex items-center justify-between text-[12px]">
+              <div key={q.id} className={card + ' p-5 space-y-2.5'}>
+                <div className="flex items-center justify-between text-[13px]">
                   <span className="font-mono font-semibold text-[var(--ink)] inline-flex items-center gap-1.5">
                     <Icon className={`w-4 h-4 ${color}`} /> Q{q.order_index}
                   </span>
@@ -131,7 +131,7 @@ export function TelegramReviewPage() {
                     className="max-h-36 object-contain rounded-[10px] border border-[var(--border)] bg-white p-1.5"
                   />
                 )}
-                <MathText text={q.question_text} className="text-[12.5px] font-medium text-[var(--ink)]" />
+                <MathText text={q.question_text} className="text-[13.5px] font-medium text-[var(--ink)]" />
                 <div className="space-y-1.5">
                   {(['A', 'B', 'C', 'D'] as OptionLetter[]).map((L) => {
                     const optText = q[
@@ -153,7 +153,7 @@ export function TelegramReviewPage() {
                     return (
                       <div
                         key={L}
-                        className={`rounded-[9px] border px-3 py-2 text-[12.5px] flex items-start gap-2 ${
+                        className={`rounded-[9px] border px-3.5 py-2.5 text-[13.5px] flex items-start gap-2 ${
                           isCorrect
                             ? 'border-[var(--emerald)]/40 bg-[var(--emerald-tint)] text-[var(--emerald)] font-medium'
                             : isPicked
@@ -173,7 +173,7 @@ export function TelegramReviewPage() {
                           )}
                         </div>
                         {isPicked && (
-                          <span className="text-[11.5px] font-semibold shrink-0">Chosen</span>
+                          <span className="text-[12.5px] font-semibold shrink-0">Chosen</span>
                         )}
                       </div>
                     );
@@ -182,7 +182,7 @@ export function TelegramReviewPage() {
                 {q.explanation && (
                   <MathText
                     text={q.explanation}
-                    className="text-[12px] text-[var(--ink-2)] pt-1"
+                    className="text-[13px] text-[var(--ink-2)] pt-1"
                   />
                 )}
               </div>

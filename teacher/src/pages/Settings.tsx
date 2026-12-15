@@ -45,7 +45,7 @@ interface SettingsPageProps {
 function SettingsGroup({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <h2 className="text-[11.5px] font-medium text-[var(--ink-3)] px-1 pb-1.5">{label}</h2>
+      <h2 className="text-[12.5px] font-medium text-[var(--ink-3)] px-1 pb-1.5">{label}</h2>
       <div className={`${card} overflow-hidden divide-y divide-[var(--border-subtle)]`}>
         {children}
       </div>
@@ -73,12 +73,12 @@ function SettingsMenuRow({
       type="button"
       aria-current={active ? 'page' : undefined}
       onClick={onClick}
-      className={`w-full flex items-center gap-3 px-3.5 py-3 text-left cursor-pointer transition-colors hover:bg-[var(--surface-hover)] ${
+      className={`w-full flex items-center gap-3 px-4 py-3.5 text-left cursor-pointer transition-colors hover:bg-[var(--surface-hover)] ${
         active ? 'md:bg-[var(--accent-tint)]' : ''
       }`}
     >
       <span
-        className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+        className={`w-8 h-8 rounded-[8px] flex items-center justify-center shrink-0 ${
           danger
             ? 'bg-[var(--crimson-tint)] text-[var(--crimson)]'
             : 'bg-[var(--surface-subtle)] text-[var(--ink-2)]'
@@ -87,7 +87,7 @@ function SettingsMenuRow({
         {icon}
       </span>
       <span
-        className={`flex-1 min-w-0 truncate text-[13.5px] ${
+        className={`flex-1 min-w-0 truncate text-[14.5px] ${
           danger
             ? 'text-[var(--crimson)] font-medium'
             : active
@@ -255,33 +255,33 @@ export function SettingsPage({
   // desktop, where the banner has room to show in full.
   const renderDeveloperSection = () => (
     <div>
-      <h2 className="text-[11.5px] font-medium text-[var(--ink-3)] px-1 pb-1.5">
+      <h2 className="text-[12.5px] font-medium text-[var(--ink-3)] px-1 pb-1.5">
         Developer &amp; Contacts
       </h2>
       <section>
-        <div className="exam-surface rounded-xl p-4 space-y-3">
+        <div className="exam-surface rounded-xl p-5 space-y-3">
           <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-teal-800 via-teal-700 to-emerald-700 px-4 py-5 text-center shadow-sm">
             <div className="pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full bg-white/10" />
             <div className="pointer-events-none absolute -bottom-12 -left-8 h-28 w-28 rounded-full bg-white/10" />
             <div className="relative flex flex-col items-center gap-2">
-              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/30">
+              <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/30">
                 <Code2 className="w-4.5 h-4.5" />
               </span>
-              <h3 className="whitespace-nowrap text-[13px] min-[400px]:text-[15px] font-bold tracking-tight text-white">
+              <h3 className="whitespace-nowrap text-[14px] min-[400px]:text-[16px] font-bold tracking-tight text-white">
                 Built &amp; Maintained by Pusparghya Manna
               </h3>
             </div>
           </div>
 
           <div className="grid grid-cols-1 gap-2.5">
-            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-2.5 flex items-center justify-between gap-2">
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-3 flex items-center justify-between gap-2">
               <div className="flex items-center gap-2 min-w-0">
-                <div className="w-7 h-7 rounded-md bg-[var(--surface)] border border-[var(--border)] text-teal-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                  <Mail className="w-3.5 h-3.5" />
+                <div className="w-8 h-8 rounded-md bg-[var(--surface)] border border-[var(--border)] text-teal-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Mail className="w-4 h-4" />
                 </div>
                 <div className="min-w-0">
-                  <div className="text-[11.5px] font-semibold text-[var(--ink-3)]">Email</div>
-                  <div className="text-[12px] font-semibold text-[var(--ink)] truncate select-all">
+                  <div className="text-[12.5px] font-semibold text-[var(--ink-3)]">Email</div>
+                  <div className="text-[13px] font-semibold text-[var(--ink)] truncate select-all">
                     {DEVELOPER_EMAIL}
                   </div>
                 </div>
@@ -290,7 +290,7 @@ export function SettingsPage({
                 type="button"
                 onClick={() => void handleCopyEmail()}
                 aria-label="Copy developer email"
-                className="w-9 h-9 sm:w-7 sm:h-7 rounded-md border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink-2)] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+                className="w-10 h-10 sm:w-8 sm:h-8 rounded-md border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink-2)] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
               >
                 {copiedEmail ? (
                   <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
@@ -302,7 +302,7 @@ export function SettingsPage({
           </div>
 
           {(copiedEmail || copyFailed) && (
-            <p role="status" aria-live="polite" className="text-[11px] font-medium">
+            <p role="status" aria-live="polite" className="text-[12px] font-medium">
               {copiedEmail && (
                 <span className="text-emerald-700 dark:text-emerald-400">
                   Email copied to clipboard.
@@ -316,7 +316,7 @@ export function SettingsPage({
             </p>
           )}
 
-          <div className="pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--ink-3)]">
+          <div className="pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-[var(--ink-3)]">
             <span>© {new Date().getFullYear()} PrimeQuiz · Pusparghya Manna</span>
             <div className="flex items-center gap-3">
               <Link to="/privacy" className="hover:text-[var(--ink)] transition-colors">
@@ -341,10 +341,10 @@ export function SettingsPage({
         {/* Settings menu */}
         <div className={`${mobileOpen ? 'hidden md:block' : 'block'}`}>
           <div className="flex items-center gap-2.5 px-0.5 pb-4">
-            <div className="w-9 h-9 rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+            <div className="w-10 h-10 rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
               <SettingsIcon className="w-4.5 h-4.5" />
             </div>
-            <h1 className="font-display text-[22px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
+            <h1 className="font-display text-[24px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
               Settings
             </h1>
           </div>
@@ -354,7 +354,7 @@ export function SettingsPage({
             type="button"
             onClick={() => openView('profile')}
             aria-label={`Your Profile, ${teacher.name}`}
-            className={`${cardInteractive} relative overflow-hidden w-full p-4 flex items-center gap-3.5 text-left cursor-pointer mb-5`}
+            className={`${cardInteractive} relative overflow-hidden w-full p-5 flex items-center gap-3.5 text-left cursor-pointer mb-5`}
           >
             <span
               aria-hidden="true"
@@ -364,28 +364,28 @@ export function SettingsPage({
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-[var(--accent-fill)]"
             />
-            <div className="relative w-12 h-12 rounded-full bg-[var(--accent-fill)] text-white font-display font-bold text-[17px] tracking-[0.01em] flex items-center justify-center shrink-0 ring-4 ring-[var(--accent-tint)] shadow-[var(--shadow-sm)]">
+            <div className="relative w-12 h-12 rounded-full bg-[var(--accent-fill)] text-white font-display font-bold text-[18px] tracking-[0.01em] flex items-center justify-center shrink-0 ring-4 ring-[var(--accent-tint)] shadow-[var(--shadow-sm)]">
               {profileInitials(teacher.name, teacher.email)}
             </div>
             <div className="relative min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <span className="font-display text-[15.5px] font-bold tracking-[-0.01em] text-[var(--ink)] truncate">
+                <span className="font-display text-[16.5px] font-bold tracking-[-0.01em] text-[var(--ink)] truncate">
                   {teacher.name}
                 </span>
                 <span title="Verified teacher account" aria-label="Verified teacher account" className="inline-flex shrink-0">
                   <ShieldCheck className="w-4 h-4 text-[var(--emerald)]" />
                 </span>
               </div>
-              <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ink-2)]">
-                <Building2 className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" aria-hidden="true" />
+              <p className="mt-0.5 flex items-center gap-1.5 text-[13.5px] font-medium text-[var(--ink-2)]">
+                <Building2 className="w-4 h-4 text-[var(--ink-3)] shrink-0" aria-hidden="true" />
                 <span className="truncate">{teacher.institute_name || 'Teacher account'}</span>
               </p>
-              <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--ink-3)]">
-                <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <p className="mt-0.5 flex items-center gap-1.5 text-[13px] text-[var(--ink-3)]">
+                <Mail className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">{teacher.email}</span>
               </p>
             </div>
-            <span className="relative w-7 h-7 rounded-full bg-[var(--surface-subtle)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+            <span className="relative w-8 h-8 rounded-full bg-[var(--surface-subtle)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
               <ChevronRight className="w-4 h-4 text-[var(--ink-3)]" />
             </span>
           </button>
@@ -402,12 +402,12 @@ export function SettingsPage({
             </SettingsGroup>
 
             <SettingsGroup label="Preferences">
-              <div className="px-3.5 py-3 space-y-2.5">
+              <div className="px-4 py-3.5 space-y-2.5">
                 <div className="flex items-center gap-3">
-                  <span className="w-7 h-7 rounded-[8px] bg-[var(--surface-subtle)] text-[var(--ink-2)] flex items-center justify-center shrink-0">
+                  <span className="w-8 h-8 rounded-[8px] bg-[var(--surface-subtle)] text-[var(--ink-2)] flex items-center justify-center shrink-0">
                     <Monitor className="w-4 h-4" />
                   </span>
-                  <span className="flex-1 min-w-0 truncate text-[13.5px] text-[var(--ink)]">
+                  <span className="flex-1 min-w-0 truncate text-[14.5px] text-[var(--ink)]">
                     Appearance
                   </span>
                 </div>
@@ -454,17 +454,17 @@ export function SettingsPage({
               type="button"
               onClick={() => setMobileOpen(false)}
               aria-label="Back to settings"
-              className="md:hidden w-10 h-10 -ml-1 rounded-full hover:bg-[var(--surface-hover)] text-[var(--ink)] flex items-center justify-center cursor-pointer shrink-0"
+              className="md:hidden w-11 h-11 -ml-1 rounded-full hover:bg-[var(--surface-hover)] text-[var(--ink)] flex items-center justify-center cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4.5 h-4.5" />
             </button>
-            <h2 className="font-display text-[18px] font-bold tracking-[-0.02em] text-[var(--ink)] leading-tight flex-1 truncate">
+            <h2 className="font-display text-[19px] font-bold tracking-[-0.02em] text-[var(--ink)] leading-tight flex-1 truncate">
               {detailTitle}
             </h2>
           </div>
 
           {view === 'profile' && (
-            <section className={`${card} p-4`}>
+            <section className={`${card} p-5`}>
     <form
       ref={profileFormRef}
       onSubmit={handleSaveProfile}
@@ -499,7 +499,7 @@ export function SettingsPage({
           Institute
         </label>
         <div className="relative">
-          <Building2 className="w-3.5 h-3.5 text-[var(--ink-3)] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Building2 className="w-4 h-4 text-[var(--ink-3)] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             id="settings-institute"
             className={inp + ' pl-9'}
@@ -524,7 +524,7 @@ export function SettingsPage({
         <AsyncButton
           type="submit"
           status={saving ? 'loading' : saveStatus.status}
-          idleIcon={<Check className="w-3.5 h-3.5" />}
+          idleIcon={<Check className="w-4 h-4" />}
           loadingLabel="Saving…"
           successLabel="Saved"
           disabledReason={!name.trim() ? 'Enter your name to save.' : null}
@@ -542,7 +542,7 @@ export function SettingsPage({
           )}
 
           {view === 'password' && (
-            <section className={`${card} p-4`}>
+            <section className={`${card} p-5`}>
     <form
       ref={passwordFormRef}
       onSubmit={handleChangePassword}
@@ -568,7 +568,7 @@ export function SettingsPage({
             className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
             aria-label={showCurrentPw ? 'Hide current password' : 'Show current password'}
           >
-            {showCurrentPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            {showCurrentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
         </div>
       </div>
@@ -592,7 +592,7 @@ export function SettingsPage({
             className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
             aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
           >
-            {showNewPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
         </div>
       </div>
@@ -616,7 +616,7 @@ export function SettingsPage({
             className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
             aria-label={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
           >
-            {showConfirmPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+            {showConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
           </button>
         </div>
       </div>
@@ -636,7 +636,7 @@ export function SettingsPage({
         <AsyncButton
           type="submit"
           status={changingPassword ? 'loading' : passwordStatus.status}
-          idleIcon={<KeyRound className="w-3.5 h-3.5" />}
+          idleIcon={<KeyRound className="w-4 h-4" />}
           loadingLabel="Updating…"
           successLabel="Updated"
           disabledReason={
@@ -673,7 +673,7 @@ export function SettingsPage({
         typeof document !== 'undefined' &&
         createPortal(
           <div
-            className="fixed inset-0 z-[220] flex items-center justify-center p-4"
+            className="fixed inset-0 z-[220] flex items-center justify-center p-5"
             role="alertdialog"
             aria-modal="true"
             aria-label="Delete account confirmation"
@@ -690,21 +690,21 @@ export function SettingsPage({
               className="animate-sheet-in relative w-full max-w-[400px] rounded-[14px] bg-[var(--surface)] border border-[var(--border-strong)] p-5 shadow-[var(--shadow-lg)] space-y-4"
             >
               <div className="flex items-start gap-3">
-                <div className="w-9 h-9 rounded-[9px] bg-[var(--crimson)]/12 text-[var(--crimson)] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-[9px] bg-[var(--crimson)]/12 text-[var(--crimson)] flex items-center justify-center shrink-0">
                   <AlertTriangle className="w-4 h-4" />
                 </div>
                 <div className="min-w-0 flex-1">
-                  <h3 className="font-display text-[15px] font-semibold text-[var(--ink)]">
+                  <h3 className="font-display text-[16px] font-semibold text-[var(--ink)]">
                     Delete your account?
                   </h3>
-                  <p className="text-[12.5px] text-[var(--ink-2)] leading-relaxed mt-0.5">
+                  <p className="text-[13.5px] text-[var(--ink-2)] leading-relaxed mt-0.5">
                     Permanently deletes your batches, exams, and student results.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={() => !deletingAccount && setDeleteModalOpen(false)}
-                  className="w-9 h-9 sm:w-7 sm:h-7 rounded-[7px] hover:bg-[var(--surface-hover)] text-[var(--ink-3)] flex items-center justify-center shrink-0 cursor-pointer"
+                  className="w-10 h-10 sm:w-8 sm:h-8 rounded-[7px] hover:bg-[var(--surface-hover)] text-[var(--ink-3)] flex items-center justify-center shrink-0 cursor-pointer"
                   aria-label="Close"
                 >
                   <X className="w-4 h-4" />
@@ -718,7 +718,7 @@ export function SettingsPage({
                   onChange={(e) => setDeleteAgreed(e.target.checked)}
                   className="mt-0.5 w-4 h-4 rounded accent-[var(--crimson)] cursor-pointer"
                 />
-                <span className="text-[12.5px] text-[var(--ink)] leading-snug">
+                <span className="text-[13.5px] text-[var(--ink)] leading-snug">
                   I understand this cannot be undone.
                 </span>
               </label>
@@ -726,7 +726,7 @@ export function SettingsPage({
               <div className="space-y-1">
                 <label
                   htmlFor="delete-account-confirm"
-                  className="text-[12px] font-medium text-[var(--ink)]"
+                  className="text-[13px] font-medium text-[var(--ink)]"
                 >
                   Type <span className="font-mono font-semibold text-[var(--crimson)]">DELETE</span> to confirm
                 </label>
@@ -769,7 +769,7 @@ export function SettingsPage({
                     }
                     void handleDeleteAccount();
                   }}
-                  className={`flex-1 h-[34px] rounded-[8px] text-[13px] font-medium transition-colors cursor-pointer ${
+                  className={`flex-1 h-[40px] rounded-[8px] text-[14px] font-medium transition-colors cursor-pointer ${
                     !deleteAgreed || deleteTyped.trim() !== 'DELETE' || deletingAccount
                       ? 'bg-[var(--surface-2)] text-[var(--ink-3)] cursor-not-allowed'
                       : 'bg-[var(--crimson)] hover:brightness-95 text-white'

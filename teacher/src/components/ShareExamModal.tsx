@@ -94,7 +94,7 @@ export function ShareExamModal({
       onClose={onClose}
     >
       <div className="space-y-4">
-        <div className="flex items-center gap-2 text-[12.5px]">
+        <div className="flex items-center gap-2 text-[13.5px]">
           {exam.delivery_mode === 'telegram' ? (
             <Send className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
           ) : (
@@ -104,11 +104,11 @@ export function ShareExamModal({
         </div>
 
         {/* Full Message Preview */}
-        <div className="rounded-[13px] bg-[var(--surface-subtle)] border border-[var(--border)] p-4">
-          <div className="text-[12px] font-medium text-[var(--ink-2)] mb-2">
+        <div className="rounded-[13px] bg-[var(--surface-subtle)] border border-[var(--border)] p-5">
+          <div className="text-[13px] font-medium text-[var(--ink-2)] mb-2">
             Invite message
           </div>
-          <pre className="whitespace-pre-wrap break-words font-sans text-[12.5px] text-[var(--ink)] leading-relaxed select-all">
+          <pre className="whitespace-pre-wrap break-words font-sans text-[13.5px] text-[var(--ink)] leading-relaxed select-all">
             {fullMessage}
           </pre>
         </div>
@@ -138,7 +138,7 @@ export function ShareExamModal({
 
         {/* Direct Send Channels */}
         <div className="pt-3.5 border-t border-[var(--border)] space-y-2.5">
-          <div className="text-[12px] font-medium text-[var(--ink-2)]">
+          <div className="text-[13px] font-medium text-[var(--ink-2)]">
             Send directly
           </div>
           <div className="grid grid-cols-2 gap-2.5">
@@ -146,21 +146,21 @@ export function ShareExamModal({
               href={telegramHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--accent-tint)] hover:brightness-95 px-4 py-2.5 text-[12.5px] font-medium text-[var(--accent-text)] transition-[filter]"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--accent-tint)] hover:brightness-95 px-4 py-3 text-[13.5px] font-medium text-[var(--accent-text)] transition-[filter]"
             >
               <Send className="w-4 h-4" />
               Telegram
-              <ExternalLink className="w-3.5 h-3.5 opacity-60" />
+              <ExternalLink className="w-4 h-4 opacity-60" />
             </a>
             <a
               href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--emerald-tint)] hover:brightness-95 px-4 py-2.5 text-[12.5px] font-medium text-[var(--emerald)] transition-[filter]"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--emerald-tint)] hover:brightness-95 px-4 py-3 text-[13.5px] font-medium text-[var(--emerald)] transition-[filter]"
             >
               <MessageCircle className="w-4 h-4" />
               WhatsApp
-              <ExternalLink className="w-3.5 h-3.5 opacity-60" />
+              <ExternalLink className="w-4 h-4 opacity-60" />
             </a>
           </div>
         </div>

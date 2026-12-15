@@ -202,21 +202,21 @@ export function HomePage({
       {/* Compact Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-9 h-9 rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+          <div className="w-10 h-10 rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
             <LayoutDashboard className="w-4.5 h-4.5" />
           </div>
-          <h1 className="font-[family-name:var(--font-display)] text-[22px] sm:text-[24px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight truncate">
+          <h1 className="font-[family-name:var(--font-display)] text-[24px] sm:text-[26px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight truncate">
             {activeBatchName || 'Overview'}
           </h1>
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
           <button type="button" onClick={openNewBatch} className={btnS}>
-            <Layers className="w-3.5 h-3.5 text-[var(--accent-text)]" />
+            <Layers className="w-4 h-4 text-[var(--accent-text)]" />
             New batch
           </button>
           <button type="button" onClick={() => navigate('/exams?new=1')} className={`${btnP} sm:hidden`}>
-            <Plus className="w-3.5 h-3.5" />
+            <Plus className="w-4 h-4" />
             New exam
           </button>
         </div>
@@ -227,16 +227,16 @@ export function HomePage({
         {kpis.map((item) => {
           const Icon = item.icon;
           return (
-            <div key={item.label} className={`${card} gpu-lift p-3 flex items-center gap-2.5`}>
+            <div key={item.label} className={`${card} gpu-lift p-3.5 flex items-center gap-2.5`}>
               <div
-                className={`w-9 h-9 rounded-[9px] flex items-center justify-center shrink-0 ${item.iconBg}`}
+                className={`w-10 h-10 rounded-[9px] flex items-center justify-center shrink-0 ${item.iconBg}`}
               >
                 <Icon className="w-[18px] h-[18px]" />
               </div>
               <div className="min-w-0">
-                <p className="text-[12px] font-medium text-[var(--ink-3)] truncate">{item.label}</p>
+                <p className="text-[13px] font-medium text-[var(--ink-3)] truncate">{item.label}</p>
                 <span
-                  className={`block font-mono text-[20px] font-bold tracking-[-0.03em] leading-tight tabular-nums mt-0.5 ${item.tone}`}
+                  className={`block font-mono text-[22px] font-bold tracking-[-0.03em] leading-tight tabular-nums mt-0.5 ${item.tone}`}
                 >
                   <AnimatedCounter value={item.value} />
                 </span>
@@ -250,7 +250,7 @@ export function HomePage({
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
         {/* Left 7 Cols: Performance Pie & Score Distribution Graph */}
         <section className="lg:col-span-7 flex flex-col">
-          <div className={`${card} p-3 sm:p-4 flex-1 flex flex-col gap-2.5`}>
+          <div className={`${card} p-3.5 sm:p-5 flex-1 flex flex-col gap-2.5`}>
             <div className="flex items-center justify-between gap-2">
               <SectionTitle
                 icon={<PieChart className="w-4 h-4 text-[var(--accent-text)]" />}
@@ -260,23 +260,23 @@ export function HomePage({
               <button
                 type="button"
                 onClick={() => navigate('/results')}
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent-text)] hover:underline cursor-pointer shrink-0"
+                className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent-text)] hover:underline cursor-pointer shrink-0"
               >
                 Results
-                <ArrowUpRight className="w-3.5 h-3.5" />
+                <ArrowUpRight className="w-4 h-4" />
               </button>
             </div>
 
             {totalSubmissions === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center py-4 px-4 gap-2">
-                <div className="w-10 h-10 rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center">
+                <div className="w-11 h-11 rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center">
                   <PieChart className="w-5 h-5" />
                 </div>
                 <div className="space-y-1 max-w-xs">
-                  <p className="text-[13.5px] font-semibold text-[var(--ink)]">
+                  <p className="text-[14.5px] font-semibold text-[var(--ink)]">
                     No student submissions yet
                   </p>
-                  <p className="text-[12.5px] text-[var(--ink-3)] leading-relaxed">
+                  <p className="text-[13.5px] text-[var(--ink-3)] leading-relaxed">
                     Share an exam link to see score distribution and channel split.
                   </p>
                 </div>
@@ -312,7 +312,7 @@ export function HomePage({
                   {scoreBuckets.map((b, i) => (
                     <span
                       key={b.label}
-                      className="inline-flex items-center gap-1 text-[10.5px] font-mono tabular-nums"
+                      className="inline-flex items-center gap-1 text-[11.5px] font-mono tabular-nums"
                     >
                       <span
                         className="w-1.5 h-1.5 rounded-full shrink-0"
@@ -335,7 +335,7 @@ export function HomePage({
         {/* Right 5 Cols: Compact Batches List */}
         <section className="lg:col-span-5 flex flex-col">
           <div className={`${card} flex-1 flex flex-col overflow-hidden`}>
-            <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
+            <div className="px-4 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
               <SectionTitle
                 icon={<Layers className="w-4 h-4 text-[var(--accent-text)]" />}
                 title="Batches"
@@ -344,21 +344,21 @@ export function HomePage({
               <button
                 type="button"
                 onClick={openNewBatch}
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent-text)] hover:underline cursor-pointer"
+                className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent-text)] hover:underline cursor-pointer"
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4" />
                 Add
               </button>
             </div>
 
             {batches.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center p-4 text-center gap-2">
-                <div className="w-9 h-9 rounded-[10px] bg-[var(--surface-subtle)] text-[var(--ink-3)] flex items-center justify-center">
+              <div className="flex-1 flex flex-col items-center justify-center p-5 text-center gap-2">
+                <div className="w-10 h-10 rounded-[10px] bg-[var(--surface-subtle)] text-[var(--ink-3)] flex items-center justify-center">
                   <Layers className="w-4.5 h-4.5" />
                 </div>
-                <p className="text-[13px] font-medium text-[var(--ink)]">No batches yet</p>
+                <p className="text-[14px] font-medium text-[var(--ink)]">No batches yet</p>
                 <button type="button" onClick={openNewBatch} className={btnS}>
-                  <Plus className="w-3.5 h-3.5" />
+                  <Plus className="w-4 h-4" />
                   Create batch
                 </button>
               </div>
@@ -369,7 +369,7 @@ export function HomePage({
                   return (
                     <div
                       key={b.id}
-                      className={`px-4 py-2.5 flex items-center justify-between gap-2 transition-colors ${
+                      className={`px-4 py-3 flex items-center justify-between gap-2 transition-colors ${
                         isActive ? 'bg-[var(--accent-tint)]' : 'hover:bg-[var(--surface-hover)]'
                       }`}
                     >
@@ -378,10 +378,10 @@ export function HomePage({
                         onClick={() => onSelectBatch(isActive ? '' : b.id)}
                         className="min-w-0 flex-1 text-left cursor-pointer"
                       >
-                        <p className="text-[13px] font-semibold text-[var(--ink)] truncate">
+                        <p className="text-[14px] font-semibold text-[var(--ink)] truncate">
                           {b.name}
                         </p>
-                        <p className="text-[11.5px] text-[var(--ink-3)] truncate tabular-nums mt-0.5">
+                        <p className="text-[12.5px] text-[var(--ink-3)] truncate tabular-nums mt-0.5">
                           <span>
                             {b.exam_count ?? 0} {b.exam_count === 1 ? 'exam' : 'exams'}
                           </span>
@@ -405,27 +405,27 @@ export function HomePage({
                           onClick={() => setManagingBatchId(b.id)}
                           aria-label={`Manage students in ${b.name}`}
                           title="Manage students"
-                          className="w-9 h-9 sm:w-7 sm:h-7 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--accent-text)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
+                          className="w-10 h-10 sm:w-8 sm:h-8 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--accent-text)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
                         >
-                          <Users className="w-3.5 h-3.5" />
+                          <Users className="w-4 h-4" />
                         </button>
                         <button
                           type="button"
                           onClick={() => openEditBatch(b)}
                           aria-label={`Edit ${b.name}`}
                           title="Edit batch"
-                          className="w-9 h-9 sm:w-7 sm:h-7 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
+                          className="w-10 h-10 sm:w-8 sm:h-8 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
                         >
-                          <Edit3 className="w-3.5 h-3.5" />
+                          <Edit3 className="w-4 h-4" />
                         </button>
                         <button
                           type="button"
                           onClick={() => void handleDeleteBatch(b)}
                           aria-label={`Delete ${b.name}`}
                           title="Delete batch"
-                          className="w-9 h-9 sm:w-7 sm:h-7 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-tint)] transition-colors cursor-pointer"
+                          className="w-10 h-10 sm:w-8 sm:h-8 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-tint)] transition-colors cursor-pointer"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Trash2 className="w-4 h-4" />
                         </button>
                       </div>
                     </div>
@@ -442,7 +442,7 @@ export function HomePage({
         <section
           className={`${students.length > 0 ? 'lg:col-span-6' : 'lg:col-span-12'} ${card} overflow-hidden`}
         >
-          <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
+          <div className="px-4 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
             <SectionTitle
               icon={<ClipboardList className="w-4 h-4 text-[var(--accent-text)]" />}
               title="Recent exams"
@@ -451,19 +451,19 @@ export function HomePage({
             <button
               type="button"
               onClick={() => navigate('/exams')}
-              className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent-text)] hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent-text)] hover:underline cursor-pointer"
             >
               View all
-              <ChevronRight className="w-3.5 h-3.5" />
+              <ChevronRight className="w-4 h-4" />
             </button>
           </div>
 
           {filteredExams.length === 0 ? (
             <div className="px-4 py-5 flex flex-col items-center justify-center text-center gap-2">
-              <div className="w-9 h-9 rounded-[10px] bg-[var(--surface-subtle)] text-[var(--ink-3)] flex items-center justify-center">
+              <div className="w-10 h-10 rounded-[10px] bg-[var(--surface-subtle)] text-[var(--ink-3)] flex items-center justify-center">
                 <ClipboardList className="w-4.5 h-4.5" />
               </div>
-              <p className="text-[12.5px] text-[var(--ink-3)]">
+              <p className="text-[13.5px] text-[var(--ink-3)]">
                 No exams found{activeBatchName ? ` in ${activeBatchName}` : ''}.
               </p>
               <button
@@ -471,7 +471,7 @@ export function HomePage({
                 onClick={() => navigate('/exams?new=1')}
                 className={btnS}
               >
-                <Plus className="w-3.5 h-3.5" />
+                <Plus className="w-4 h-4" />
                 Create exam
               </button>
             </div>
@@ -485,13 +485,13 @@ export function HomePage({
                     key={exam.id}
                     type="button"
                     onClick={() => navigate(`/results?examId=${encodeURIComponent(exam.id)}`)}
-                    className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left apple-row cursor-pointer"
+                    className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left apple-row cursor-pointer"
                   >
                     <div className="min-w-0 flex-1">
-                      <p className="text-[13px] font-medium text-[var(--ink)] truncate">
+                      <p className="text-[14px] font-medium text-[var(--ink)] truncate">
                         {exam.title}
                       </p>
-                      <p className="text-[11.5px] text-[var(--ink-3)] truncate tabular-nums mt-0.5">
+                      <p className="text-[12.5px] text-[var(--ink-3)] truncate tabular-nums mt-0.5">
                         {exam.batch_name ? `${exam.batch_name} · ` : ''}
                         {exam.question_count ?? 0} Qs · {exam.duration_minutes}m ·{' '}
                         <span className="font-mono">#{exam.public_code}</span>
@@ -501,7 +501,7 @@ export function HomePage({
                       <Badge cls={st.cls} dot={st.dot}>
                         {st.label}
                       </Badge>
-                      <ChevronRight className="w-3.5 h-3.5 text-[var(--ink-4)]" />
+                      <ChevronRight className="w-4 h-4 text-[var(--ink-4)]" />
                     </div>
                   </button>
                 );
@@ -512,7 +512,7 @@ export function HomePage({
 
         {students.length > 0 && (
           <section className={`lg:col-span-6 ${card} overflow-hidden`}>
-            <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
+            <div className="px-4 py-3.5 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
               <SectionTitle
                 icon={<Trophy className="w-4 h-4 text-[var(--amber)]" />}
                 title="Top students"
@@ -526,17 +526,17 @@ export function HomePage({
                   key={s.key}
                   type="button"
                   onClick={() => setSelectedStudent(s)}
-                  className="w-full px-4 py-2.5 flex items-center justify-between gap-3 text-left apple-row cursor-pointer"
+                  className="w-full px-4 py-3 flex items-center justify-between gap-3 text-left apple-row cursor-pointer"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <span className="w-5 text-[11.5px] font-mono font-semibold text-[var(--ink-3)] tabular-nums shrink-0">
+                    <span className="w-5 text-[12.5px] font-mono font-semibold text-[var(--ink-3)] tabular-nums shrink-0">
                       {idx + 1}.
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-[13px] font-medium text-[var(--ink)] truncate">
+                      <p className="text-[14px] font-medium text-[var(--ink)] truncate">
                         {s.student_name}
                       </p>
-                      <p className="text-[11.5px] text-[var(--ink-3)] truncate tabular-nums">
+                      <p className="text-[12.5px] text-[var(--ink-3)] truncate tabular-nums">
                         {s.student_roll ? `Roll ${s.student_roll} · ` : ''}
                         {s.examsCount} {s.examsCount === 1 ? 'exam' : 'exams'}
                       </p>
@@ -546,10 +546,10 @@ export function HomePage({
                     <div className="hidden sm:block w-16">
                       <AccuracyBar pct={s.avgPct} />
                     </div>
-                    <span className="font-mono text-[13px] font-semibold text-[var(--ink)] tabular-nums w-10 text-right">
+                    <span className="font-mono text-[14px] font-semibold text-[var(--ink)] tabular-nums w-11 text-right">
                       {Math.round(s.avgPct)}%
                     </span>
-                    <ChevronRight className="w-3.5 h-3.5 text-[var(--ink-4)]" />
+                    <ChevronRight className="w-4 h-4 text-[var(--ink-4)]" />
                   </div>
                 </button>
               ))}
@@ -591,7 +591,7 @@ export function HomePage({
                 placeholder="Optional note"
                 value={batchDesc}
                 onChange={(e) => setBatchDesc(e.target.value)}
-                className={inp + ' !h-auto py-2'}
+                className={inp + ' !h-auto py-2.5'}
               />
             </div>
             <div className="flex items-center justify-end gap-2 pt-2">
@@ -636,21 +636,21 @@ export function HomePage({
             {selectedStudent.attempts.map((a) => (
               <div
                 key={a.id}
-                className="px-3.5 py-2.5 flex items-center justify-between gap-3 bg-[var(--surface)]"
+                className="px-4 py-3 flex items-center justify-between gap-3 bg-[var(--surface)]"
               >
                 <div className="min-w-0">
-                  <p className="text-[13px] font-medium text-[var(--ink)] truncate">
+                  <p className="text-[14px] font-medium text-[var(--ink)] truncate">
                     {a.exam_title}
                   </p>
-                  <p className="text-[11.5px] text-[var(--ink-3)] tabular-nums mt-0.5">
+                  <p className="text-[12.5px] text-[var(--ink-3)] tabular-nums mt-0.5">
                     {a.submitted_at ? formatIST(a.submitted_at) : 'In progress'}
                   </p>
                 </div>
                 <div className="text-right shrink-0 font-mono tabular-nums">
-                  <p className="text-[13px] font-semibold text-[var(--ink)]">
+                  <p className="text-[14px] font-semibold text-[var(--ink)]">
                     {a.score}/{a.max_score}
                   </p>
-                  <p className="text-[11.5px] text-[var(--emerald)]">{Math.round(a.percentage)}%</p>
+                  <p className="text-[12.5px] text-[var(--emerald)]">{Math.round(a.percentage)}%</p>
                 </div>
               </div>
             ))}

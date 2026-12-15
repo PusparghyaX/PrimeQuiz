@@ -112,8 +112,8 @@ export function CustomSelect({
 
   const triggerSizing =
     size === 'sm'
-      ? 'h-10 sm:h-9 px-3 text-[12.5px] font-medium rounded-[9px] gap-1.5'
-      : 'w-full h-[36px] px-2.5 text-[13px] rounded-[8px] gap-1.5';
+      ? 'h-11 sm:h-10 px-3.5 text-[13.5px] font-medium rounded-[9px] gap-1.5'
+      : 'w-full h-[42px] px-3 text-[14px] rounded-[8px] gap-1.5';
 
   return (
     <div ref={rootRef} className={`relative ${size === 'md' ? 'w-full' : 'inline-block'} ${className}`}>
@@ -150,7 +150,7 @@ export function CustomSelect({
           </span>
         </span>
         <ChevronsUpDown
-          className={`w-3.5 h-3.5 shrink-0 transition-colors duration-150 ${
+          className={`w-4 h-4 shrink-0 transition-colors duration-150 ${
             open ? 'text-[var(--accent-text)]' : 'text-[var(--ink-3)]'
           }`}
         />
@@ -179,7 +179,7 @@ export function CustomSelect({
                   onChange(opt.value);
                   setOpen(false);
                 }}
-                className={`flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-[8px] text-left cursor-pointer transition-colors ${
+                className={`flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-[8px] text-left cursor-pointer transition-colors ${
                   isSelected
                     ? 'bg-[var(--accent-tint)] text-[var(--accent-text)]'
                     : isFocused
@@ -195,11 +195,11 @@ export function CustomSelect({
                   )}
                   {opt.icon && <span className="shrink-0 mt-0.5">{opt.icon}</span>}
                   <div className="min-w-0">
-                    <div className="text-[12.5px] font-medium leading-snug truncate">
+                    <div className="text-[13.5px] font-medium leading-snug truncate">
                       {opt.label}
                     </div>
                     {opt.description && (
-                      <div className="text-[12px] text-[var(--ink-2)] leading-tight mt-0.5">
+                      <div className="text-[13px] text-[var(--ink-2)] leading-tight mt-0.5">
                         {opt.description}
                       </div>
                     )}

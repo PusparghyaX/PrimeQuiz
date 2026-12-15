@@ -92,7 +92,7 @@ export function AuthRecoveryPage() {
   }
 
   return (
-    <div className="min-h-dvh flex items-center justify-center p-4 relative bg-[var(--canvas)] overflow-hidden">
+    <div className="min-h-dvh flex items-center justify-center p-5 relative bg-[var(--canvas)] overflow-hidden">
       <div
         aria-hidden="true"
         className="pointer-events-none fixed inset-0 opacity-70 dark:opacity-45"
@@ -109,49 +109,49 @@ export function AuthRecoveryPage() {
       <div className="relative z-10 animate-rise-in max-w-[400px] w-full studio-panel shadow-[var(--shadow-lg)] p-6 sm:p-7 space-y-5">
         <Link
           to="/"
-          className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--accent-text)] hover:underline"
+          className="inline-flex items-center gap-1.5 text-[13.5px] font-semibold text-[var(--accent-text)] hover:underline"
         >
-          <ArrowLeft className="w-3.5 h-3.5" /> Back to sign in
+          <ArrowLeft className="w-4 h-4" /> Back to sign in
         </Link>
 
         {resetToken || oobCode ? (
           <>
             <div>
-              <h1 className="text-[15.5px] font-bold tracking-[-0.025em] text-[var(--ink)]">
+              <h1 className="text-[16.5px] font-bold tracking-[-0.025em] text-[var(--ink)]">
                 Set a new password
               </h1>
-              <p className="text-[12.5px] text-[var(--ink-2)] mt-1">
+              <p className="text-[13.5px] text-[var(--ink-2)] mt-1">
                 Choose a new password for your educator account.
               </p>
             </div>
 
             {oobCode && codeState === 'checking' ? (
-              <p className="text-[12.5px] text-[var(--ink-2)]" role="status">
+              <p className="text-[13.5px] text-[var(--ink-2)]" role="status">
                 Checking reset link…
               </p>
             ) : oobCode && codeState === 'invalid' && !resetDone ? (
               <div className="space-y-3.5">
-                <div className="rounded-[11px] bg-[var(--crimson-tint)] border border-[var(--crimson)]/25 p-3.5 text-[12.5px] text-[var(--crimson)]">
+                <div className="rounded-[11px] bg-[var(--crimson-tint)] border border-[var(--crimson)]/25 p-4 text-[13.5px] text-[var(--crimson)]">
                   {codeError}
                 </div>
                 <button
                   type="button"
                   onClick={() => navigate('/auth-recovery', { replace: true })}
-                  className={btnP + ' w-full min-h-[36px]'}
+                  className={btnP + ' w-full min-h-[42px]'}
                 >
                   Request a new reset link
                 </button>
               </div>
             ) : resetDone ? (
               <div className="space-y-3.5">
-                <div className="rounded-[11px] bg-[var(--emerald-tint)] border border-[var(--emerald)]/25 p-3.5 text-[12.5px] text-[var(--emerald)] flex items-start gap-2.5">
+                <div className="rounded-[11px] bg-[var(--emerald-tint)] border border-[var(--emerald)]/25 p-4 text-[13.5px] text-[var(--emerald)] flex items-start gap-2.5">
                   <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>Your password has been updated. You can now sign in.</span>
                 </div>
                 <button
                   type="button"
                   onClick={() => navigate('/')}
-                  className={btnP + ' w-full min-h-[36px]'}
+                  className={btnP + ' w-full min-h-[42px]'}
                 >
                   Go to sign in
                 </button>
@@ -159,7 +159,7 @@ export function AuthRecoveryPage() {
             ) : (
               <form onSubmit={handleCompleteReset} className="space-y-3.5">
                 <div className={inpIconWrap}>
-                  <Lock className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" />
+                  <Lock className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                   <label htmlFor="recovery-new-password" className="sr-only">
                     New password
                   </label>
@@ -176,7 +176,7 @@ export function AuthRecoveryPage() {
                   />
                 </div>
                 <div className={inpIconWrap}>
-                  <Lock className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" />
+                  <Lock className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                   <label htmlFor="recovery-confirm-password" className="sr-only">
                     Confirm new password
                   </label>
@@ -192,7 +192,7 @@ export function AuthRecoveryPage() {
                     className={inpBare}
                   />
                 </div>
-                <button type="submit" disabled={loading} className={btnP + ' w-full min-h-[36px]'}>
+                <button type="submit" disabled={loading} className={btnP + ' w-full min-h-[42px]'}>
                   {loading ? 'Updating…' : 'Update password'}
                 </button>
               </form>
@@ -201,22 +201,22 @@ export function AuthRecoveryPage() {
         ) : (
           <>
             <div>
-              <h1 className="text-[15.5px] font-bold tracking-[-0.025em] text-[var(--ink)]">
+              <h1 className="text-[16.5px] font-bold tracking-[-0.025em] text-[var(--ink)]">
                 Reset password
               </h1>
-              <p className="text-[12.5px] text-[var(--ink-2)] mt-1">
+              <p className="text-[13.5px] text-[var(--ink-2)] mt-1">
                 Enter your email. We'll send a reset link.
               </p>
             </div>
 
             {sentMessage ? (
-              <div className="rounded-[11px] bg-[var(--emerald-tint)] border border-[var(--emerald)]/25 p-3.5 text-[12.5px] text-[var(--emerald)]">
+              <div className="rounded-[11px] bg-[var(--emerald-tint)] border border-[var(--emerald)]/25 p-4 text-[13.5px] text-[var(--emerald)]">
                 {sentMessage}
               </div>
             ) : (
               <form onSubmit={handleRequestReset} className="space-y-3.5">
                 <div className={inpIconWrap}>
-                  <Mail className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" />
+                  <Mail className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                   <label htmlFor="recovery-email" className="sr-only">
                     Email
                   </label>
@@ -231,7 +231,7 @@ export function AuthRecoveryPage() {
                     className={inpBare}
                   />
                 </div>
-                <button type="submit" disabled={loading} className={btnP + ' w-full min-h-[36px]'}>
+                <button type="submit" disabled={loading} className={btnP + ' w-full min-h-[42px]'}>
                   {loading ? 'Sending…' : 'Send reset link'}
                 </button>
               </form>
