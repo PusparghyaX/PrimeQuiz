@@ -111,9 +111,11 @@ export function DashboardLayout({
                 <span className="block font-[family-name:var(--font-display)] text-[16px] sm:text-[20px] font-bold tracking-[-0.03em] text-[var(--ink)] whitespace-nowrap">
                   PrimeQuiz
                 </span>
-                <span className="hidden sm:block text-[12px] font-medium text-[var(--ink-3)] truncate max-w-[160px]">
-                  {teacher.institute_name || 'Teacher Portal'}
-                </span>
+                {teacher.institute_name && (
+                  <span className="hidden sm:block text-[12px] font-medium text-[var(--ink-3)] truncate max-w-[160px]">
+                    {teacher.institute_name}
+                  </span>
+                )}
               </div>
             </Link>
 

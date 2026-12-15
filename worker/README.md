@@ -1,6 +1,6 @@
 # PrimeQuiz Worker API (`worker/`)
 
-Serverless backend built on **Cloudflare Workers + Hono + D1 SQLite + Tigris Media (S3-compatible) + Gemini Vision OCR**. Powers both the Teacher Portal (`teacher/`) and Student Exam App (`student/`) with zero VPS and zero bot webhooks.
+Serverless backend built on **Cloudflare Workers + Hono + D1 SQLite + Tigris Media (S3-compatible) + Gemini Vision OCR**. Powers both PrimeQuiz (`teacher/`) and the Student Exam App (`student/`) with zero VPS and zero bot webhooks.
 
 ---
 
@@ -92,7 +92,7 @@ Note your deployed Worker URL (e.g., `https://primequiz-api.<your-subdomain>.wor
 | `APP_SHORT_NAME` | **Yes** | `app` | Your Telegram Mini App short name configured in `@BotFather`. |
 | `GEMINI_MODEL` | **Yes** | `gemini-4-hydrogen` | Gemini model used for OCR page parsing. |
 | `ALLOWED_ORIGINS` | **Yes** | `https://teacher.example.com,https://student.example.com` | Comma-separated allowed CORS origins for custom domains. *(All `*.pages.dev` origins are allowed automatically.)* |
-| `TEACHER_PORTAL_URL` | **Recommended** | `https://teacher.example.com` | Canonical Teacher Portal HTTPS origin used to build password-reset links (prevents untrusted redirect origins). |
+| `TEACHER_PORTAL_URL` | **Recommended** | `https://teacher.example.com` | Canonical PrimeQuiz HTTPS origin used to build password-reset links (prevents untrusted redirect origins). |
 | `RESET_FROM_EMAIL` | Optional | `PrimeQuiz <noreply@primequiz.app>` | Verified Resend sender address for password reset emails. |
 | `FIREBASE_PROJECT_ID` | Optional | `""` *(blank)* | Only needed if you enable Firebase Teacher Auth instead of built-in Worker email/password auth. |
 

@@ -1,4 +1,4 @@
-// Persisted notification read-state (teacher portal).
+// Persisted notification read-state.
 //
 // Notifications are recent student submissions (attempts). Attempt ids are
 // stable server ids, so the read set is simply those ids, stored per

@@ -363,7 +363,7 @@ authRoutes.post('/request-reset', async (c) => {
       body: JSON.stringify({
         from,
         to: [teacher.email],
-        subject: 'Reset your PrimeQuiz Teacher Portal password',
+        subject: 'Reset your PrimeQuiz password',
         text: `Hi ${teacher.name},\n\nUse the link below within 15 minutes to reset your PrimeQuiz password:\n${resetLink}\n\nIf you did not request this, you can safely ignore this email.`,
       }),
     })

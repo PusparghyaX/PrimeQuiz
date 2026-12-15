@@ -1,4 +1,4 @@
-// Session-restore resilience: reopening the teacher site (cold boot or
+// Session-restore resilience: reopening PrimeQuiz (cold boot or
 // resume from recent apps) often fires the profile sync while the
 // network/radio is still waking up, or hits a transient Worker/D1 503.
 // Those failures must retry silently - never dump a signed-in teacher

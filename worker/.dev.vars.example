@@ -10,7 +10,7 @@ TIGRIS_ENDPOINT="https://t3.storage.dev"
 TIGRIS_ACCESS_KEY_ID=
 TIGRIS_SECRET_ACCESS_KEY=
 ALLOWED_ORIGINS="http://localhost:5173,http://localhost:5174"
-# Canonical Teacher Portal origin used to construct password-reset links
+# Canonical PrimeQuiz origin used to construct password-reset links
 TEACHER_PORTAL_URL="http://localhost:5173"
 
 # Optional: automated password reset emails via Resend

@@ -14,7 +14,7 @@ class ErrorBoundary extends React.Component<
   }
 
   componentDidCatch(error: Error) {
-    console.error('PrimeQuiz Teacher Portal crashed:', error);
+    console.error('PrimeQuiz crashed:', error);
   }
 
   render() {

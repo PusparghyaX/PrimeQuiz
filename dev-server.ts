@@ -193,7 +193,7 @@ async function start() {
 
   server.listen(PORT, '0.0.0.0', () => {
     console.log(`[PrimeQuiz Dev] Preview server listening on http://0.0.0.0:${PORT}`);
-    console.log(`[PrimeQuiz Dev] Teacher Portal: /  |  Student Portal: /student, /exam/:code  |  API: /api/*`);
+    console.log(`[PrimeQuiz Dev] PrimeQuiz: /  |  Student Portal: /student, /exam/:code  |  API: /api/*`);
   });
 }
 

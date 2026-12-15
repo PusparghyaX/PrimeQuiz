@@ -1,4 +1,4 @@
-# PrimeQuiz Teacher Portal (`teacher/`)
+# PrimeQuiz (`teacher/`)
 
 Standalone React + Vite web application for teachers to manage batches, create scheduled or instant exams (Telegram Mode or Website Mode), scan question papers with the OCR & Diagram Workbench, share exam/batch invites, inspect results & leaderboards, and export CSV reports.
 
@@ -43,7 +43,7 @@ Add the following variables to **both Production and Preview** environments, the
 cd teacher
 cp .env.example .env.local       # Leave VITE_API_URL empty to use Vite proxy -> http://localhost:8787
 npm install
-npm run dev                      # Runs Teacher Portal at http://localhost:5173
+npm run dev                      # Runs PrimeQuiz at http://localhost:5173
 ```
 
 Run typechecks, unit tests, and production build locally:
