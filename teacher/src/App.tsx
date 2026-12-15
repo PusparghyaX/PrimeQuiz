@@ -56,7 +56,7 @@ function PageFallback() {
 function BootScreen() {
   return (
     <div
-      className="min-h-dvh bg-[var(--bg-grouped)] flex flex-col items-center justify-center px-4"
+      className="min-h-dvh bg-[var(--canvas)] flex flex-col items-center justify-center px-4"
       role="status"
       aria-busy="true"
       aria-label="Loading PrimeQuiz"
@@ -67,8 +67,8 @@ function BootScreen() {
         className="animate-fade-in w-14 h-14 rounded-[14px] shadow-[var(--shadow-md)] ring-1 ring-black/5 dark:ring-white/10"
         draggable={false}
       />
-      <p className="mt-4 text-[15.5px] font-bold tracking-[-0.03em] text-[var(--label)]">
-        Prime<span className="text-[var(--accent-text)]">Quiz</span>
+      <p className="mt-4 font-[family-name:var(--font-display)] text-[18px] font-bold tracking-[-0.03em] text-[var(--ink)]">
+        PrimeQuiz
       </p>
       <span
         aria-hidden="true"
@@ -236,7 +236,7 @@ function AuthenticatedWorkspace({
       onLogout={onLogout}
     >
       {loadError && !loading ? (
-        <div className="mb-4 flex items-center justify-between gap-3 rounded-[11px] border border-[#ff3b30]/25 bg-[#ff3b30]/10 px-4 py-3 text-[12.5px] text-[#d70015] dark:text-[#ff6961]">
+        <div className="mb-4 flex items-center justify-between gap-3 rounded-[11px] border border-[var(--crimson)]/25 bg-[var(--crimson-tint)] px-4 py-3 text-[12.5px] text-[var(--crimson)]">
           <span>Could not load your data. {loadError}</span>
           <button
             type="button"

@@ -20,7 +20,7 @@ export function PublicInfoPage({ kind }: { kind: 'privacy' | 'terms' | 'contact'
             to="/"
             className="inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[var(--accent-text)] hover:underline"
           >
-            <ArrowLeft className="w-7 h-7" /> Back to PrimeQuiz
+            <ArrowLeft className="w-3.5 h-3.5" /> Back to PrimeQuiz
           </Link>
           <ThemeToggleButton />
         </div>

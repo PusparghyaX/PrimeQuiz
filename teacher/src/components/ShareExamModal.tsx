@@ -90,25 +90,25 @@ export function ShareExamModal({
       title="Share exam"
       popup
       subtitle={`${exam.delivery_mode === 'telegram' ? 'Telegram Mini App' : 'Website Link'} · #${exam.public_code}`}
-      icon={<Share2 className="w-7 h-7" />}
+      icon={<Share2 className="w-4 h-4" />}
       onClose={onClose}
     >
       <div className="space-y-4">
         <div className="flex items-center gap-2 text-[12.5px]">
           {exam.delivery_mode === 'telegram' ? (
-            <Send className="w-7 h-7 text-[var(--accent-text)] shrink-0" />
+            <Send className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
           ) : (
-            <Globe className="w-7 h-7 text-[#1d8338] dark:text-[#30d158] shrink-0" />
+            <Globe className="w-4 h-4 text-[var(--emerald)] shrink-0" />
           )}
-          <span className="truncate font-semibold text-[var(--label)]">{exam.title}</span>
+          <span className="truncate font-semibold text-[var(--ink)]">{exam.title}</span>
         </div>
 
         {/* Full Message Preview */}
-        <div className="rounded-[13px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-4">
-          <div className="text-[12px] font-medium text-[var(--label-2)] mb-2">
+        <div className="rounded-[13px] bg-[var(--surface-subtle)] border border-[var(--border)] p-4">
+          <div className="text-[12px] font-medium text-[var(--ink-2)] mb-2">
             Invite message
           </div>
-          <pre className="whitespace-pre-wrap break-words font-sans text-[12.5px] text-[var(--label)] leading-relaxed select-all">
+          <pre className="whitespace-pre-wrap break-words font-sans text-[12.5px] text-[var(--ink)] leading-relaxed select-all">
             {fullMessage}
           </pre>
         </div>
@@ -128,17 +128,17 @@ export function ShareExamModal({
             onClick={() => void handleNativeShare()}
           >
             {sharedNow ? (
-              <AnimatedCheckIcon className="w-7 h-7" />
+              <AnimatedCheckIcon className="w-4 h-4" />
             ) : (
-              <Share2 className="w-7 h-7" />
+              <Share2 className="w-4 h-4" />
             )}
             {sharedNow ? 'Ready to share' : 'Share'}
           </button>
         </div>
 
         {/* Direct Send Channels */}
-        <div className="pt-3.5 border-t border-[var(--separator)] space-y-2.5">
-          <div className="text-[12px] font-medium text-[var(--label-2)]">
+        <div className="pt-3.5 border-t border-[var(--border)] space-y-2.5">
+          <div className="text-[12px] font-medium text-[var(--ink-2)]">
             Send directly
           </div>
           <div className="grid grid-cols-2 gap-2.5">
@@ -148,19 +148,19 @@ export function ShareExamModal({
               rel="noopener noreferrer"
               className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--accent-tint)] hover:brightness-95 px-4 py-2.5 text-[12.5px] font-medium text-[var(--accent-text)] transition-[filter]"
             >
-              <Send className="w-7 h-7" />
+              <Send className="w-4 h-4" />
               Telegram
-              <ExternalLink className="w-6 h-6 opacity-60" />
+              <ExternalLink className="w-3.5 h-3.5 opacity-60" />
             </a>
             <a
               href={whatsappHref}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#28cd41]/14 hover:brightness-95 px-4 py-2.5 text-[12.5px] font-medium text-[#1d8338] dark:text-[#30d158] transition-[filter]"
+              className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[var(--emerald-tint)] hover:brightness-95 px-4 py-2.5 text-[12.5px] font-medium text-[var(--emerald)] transition-[filter]"
             >
-              <MessageCircle className="w-7 h-7" />
+              <MessageCircle className="w-4 h-4" />
               WhatsApp
-              <ExternalLink className="w-6 h-6 opacity-60" />
+              <ExternalLink className="w-3.5 h-3.5 opacity-60" />
             </a>
           </div>
         </div>

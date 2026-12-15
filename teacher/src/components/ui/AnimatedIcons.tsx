@@ -26,7 +26,6 @@ function base(active: boolean, className: string) {
 export function AnimatedHomeIcon({ active = false, className = 'w-[22px] h-[22px]' }: IconProps) {
   return (
     <svg
-      key={active ? 'home-on' : 'home-off'}
       {...base(
         active,
         `${className} transition-transform duration-200 will-change-transform group-hover:-translate-y-0.5 group-hover:scale-110 ${
@@ -44,7 +43,6 @@ export function AnimatedHomeIcon({ active = false, className = 'w-[22px] h-[22px
 export function AnimatedExamsIcon({ active = false, className = 'w-[22px] h-[22px]' }: IconProps) {
   return (
     <svg
-      key={active ? 'exams-on' : 'exams-off'}
       {...base(
         active,
         `${className} transition-transform duration-200 will-change-transform group-hover:-translate-y-0.5 group-hover:-rotate-3 group-hover:scale-110 ${
@@ -63,7 +61,6 @@ export function AnimatedExamsIcon({ active = false, className = 'w-[22px] h-[22p
 export function AnimatedTrophyIcon({ active = false, className = 'w-[22px] h-[22px]' }: IconProps) {
   return (
     <svg
-      key={active ? 'trophy-on' : 'trophy-off'}
       {...base(
         active,
         `${className} transition-transform duration-200 will-change-transform group-hover:-translate-y-0.5 group-hover:rotate-3 group-hover:scale-110 ${
@@ -86,7 +83,6 @@ export function AnimatedSettingsIcon({
 }: IconProps) {
   return (
     <svg
-      key={active ? 'settings-on' : 'settings-off'}
       {...base(
         active,
         `${className} transition-transform duration-300 will-change-transform group-hover:rotate-45 group-hover:scale-110 ${
@@ -102,7 +98,7 @@ export function AnimatedSettingsIcon({
 
 export function AnimatedBellIcon({
   hasUnread = false,
-  className = 'w-7 h-7',
+  className = 'w-4 h-4',
 }: {
   hasUnread?: boolean;
   className?: string;
@@ -127,14 +123,13 @@ export function AnimatedBellIcon({
 
 export function AnimatedThemeIcon({
   mode,
-  className = 'w-6 h-6',
+  className = 'w-4 h-4',
 }: {
   mode: ThemeMode;
   className?: string;
 }) {
   return (
     <svg
-      key={mode}
       viewBox="0 0 24 24"
       fill="none"
       stroke="currentColor"
@@ -163,7 +158,7 @@ export function AnimatedThemeIcon({
 
 export function AnimatedScanIcon({
   scanning = false,
-  className = 'w-7 h-7',
+  className = 'w-4 h-4',
 }: {
   scanning?: boolean;
   className?: string;
@@ -194,7 +189,7 @@ export function AnimatedScanIcon({
   );
 }
 
-export function AnimatedCheckIcon({ className = 'w-6 h-6' }: { className?: string }) {
+export function AnimatedCheckIcon({ className = 'w-4 h-4' }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"
@@ -211,7 +206,7 @@ export function AnimatedCheckIcon({ className = 'w-6 h-6' }: { className?: strin
   );
 }
 
-export function AnimatedBrandLogo({ className = 'w-7 h-7' }: { className?: string }) {
+export function AnimatedBrandLogo({ className = 'w-5 h-5' }: { className?: string }) {
   return (
     <svg
       viewBox="0 0 24 24"

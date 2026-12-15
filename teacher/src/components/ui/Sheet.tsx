@@ -31,7 +31,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
       aria-label={title}
     >
       <div
-        className="animate-fade-in absolute inset-0 bg-slate-950/45 dark:bg-black/68 backdrop-blur-[4px]"
+        className="animate-fade-in absolute inset-0 bg-slate-950/45 dark:bg-black/65 backdrop-blur-[4px]"
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -51,6 +51,12 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
         }}
         onClick={(e) => e.stopPropagation()}
       >
+        {!popup && (
+          <div
+            aria-hidden="true"
+            className="sm:hidden w-9 h-1 rounded-full bg-[var(--border-strong)] mx-auto mt-2 shrink-0"
+          />
+        )}
         <div className="flex items-center gap-2.5 border-b border-[var(--border)] px-4 py-3 shrink-0">
           {icon ? (
             <div className="w-8 h-8 rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
@@ -74,7 +80,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
               e.stopPropagation();
               onClose();
             }}
-            className="w-7 h-7 rounded-[7px] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] shrink-0 cursor-pointer transition-colors"
+            className="w-9 h-9 sm:w-7 sm:h-7 rounded-[7px] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] shrink-0 cursor-pointer transition-colors"
             aria-label="Close"
           >
             <X className="w-4 h-4" />

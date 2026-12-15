@@ -12,7 +12,7 @@ interface ProfileMenuProps {
 }
 
 const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
-  { id: 'system', label: 'Auto' },
+  { id: 'system', label: 'System' },
   { id: 'light', label: 'Light' },
   { id: 'dark', label: 'Dark' },
 ];
@@ -46,18 +46,18 @@ export function ProfileMenu({ teacher, onLogout }: ProfileMenuProps) {
         aria-haspopup="dialog"
         aria-expanded={open}
         title={teacher.name}
-        className="w-8 h-8 rounded-[8px] bg-[var(--surface-subtle)] border border-[var(--border-strong)] text-[var(--ink)] text-[11.5px] font-semibold tracking-wide flex items-center justify-center shrink-0 hover:bg-[var(--surface-hover)] transition-colors active:scale-[0.96] cursor-pointer"
+        className="w-10 h-10 sm:w-9 sm:h-9 rounded-[9px] bg-[var(--surface)] border border-[var(--border)] hover:border-[var(--border-strong)] text-[var(--ink)] text-[12px] font-semibold tracking-wide flex items-center justify-center shrink-0 hover:bg-[var(--surface-hover)] transition-colors active:scale-[0.96] cursor-pointer"
       >
         {initials}
       </button>
 
       {open && (
         <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} aria-hidden="true" />
+          <div className="fixed inset-0 z-[70]" onClick={() => setOpen(false)} aria-hidden="true" />
           <div
             role="dialog"
             aria-label="Account"
-            className="animate-pop-in absolute right-0 top-10 z-50 w-[264px] max-w-[calc(100vw-2rem)] rounded-[12px] studio-popover overflow-hidden"
+            className="animate-pop-in absolute right-0 top-12 sm:top-11 z-[80] w-[264px] max-w-[calc(100vw-2rem)] rounded-[12px] studio-popover overflow-hidden"
           >
             <div className="px-3.5 py-3 flex items-center gap-2.5 border-b border-[var(--border)]">
               <span
@@ -72,7 +72,7 @@ export function ProfileMenu({ teacher, onLogout }: ProfileMenuProps) {
                 </p>
                 <p className="text-[11.5px] text-[var(--ink-3)] truncate">{teacher.email}</p>
                 {teacher.institute_name && !/^developer$/i.test(teacher.institute_name.trim()) && (
-                  <p className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-[var(--ink-2)] truncate max-w-full">
+                  <p className="mt-0.5 inline-flex items-center gap-1 text-[11.5px] text-[var(--ink-2)] truncate max-w-full">
                     <Building2 className="w-3 h-3 shrink-0 text-[var(--ink-3)]" />
                     <span className="truncate">{teacher.institute_name}</span>
                   </p>
@@ -81,7 +81,7 @@ export function ProfileMenu({ teacher, onLogout }: ProfileMenuProps) {
             </div>
 
             <div className="px-3.5 py-2.5 border-b border-[var(--border)]">
-              <p className="text-[11px] font-medium text-[var(--ink-3)] mb-1.5">Theme</p>
+              <p className="text-[11.5px] font-medium text-[var(--ink-3)] mb-1.5">Theme</p>
               <div
                 role="radiogroup"
                 aria-label="Theme preference"

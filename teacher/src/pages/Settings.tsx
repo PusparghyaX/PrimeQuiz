@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { Link } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -8,6 +9,9 @@ import {
   Check,
   Code2,
   Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
   Globe,
   KeyRound,
   LogOut,
@@ -24,9 +28,10 @@ import { apiChangePassword, apiRequest } from '../api';
 import { useModalA11y } from '../lib/useModalA11y';
 import { ThemeSegmentedControl } from '../components/ThemeToggle';
 import { toastError, toastInfo, toastSuccess } from '../lib/notify';
-import { AsyncButton, useAsyncStatus, useShake } from '../components/ui/MicroInteractions';
+import { AsyncButton, CopyButton, useAsyncStatus, useShake } from '../components/ui/MicroInteractions';
+import { profileInitials } from '../lib/profile';
 import { getStudentAppOrigin } from '../lib/share';
-import { btnP, btnS, card, inp, labelReq } from '../styles/ui';
+import { btnP, btnS, card, cardInteractive, inp, inpBare, inpIconWrap, labelReq } from '../styles/ui';
 import type { TeacherProfile } from '../types';
 
 const DEVELOPER_EMAIL = 'pusparghyamanna26@gmail.com';
@@ -56,6 +61,9 @@ export function SettingsPage({
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [showCurrentPw, setShowCurrentPw] = useState(false);
+  const [showNewPw, setShowNewPw] = useState(false);
+  const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
   type SettingsView = 'profile' | 'links' | 'password' | 'appearance' | 'developer';
@@ -202,10 +210,15 @@ export function SettingsPage({
       ],
     },
     {
-      label: 'Privacy & Security',
+      label: 'Preferences',
+      items: [
+        { id: 'appearance', label: 'Appearance', icon: <Monitor className="w-4 h-4" /> },
+      ],
+    },
+    {
+      label: 'Security',
       items: [
         { id: 'password', label: 'Password', icon: <KeyRound className="w-4 h-4" /> },
-        { id: 'appearance', label: 'Appearance', icon: <Monitor className="w-4 h-4" /> },
       ],
     },
     {
@@ -243,7 +256,7 @@ export function SettingsPage({
     <div className="max-w-[980px] mx-auto">
       <div className="grid grid-cols-1 md:grid-cols-[300px_minmax(0,1fr)] gap-5 items-start">
         {/* Settings menu */}
-        <div className={`${mobileOpen ? 'hidden md:block' : 'block'} animate-stagger-1`}>
+        <div className={`${mobileOpen ? 'hidden md:block' : 'block'}`}>
           <div className="flex items-center gap-2.5 px-0.5 pb-4">
             <div className="w-9 h-9 rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
               <SettingsIcon className="w-4.5 h-4.5" />
@@ -257,17 +270,19 @@ export function SettingsPage({
           <button
             type="button"
             onClick={() => openView('profile')}
-            className={`${card} w-full p-3.5 flex items-center gap-3 text-left cursor-pointer mb-5`}
+            className={`${cardInteractive} w-full p-3.5 flex items-center gap-3 text-left cursor-pointer mb-5`}
           >
-            <div className="w-11 h-11 rounded-full bg-[var(--accent-fill)] text-white font-display font-bold text-[17px] flex items-center justify-center shrink-0">
-              {(teacher.name || '?').trim().charAt(0).toUpperCase()}
+            <div className="w-11 h-11 rounded-[10px] bg-[var(--accent-fill)] text-white font-display font-bold text-[16px] flex items-center justify-center shrink-0">
+              {profileInitials(teacher.name, teacher.email)}
             </div>
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="text-[14.5px] font-semibold text-[var(--ink)] truncate">
                   {teacher.name}
                 </span>
-                <ShieldCheck className="w-3.5 h-3.5 text-[var(--emerald)] shrink-0" />
+                <span title="Verified teacher account" aria-label="Verified teacher account" className="inline-flex shrink-0">
+                  <ShieldCheck className="w-3.5 h-3.5 text-[var(--emerald)]" />
+                </span>
               </div>
               <p className="text-[12px] text-[var(--ink-3)] truncate">
                 {teacher.email}
@@ -338,22 +353,13 @@ export function SettingsPage({
               type="button"
               onClick={() => setMobileOpen(false)}
               aria-label="Back to settings"
-              className="md:hidden w-8 h-8 -ml-1 rounded-full hover:bg-[var(--surface-hover)] text-[var(--ink)] flex items-center justify-center cursor-pointer shrink-0"
+              className="md:hidden w-10 h-10 -ml-1 rounded-full hover:bg-[var(--surface-hover)] text-[var(--ink)] flex items-center justify-center cursor-pointer shrink-0"
             >
               <ArrowLeft className="w-4.5 h-4.5" />
             </button>
             <h2 className="font-display text-[18px] font-bold tracking-[-0.02em] text-[var(--ink)] leading-tight flex-1 truncate">
               {detailTitle}
             </h2>
-            {view === 'profile' && (
-              <button
-                type="button"
-                onClick={openDeleteModal}
-                className="text-[12.5px] font-medium text-[var(--crimson)] hover:underline cursor-pointer shrink-0"
-              >
-                Delete Account?
-              </button>
-            )}
           </div>
 
           {view === 'profile' && (
@@ -402,7 +408,18 @@ export function SettingsPage({
           />
         </div>
       </div>
-      <div className="pt-1 mt-auto">
+      <div className="pt-2 flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setName(teacher.name);
+            setInstitute(teacher.institute_name || '');
+            if (window.innerWidth < 768) setMobileOpen(false);
+          }}
+          className={btnS + ' w-full sm:w-auto order-2 sm:order-1'}
+        >
+          Cancel
+        </button>
         <AsyncButton
           type="submit"
           status={saving ? 'loading' : saveStatus.status}
@@ -414,13 +431,10 @@ export function SettingsPage({
             toastInfo(reason);
             shakeProfile();
           }}
-          className={btnP + ' w-full'}
+          className={btnP + ' w-full sm:w-auto order-1 sm:order-2'}
         >
           Save Changes
         </AsyncButton>
-        <button type="button" onClick={() => { setName(teacher.name); setInstitute(teacher.institute_name || ''); setMobileOpen(false); }} className={btnS + ' w-full mt-2'}>
-          Cancel
-        </button>
       </div>
     </form>
             </section>
@@ -437,45 +451,87 @@ export function SettingsPage({
         <label className={labelReq} htmlFor="settings-current-password">
           Current password
         </label>
-        <input
-          id="settings-current-password"
-          type="password"
-          autoComplete="current-password"
-          className={inp}
-          value={currentPassword}
-          onChange={(e) => setCurrentPassword(e.target.value)}
-          placeholder="••••••••"
-        />
+        <div className={inpIconWrap}>
+          <input
+            id="settings-current-password"
+            type={showCurrentPw ? 'text' : 'password'}
+            autoComplete="current-password"
+            className={inpBare}
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder="••••••••"
+          />
+          <button
+            type="button"
+            onClick={() => setShowCurrentPw((s) => !s)}
+            className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
+            aria-label={showCurrentPw ? 'Hide current password' : 'Show current password'}
+          >
+            {showCurrentPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+          </button>
+        </div>
       </div>
       <div>
         <label className={labelReq} htmlFor="settings-new-password">
           New password
         </label>
-        <input
-          id="settings-new-password"
-          type="password"
-          autoComplete="new-password"
-          className={inp}
-          value={newPassword}
-          onChange={(e) => setNewPassword(e.target.value)}
-          placeholder="Min. 6 characters"
-        />
+        <div className={inpIconWrap}>
+          <input
+            id="settings-new-password"
+            type={showNewPw ? 'text' : 'password'}
+            autoComplete="new-password"
+            className={inpBare}
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="Min. 6 characters"
+          />
+          <button
+            type="button"
+            onClick={() => setShowNewPw((s) => !s)}
+            className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
+            aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
+          >
+            {showNewPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+          </button>
+        </div>
       </div>
       <div>
         <label className={labelReq} htmlFor="settings-confirm-password">
           Confirm password
         </label>
-        <input
-          id="settings-confirm-password"
-          type="password"
-          autoComplete="new-password"
-          className={inp}
-          value={confirmNewPassword}
-          onChange={(e) => setConfirmNewPassword(e.target.value)}
-          placeholder="Repeat password"
-        />
+        <div className={inpIconWrap}>
+          <input
+            id="settings-confirm-password"
+            type={showConfirmPw ? 'text' : 'password'}
+            autoComplete="new-password"
+            className={inpBare}
+            value={confirmNewPassword}
+            onChange={(e) => setConfirmNewPassword(e.target.value)}
+            placeholder="Repeat password"
+          />
+          <button
+            type="button"
+            onClick={() => setShowConfirmPw((s) => !s)}
+            className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
+            aria-label={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
+          >
+            {showConfirmPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+          </button>
+        </div>
       </div>
-      <div className="pt-1 mt-auto">
+      <div className="pt-2 flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setCurrentPassword('');
+            setNewPassword('');
+            setConfirmNewPassword('');
+            if (window.innerWidth < 768) setMobileOpen(false);
+          }}
+          className={btnS + ' w-full sm:w-auto order-2 sm:order-1'}
+        >
+          Cancel
+        </button>
         <AsyncButton
           type="submit"
           status={changingPassword ? 'loading' : passwordStatus.status}
@@ -495,21 +551,42 @@ export function SettingsPage({
             toastInfo(reason);
             shakePassword();
           }}
-          className={btnP + ' w-full'}
+          className={btnP + ' w-full sm:w-auto order-1 sm:order-2'}
         >
           Save Changes
         </AsyncButton>
-        <button type="button" onClick={() => { setCurrentPassword(''); setNewPassword(''); setConfirmNewPassword(''); setMobileOpen(false); }} className={btnS + ' w-full mt-2'}>
-          Cancel
-        </button>
       </div>
     </form>
             </section>
           )}
 
           {view === 'appearance' && (
-            <section className={`${card} p-4`}>
+            <section className={`${card} p-4 sm:p-5 space-y-4`}>
+              <div className="space-y-1">
+                <h3 className="text-[14px] font-semibold text-[var(--ink)]">Theme mode</h3>
+                <p className="text-[12.5px] text-[var(--ink-3)]">
+                  Choose how PrimeQuiz looks on this device.
+                </p>
+              </div>
               <ThemeSegmentedControl />
+              <div className="grid grid-cols-2 gap-2.5 pt-1">
+                <div className="rounded-[10px] border border-[var(--border)] bg-[#f7f8fa] p-3 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11.5px] font-semibold text-[#0f172a]">Light</span>
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#2563eb]" aria-hidden="true" />
+                  </div>
+                  <div className="h-2 w-3/4 rounded bg-[#e2e8f0]" />
+                  <div className="h-2 w-1/2 rounded bg-[#cbd5e1]" />
+                </div>
+                <div className="rounded-[10px] border border-white/10 bg-[#090b10] p-3 space-y-1.5">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11.5px] font-semibold text-[#f1f5f9]">Dark</span>
+                    <span className="w-2.5 h-2.5 rounded-full bg-[#3b82f6]" aria-hidden="true" />
+                  </div>
+                  <div className="h-2 w-3/4 rounded bg-[#1a202d]" />
+                  <div className="h-2 w-1/2 rounded bg-[#262e40]" />
+                </div>
+              </div>
             </section>
           )}
 
@@ -526,6 +603,11 @@ export function SettingsPage({
               t.me/{botUsername}/{appShortName}?startapp=exam_code
             </div>
           </div>
+          <CopyButton
+            text={`https://t.me/${botUsername}/${appShortName}`}
+            label="Copy bot"
+            className="shrink-0"
+          />
         </div>
 
         <div className="px-4 py-3 flex items-center gap-3">
@@ -538,7 +620,21 @@ export function SettingsPage({
               {getStudentAppOrigin(window.location.origin)}/exam/code
             </div>
           </div>
+          <CopyButton
+            text={getStudentAppOrigin(window.location.origin)}
+            label="Copy URL"
+            className="shrink-0"
+          />
         </div>
+      </div>
+      <div className="px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--surface-subtle)] flex items-center justify-between gap-3">
+        <span className="text-[12px] text-[var(--ink-2)]">
+          Copy an individual exam&apos;s share link from Exams.
+        </span>
+        <Link to="/exams" className={btnS}>
+          Open Exams
+          <ExternalLink className="w-3.5 h-3.5" />
+        </Link>
       </div>
             </section>
           )}
@@ -566,8 +662,8 @@ export function SettingsPage({
                 <Mail className="w-3.5 h-3.5" />
               </div>
               <div className="min-w-0">
-                <div className="text-[10px] font-semibold text-[var(--ink-3)]">Email</div>
-                <div className="text-[11.5px] font-semibold text-[var(--ink)] truncate select-all">
+                <div className="text-[11.5px] font-semibold text-[var(--ink-3)]">Email</div>
+                <div className="text-[12px] font-semibold text-[var(--ink)] truncate select-all">
                   {DEVELOPER_EMAIL}
                 </div>
               </div>
@@ -576,7 +672,7 @@ export function SettingsPage({
               type="button"
               onClick={() => void handleCopyEmail()}
               aria-label="Copy developer email"
-              className="w-7 h-7 rounded-md border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink-2)] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              className="w-9 h-9 sm:w-7 sm:h-7 rounded-md border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink-2)] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
             >
               {copiedEmail ? (
                 <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
@@ -602,8 +698,19 @@ export function SettingsPage({
           </p>
         )}
 
-        <div className="pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[var(--ink-3)]">
+        <div className="pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--ink-3)]">
           <span>© {new Date().getFullYear()} PrimeQuiz · Pusparghya Manna</span>
+          <div className="flex items-center gap-3">
+            <Link to="/privacy" className="hover:text-[var(--ink)] transition-colors">
+              Privacy
+            </Link>
+            <Link to="/terms" className="hover:text-[var(--ink)] transition-colors">
+              Terms
+            </Link>
+            <Link to="/contact" className="hover:text-[var(--ink)] transition-colors">
+              Contact
+            </Link>
+          </div>
         </div>
       </div>
             </section>
@@ -622,7 +729,7 @@ export function SettingsPage({
             aria-label="Delete account confirmation"
           >
             <div
-              className="animate-fade-in absolute inset-0 bg-black/50 backdrop-blur-[3px]"
+              className="animate-fade-in absolute inset-0 bg-slate-950/45 dark:bg-black/65 backdrop-blur-[4px]"
               onClick={() => !deletingAccount && setDeleteModalOpen(false)}
             />
             <div
@@ -647,7 +754,7 @@ export function SettingsPage({
                 <button
                   type="button"
                   onClick={() => !deletingAccount && setDeleteModalOpen(false)}
-                  className="w-7 h-7 rounded-[7px] hover:bg-[var(--surface-hover)] text-[var(--ink-3)] flex items-center justify-center shrink-0 cursor-pointer"
+                  className="w-9 h-9 sm:w-7 sm:h-7 rounded-[7px] hover:bg-[var(--surface-hover)] text-[var(--ink-3)] flex items-center justify-center shrink-0 cursor-pointer"
                   aria-label="Close"
                 >
                   <X className="w-4 h-4" />

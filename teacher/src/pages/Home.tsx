@@ -184,7 +184,7 @@ export function HomePage({
       label: 'Submissions',
       value: totalSubmissions,
       icon: CheckCircle2,
-      iconBg: 'bg-violet-500/10 text-violet-600 dark:text-violet-400',
+      iconBg: 'bg-[var(--accent-tint)] text-[var(--accent-text)]',
       tone: 'text-[var(--ink)]',
     },
     {
@@ -199,7 +199,7 @@ export function HomePage({
   return (
     <div className="space-y-5">
       {/* Compact Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3 animate-stagger-1">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-9 h-9 rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
             <LayoutDashboard className="w-4.5 h-4.5" />
@@ -222,7 +222,7 @@ export function HomePage({
       </div>
 
       {/* 4-Column Metric Tiles with Category Icons + GPU Lift */}
-      <section aria-label="Key metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-3 animate-stagger-1">
+      <section aria-label="Key metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         {kpis.map((item) => {
           const Icon = item.icon;
           return (
@@ -246,8 +246,8 @@ export function HomePage({
       </section>
 
       {/* Main Bento Row: Performance Pie & Bar Graphs + Batches */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch animate-stagger-2">
-        {/* Left 7 Cols: Always-Visible Performance Pie & Score Distribution Graph */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* Left 7 Cols: Performance Pie & Score Distribution Graph */}
         <section className="lg:col-span-7 flex flex-col">
           <div className={`${card} p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4`}>
             <div className="flex items-center justify-between gap-2">
@@ -266,21 +266,46 @@ export function HomePage({
               </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center py-1">
-              <div className="sm:col-span-5 flex flex-col items-center justify-center sm:border-r sm:border-[var(--border-subtle)] sm:pr-4">
-                <PerformancePieChart buckets={scoreBuckets} avgPercentage={avgPct} />
+            {totalSubmissions === 0 ? (
+              <div className="flex-1 flex flex-col items-center justify-center text-center py-6 px-4 gap-2.5">
+                <div className="w-10 h-10 rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center">
+                  <PieChart className="w-5 h-5" />
+                </div>
+                <div className="space-y-1 max-w-xs">
+                  <p className="text-[13.5px] font-semibold text-[var(--ink)]">
+                    No student submissions yet
+                  </p>
+                  <p className="text-[12.5px] text-[var(--ink-3)] leading-relaxed">
+                    Share an exam link to see score distribution and channel split.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => navigate('/exams')}
+                  className={btnS + ' mt-1'}
+                >
+                  Go to Exams
+                </button>
               </div>
-              <div className="sm:col-span-7">
-                <ScoreDistributionChart buckets={scoreBuckets} title="Score bands" />
-              </div>
-            </div>
+            ) : (
+              <>
+                <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center py-1">
+                  <div className="sm:col-span-5 flex flex-col items-center justify-center sm:border-r sm:border-[var(--border-subtle)] sm:pr-4">
+                    <PerformancePieChart buckets={scoreBuckets} avgPercentage={avgPct} />
+                  </div>
+                  <div className="sm:col-span-7">
+                    <ScoreDistributionChart buckets={scoreBuckets} title="Score bands" />
+                  </div>
+                </div>
 
-            <div className="pt-3 border-t border-[var(--border-subtle)]">
-              <ChannelSplitBar
-                telegram={metrics?.telegramSubmissions ?? 0}
-                website={metrics?.websiteSubmissions ?? 0}
-              />
-            </div>
+                <div className="pt-3 border-t border-[var(--border-subtle)]">
+                  <ChannelSplitBar
+                    telegram={metrics?.telegramSubmissions ?? 0}
+                    website={metrics?.websiteSubmissions ?? 0}
+                  />
+                </div>
+              </>
+            )}
           </div>
         </section>
 
@@ -357,7 +382,7 @@ export function HomePage({
                           onClick={() => setManagingBatchId(b.id)}
                           aria-label={`Manage students in ${b.name}`}
                           title="Manage students"
-                          className="w-7 h-7 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--accent-text)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
+                          className="w-9 h-9 sm:w-7 sm:h-7 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--accent-text)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
                         >
                           <Users className="w-3.5 h-3.5" />
                         </button>
@@ -366,7 +391,7 @@ export function HomePage({
                           onClick={() => openEditBatch(b)}
                           aria-label={`Edit ${b.name}`}
                           title="Edit batch"
-                          className="w-7 h-7 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
+                          className="w-9 h-9 sm:w-7 sm:h-7 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
                         >
                           <Edit3 className="w-3.5 h-3.5" />
                         </button>
@@ -375,7 +400,7 @@ export function HomePage({
                           onClick={() => void handleDeleteBatch(b)}
                           aria-label={`Delete ${b.name}`}
                           title="Delete batch"
-                          className="w-7 h-7 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-tint)] transition-colors cursor-pointer"
+                          className="w-9 h-9 sm:w-7 sm:h-7 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-tint)] transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>
@@ -390,7 +415,7 @@ export function HomePage({
       </div>
 
       {/* Bottom Row: Recent Exams + Top Students */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 animate-stagger-3">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         <section
           className={`${students.length > 0 ? 'lg:col-span-6' : 'lg:col-span-12'} ${card} overflow-hidden`}
         >
@@ -411,8 +436,21 @@ export function HomePage({
           </div>
 
           {filteredExams.length === 0 ? (
-            <div className="px-4 py-7 text-center text-[12.5px] text-[var(--ink-3)]">
-              No exams found{activeBatchName ? ` in ${activeBatchName}` : ''}.
+            <div className="px-4 py-7 flex flex-col items-center justify-center text-center gap-2.5">
+              <div className="w-9 h-9 rounded-[10px] bg-[var(--surface-subtle)] text-[var(--ink-3)] flex items-center justify-center">
+                <ClipboardList className="w-4.5 h-4.5" />
+              </div>
+              <p className="text-[12.5px] text-[var(--ink-3)]">
+                No exams found{activeBatchName ? ` in ${activeBatchName}` : ''}.
+              </p>
+              <button
+                type="button"
+                onClick={() => navigate('/exams?new=1')}
+                className={btnS}
+              >
+                <Plus className="w-3.5 h-3.5" />
+                Create exam
+              </button>
             </div>
           ) : (
             <div className="divide-y divide-[var(--border-subtle)]">

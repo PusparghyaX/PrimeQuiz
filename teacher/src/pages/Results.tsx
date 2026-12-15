@@ -346,7 +346,7 @@ export function ResultsPage({
             <div className="relative w-full sm:w-[240px]">
               <Search className="w-3.5 h-3.5 text-[var(--ink-3)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
-                className="w-full h-[34px] rounded-[8px] bg-[var(--surface)] border border-[var(--border)] pl-8 pr-8 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/15"
+                className="w-full h-[40px] sm:h-[36px] rounded-[8px] bg-[var(--surface)] border border-[var(--border-strong)] pl-8 pr-9 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-3)] outline-none focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/18 transition-[border-color,box-shadow] duration-150"
                 placeholder="Filter exams…"
                 value={examQuery}
                 onChange={(e) => setExamQuery(e.target.value)}
@@ -355,7 +355,7 @@ export function ResultsPage({
                 <button
                   type="button"
                   onClick={() => setExamQuery('')}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-8 h-8 sm:w-6 sm:h-6 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
                   aria-label="Clear filter"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -365,13 +365,15 @@ export function ResultsPage({
           )}
         </div>
 
-        {visibleExams.length === 0 ? (
+        {workspaceLoading && visibleExams.length === 0 ? (
+          <ListRowsSkeleton rows={5} label="Loading exams" />
+        ) : visibleExams.length === 0 ? (
           <div className={`${card} p-8 text-center flex flex-col items-center justify-center gap-2.5`}>
             <div className="w-11 h-11 rounded-[12px] bg-[var(--amber-tint)] text-[var(--amber)] flex items-center justify-center">
               <Trophy className="w-5 h-5" />
             </div>
             <h2 className="font-display text-[17px] font-semibold text-[var(--ink)] tracking-[-0.02em]">
-              {workspaceLoading ? 'Loading exams…' : 'No exam results yet'}
+              No exam results yet
             </h2>
           </div>
         ) : filteredExams.length === 0 ? (
@@ -490,8 +492,8 @@ export function ResultsPage({
           >
             <ArrowLeft className="w-3.5 h-3.5" /> Back to results
           </button>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h1 className="font-display text-[20px] sm:text-[23px] font-semibold tracking-[-0.025em] text-[var(--ink)] truncate leading-tight">
+          <div className="flex items-center gap-2.5 flex-wrap min-w-0">
+            <h1 className="font-display text-[20px] sm:text-[23px] font-semibold tracking-[-0.025em] text-[var(--ink)] truncate min-w-0 max-w-full leading-tight">
               {selectedExam.title}
             </h1>
             <Badge s={resolveEffectiveStatus(selectedExam)} />
@@ -527,33 +529,33 @@ export function ResultsPage({
       {/* Unified 4-Column Metric Strip + Analytics Panel */}
       {filteredResults.length > 0 && (
         <div className="space-y-3">
-          <div className="studio-panel grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border)] overflow-hidden">
-            <div className="px-4 py-3">
-              <div className="text-[11px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
+          <div className="studio-panel grid grid-cols-2 lg:grid-cols-4 gap-px bg-[var(--border)] overflow-hidden">
+            <div className="bg-[var(--surface)] px-4 py-3">
+              <div className="text-[11.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
                 Submissions
               </div>
               <div className="font-display text-[22px] font-semibold text-[var(--ink)] tabular-nums mt-0.5 leading-none">
                 <AnimatedCounter value={filteredResults.length} />
               </div>
             </div>
-            <div className="px-4 py-3">
-              <div className="text-[11px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
+            <div className="bg-[var(--surface)] px-4 py-3">
+              <div className="text-[11.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
                 Mean Score
               </div>
               <div className="font-display text-[22px] font-semibold text-[var(--accent-text)] tabular-nums mt-0.5 leading-none">
                 <AnimatedCounter value={visualStats.avgPct} suffix="%" />
               </div>
             </div>
-            <div className="px-4 py-3">
-              <div className="text-[11px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
+            <div className="bg-[var(--surface)] px-4 py-3">
+              <div className="text-[11.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
                 Pass Rate (&ge;40%)
               </div>
               <div className="font-display text-[22px] font-semibold text-[var(--ink)] tabular-nums mt-0.5 leading-none">
                 <AnimatedCounter value={visualStats.passRate} suffix="%" />
               </div>
             </div>
-            <div className="px-4 py-3">
-              <div className="text-[11px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
+            <div className="bg-[var(--surface)] px-4 py-3">
+              <div className="text-[11.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
                 Highest Score
               </div>
               <div className="font-display text-[22px] font-semibold text-[var(--emerald)] tabular-nums mt-0.5 leading-none">
@@ -564,7 +566,7 @@ export function ResultsPage({
 
           <div className={`${card} p-4 sm:p-5`}>
             <div className="flex flex-col md:flex-row md:items-center gap-5 md:gap-7">
-              <RadialGauge percentage={visualStats.avgPct} size={96} strokeWidth={8} label="Average" />
+              <RadialGauge percentage={visualStats.passRate} size={96} strokeWidth={8} label="Pass rate" />
               <div className="flex-1 min-w-0">
                 <ScoreDistributionChart buckets={visualStats.buckets} title="Score distribution" />
               </div>
@@ -638,10 +640,21 @@ export function ResultsPage({
       {loading && resultsStale ? (
         <ListRowsSkeleton rows={5} label="Loading submissions" />
       ) : filteredResults.length === 0 ? (
-        <div className={`${card} p-8 text-center text-[13px] text-[var(--ink-2)]`}>
-          {modeFilter === 'practice'
-            ? 'No practice attempts for this exam yet.'
-            : 'No student submissions for this exam yet.'}
+        <div className={`${card} p-8 text-center text-[13px] text-[var(--ink-2)] space-y-3`}>
+          <p>
+            {modeFilter === 'practice'
+              ? 'No practice attempts for this exam yet.'
+              : 'No student submissions for this exam yet.'}
+          </p>
+          {modeFilter === 'ranked' && practiceCount > 0 && (
+            <button
+              type="button"
+              onClick={() => setModeFilter('practice')}
+              className={btnS}
+            >
+              View Practice attempts ({practiceCount})
+            </button>
+          )}
         </div>
       ) : (
         <div className="studio-panel overflow-hidden">
@@ -690,12 +703,12 @@ export function ResultsPage({
                             {r.student_name}
                           </span>
                           {isPractice && (
-                            <span className="text-[10.5px] font-semibold text-[var(--amber)] bg-[var(--amber)]/12 px-1.5 py-0.5 rounded-[5px] shrink-0">
+                            <span className="text-[11.5px] font-semibold text-[var(--amber)] bg-[var(--amber-tint)] px-1.5 py-0.5 rounded-[5px] shrink-0">
                               Practice
                             </span>
                           )}
                           {Boolean(r.auto_submitted) && (
-                            <span className="text-[10.5px] font-medium text-[var(--ink-2)] bg-[var(--surface-2)] px-1.5 py-0.5 rounded-[5px] shrink-0">
+                            <span className="text-[11.5px] font-medium text-[var(--ink-2)] bg-[var(--surface-2)] px-1.5 py-0.5 rounded-[5px] shrink-0">
                               Auto
                             </span>
                           )}
@@ -922,7 +935,7 @@ export function ResultsPage({
                               )}
                             </div>
                             {isPicked && (
-                              <span className="inline-flex items-center rounded-[5px] bg-black/8 dark:bg-white/12 px-1.5 py-0.5 text-[10.5px] font-medium shrink-0">
+                              <span className="inline-flex items-center rounded-[5px] bg-black/8 dark:bg-white/12 px-1.5 py-0.5 text-[11.5px] font-medium shrink-0">
                                 Chosen
                               </span>
                             )}

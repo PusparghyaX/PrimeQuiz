@@ -12,6 +12,7 @@ import {
   Search,
   Settings,
   Sun,
+  X,
 } from 'lucide-react';
 import { useTheme } from '../lib/theme';
 import type { Batch, Exam } from '../types';
@@ -195,7 +196,7 @@ export function CommandPalette({
       onKeyDown={handleKeyDown}
     >
       <div
-        className="animate-fade-in fixed inset-0 bg-slate-950/40 dark:bg-black/65 backdrop-blur-[4px]"
+        className="animate-fade-in fixed inset-0 bg-slate-950/45 dark:bg-black/65 backdrop-blur-[4px]"
         onClick={onClose}
       />
       <div className="animate-sheet-in relative w-full max-w-[520px] rounded-[12px] bg-[var(--surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] overflow-hidden">
@@ -209,9 +210,17 @@ export function CommandPalette({
             placeholder="Jump to exam, batch, or action…"
             className="w-full bg-transparent text-[13.5px] text-[var(--ink)] placeholder:text-[var(--ink-4)] outline-none"
           />
-          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[10.5px] font-mono text-[var(--ink-3)] bg-[var(--surface-subtle)] border border-[var(--border)] rounded">
+          <kbd className="hidden sm:inline-flex items-center px-1.5 py-0.5 text-[11.5px] font-mono text-[var(--ink-3)] bg-[var(--surface-subtle)] border border-[var(--border)] rounded">
             Esc
           </kbd>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Close search"
+            className="sm:hidden w-9 h-9 -mr-1.5 rounded-[7px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] cursor-pointer shrink-0"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
         <div className="max-h-[340px] overflow-y-auto p-1.5">

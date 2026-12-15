@@ -57,7 +57,7 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
         aria-label={unseenCount > 0 ? `Notifications (${unseenCount} unread)` : 'Notifications'}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="relative w-8 h-8 rounded-[8px] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+        className="relative w-10 h-10 sm:w-9 sm:h-9 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors cursor-pointer"
       >
         <Bell className="w-[16px] h-[16px]" />
         {unseenCount > 0 && (
@@ -67,8 +67,8 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
 
       {open && (
         <>
-          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="animate-pop-in absolute right-0 top-10 z-50 w-[310px] max-w-[calc(100vw-2rem)] rounded-[12px] studio-popover overflow-hidden">
+          <div className="fixed inset-0 z-[70]" onClick={() => setOpen(false)} />
+          <div className="animate-pop-in absolute right-0 top-12 sm:top-11 z-[80] w-[310px] max-w-[calc(100vw-2rem)] rounded-[12px] studio-popover overflow-hidden">
             <div className="flex items-center justify-between px-3.5 py-2.5 border-b border-[var(--border)]">
               <span className="text-[12.5px] font-semibold text-[var(--ink)]">
                 Recent submissions
@@ -130,7 +130,7 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
                         <p className="text-[11.5px] text-[var(--ink-2)] truncate">
                           {a.exam_title}
                         </p>
-                        <p className="text-[10.5px] text-[var(--ink-3)] mt-0.5">
+                        <p className="text-[12px] text-[var(--ink-3)] mt-0.5">
                           {formatRelativeTime(a.submitted_at || a.started_at)}
                         </p>
                       </div>

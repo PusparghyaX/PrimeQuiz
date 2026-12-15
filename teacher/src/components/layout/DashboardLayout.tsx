@@ -105,7 +105,7 @@ export function DashboardLayout({
   return (
     <div className="min-h-dvh bg-[var(--canvas)] text-[var(--ink)] flex flex-col">
       {/* Spacious Top Studio Header (64px–68px) */}
-      <header className="sticky top-0 z-30 h-[64px] sm:h-[68px] studio-topbar">
+      <header className="sticky top-0 z-40 h-[64px] sm:h-[68px] studio-topbar">
         <div className="h-full max-w-[1200px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-4">
           {/* Left: Brand Lockup + Batch Switcher */}
           <div className="flex items-center gap-3 sm:gap-4 min-w-0">
@@ -135,7 +135,7 @@ export function DashboardLayout({
                   onClick={() => setBatchOpen((o) => !o)}
                   aria-haspopup="listbox"
                   aria-expanded={batchOpen}
-                  className="inline-flex items-center gap-1.5 h-9 px-3 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] text-[12.5px] font-medium text-[var(--ink)] max-w-[160px] sm:max-w-[210px] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1.5 h-10 sm:h-9 px-3 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] text-[12.5px] font-medium text-[var(--ink)] max-w-[128px] sm:max-w-[210px] transition-colors cursor-pointer"
                 >
                   <Layers className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
                   <span className="truncate">{activeBatch ? activeBatch.name : 'All batches'}</span>
@@ -212,11 +212,11 @@ export function DashboardLayout({
               type="button"
               onClick={() => setCmdOpen(true)}
               aria-label="Quick search"
-              className="inline-flex items-center gap-2 h-9 px-2.5 sm:px-3 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-2 h-10 sm:h-9 px-2.5 sm:px-3 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors cursor-pointer"
             >
               <Search className="w-4 h-4 shrink-0" />
               <span className="hidden md:inline text-[12.5px]">Search</span>
-              <kbd className="hidden md:inline-flex items-center gap-0.5 text-[10px] font-mono text-[var(--ink-3)] bg-[var(--surface-subtle)] border border-[var(--border)] rounded px-1 py-0.5 leading-none">
+              <kbd className="hidden md:inline-flex items-center gap-0.5 text-[11.5px] font-mono text-[var(--ink-3)] bg-[var(--surface-subtle)] border border-[var(--border)] rounded px-1 py-0.5 leading-none">
                 <Command className="w-2.5 h-2.5" />K
               </kbd>
             </button>
@@ -224,9 +224,9 @@ export function DashboardLayout({
             <button
               type="button"
               onClick={() => setMode(resolved === 'dark' ? 'light' : 'dark')}
-              aria-label={resolved === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
+              aria-label={resolved === 'dark' ? 'Switch to Light mode' : 'Switch to Dark mode'}
               title={resolved === 'dark' ? 'Light mode' : 'Dark mode'}
-              className="w-9 h-9 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] transition-all duration-150 active:scale-95 cursor-pointer"
+              className="w-10 h-10 sm:w-9 sm:h-9 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] transition-all duration-150 active:scale-95 cursor-pointer"
             >
               {resolved === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -256,7 +256,7 @@ export function DashboardLayout({
       {/* Floating GPU-Accelerated Liquid-Glass Pill Footer Navigation */}
       <nav
         aria-label="Primary navigation"
-        className="fixed bottom-4 left-1/2 z-40 rounded-full p-1.5 liquid-glass-pill w-[min(368px,calc(100%-1.5rem))]"
+        className="fixed bottom-4 left-1/2 z-30 rounded-full p-1.5 liquid-glass-pill w-[min(368px,calc(100%-1.5rem))]"
       >
         <div className="relative grid grid-cols-4 items-center">
           {/* Smooth GPU-composited sliding active capsule */}
@@ -286,7 +286,7 @@ export function DashboardLayout({
               >
                 <Icon active={active} className="w-[19px] h-[19px]" />
                 <span
-                  className={`text-[10.5px] leading-none tracking-[-0.01em] transition-all duration-200 ${
+                  className={`text-[12px] leading-none tracking-[-0.01em] transition-all duration-200 ${
                     active ? 'font-semibold' : 'font-medium opacity-80 group-hover:opacity-100'
                   }`}
                 >

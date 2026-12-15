@@ -169,7 +169,7 @@ export function PerformancePieChart({
           <span className="font-mono text-[20px] font-bold tracking-[-0.03em] text-[var(--ink)] tabular-nums leading-none">
             {hovered ? `${hovered.pct}%` : `${Math.round(avgPercentage)}%`}
           </span>
-          <span className="text-[10.5px] font-medium text-[var(--ink-3)] mt-1 leading-none">
+          <span className="text-[11.5px] font-medium text-[var(--ink-3)] mt-1 leading-none">
             {hovered ? hovered.label : total > 0 ? 'Avg score' : 'No attempts'}
           </span>
         </div>
@@ -187,7 +187,7 @@ export function PerformancePieChart({
               onMouseLeave={() => setActiveIdx(null)}
               onFocus={() => setActiveIdx(s.idx)}
               onBlur={() => setActiveIdx(null)}
-              className={`inline-flex items-center gap-1 text-[10.5px] font-mono tabular-nums transition-opacity cursor-pointer ${
+              className={`inline-flex items-center gap-1 text-[11.5px] font-mono tabular-nums transition-opacity cursor-pointer ${
                 activeIdx !== null && !isActive ? 'opacity-40' : 'opacity-100'
               }`}
             >
@@ -267,7 +267,7 @@ export function RadialGauge({
         <span className="text-[18px] font-bold tracking-[-0.02em] text-[var(--ink)] font-mono tabular-nums leading-none">
           {Math.round(clamped)}%
         </span>
-        <span className="text-[10px] font-medium text-[var(--ink-3)] mt-1 leading-none">
+        <span className="text-[11.5px] font-medium text-[var(--ink-3)] mt-1 leading-none">
           {label}
         </span>
       </div>
@@ -326,7 +326,7 @@ export function ScoreDistributionChart({
               className="group flex flex-col items-center gap-1 h-full justify-end outline-none cursor-pointer"
             >
               <span
-                className={`text-[10.5px] font-mono tabular-nums transition-transform duration-200 ${
+                className={`text-[11.5px] font-mono tabular-nums transition-transform duration-200 ${
                   isHovered
                     ? 'text-[var(--ink)] font-semibold -translate-y-0.5'
                     : 'text-[var(--ink-3)]'
@@ -344,7 +344,7 @@ export function ScoreDistributionChart({
                   style={{ height: `${pctHeight}%` }}
                 />
               </div>
-              <span className="text-[10px] font-mono text-[var(--ink-3)] tabular-nums whitespace-nowrap">
+              <span className="text-[11.5px] font-mono text-[var(--ink-3)] tabular-nums whitespace-nowrap">
                 {bucket.label}
               </span>
             </div>

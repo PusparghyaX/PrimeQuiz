@@ -189,6 +189,9 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
             <h1 className="font-[family-name:var(--font-display)] text-[22px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
               {tab === 'login' ? 'Teacher Sign In' : 'Create Account'}
             </h1>
+            <p className="text-[13px] text-[var(--ink-2)] mt-1.5">
+              Manage batches, scan papers, and review live results.
+            </p>
           </div>
 
           {/* Sliding Segmented Switcher */}
@@ -405,6 +408,14 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     className={inpBare}
                   />
+                  <button
+                    type="button"
+                    onClick={() => setShowPw((s) => !s)}
+                    className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
+                    aria-label={showPw ? 'Hide password' : 'Show password'}
+                  >
+                    {showPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                  </button>
                 </div>
               </div>
             )}

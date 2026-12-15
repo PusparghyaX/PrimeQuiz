@@ -33,7 +33,7 @@
   --surface-active: #e9edf5;
   --sidebar-bg: #ffffff;
   --topbar-bg: rgba(255, 255, 255, 0.86);
-  --popover-bg: rgba(255, 255, 255, 0.96);
+  --popover-bg: rgba(255, 255, 255, 0.88);
 
   /* Crisp Borders */
   --border: rgba(15, 23, 42, 0.085);
@@ -111,7 +111,7 @@ html.dark {
   --surface-active: #212838;
   --sidebar-bg: #0d1017;
   --topbar-bg: rgba(13, 16, 23, 0.84);
-  --popover-bg: rgba(17, 20, 28, 0.96);
+  --popover-bg: rgba(17, 20, 28, 0.9);
 
   --border: rgba(255, 255, 255, 0.08);
   --border-strong: rgba(255, 255, 255, 0.15);
@@ -186,7 +186,7 @@ html.dark {
     min-height: 100dvh;
     background-color: var(--canvas);
     color: var(--ink);
-    font-size: 13.5px;
+    font-size: 15px;
     line-height: 1.5;
     letter-spacing: 0;
     word-spacing: 0.02em;
@@ -541,8 +541,8 @@ html.dark {
 
 @keyframes nav-gear-spin {
   0% { transform: translate3d(0, 0, 0) rotate(0deg) scale(1); }
-  55% { transform: translate3d(0, -1.5px, 0) rotate(58deg) scale(1.1); }
-  100% { transform: translate3d(0, 0, 0) rotate(45deg) scale(1.04); }
+  55% { transform: translate3d(0, -1.5px, 0) rotate(68deg) scale(1.1); }
+  100% { transform: translate3d(0, 0, 0) rotate(90deg) scale(1); }
 }
 
 @keyframes shimmer {
@@ -559,21 +559,21 @@ html.dark {
 }
 
 .animate-page-in {
-  animation: studio-enter 220ms var(--ease-studio) both;
+  animation: studio-enter 220ms var(--ease-studio) backwards;
 }
 
 .animate-rise-in {
-  animation: studio-enter 260ms var(--ease-studio) both;
+  animation: studio-enter 260ms var(--ease-studio) backwards;
 }
 
 .animate-stagger-1 {
-  animation: studio-enter 220ms var(--ease-studio) 30ms both;
+  animation: studio-enter 220ms var(--ease-studio) 30ms backwards;
 }
 .animate-stagger-2 {
-  animation: studio-enter 220ms var(--ease-studio) 70ms both;
+  animation: studio-enter 220ms var(--ease-studio) 70ms backwards;
 }
 .animate-stagger-3 {
-  animation: studio-enter 220ms var(--ease-studio) 110ms both;
+  animation: studio-enter 220ms var(--ease-studio) 110ms backwards;
 }
 
 .animate-sheet-in {

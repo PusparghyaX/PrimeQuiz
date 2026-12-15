@@ -112,8 +112,8 @@ export function CustomSelect({
 
   const triggerSizing =
     size === 'sm'
-      ? 'h-9 px-3 text-[12.5px] font-medium rounded-[9px] gap-1.5'
-      : 'w-full min-h-[36px] sm:min-h-[36px] px-3.5 py-2 text-[12.5px] rounded-[10px] gap-2';
+      ? 'h-10 sm:h-9 px-3 text-[12.5px] font-medium rounded-[9px] gap-1.5'
+      : 'w-full min-h-[40px] sm:min-h-[36px] px-3.5 py-2 text-[12.5px] rounded-[10px] gap-2';
 
   return (
     <div ref={rootRef} className={`relative ${size === 'md' ? 'w-full' : 'inline-block'} ${className}`}>
@@ -133,25 +133,25 @@ export function CustomSelect({
         onKeyDown={handleKeyDown}
         className={`flex items-center justify-between transition-[background-color,box-shadow] duration-150 outline-none cursor-pointer disabled:opacity-50 disabled:pointer-events-none ${triggerSizing} ${
           open
-            ? 'bg-[var(--bg-cell)] ring-2 ring-[var(--accent)] shadow-[var(--shadow-card)]'
+            ? 'bg-[var(--surface)] ring-2 ring-[var(--accent)] shadow-[var(--shadow-card)]'
             : size === 'sm'
-              ? 'bg-[var(--fill-tertiary)] hover:bg-[var(--fill-secondary)]'
-              : 'bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] ring-1 ring-inset ring-[var(--separator)] hover:ring-[rgba(0,0,0,0.18)] dark:hover:ring-[rgba(255,255,255,0.22)]'
-        } text-[var(--label)] ${buttonClassName}`}
+              ? 'bg-[var(--surface-subtle)] hover:bg-[var(--surface-active)]'
+              : 'bg-[var(--surface-subtle)] ring-1 ring-inset ring-[var(--border)] hover:ring-[var(--border-strong)]'
+        } text-[var(--ink)] ${buttonClassName}`}
       >
         <span className="flex items-center gap-2 min-w-0 flex-1 text-left">
-          {icon && <span className="text-[var(--label-2)] shrink-0">{icon}</span>}
+          {icon && <span className="text-[var(--ink-2)] shrink-0">{icon}</span>}
           {selected?.dotClassName && (
             <span className={`w-2 h-2 rounded-full shrink-0 ${selected.dotClassName}`} />
           )}
           {selected?.icon && <span className="shrink-0">{selected.icon}</span>}
           <span className="truncate">
-            {selected ? selected.label : <span className="text-[var(--label-2)]">{placeholder}</span>}
+            {selected ? selected.label : <span className="text-[var(--ink-3)]">{placeholder}</span>}
           </span>
         </span>
         <ChevronsUpDown
-          className={`w-6 h-6 shrink-0 transition-colors duration-150 ${
-            open ? 'text-[var(--accent-text)]' : 'text-[var(--label-2)]'
+          className={`w-3.5 h-3.5 shrink-0 transition-colors duration-150 ${
+            open ? 'text-[var(--accent-text)]' : 'text-[var(--ink-3)]'
           }`}
         />
       </button>
@@ -160,7 +160,7 @@ export function CustomSelect({
         <ul
           id={listId}
           role="listbox"
-          className={`animate-pop-in apple-glass-popover absolute z-[90] min-w-full w-max max-w-[196px] rounded-[13px] p-1.5 max-h-64 overflow-y-auto ${
+          className={`animate-pop-in studio-popover absolute z-[90] min-w-full w-max max-w-[min(320px,calc(100vw-2rem))] rounded-[13px] p-1.5 max-h-64 overflow-y-auto ${
             openUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'
           } ${align === 'right' ? 'right-0' : 'left-0'} ${menuClassName}`}
         >
@@ -183,8 +183,8 @@ export function CustomSelect({
                   isSelected
                     ? 'bg-[var(--accent-tint)] text-[var(--accent-text)]'
                     : isFocused
-                      ? 'bg-[var(--fill-tertiary)] text-[var(--label)]'
-                      : 'text-[var(--label)] hover:bg-[var(--fill-tertiary)]'
+                      ? 'bg-[var(--surface-hover)] text-[var(--ink)]'
+                      : 'text-[var(--ink)] hover:bg-[var(--surface-hover)]'
                 }`}
               >
                 <div className="flex items-start gap-2 min-w-0 flex-1">
@@ -199,14 +199,14 @@ export function CustomSelect({
                       {opt.label}
                     </div>
                     {opt.description && (
-                      <div className="text-[12px] text-[var(--label-2)] leading-tight mt-0.5">
+                      <div className="text-[12px] text-[var(--ink-2)] leading-tight mt-0.5">
                         {opt.description}
                       </div>
                     )}
                   </div>
                 </div>
                 {isSelected && (
-                  <Check className="w-7 h-7 text-[var(--accent-text)] shrink-0" strokeWidth={2.5} />
+                  <Check className="w-4 h-4 text-[var(--accent-text)] shrink-0" strokeWidth={2.5} />
                 )}
               </li>
             );
