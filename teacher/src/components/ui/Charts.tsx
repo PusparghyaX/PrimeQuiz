@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import type { ScoreBucket } from '../../lib/analytics';
 
+/** Score-band colours shared by the donut, distribution bars and legends */
+export const SCORE_BUCKET_COLORS = ['#dc2626', '#f59e0b', '#38bdf8', '#2563eb', '#10b981'];
+
 /** Smooth number counter with tabular numerals */
 export function AnimatedCounter({
   value,
@@ -61,11 +64,13 @@ export function PerformancePieChart({
   avgPercentage,
   size = 136,
   strokeWidth = 18,
+  hideLegend = false,
 }: {
   buckets: ScoreBucket[];
   avgPercentage: number;
   size?: number;
   strokeWidth?: number;
+  hideLegend?: boolean;
 }) {
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const [mounted, setMounted] = useState(false);
@@ -75,7 +80,7 @@ export function PerformancePieChart({
     return () => cancelAnimationFrame(raf);
   }, []);
 
-  const colors = ['#dc2626', '#f59e0b', '#38bdf8', '#2563eb', '#10b981'];
+  const colors = SCORE_BUCKET_COLORS;
   const total = buckets.reduce((s, b) => s + b.count, 0);
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
@@ -166,16 +171,25 @@ export function PerformancePieChart({
 
         {/* Center Readout */}
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-2">
-          <span className="font-mono text-[20px] font-bold tracking-[-0.03em] text-[var(--ink)] tabular-nums leading-none">
+          <span
+            className={`font-mono font-bold tracking-[-0.03em] text-[var(--ink)] tabular-nums leading-none ${
+              size <= 92 ? 'text-[15px]' : 'text-[20px]'
+            }`}
+          >
             {hovered ? `${hovered.pct}%` : `${Math.round(avgPercentage)}%`}
           </span>
-          <span className="text-[11.5px] font-medium text-[var(--ink-3)] mt-1 leading-none">
+          <span
+            className={`font-medium text-[var(--ink-3)] mt-1 leading-none ${
+              size <= 92 ? 'text-[10px]' : 'text-[11.5px]'
+            }`}
+          >
             {hovered ? hovered.label : total > 0 ? 'Avg score' : 'No attempts'}
           </span>
         </div>
       </div>
 
       {/* Interactive Legend Chips */}
+      {!hideLegend && (
       <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
         {slices.map((s) => {
           const isActive = activeIdx === s.idx;
@@ -202,6 +216,7 @@ export function PerformancePieChart({
           );
         })}
       </div>
+      )}
     </div>
   );
 }
@@ -322,7 +337,7 @@ export function ScoreDistributionChart({
 
       <div
         className={`grid grid-cols-5 items-end ${
-          compact ? 'gap-1.5 sm:gap-2 h-[68px] sm:h-[80px] pt-1' : 'gap-2.5 h-[108px] pt-2'
+          compact ? 'gap-1.5 sm:gap-2 h-[56px] sm:h-[64px] pt-0.5' : 'gap-2.5 h-[108px] pt-2'
         }`}
       >
         {buckets.map((bucket, idx) => {
@@ -351,12 +366,12 @@ export function ScoreDistributionChart({
               <div
                 className={`flex-1 flex items-end bg-[var(--surface-subtle)] overflow-hidden ${
                   compact
-                    ? 'w-full max-w-[30px] justify-center rounded-[5px]'
+                    ? 'w-full max-w-[26px] justify-center rounded-[5px]'
                     : 'w-full rounded-[6px]'
                 }`}
               >
                 <div
-                  className={`${compact ? 'w-[62%] max-w-[18px]' : 'w-full'} rounded-t-[5px] transition-[height,opacity,transform] duration-300 will-change-transform ${
+                  className={`${compact ? 'w-[62%] max-w-[16px]' : 'w-full'} rounded-t-[5px] transition-[height,opacity,transform] duration-300 will-change-transform ${
                     bucket.count > 0 ? barColors[idx % barColors.length] : 'bg-[var(--border)]'
                   } ${hovered && !isHovered ? 'opacity-35' : 'opacity-100'} ${
                     isHovered ? 'scale-x-105' : ''

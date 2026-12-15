@@ -23,6 +23,7 @@ import {
   AnimatedCounter,
   ChannelSplitBar,
   PerformancePieChart,
+  SCORE_BUCKET_COLORS,
   ScoreDistributionChart,
 } from '../components/ui/Charts';
 import { Badge, HomeSkeleton, SectionTitle } from '../components/ui/Primitives';
@@ -197,7 +198,7 @@ export function HomePage({
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       {/* Compact Header Row */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 min-w-0">
@@ -222,20 +223,20 @@ export function HomePage({
       </div>
 
       {/* 4-Column Metric Tiles with Category Icons + GPU Lift */}
-      <section aria-label="Key metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <section aria-label="Key metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {kpis.map((item) => {
           const Icon = item.icon;
           return (
-            <div key={item.label} className={`${card} gpu-lift p-4 flex items-center gap-3.5`}>
+            <div key={item.label} className={`${card} gpu-lift p-3 flex items-center gap-2.5`}>
               <div
-                className={`w-10 h-10 rounded-[10px] flex items-center justify-center shrink-0 ${item.iconBg}`}
+                className={`w-9 h-9 rounded-[9px] flex items-center justify-center shrink-0 ${item.iconBg}`}
               >
                 <Icon className="w-[18px] h-[18px]" />
               </div>
               <div className="min-w-0">
                 <p className="text-[12px] font-medium text-[var(--ink-3)] truncate">{item.label}</p>
                 <span
-                  className={`block font-mono text-[22px] font-bold tracking-[-0.03em] leading-tight tabular-nums mt-0.5 ${item.tone}`}
+                  className={`block font-mono text-[20px] font-bold tracking-[-0.03em] leading-tight tabular-nums mt-0.5 ${item.tone}`}
                 >
                   <AnimatedCounter value={item.value} />
                 </span>
@@ -246,10 +247,10 @@ export function HomePage({
       </section>
 
       {/* Main Bento Row: Performance Pie & Bar Graphs + Batches */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-stretch">
         {/* Left 7 Cols: Performance Pie & Score Distribution Graph */}
         <section className="lg:col-span-7 flex flex-col">
-          <div className={`${card} p-4 sm:p-5 flex-1 flex flex-col justify-between gap-4`}>
+          <div className={`${card} p-3 sm:p-4 flex-1 flex flex-col gap-2.5`}>
             <div className="flex items-center justify-between gap-2">
               <SectionTitle
                 icon={<PieChart className="w-4 h-4 text-[var(--accent-text)]" />}
@@ -267,7 +268,7 @@ export function HomePage({
             </div>
 
             {totalSubmissions === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center text-center py-6 px-4 gap-2.5">
+              <div className="flex-1 flex flex-col items-center justify-center text-center py-4 px-4 gap-2">
                 <div className="w-10 h-10 rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center">
                   <PieChart className="w-5 h-5" />
                 </div>
@@ -289,20 +290,42 @@ export function HomePage({
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-5 items-center py-1">
-                  <div className="sm:col-span-5 flex flex-col items-center justify-center sm:border-r sm:border-[var(--border-subtle)] sm:pr-4">
-                    <PerformancePieChart buckets={scoreBuckets} avgPercentage={avgPct} />
-                  </div>
-                  <div className="sm:col-span-7">
-                    <ScoreDistributionChart buckets={scoreBuckets} title="Score bands" />
+                <div className="flex items-center gap-3 sm:gap-5">
+                  <PerformancePieChart
+                    buckets={scoreBuckets}
+                    avgPercentage={avgPct}
+                    size={84}
+                    strokeWidth={10}
+                    hideLegend
+                  />
+                  <div className="flex-1 min-w-0 space-y-2.5">
+                    <ScoreDistributionChart buckets={scoreBuckets} title="Score bands" compact />
+                    <ChannelSplitBar
+                      telegram={metrics?.telegramSubmissions ?? 0}
+                      website={metrics?.websiteSubmissions ?? 0}
+                    />
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-[var(--border-subtle)]">
-                  <ChannelSplitBar
-                    telegram={metrics?.telegramSubmissions ?? 0}
-                    website={metrics?.websiteSubmissions ?? 0}
-                  />
+                {/* Inline legend, one small row */}
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 pt-2 border-t border-[var(--border-subtle)]">
+                  {scoreBuckets.map((b, i) => (
+                    <span
+                      key={b.label}
+                      className="inline-flex items-center gap-1 text-[10.5px] font-mono tabular-nums"
+                    >
+                      <span
+                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        style={{
+                          backgroundColor:
+                            SCORE_BUCKET_COLORS[i % SCORE_BUCKET_COLORS.length],
+                        }}
+                        aria-hidden="true"
+                      />
+                      <span className="text-[var(--ink-3)]">{b.label}</span>
+                      <span className="font-semibold text-[var(--ink)]">{b.count}</span>
+                    </span>
+                  ))}
                 </div>
               </>
             )}
@@ -329,7 +352,7 @@ export function HomePage({
             </div>
 
             {batches.length === 0 ? (
-              <div className="flex-1 flex flex-col items-center justify-center p-6 text-center gap-2.5">
+              <div className="flex-1 flex flex-col items-center justify-center p-4 text-center gap-2">
                 <div className="w-9 h-9 rounded-[10px] bg-[var(--surface-subtle)] text-[var(--ink-3)] flex items-center justify-center">
                   <Layers className="w-4.5 h-4.5" />
                 </div>
@@ -340,7 +363,7 @@ export function HomePage({
                 </button>
               </div>
             ) : (
-              <div className="divide-y divide-[var(--border-subtle)] flex-1 overflow-y-auto max-h-[290px]">
+              <div className="divide-y divide-[var(--border-subtle)] flex-1 overflow-y-auto max-h-[184px]">
                 {batches.map((b) => {
                   const isActive = activeBatchId === b.id;
                   return (
@@ -415,7 +438,7 @@ export function HomePage({
       </div>
 
       {/* Bottom Row: Recent Exams + Top Students */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
         <section
           className={`${students.length > 0 ? 'lg:col-span-6' : 'lg:col-span-12'} ${card} overflow-hidden`}
         >
@@ -436,7 +459,7 @@ export function HomePage({
           </div>
 
           {filteredExams.length === 0 ? (
-            <div className="px-4 py-7 flex flex-col items-center justify-center text-center gap-2.5">
+            <div className="px-4 py-5 flex flex-col items-center justify-center text-center gap-2">
               <div className="w-9 h-9 rounded-[10px] bg-[var(--surface-subtle)] text-[var(--ink-3)] flex items-center justify-center">
                 <ClipboardList className="w-4.5 h-4.5" />
               </div>
