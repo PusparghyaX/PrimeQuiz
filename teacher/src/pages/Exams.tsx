@@ -1653,25 +1653,21 @@ export function ExamsPage({
                               {
                                 value: 'published',
                                 label: 'Live',
-                                description: 'Open to students immediately',
                                 dotClassName: 'bg-[#28cd41]',
                               },
                               {
                                 value: 'scheduled',
                                 label: 'Scheduled',
-                                description: 'Opens at your chosen date & time',
                                 dotClassName: 'bg-[#007aff]',
                               },
                               {
                                 value: 'draft',
                                 label: 'Draft',
-                                description: 'Not visible to students yet',
                                 dotClassName: 'bg-[#ff9500]',
                               },
                               {
                                 value: 'closed',
                                 label: 'Ended',
-                                description: 'Closed to new attempts',
                                 dotClassName: 'bg-[#8e8e93]',
                               },
                             ]}

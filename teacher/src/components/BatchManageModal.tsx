@@ -27,6 +27,7 @@ import { btnP, btnS, inp } from '../styles/ui';
 import type { Batch, BatchEnrollment, Exam } from '../types';
 import { AnimatedCheckIcon } from './ui/AnimatedIcons';
 import { Sheet } from './ui/Sheet';
+import { RosterSkeleton } from './ui/Skeletons';
 import { CopyButton } from './ui/MicroInteractions';
 
 interface BatchManageModalProps {
@@ -388,9 +389,7 @@ export function BatchManageModal({
               </div>
 
               {loading && !rosterLoaded ? (
-                <div className="rounded-[11px] bg-[var(--surface-subtle)] border border-[var(--border)] p-5 text-center text-[12.5px] text-[var(--ink-2)]">
-                  Loading roster…
-                </div>
+                <RosterSkeleton rows={4} />
               ) : rosterError && !rosterLoaded ? (
                 <div className="rounded-[11px] border border-[var(--crimson)]/25 bg-[var(--crimson-tint)] p-5 text-center text-[12.5px] text-[var(--crimson)] space-y-2">
                   <p>Could not load enrolled students. {rosterError}</p>

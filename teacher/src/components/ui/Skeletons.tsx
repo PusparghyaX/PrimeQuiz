@@ -93,3 +93,31 @@ export function DetailSkeleton({ label = 'Loading details' }: { label?: string }
     </div>
   );
 }
+
+export function RosterSkeleton({ rows = 4 }: { rows?: number }) {
+  const widths = [
+    ['w-32', 'w-56'],
+    ['w-24', 'w-44'],
+    ['w-36', 'w-60'],
+    ['w-28', 'w-48'],
+    ['w-32', 'w-52'],
+  ];
+  return (
+    <div
+      className="grouped-list overflow-hidden"
+      role="status"
+      aria-busy="true"
+      aria-label="Loading enrolled students"
+    >
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="apple-row px-4 py-3 flex items-center justify-between gap-2">
+          <div className="min-w-0 flex-1 space-y-1.5">
+            <div className={`skeleton-bar h-3.5 ${widths[i % widths.length][0]} max-w-[70%] rounded-[4px]`} />
+            <div className={`skeleton-bar h-3 ${widths[i % widths.length][1]} max-w-[85%] rounded-[4px]`} />
+          </div>
+          <div className="skeleton-bar w-9 h-9 sm:w-8 sm:h-8 rounded-full shrink-0" />
+        </div>
+      ))}
+    </div>
+  );
+}
