@@ -93,7 +93,7 @@ export function DashboardLayout({
 
   return (
     <div className="min-h-dvh bg-[var(--canvas)] text-[var(--ink)] flex flex-col">
-      {/* Spacious Top Studio Header (64px–68px) */}
+      {/* Spacious Top Studio Header (64px-68px) */}
       <header className="sticky top-0 z-40 py-2.5 sm:py-0 sm:h-[68px] studio-topbar">
         <div className="h-full max-w-[1200px] mx-auto px-3.5 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Brand Lockup + Batch Switcher */}

@@ -13,9 +13,9 @@ export function formatDuration(sec: number): string {
 export const formatDurationSeconds = formatDuration;
 
 export function formatIST(ms: number | string | null | undefined): string {
-  if (!ms) return '—';
+  if (!ms) return '-';
   const date = new Date(ms);
-  if (Number.isNaN(date.getTime())) return '—';
+  if (Number.isNaN(date.getTime())) return '-';
   return date.toLocaleString('en-IN', {
     timeZone: 'Asia/Kolkata',
     day: 'numeric',
@@ -26,7 +26,7 @@ export function formatIST(ms: number | string | null | undefined): string {
 }
 
 export function formatRelativeTime(ms: number | null | undefined): string {
-  if (!ms) return '—';
+  if (!ms) return '-';
   const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
   if (diffSec < 60) return 'Just now';
   if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;

@@ -61,8 +61,8 @@ const WELCOME_TEXT = [
 const HELP_TEXT = [
   'PrimeQuiz commands:',
   '',
-  '/start — Open PrimeQuiz',
-  '/help — Show this help',
+  '/start - Open PrimeQuiz',
+  '/help - Show this help',
   '',
   'Tap "Open PrimeQuiz" below to open the app.',
 ].join('\n');

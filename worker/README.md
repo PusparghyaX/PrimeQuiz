@@ -12,7 +12,7 @@ Connect this GitHub repository to a new Cloudflare Worker project:
 | Setting | Value |
 | --- | --- |
 | **Root directory** | `worker` |
-| **Build command** | *(leave empty — Wrangler bundles `src/index.ts`)* |
+| **Build command** | *(leave empty - Wrangler bundles `src/index.ts`)* |
 | **Deploy command** | `npx wrangler deploy` |
 
 ### Option B: Deploy via Wrangler CLI
@@ -62,7 +62,7 @@ npx wrangler secret put RESEND_API_KEY
 npx wrangler deploy
 ```
 
-Note your deployed Worker URL (e.g., `https://primequiz-api.<your-subdomain>.workers.dev`) — you will paste it into both `teacher/` and `student/` Cloudflare Pages environment variables.
+Note your deployed Worker URL (e.g., `https://primequiz-api.<your-subdomain>.workers.dev`) - you will paste it into both `teacher/` and `student/` Cloudflare Pages environment variables.
 
 ---
 
@@ -73,7 +73,7 @@ Note your deployed Worker URL (e.g., `https://primequiz-api.<your-subdomain>.wor
 | Binding | Type | Name | Purpose |
 | --- | --- | --- | --- |
 | `DB` | D1 Database | `primequiz-db` | Stores teachers, batches, enrollments, exams, questions, and attempts |
-| `TIGRIS_BUCKET` | Tigris Bucket (S3) | `primequiz-media` | Stores cropped question and option A–D diagram images (an R2 `MEDIA_BUCKET` binding is also supported if present) |
+| `TIGRIS_BUCKET` | Tigris Bucket (S3) | `primequiz-media` | Stores cropped question and option A-D diagram images (an R2 `MEDIA_BUCKET` binding is also supported if present) |
 
 ### Encrypted Secrets (Set via `npx wrangler secret put <NAME>` or Cloudflare Dashboard → Worker → Settings → Variables and Secrets)
 

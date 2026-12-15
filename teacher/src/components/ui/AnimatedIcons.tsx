@@ -2,7 +2,7 @@ import React from 'react';
 import type { ThemeMode } from '../../lib/theme';
 
 /**
- * Nav/utility icons — crisp SVGs with GPU-accelerated spring animations
+ * Nav/utility icons - crisp SVGs with GPU-accelerated spring animations
  * when active or hovered inside the floating liquid-glass pill footer.
  */
 interface IconProps {

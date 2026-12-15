@@ -53,7 +53,7 @@ export function ProfileScreen({
     return `${telegramUser.photo_url}${sep}pq=${Math.floor(Date.now() / 60000)}`;
   }, [telegramUser?.photo_url]);
 
-  // Best Score counts ranked attempts only — a practice 100% must not
+  // Best Score counts ranked attempts only - a practice 100% must not
   // masquerade as the official best.
   const rankedResults = results.filter((r) => r.countsForLeaderboard);
   const bestPercentage =
@@ -171,7 +171,7 @@ export function ProfileScreen({
             <span className="truncate">Best Score (Ranked)</span>
           </div>
           <div className="text-lg font-extrabold font-mono text-stone-900 tabular-nums">
-            {bestPercentage !== null ? `${bestPercentage}%` : '—'}
+            {bestPercentage !== null ? `${bestPercentage}%` : '-'}
           </div>
         </div>
 
@@ -181,7 +181,7 @@ export function ProfileScreen({
             <span className="truncate">Avg. Accuracy</span>
           </div>
           <div className="text-lg font-extrabold font-mono text-stone-900 tabular-nums">
-            {avgAccuracy !== null ? `${avgAccuracy}%` : '—'}
+            {avgAccuracy !== null ? `${avgAccuracy}%` : '-'}
           </div>
         </div>
 
@@ -270,7 +270,7 @@ Pusparghya Manna
             {copiedEmail && <span className="text-emerald-700">Email copied to clipboard.</span>}
             {copyFailed && (
               <span className="text-red-700">
-                Couldn’t copy automatically — please copy it manually: {DEVELOPER_EMAIL}
+                Couldn’t copy automatically - please copy it manually: {DEVELOPER_EMAIL}
               </span>
             )}
             </p>

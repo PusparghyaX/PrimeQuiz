@@ -9,11 +9,11 @@ export interface ScoreBucket {
 }
 
 const BUCKET_DEFS: Array<Omit<ScoreBucket, 'count' | 'pct'>> = [
-  { label: '<40', range: '0–39%', min: -Infinity, max: 40, tone: 'rose' },
-  { label: '40–59', range: '40–59%', min: 40, max: 60, tone: 'amber' },
-  { label: '60–74', range: '60–74%', min: 60, max: 75, tone: 'sky' },
-  { label: '75–89', range: '75–89%', min: 75, max: 90, tone: 'blue' },
-  { label: '90+', range: '90–100%', min: 90, max: Infinity, tone: 'emerald' },
+  { label: '<40', range: '0-39%', min: -Infinity, max: 40, tone: 'rose' },
+  { label: '40-59', range: '40-59%', min: 40, max: 60, tone: 'amber' },
+  { label: '60-74', range: '60-74%', min: 60, max: 75, tone: 'sky' },
+  { label: '75-89', range: '75-89%', min: 75, max: 90, tone: 'blue' },
+  { label: '90+', range: '90-100%', min: 90, max: Infinity, tone: 'emerald' },
 ];
 
 export function computeScoreBuckets(percentages: number[]): ScoreBucket[] {

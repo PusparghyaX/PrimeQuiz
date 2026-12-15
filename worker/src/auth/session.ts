@@ -197,7 +197,7 @@ export async function verifyTeacherSessionJwt(
     throw new Error('Invalid session token claims');
   }
   if (!payload.exp || payload.exp <= nowSec) {
-    throw new Error('Session expired — please sign in again');
+    throw new Error('Session expired - please sign in again');
   }
 
   return {
@@ -271,7 +271,7 @@ export async function verifyPasswordResetToken(
     throw new Error('Invalid reset token claims');
   }
   if (!payload.exp || payload.exp <= nowSec) {
-    throw new Error('Reset link has expired — please request a new one');
+    throw new Error('Reset link has expired - please request a new one');
   }
   return {
     uid: payload.sub,

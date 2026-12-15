@@ -339,7 +339,7 @@ export function getExamAvailabilityState(
       startMode: null,
       label: formatStartsInCountdown(exam.starts_at, now),
       detail: `Opens ${formatWindowTimestamp(exam.starts_at)}${
-        endsAt ? ` – ${formatWindowTimestamp(endsAt)}` : ''
+        endsAt ? ` - ${formatWindowTimestamp(endsAt)}` : ''
       }`,
     };
   }

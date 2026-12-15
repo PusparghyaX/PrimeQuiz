@@ -83,7 +83,7 @@ export function AuthRecoveryPage() {
         await apiResetPassword({ token: resetToken, newPassword });
       }
       setResetDone(true);
-      toastSuccess('Password updated — please sign in');
+      toastSuccess('Password updated - please sign in');
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Unable to reset password');
     } finally {

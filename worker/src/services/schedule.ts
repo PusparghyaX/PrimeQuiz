@@ -101,8 +101,8 @@ export function isExamCompleted(
 
 /**
  * Rank and leaderboard publish only after the exam completes (everyone has
- * had their chance to take the test). The student's own result — score,
- * correct/incorrect and solutions — is shown immediately after submission.
+ * had their chance to take the test). The student's own result - score,
+ * correct/incorrect and solutions - is shown immediately after submission.
  * Practice attempts are unranked, so nothing is held back for them.
  */
 export function isRankPublished(

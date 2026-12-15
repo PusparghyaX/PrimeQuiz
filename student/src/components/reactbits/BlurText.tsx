@@ -1,4 +1,4 @@
-// React Bits — BlurText (TS-TW variant), installed as source from https://reactbits.dev/r/BlurText-TS-TW.json
+// React Bits - BlurText (TS-TW variant), installed as source from https://reactbits.dev/r/BlurText-TS-TW.json
 import { motion, MotionConfig, type Easing, type MotionStyle, type Transition } from 'motion/react';
 import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 

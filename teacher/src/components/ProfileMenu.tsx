@@ -67,7 +67,7 @@ export function ProfileMenu({ teacher, onLogout }: ProfileMenuProps) {
             aria-label="Account"
             className="animate-pop-in origin-top-right absolute right-0 top-[52px] sm:top-[48px] z-[80] w-[300px] max-w-[calc(100vw-2rem)] rounded-[16px] studio-popover shadow-[var(--shadow-lg)] overflow-hidden"
           >
-            {/* Identity header — matches the Settings profile banner */}
+            {/* Identity header - matches the Settings profile banner */}
             <div className="relative px-4 pt-4 pb-3.5 border-b border-[var(--border)]">
               <span
                 aria-hidden="true"

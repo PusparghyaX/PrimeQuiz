@@ -92,12 +92,12 @@ export function mapOcrQuestion(
 export interface JsonImportResult {
   questions: Question[];
   skipped: number;
-  /** Questions whose answer was missing/invalid/ambiguous — imported
+  /** Questions whose answer was missing/invalid/ambiguous - imported
    *  with no answer selected so the teacher must choose, never
    *  silently defaulted to A. */
   missingAnswers: number;
   emptyOptions: number;
-  /** Numeric answers were read as 1–4 (1-indexed) rather than 0–3. */
+  /** Numeric answers were read as 1-4 (1-indexed) rather than 0-3. */
   oneIndexedAnswers: boolean;
 }
 
@@ -111,8 +111,8 @@ export function parseJsonQuestions(list: unknown[]): JsonImportResult {
   const items = list.map((raw) =>
     raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   );
-  // Numeric answers are ambiguous: documented format is 0–3, but many
-  // sources use 1–4. A 4 with no 0 anywhere means 1-indexed; both 0 and
+  // Numeric answers are ambiguous: documented format is 0-3, but many
+  // sources use 1-4. A 4 with no 0 anywhere means 1-indexed; both 0 and
   // 4 present is contradictory, so those answers are left unselected.
   const numerics = items
     .map((item) => numericAnswer(item.correct_option ?? item.answer))

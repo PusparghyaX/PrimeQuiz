@@ -106,7 +106,7 @@ export function Navigation({
           <button
             type="button"
             onClick={() => onSelectTab('home')}
-            aria-label="PrimeQuiz Student — go to Home"
+            aria-label="PrimeQuiz Student - go to Home"
             aria-current={activeTab === 'home' ? 'page' : undefined}
             className="text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 rounded-lg pl-0.5 min-h-10 inline-flex items-center"
           >

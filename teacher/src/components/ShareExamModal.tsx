@@ -57,7 +57,7 @@ export function ShareExamModal({
       setTimeout(() => setCopiedMsg(false), 1800);
       toastSuccess('Message copied');
     } else {
-      toastError('Could not copy automatically — select the text above');
+      toastError('Could not copy automatically - select the text above');
     }
   };
 

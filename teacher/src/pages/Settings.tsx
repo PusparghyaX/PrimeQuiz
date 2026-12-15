@@ -310,7 +310,7 @@ export function SettingsPage({
               )}
               {copyFailed && (
                 <span className="text-[var(--crimson)]">
-                  Couldn’t copy automatically — please copy it manually: {DEVELOPER_EMAIL}
+                  Couldn’t copy automatically - please copy it manually: {DEVELOPER_EMAIL}
                 </span>
               )}
             </p>

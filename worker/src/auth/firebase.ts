@@ -394,10 +394,10 @@ export const requireTeacherAuth: MiddlewareHandler<{
         .bind(teacher.uid)
         .first<{ token_version?: number }>();
       if (!row) {
-        return c.json({ error: 'Account not found — please sign in again' }, 401);
+        return c.json({ error: 'Account not found - please sign in again' }, 401);
       }
       if ((row.token_version ?? 0) !== (teacher.tokenVersion ?? 0)) {
-        return c.json({ error: 'Session has been revoked — please sign in again' }, 401);
+        return c.json({ error: 'Session has been revoked - please sign in again' }, 401);
       }
     }
     c.set('teacher', teacher);

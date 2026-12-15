@@ -97,7 +97,7 @@ export function ExamDetailsScreen({
     setCopiedLink(false);
     setCopyFailed(false);
     setConfirmKind(null);
-    // Only on exam change — typing / savedAttempt updates must not clobber input.
+    // Only on exam change - typing / savedAttempt updates must not clobber input.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [exam.public_code]);
 
@@ -235,7 +235,7 @@ export function ExamDetailsScreen({
             aria-live="polite"
             className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-800 break-all"
           >
-            Couldn’t copy automatically — copy this link manually:{' '}
+            Couldn’t copy automatically - copy this link manually:{' '}
             <span className="font-mono font-semibold">
               {shareLink}
             </span>
@@ -294,7 +294,7 @@ export function ExamDetailsScreen({
               <CalendarClock className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
               <div className="space-y-0.5 text-xs text-amber-950">
                 <div className="font-bold">
-                  Scheduled Exam — {availability.label || 'Opens Soon'}
+                  Scheduled Exam - {availability.label || 'Opens Soon'}
                 </div>
                 <p className="text-amber-900/85 leading-relaxed">
                   Opens <span className="font-semibold">{formatWindowTimestamp(exam.starts_at)}</span>
@@ -525,7 +525,7 @@ export function ExamDetailsScreen({
                   className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs font-mono text-stone-900 placeholder:font-sans placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:bg-stone-50 disabled:text-stone-400"
                 />
                 <p id="telegram-roll-hint" className="mt-1 text-[11px] text-stone-500">
-                  Prefilled from your last attempt — edit or clear it if it isn’t yours.
+                  Prefilled from your last attempt - edit or clear it if it isn’t yours.
                   This exact value is submitted with your exam.
                 </p>
               </div>

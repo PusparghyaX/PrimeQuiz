@@ -149,7 +149,7 @@ function emptyQuestion(): Question {
   };
 }
 
-/** Compact wizard field label (11.5px, 4px gap) — denser than labelReq. */
+/** Compact wizard field label (11.5px, 4px gap) - denser than labelReq. */
 const wizLabel = 'block text-[12.5px] font-medium leading-tight text-[var(--ink-2)] mb-1';
 
 /**
@@ -338,7 +338,7 @@ export function ExamsPage({
           toastError(
             loaded.length === 0
               ? 'Add at least one question before making this exam Live'
-              : `Question ${badIdx + 1} is incomplete (${publishBlocker(loaded[badIdx])}) — fix it before making this exam Live`
+              : `Question ${badIdx + 1} is incomplete (${publishBlocker(loaded[badIdx])}) - fix it before making this exam Live`
           );
           void startEdit(exam, 'details');
           return;
@@ -625,7 +625,7 @@ export function ExamsPage({
     } else {
       toastError(
         allNotes.length > 0
-          ? `No new questions added — ${allNotes.join(' · ')}`
+          ? `No new questions added - ${allNotes.join(' · ')}`
           : 'No new questions added'
       );
     }
@@ -741,12 +741,12 @@ export function ExamsPage({
     );
     if (placeholderOption) {
       toastError(
-        `Option ${placeholderOption} is still placeholder text — enter the real option`
+        `Option ${placeholderOption} is still placeholder text - enter the real option`
       );
       return;
     }
     if (!['A', 'B', 'C', 'D'].includes(editQ.correct_option)) {
-      toastError('Select the correct answer option (A–D)');
+      toastError('Select the correct answer option (A-D)');
       return;
     }
     setQs((prev) => {
@@ -802,11 +802,11 @@ export function ExamsPage({
       const notes: string[] = [];
       if (result.skipped > 0) notes.push(`${result.skipped} skipped (no question text)`);
       if (result.oneIndexedAnswers) {
-        notes.push('numeric answers read as 1–4 (1 = A)');
+        notes.push('numeric answers read as 1-4 (1 = A)');
       }
       if (result.missingAnswers > 0) {
         notes.push(
-          `${result.missingAnswers} answer(s) missing or invalid — select the correct answer before publishing`
+          `${result.missingAnswers} answer(s) missing or invalid - select the correct answer before publishing`
         );
       }
       if (result.emptyOptions > 0) {
@@ -847,7 +847,7 @@ export function ExamsPage({
     if (form.status === 'published' || form.status === 'scheduled') {
       if (qs.length === 0) {
         saveStatus.setTransient('error');
-        toastError('Add at least one question before publishing — or save as Draft');
+        toastError('Add at least one question before publishing - or save as Draft');
         setStep('questions');
         return;
       }
@@ -870,7 +870,7 @@ export function ExamsPage({
       );
       if (missingKeyIdx >= 0) {
         saveStatus.setTransient('error');
-        toastError(`Select the correct answer (A–D) for Question ${missingKeyIdx + 1}`);
+        toastError(`Select the correct answer (A-D) for Question ${missingKeyIdx + 1}`);
         setStep('questions');
         setQMode('list');
         return;
@@ -935,7 +935,7 @@ export function ExamsPage({
       saveStatus.setTransient('error');
       toastError(
         createdThisAttempt
-          ? `${msg} — the exam was created; press Save again to retry saving questions.`
+          ? `${msg} - the exam was created; press Save again to retry saving questions.`
           : msg
       );
     } finally {
@@ -1190,7 +1190,7 @@ export function ExamsPage({
                                   <span className="max-w-[140px] truncate">{exam.batch_name}</span>
                                 </span>
                               ) : (
-                                <span className="text-[var(--ink-3)]">—</span>
+                                <span className="text-[var(--ink-3)]">-</span>
                               )}
                             </td>
                             <td className="py-3.5 px-3.5 text-[13.5px] text-[var(--ink-2)] tabular-nums whitespace-nowrap">
@@ -1686,7 +1686,7 @@ export function ExamsPage({
                             <Calendar className="w-4 h-4 shrink-0" />
                             <span className="truncate">
                               Scheduled: {formatScheduleCompact(form.starts_at)}
-                              {form.ends_at ? ` – ${formatScheduleCompact(form.ends_at)}` : ''}
+                              {form.ends_at ? ` - ${formatScheduleCompact(form.ends_at)}` : ''}
                             </span>
                           </span>
                           <span className="text-[13px] font-semibold text-[var(--accent-text)] shrink-0">
@@ -2388,7 +2388,7 @@ export function ExamsPage({
                         Paste a JSON array with <code className="font-mono text-[var(--label)]">question_text</code>,{' '}
                         <code className="font-mono text-[var(--label)]">option_a..d</code> (or{' '}
                         <code className="font-mono text-[var(--label)]">options[]</code>), and{' '}
-                        <code className="font-mono text-[var(--label)]">correct_option</code> (A–D, or 0–3; 1–4 is also detected).
+                        <code className="font-mono text-[var(--label)]">correct_option</code> (A-D, or 0-3; 1-4 is also detected).
                       </p>
                       <textarea
                         className={inp + ' min-h-[140px] font-mono text-[13.5px] leading-5'}
@@ -2507,7 +2507,7 @@ export function ExamsPage({
                                   {L}
                                 </span>
                                 <div className="flex-1 min-w-0 space-y-1">
-                                  <MathText text={text || '—'} inline />
+                                  <MathText text={text || '-'} inline />
                                   {optDiagram && (
                                     <img
                                       src={resolveMediaUrl(optDiagram)}

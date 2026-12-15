@@ -542,7 +542,7 @@ function mapWorkerExamToMeta(
   const allowPractice = raw.allow_practice_after_close !== false;
   const scheduledLabel = raw.starts_at
     ? raw.ends_at
-      ? `${formatWindowTimestamp(raw.starts_at)} – ${formatWindowTimestamp(raw.ends_at)}`
+      ? `${formatWindowTimestamp(raw.starts_at)} - ${formatWindowTimestamp(raw.ends_at)}`
       : `Starts ${formatWindowTimestamp(raw.starts_at)}`
     : status === 'ended'
     ? allowPractice
@@ -853,7 +853,7 @@ export async function listStudentBatches(): Promise<StudentFeed> {
   const stored = getStoredBatchMemberships();
   const tgCtx = getTelegramContext();
   // A website student who attempted an exam via direct link has a stored
-  // client id but may have no batch memberships — still fetch their feed.
+  // client id but may have no batch memberships - still fetch their feed.
   if (stored.length === 0 && !tgCtx.initData && !peekStudentClientId()) {
     return { batches: [], attemptedExams: [] };
   }
@@ -1362,7 +1362,7 @@ interface ServerResultPayload {
 
 /**
  * Own submitted results from the server, so the Results tab shows every
- * submission immediately — even if this client has no local record
+ * submission immediately - even if this client has no local record
  * (submitted on another device, storage cleared, record pruned).
  */
 async function fetchServerResults(): Promise<AttemptResultRecord[]> {
@@ -1431,7 +1431,7 @@ export async function listStudentResults(): Promise<AttemptResultRecord[]> {
   if (stored.length === 0) return stored;
   // Prune results whose exam/attempt was deleted by the teacher so they
   // vanish from Results and averages. Validate in chunks of 100 ids and
-  // prune ONLY ids covered by a successful chunk response — records in a
+  // prune ONLY ids covered by a successful chunk response - records in a
   // failed chunk are kept, so being offline never deletes local results.
   const CHUNK_SIZE = 100;
   const chunks: AttemptResultRecord[][] = [];

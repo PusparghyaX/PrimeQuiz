@@ -470,7 +470,7 @@ export function LiveExamScreen({
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
               <span>
                 Submission failed: {submitError} Your answers are still saved on this
-                device — retrying automatically.
+                device - retrying automatically.
               </span>
             </p>
             <button

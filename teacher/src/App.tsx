@@ -116,7 +116,7 @@ function AuthenticatedWorkspace({
   // Latest callbacks in refs: loadWorkspace must keep a stable identity.
   // Previously a new onLogout prop on every App render recreated
   // loadWorkspace, the effect refired as an overview-only load and ABORTED
-  // the in-flight first full load — batches/exams stayed [] ("No exams")
+  // the in-flight first full load - batches/exams stayed [] ("No exams")
   // while the overview arrived. That was the intermittent empty dashboard.
   const onLogoutRef = useRef(onLogout);
   onLogoutRef.current = onLogout;
@@ -381,7 +381,7 @@ export default function App() {
           await clearAllAuthSessions();
           if (active) setTeacher(null);
         } else if (active && !getCachedTeacherSession()) {
-          // Transient error with no cached profile — keep token intact and show sign-in fallback
+          // Transient error with no cached profile - keep token intact and show sign-in fallback
           setTeacher(null);
         }
       } finally {

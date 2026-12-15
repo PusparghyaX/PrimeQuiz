@@ -18,13 +18,13 @@
 }
 
 /* ==========================================================================
-   PrimeQuiz Studio — Student-Portal Colour Theme
+   PrimeQuiz Studio - Student-Portal Colour Theme
    60% Warm #FAF9F6 Canvas · 30% Stone Hairline Surfaces · 10% Teal Accent
    ========================================================================== */
 :root {
   color-scheme: light;
 
-  /* Core Canvas & Surfaces — student warm paper + stone */
+  /* Core Canvas & Surfaces - student warm paper + stone */
   --canvas: #faf9f6;
   --surface: #ffffff;
   --surface-subtle: #f5f5f4;
@@ -40,13 +40,13 @@
   --border-strong: rgba(28, 25, 23, 0.15);
   --border-subtle: rgba(28, 25, 23, 0.055);
 
-  /* Ink Hierarchy — stone (WCAG AA verified) */
+  /* Ink Hierarchy - stone (WCAG AA verified) */
   --ink: #1c1917;
   --ink-2: #44403c;
   --ink-3: #57534e;
   --ink-4: #78716c;
 
-  /* Focused 10% Accent Budget — Logo Teal (teal-700/800) */
+  /* Focused 10% Accent Budget - Logo Teal (teal-700/800) */
   --accent: #0f766e;
   --accent-fill: #0f766e;
   --accent-fill-hover: #115e59;
@@ -63,7 +63,7 @@
   --crimson: #dc2626;
   --crimson-tint: rgba(220, 38, 38, 0.09);
 
-  /* Restraint Elevation — warm stone shadows */
+  /* Restraint Elevation - warm stone shadows */
   --shadow-xs: 0 1px 2px rgba(28, 25, 23, 0.04);
   --shadow-sm: 0 1px 3px rgba(28, 25, 23, 0.06), 0 1px 2px -1px rgba(28, 25, 23, 0.04);
   --shadow-md: 0 8px 24px -6px rgba(28, 25, 23, 0.09), 0 2px 6px -2px rgba(28, 25, 23, 0.04);

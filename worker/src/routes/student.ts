@@ -123,7 +123,7 @@ function matchesWebsiteStudent(
   }
   const attemptRoll = normalizeRollPart(attempt.student_roll || '');
   const attemptName = normalizeIdentityPart(attempt.student_name || '');
-  // Require name AND non-empty roll together — roll alone would let anyone block or
+  // Require name AND non-empty roll together - roll alone would let anyone block or
   // impersonate a classmate who shares/knows the roll number.
   return (
     attemptRoll !== '' &&
@@ -743,7 +743,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
 
     // Active unexpired in-progress attempt: resume with the matching
     // session token, or with strong identity proof (verified Telegram id
-    // or the same website client id) — in that case rotate the session
+    // or the same website client id) - in that case rotate the session
     // token so a lost-token student is not locked out with a bare 409.
     const strongIdentity =
       (studentType === 'telegram' &&
@@ -828,7 +828,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
 
   // A student who already took this exam in practice mode (solutions shown)
   // can never take a ranked attempt on it afterwards, even if the teacher
-  // reopens/extends the window — their attempt stays practice/unranked.
+  // reopens/extends the window - their attempt stays practice/unranked.
   if (
     attemptMode === 'ranked' &&
     priorAttempts.some((p) => p.status === 'submitted' && p.attempt_mode === 'practice')
@@ -1296,7 +1296,7 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
   return c.json(result);
 });
 
-// 4. Official Exam Leaderboard (Ranked Open-Window Attempts ONLY — Practice Excluded!)
+// 4. Official Exam Leaderboard (Ranked Open-Window Attempts ONLY - Practice Excluded!)
 function maskName(name: string | null | undefined): string {
   const parts = (name || '').trim().split(/\s+/).filter(Boolean);
   if (parts.length === 0) return 'Student';
@@ -1682,7 +1682,7 @@ async function buildStudentBatchExamFeed(
 
 /**
  * Exams this student has already attempted (in progress or submitted)
- * that are not already in an enrolled-batch feed — e.g. an unassigned
+ * that are not already in an enrolled-batch feed - e.g. an unassigned
  * exam opened from a direct Telegram link. Without this the Exams tab
  * stays empty even though the student's result exists. Scoped strictly
  * to the caller's own identity: verified Telegram id, or (website only)
@@ -2241,8 +2241,8 @@ studentRoutes.get('/student/batches', async (c) => {
 
 /**
  * The caller's own submitted results, straight from the server. Result
- * (score/correct/wrong/solutions) shows immediately after submission —
- * no matter whether the exam window has finished — and must not depend
+ * (score/correct/wrong/solutions) shows immediately after submission -
+ * no matter whether the exam window has finished - and must not depend
  * on the client still holding a localStorage record. Identity: verified
  * Telegram initData (full, incl. solutions) or website client id
  * (scorecard only; solutions need stronger owner proof).

@@ -1,16 +1,16 @@
 import type { EffectiveExamStatus } from '../lib/schedule';
 
-/** Primary structured panel — crisp single-elevation 1px hairline */
+/** Primary structured panel - crisp single-elevation 1px hairline */
 export const card = 'studio-panel';
 
-/** Interactive panel — hairline hover elevation */
+/** Interactive panel - hairline hover elevation */
 export const cardInteractive = 'studio-panel-interactive';
 
-/** Compact Studio Button Base — crisp 8px radius, horizontal ~2x vertical padding */
+/** Compact Studio Button Base - crisp 8px radius, horizontal ~2x vertical padding */
 export const btn =
   'inline-flex items-center justify-center gap-1.5 rounded-[8px] font-medium text-[14px] leading-none transition-[background-color,border-color,color,transform,box-shadow] duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 select-none active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--surface)]';
 
-/** Primary CTA — Logo Teal (student-portal theme) */
+/** Primary CTA - Logo Teal (student-portal theme) */
 export const btnP =
   btn +
   ' bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)] px-4 py-2.5 h-[40px] shadow-[0_1px_2px_rgba(15,118,110,0.22)]';
@@ -46,7 +46,7 @@ export const inpBare =
 export const labelReq =
   'block text-[13px] font-medium text-[var(--ink-2)] mb-1.5';
 
-/** Unboxed Semantic Status Labels (Zero-Pill Discipline — clean text + icon/marker, never candy capsules) */
+/** Unboxed Semantic Status Labels (Zero-Pill Discipline - clean text + icon/marker, never candy capsules) */
 export const STATUS_STYLE: Record<EffectiveExamStatus, { cls: string; dot: string; label: string }> = {
   LIVE: {
     cls: 'text-[#047857] dark:text-[#34d399]',

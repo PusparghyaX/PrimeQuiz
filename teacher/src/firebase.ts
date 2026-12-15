@@ -23,7 +23,7 @@ export const PASSWORD_RESET_CONTINUE_URL =
   'https://primequiz-teacher.pages.dev/auth-recovery';
 
 // Shown when Firebase has no account for the email. Teachers from before
-// the Firebase move keep all their data in D1 — registering again with the
+// the Firebase move keep all their data in D1 - registering again with the
 // same email links straight back to it.
 export const NO_ACCOUNT_MESSAGE =
   'No account with this email. Used PrimeQuiz before? Register with the same email to restore your data.';
@@ -251,7 +251,7 @@ export async function signOutFirebase(): Promise<void> {
     const { signOut } = await import('firebase/auth');
     await signOut(auth);
   } catch {
-    // Ignore — local session clearing happens regardless.
+    // Ignore - local session clearing happens regardless.
   }
 }
 

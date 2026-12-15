@@ -1,7 +1,7 @@
 // Session-restore resilience: reopening the teacher site (cold boot or
 // resume from recent apps) often fires the profile sync while the
 // network/radio is still waking up, or hits a transient Worker/D1 503.
-// Those failures must retry silently — never dump a signed-in teacher
+// Those failures must retry silently - never dump a signed-in teacher
 // on the Login screen or wipe their cached session.
 
 export interface AuthSyncFailure {
@@ -13,9 +13,9 @@ export interface AuthSyncFailure {
 /**
  * True when a profile-sync failure is worth retrying silently:
  * network errors (fetch TypeError, no status), our request timeout,
- * and retryable gateway/server statuses. Definitive answers — 401
+ * and retryable gateway/server statuses. Definitive answers - 401
  * (invalid/revoked token, already retried once with a force-refreshed
- * Firebase token in apiRequest), 403 email-verification, other 4xx —
+ * Firebase token in apiRequest), 403 email-verification, other 4xx -
  * are NOT transient and must surface immediately.
  */
 export function isTransientAuthError(err: unknown): boolean {

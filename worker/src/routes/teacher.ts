@@ -224,7 +224,7 @@ export class TeacherConflictError extends Error {
 
 /**
  * Returns the teacher row. Auto-creation is ONLY for Firebase-authenticated
- * users (first sync). Worker session JWTs must already have a row — the
+ * users (first sync). Worker session JWTs must already have a row - the
  * auth middleware rejects them otherwise, so a deleted account can never
  * be resurrected by an old token.
  */
@@ -239,7 +239,7 @@ async function ensureTeacherExists(
       .bind(auth.uid)
       .first<TeacherRow>();
     if (!existing) {
-      throw new TeacherConflictError('Account not found — please sign in again');
+      throw new TeacherConflictError('Account not found - please sign in again');
     }
     return existing;
   }

@@ -26,7 +26,7 @@ export const MAX_OCR_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 export async function prepareImageForOcr(file: File): Promise<PreparedOcrImage> {
   if (file.size > MAX_OCR_FILE_BYTES) {
     throw new Error(
-      `"${file.name || 'File'}" is ${(file.size / (1024 * 1024)).toFixed(1)} MB — please use a file under 10 MB.`
+      `"${file.name || 'File'}" is ${(file.size / (1024 * 1024)).toFixed(1)} MB - please use a file under 10 MB.`
     );
   }
   if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {

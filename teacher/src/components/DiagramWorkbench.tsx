@@ -276,7 +276,7 @@ export function DiagramWorkbench({
       for (const box of questions[i].diagrams) {
         if (seen.has(box.target)) {
           toastError(
-            `Question ${i + 1} has two diagram boxes for ${TARGET_META[box.target].label} — reassign or delete one`
+            `Question ${i + 1} has two diagram boxes for ${TARGET_META[box.target].label} - reassign or delete one`
           );
           setActiveQIdx(i);
           return;
@@ -533,7 +533,7 @@ export function DiagramWorkbench({
               </span>
               {!activeQ.correct_option ? (
                 <span className="text-[13px] font-medium text-[var(--amber)]">
-                  No answer key detected — tap A–D to select
+                  No answer key detected - tap A-D to select
                 </span>
               ) : (
                 <span className="text-[13px] text-[var(--ink-3)]">

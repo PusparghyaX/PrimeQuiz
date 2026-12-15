@@ -5,7 +5,7 @@
 //
 // Safety: keyed by teacher id (a different teacher on this device never
 // sees the previous teacher's data), versioned, size-capped, cleared on
-// logout, and never contains tokens/secrets — only API response payloads
+// logout, and never contains tokens/secrets - only API response payloads
 // the dashboard already displays.
 
 import type { KeyValueStorage } from './notifications';
@@ -64,7 +64,7 @@ export function saveWorkspaceCache(
   const payload = { v: CACHE_VERSION, ...cache, savedAt: cache.savedAt ?? Date.now() };
   if (writeCapped(storage, WORKSPACE_CACHE_KEY, payload)) return true;
   // Too large (many students/attempts): retry with the heavy per-student
-  // breakdown trimmed — metrics/recentAttempts still paint instantly.
+  // breakdown trimmed - metrics/recentAttempts still paint instantly.
   if (cache.overview) {
     const trimmed = {
       ...payload,

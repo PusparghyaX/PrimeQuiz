@@ -1,4 +1,4 @@
-// React Bits — Aurora (TS-TW variant), installed as source from https://reactbits.dev/r/Aurora-TS-TW.json
+// React Bits - Aurora (TS-TW variant), installed as source from https://reactbits.dev/r/Aurora-TS-TW.json
 import { useEffect, useRef, type CSSProperties } from 'react';
 
 export interface AuroraProps {

@@ -251,11 +251,11 @@ export function ResultsPage({
     const source = boardRows.length > 0 ? boardRows : filteredResults;
     if (!selectedExam || source.length === 0) return;
     const lines = [
-      `${selectedExam.title} — ${modeFilter === 'practice' ? 'Practice Attempts' : 'Leaderboard'}`,
+      `${selectedExam.title} - ${modeFilter === 'practice' ? 'Practice Attempts' : 'Leaderboard'}`,
       ...source.map((r, i) =>
         r.attempt_mode === 'practice'
-          ? `• ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} [Practice] — ${r.score}/${r.max_score} (${r.percentage}%)`
-          : `${r.rank ?? i + 1}. ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} — ${r.score}/${r.max_score} (${r.percentage}%)`
+          ? `• ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} [Practice] - ${r.score}/${r.max_score} (${r.percentage}%)`
+          : `${r.rank ?? i + 1}. ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} - ${r.score}/${r.max_score} (${r.percentage}%)`
       ),
     ];
     try {
@@ -419,7 +419,7 @@ export function ResultsPage({
                             {exam.batch_name}
                           </span>
                         ) : (
-                          <span className="text-[var(--ink-3)]">—</span>
+                          <span className="text-[var(--ink-3)]">-</span>
                         )}
                       </td>
                       <td className="py-3.5 px-3.5 text-[13.5px] text-[var(--ink-2)] hidden md:table-cell whitespace-nowrap">
@@ -705,7 +705,7 @@ export function ResultsPage({
                     >
                       <td className="py-3 pl-3 sm:pl-4 pr-1 sm:pr-2 font-mono text-[13.5px] font-semibold tabular-nums whitespace-nowrap">
                         {isPractice ? (
-                          <span className="text-[var(--ink-3)]">—</span>
+                          <span className="text-[var(--ink-3)]">-</span>
                         ) : (
                           <span
                             className={

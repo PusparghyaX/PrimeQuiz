@@ -1,4 +1,4 @@
-// React Bits — ShinyText (TS-TW variant), installed as source from https://reactbits.dev/r/ShinyText-TS-TW.json
+// React Bits - ShinyText (TS-TW variant), installed as source from https://reactbits.dev/r/ShinyText-TS-TW.json
 import { useEffect, useRef } from 'react';
 import type { CSSProperties, ReactNode } from 'react';
 

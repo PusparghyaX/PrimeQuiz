@@ -67,7 +67,7 @@ export function buildExamShareMessage(
 
   if (exam.starts_at && (effective === 'SCHEDULED' || exam.status === 'scheduled')) {
     const windowText = exam.ends_at
-      ? `${formatScheduleCompact(exam.starts_at)} – ${formatScheduleCompact(exam.ends_at)}`
+      ? `${formatScheduleCompact(exam.starts_at)} - ${formatScheduleCompact(exam.ends_at)}`
       : formatScheduleCompact(exam.starts_at);
     lines.push(`Schedule: ${windowText}`);
   }

@@ -225,7 +225,7 @@ export function HomeScreen({
             <div>
               <div className="text-[11px] font-medium text-stone-500">Avg. Accuracy</div>
               <div className="text-base font-extrabold font-mono text-stone-900 tabular-nums leading-tight">
-                {avgAccuracy !== null ? `${avgAccuracy}%` : '—'}
+                {avgAccuracy !== null ? `${avgAccuracy}%` : '-'}
               </div>
             </div>
           </div>
@@ -255,7 +255,7 @@ export function HomeScreen({
                 {Object.keys(saved.answers).length} answered ·{' '}
                 {expired ? (
                   <span className="font-semibold text-red-700">
-                    time expired — resume to submit your saved answers
+                    time expired - resume to submit your saved answers
                   </span>
                 ) : (
                   <>

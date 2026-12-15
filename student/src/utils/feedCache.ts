@@ -6,7 +6,7 @@
 // Safety: keyed by student identity (Telegram user id, else website
 // client id) so a different student on this device never sees the
 // previous feed, versioned, size-capped, cleared on data reset, and
-// never contains tokens/secrets — only feed payloads already displayed.
+// never contains tokens/secrets - only feed payloads already displayed.
 
 export interface KeyValueStorage {
   getItem(key: string): string | null;

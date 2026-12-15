@@ -20,7 +20,7 @@ function usePrefersReducedMotion() {
 }
 
 /**
- * Opening screen — shown only while the app actually boots (no fake delay).
+ * Opening screen - shown only while the app actually boots (no fake delay).
  * React Bits Aurora backdrop + BlurText wordmark.
  */
 export function BootLoadingScreen({

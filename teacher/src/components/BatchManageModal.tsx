@@ -247,7 +247,7 @@ export function BatchManageModal({
   return (
     <Sheet
       title={batch.name}
-      subtitle={`${joinCode ? `#${joinCode} · ` : ''}${rosterLoaded ? students.length : '—'} enrolled · ${batchExams.length} exam${batchExams.length === 1 ? '' : 's'}`}
+      subtitle={`${joinCode ? `#${joinCode} · ` : ''}${rosterLoaded ? students.length : '-'} enrolled · ${batchExams.length} exam${batchExams.length === 1 ? '' : 's'}`}
       icon={<Users className="w-4 h-4" />}
       onClose={onClose}
     >
@@ -270,7 +270,7 @@ export function BatchManageModal({
             }`}
           >
             <Users className="w-4 h-4" />
-            Students &amp; Invite ({rosterLoaded ? students.length : '—'})
+            Students &amp; Invite ({rosterLoaded ? students.length : '-'})
           </button>
           <button
             type="button"
@@ -385,7 +385,7 @@ export function BatchManageModal({
             <div className="space-y-2">
               <div className="flex items-center justify-between text-[13px] font-medium text-[var(--ink-2)]">
                 <span>Enrolled students</span>
-                <span className="tabular-nums">{rosterLoaded ? students.length : '—'}</span>
+                <span className="tabular-nums">{rosterLoaded ? students.length : '-'}</span>
               </div>
 
               {loading && !rosterLoaded ? (
@@ -487,7 +487,7 @@ export function BatchManageModal({
                           </div>
                           <div className="text-[13px] text-[var(--ink-2)] tabular-nums mt-0.5">
                             Starts {formatScheduleCompact(ex.starts_at)}
-                            {ex.ends_at ? ` – ${formatScheduleCompact(ex.ends_at)}` : ''}
+                            {ex.ends_at ? ` - ${formatScheduleCompact(ex.ends_at)}` : ''}
                           </div>
                         </div>
                       ))}

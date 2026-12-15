@@ -555,7 +555,7 @@ export default function App() {
       });
 
       // Restore local answers only if the server resumed the SAME attempt;
-      // a different attemptId means a fresh attempt — old answers must not leak in.
+      // a different attemptId means a fresh attempt - old answers must not leak in.
       const syncedRestore: LocalAttemptState | null =
         freshSession.attemptId === saved.attemptId
           ? {
@@ -681,8 +681,8 @@ export default function App() {
             : 'Submission failed. Your answers are saved on this device.';
         setSubmitError(
           autoSubmitted
-            ? `Auto-submit failed: ${message} Retrying automatically — keep this screen open.`
-            : `Submission failed: ${message} Your answers are saved — tap Submit to retry.`
+            ? `Auto-submit failed: ${message} Retrying automatically - keep this screen open.`
+            : `Submission failed: ${message} Your answers are saved - tap Submit to retry.`
         );
         if (autoSubmitted) {
           submitRetryRef.current.attempts += 1;
@@ -900,7 +900,7 @@ export default function App() {
         const { clearScratchpadStrokes } = await import('./components/ScratchpadModal');
         clearScratchpadStrokes();
       } catch {
-        // scratchpad module unavailable — nothing to clear
+        // scratchpad module unavailable - nothing to clear
       }
     } catch {
       // ignore

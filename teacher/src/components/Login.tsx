@@ -258,7 +258,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                       onClick={() => void handleRetrySync()}
                       className="rounded-[7px] bg-[var(--accent-tint)] text-[var(--accent-text)] font-medium text-[13px] px-3.5 py-2 disabled:opacity-50 cursor-pointer"
                     >
-                      I&apos;ve verified — continue
+                      I&apos;ve verified - continue
                     </button>
                   </div>
                 )}

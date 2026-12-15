@@ -83,7 +83,7 @@ export function ResultsScreen({
         >
           <AlertTriangle className="w-4 h-4 text-stone-500 shrink-0 mt-0.5" />
           <span>
-            <strong>That result is no longer available — showing latest.</strong> It may
+            <strong>That result is no longer available - showing latest.</strong> It may
             have been deleted or cleared from this device.
           </span>
         </section>
@@ -99,8 +99,8 @@ export function ResultsScreen({
           <div className="space-y-0.5 text-xs">
             <div className="font-bold text-amber-950">
               {activeResult.kickoutReason === 'WINDOW_ENDED'
-                ? 'Exam Window Closed — Progress Auto-Submitted'
-                : 'Time Expired — Progress Auto-Submitted'}
+                ? 'Exam Window Closed - Progress Auto-Submitted'
+                : 'Time Expired - Progress Auto-Submitted'}
             </div>
             <p className="text-amber-900/90 leading-relaxed">
               {activeResult.kickoutReason === 'WINDOW_ENDED'
@@ -188,7 +188,7 @@ export function ResultsScreen({
               <span>Accuracy</span>
             </div>
             <div className="text-base font-bold font-mono text-stone-900 tabular-nums mt-0.5">
-              {activeAttempted > 0 ? `${activeResult.accuracy}%` : '—'}
+              {activeAttempted > 0 ? `${activeResult.accuracy}%` : '-'}
             </div>
           </div>
 
@@ -215,7 +215,7 @@ export function ResultsScreen({
               </div>
             ) : (
               <div className="text-base font-bold font-mono text-stone-900 tabular-nums mt-0.5">
-                {activeResult.rank ? `#${activeResult.rank}` : '—'}
+                {activeResult.rank ? `#${activeResult.rank}` : '-'}
                 <span className="text-[11px] font-medium text-stone-500">
                   {' '}
                   / {activeResult.totalParticipants}
@@ -339,7 +339,7 @@ export function ResultsScreen({
                         </div>
                         <div className="text-[11px] font-semibold text-stone-600 tabular-nums">
                           {item.percentage}% ·{' '}
-                          {itemAttempted > 0 ? `${item.accuracy}% acc` : '— acc'}
+                          {itemAttempted > 0 ? `${item.accuracy}% acc` : '- acc'}
                           {isRankPending(item) ? ' · Rank pending' : ''}
                         </div>
                     </>
