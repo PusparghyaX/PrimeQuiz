@@ -1436,7 +1436,7 @@ export function ExamsPage({
                   Next: Questions
                 </button>
               ) : step === 'questions' && qMode === 'list' ? (
-                <div className="flex gap-2.5">
+                <div className="flex gap-2">
                   <button
                     type="button"
                     className={btnS + ' flex-1'}
@@ -1453,7 +1453,7 @@ export function ExamsPage({
                   </button>
                 </div>
               ) : step === 'review' ? (
-                <div className="flex gap-2.5">
+                <div className="flex gap-2">
                   <button
                     type="button"
                     className={btnS + ' flex-1'}
@@ -1490,7 +1490,7 @@ export function ExamsPage({
           ) : (
             <>
               {/* 3-Step Apple Progress Header */}
-              <div className="mb-5">
+              <div className="mb-3">
                 <div className="flex items-start justify-between gap-2 relative">
                   {(
                     [
@@ -1511,7 +1511,7 @@ export function ExamsPage({
                         className="relative z-[1] flex-1 flex flex-col items-center text-center min-w-0 cursor-pointer"
                       >
                         <span
-                          className={`w-7 h-7 rounded-full flex items-center justify-center text-[12px] font-semibold transition-all duration-200 ${
+                          className={`w-6 h-6 rounded-full flex items-center justify-center text-[12px] font-semibold transition-all duration-200 ${
                             active
                               ? 'bg-[var(--accent-fill)] text-white shadow-[0_2px_8px_rgba(0,113,236,0.3)]'
                               : done
@@ -1535,7 +1535,7 @@ export function ExamsPage({
                     );
                   })}
                 </div>
-                <div className="mt-3 h-1 rounded-full bg-[var(--fill-secondary)] overflow-hidden">
+                <div className="mt-2 h-0.5 rounded-full bg-[var(--fill-secondary)] overflow-hidden">
                   <div
                     className="h-full w-full origin-left bg-[var(--accent)] rounded-full transition-transform duration-300 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none"
                     style={{
@@ -1547,7 +1547,7 @@ export function ExamsPage({
 
               {/* STEP 1: INFO (Details + Schedule Time Selection Tabs) */}
               {step === 'info' && (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   <div className="apple-segmented grid grid-cols-2">
                     <span
                       aria-hidden="true"
@@ -1569,7 +1569,7 @@ export function ExamsPage({
                           key={t.id}
                           type="button"
                           onClick={() => setInfoTab(t.id)}
-                          className={`relative z-10 min-h-9 px-3 rounded-[9px] text-[13px] font-medium transition-colors cursor-pointer inline-flex items-center justify-center gap-2 ${
+                          className={`relative z-10 min-h-8 px-3 rounded-[9px] text-[13px] font-medium transition-colors cursor-pointer inline-flex items-center justify-center gap-2 ${
                             active
                               ? 'text-[var(--label)]'
                               : 'text-[var(--label-2)] hover:text-[var(--label)]'
@@ -1586,7 +1586,7 @@ export function ExamsPage({
                   </div>
 
                   {infoTab === 'details' ? (
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                       <div>
                         <label className={labelReq}>
                           Exam title <span className="text-[#ff3b30]">*</span>
@@ -1599,7 +1599,7 @@ export function ExamsPage({
                         />
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                         <div>
                           <label className={labelReq}>Batch / Class</label>
                           <CustomSelect
@@ -1680,7 +1680,7 @@ export function ExamsPage({
                         <button
                           type="button"
                           onClick={() => setInfoTab('schedule')}
-                          className="w-full flex items-center justify-between gap-3 rounded-[14px] bg-[var(--accent-tint)] px-4 py-3 text-left text-[13px] hover:brightness-95 transition-[filter] cursor-pointer"
+                          className="w-full flex items-center justify-between gap-2 rounded-[10px] bg-[var(--accent-tint)] px-3 py-2 text-left text-[13px] hover:brightness-95 transition-[filter] cursor-pointer"
                         >
                           <span className="inline-flex items-center gap-2 text-[var(--accent-text)] font-medium tabular-nums truncate">
                             <Calendar className="w-4 h-4 shrink-0" />
@@ -1698,17 +1698,17 @@ export function ExamsPage({
                       {/* Delivery Mode Selector */}
                       <div>
                         <label className={labelReq}>Student delivery channel</label>
-                        <div className="grid grid-cols-2 gap-2.5">
+                        <div className="grid grid-cols-2 gap-2">
                           <button
                             type="button"
                             onClick={() => setForm({ ...form, delivery_mode: 'telegram' })}
-                            className={`rounded-[14px] p-3.5 text-left transition-all cursor-pointer ${
+                            className={`rounded-[10px] p-2.5 text-left transition-all cursor-pointer ${
                               form.delivery_mode === 'telegram'
                                 ? 'bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]'
                                 : 'bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] hover:bg-[var(--fill-secondary)]'
                             }`}
                           >
-                            <div className="flex items-center gap-2 text-[14px] font-semibold text-[var(--label)]">
+                            <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--label)]">
                               <Send className="w-4 h-4 text-[var(--accent-text)]" />
                               Telegram Mini App
                             </div>
@@ -1720,13 +1720,13 @@ export function ExamsPage({
                           <button
                             type="button"
                             onClick={() => setForm({ ...form, delivery_mode: 'website' })}
-                            className={`rounded-[14px] p-3.5 text-left transition-all cursor-pointer ${
+                            className={`rounded-[10px] p-2.5 text-left transition-all cursor-pointer ${
                               form.delivery_mode === 'website'
                                 ? 'bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]'
                                 : 'bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] hover:bg-[var(--fill-secondary)]'
                             }`}
                           >
-                            <div className="flex items-center gap-2 text-[14px] font-semibold text-[var(--label)]">
+                            <div className="flex items-center gap-2 text-[13px] font-semibold text-[var(--label)]">
                               <Globe className="w-4 h-4 text-[#1d8338] dark:text-[#30d158]" />
                               Website Link
                             </div>
@@ -1737,7 +1737,7 @@ export function ExamsPage({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                         <div>
                           <label className={labelReq + ' whitespace-nowrap'}>Duration (min)</label>
                           <NumberField
@@ -1779,13 +1779,13 @@ export function ExamsPage({
                       {/* Grouped iOS Toggles */}
                       <div className="rounded-[16px] border border-[var(--separator)] bg-[var(--bg-grouped)]/70 dark:bg-[#2c2c2e]/60 divide-y divide-[var(--separator)] overflow-hidden">
                         <BouncySwitch
-                          className="px-4 py-3"
+                          className="px-3 py-2"
                           label="Show solutions after submission"
                           checked={form.show_solutions_after}
                           onChange={(checked) => setForm({ ...form, show_solutions_after: checked })}
                         />
                         <BouncySwitch
-                          className="px-4 py-3"
+                          className="px-3 py-2"
                           label="Allow multiple attempts"
                           checked={form.allow_multiple_attempts}
                           onChange={(checked) =>
@@ -1793,7 +1793,7 @@ export function ExamsPage({
                           }
                         />
                         <BouncySwitch
-                          className="px-4 py-3"
+                          className="px-3 py-2"
                           label="Allow practice after exam closes (unranked)"
                           checked={form.allow_practice_after_close}
                           onChange={(checked) =>
@@ -1802,14 +1802,14 @@ export function ExamsPage({
                         />
                         {form.delivery_mode === 'telegram' ? (
                           <BouncySwitch
-                            className="px-4 py-3"
+                            className="px-3 py-2"
                             label={<>Send Telegram score receipt via @{botUsername}</>}
                             checked={form.send_tg_receipt}
                             onChange={(checked) => setForm({ ...form, send_tg_receipt: checked })}
                           />
                         ) : (
                           <BouncySwitch
-                            className="px-4 py-3"
+                            className="px-3 py-2"
                             label="Require student Roll Number on website entry"
                             checked={form.require_roll_in_web}
                             onChange={(checked) =>
@@ -1823,7 +1823,7 @@ export function ExamsPage({
                     /* DIRECT SCHEDULE TIME PICKER */
                     <div className="space-y-3">
                       {form.status !== 'scheduled' && (
-                        <div className="flex items-center justify-between gap-3 rounded-[14px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] px-4 py-3 text-[12.5px]">
+                        <div className="flex items-center justify-between gap-2 rounded-[10px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] px-3 py-2 text-[12.5px]">
                           <span className="text-[var(--label-2)]">
                             Adjusting a time below switches status to <strong className="font-semibold text-[var(--label)]">Scheduled</strong>.
                           </span>
@@ -1889,9 +1889,9 @@ export function ExamsPage({
 
               {/* STEP 2: QUESTIONS */}
               {step === 'questions' && (
-                <div className="space-y-4">
+                <div className="space-y-3">
                   {editingHasSubmissions && (
-                    <div className="rounded-[14px] border border-[#ff9500]/30 bg-[#ff9500]/10 px-4 py-3 text-[13px] leading-5 text-[#b25000] dark:text-[#ff9f0a]">
+                    <div className="rounded-[10px] border border-[#ff9500]/30 bg-[#ff9500]/10 px-3 py-2 text-[13px] leading-5 text-[#b25000] dark:text-[#ff9f0a]">
                       Questions are locked because students have already attempted this exam. You can still update exam title, batch, status, or schedule.
                     </div>
                   )}
@@ -1916,7 +1916,7 @@ export function ExamsPage({
                             setQMode(m.id);
                             if (m.id === 'manual' && !editQ) setEditQ(emptyQuestion());
                           }}
-                          className={`relative z-10 min-h-9 px-2 rounded-[9px] text-[12.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
+                          className={`relative z-10 min-h-8 px-2 rounded-[9px] text-[12.5px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
                             active ? 'text-[var(--label)]' : 'text-[var(--label-2)] hover:text-[var(--label)]'
                           }`}
                         >
@@ -1930,7 +1930,7 @@ export function ExamsPage({
                   {qMode === 'list' && (
                     <>
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-[14px] font-semibold text-[var(--label)] inline-flex items-center gap-2 tabular-nums">
+                        <span className="text-[13px] font-semibold text-[var(--label)] inline-flex items-center gap-2 tabular-nums">
                           <FileText className="w-4 h-4 text-[var(--label-2)]" />
                           {qs.length} question{qs.length === 1 ? '' : 's'}
                         </span>
@@ -1964,7 +1964,7 @@ export function ExamsPage({
                           {qs.map((q, i) => (
                             <div
                               key={q.id}
-                              className="rounded-[16px] border border-[var(--separator)] bg-[var(--bg-grouped)]/60 dark:bg-[#2c2c2e]/50 p-4 transition-colors"
+                              className="rounded-[16px] border border-[var(--separator)] bg-[var(--bg-grouped)]/60 dark:bg-[#2c2c2e]/50 p-3 transition-colors"
                             >
                               <div className="text-[12.5px] text-[var(--label-2)] font-medium mb-2 flex flex-wrap items-center gap-2">
                                 <span className="font-semibold text-[var(--label)]">Q{i + 1}</span>
@@ -1990,7 +1990,7 @@ export function ExamsPage({
                                   <span>· Option Diagrams</span>
                                 ) : null}
                               </div>
-                              <div className="flex gap-2.5 items-start">
+                              <div className="flex gap-2 items-start">
                                 {q.question_diagram_url ? (
                                   <img
                                     src={resolveMediaUrl(q.question_diagram_url)}
@@ -2030,7 +2030,7 @@ export function ExamsPage({
 
                   {/* PHOTO OCR MODE */}
                   {qMode === 'ocr' && (
-                    <div className="space-y-3.5">
+                    <div className="space-y-2.5">
                       <div
                         onDragOver={(e) => {
                           e.preventDefault();
@@ -2050,7 +2050,7 @@ export function ExamsPage({
                             : 'border-[var(--separator)] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e]'
                         }`}
                       >
-                        <div className="mx-auto w-11 h-11 rounded-[14px] bg-[var(--bg-cell)] shadow-[var(--shadow-card)] flex items-center justify-center text-[var(--accent-text)] mb-3">
+                        <div className="mx-auto w-11 h-11 rounded-[10px] bg-[var(--bg-cell)] shadow-[var(--shadow-card)] flex items-center justify-center text-[var(--accent-text)] mb-3">
                           <AnimatedScanIcon scanning={ocrBusy} className="w-5 h-5" />
                         </div>
                         {ocrBusy ? (
@@ -2087,7 +2087,7 @@ export function ExamsPage({
                           {ocrQueue.map((item) => (
                             <li
                               key={item.id}
-                              className="flex items-center gap-3 rounded-[14px] border border-[var(--separator)] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] px-3.5 py-2.5 text-[13px]"
+                              className="flex items-center gap-2 rounded-[10px] border border-[var(--separator)] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] px-3.5 py-2.5 text-[13px]"
                             >
                               <span className="truncate flex-1 font-medium text-[var(--label)]">
                                 {item.name}
@@ -2181,7 +2181,7 @@ export function ExamsPage({
 
                   {/* MANUAL MODE */}
                   {qMode === 'manual' && editQ && (
-                    <div className="space-y-4">
+                    <div className="space-y-3">
                       <div>
                         <div className="flex items-center justify-between mb-1.5">
                           <span className="text-[13px] font-medium text-[var(--label)]">
@@ -2269,13 +2269,13 @@ export function ExamsPage({
                             return (
                               <div
                                 key={L}
-                                className={`w-full rounded-[14px] border px-3.5 py-2.5 transition-all space-y-2 ${
+                                className={`w-full rounded-[10px] border px-3.5 py-2.5 transition-all space-y-2 ${
                                   selected
                                     ? 'border-[#28cd41] bg-[#28cd41]/10'
                                     : 'border-[var(--separator)] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e]'
                                 }`}
                               >
-                                <div className="flex items-center gap-2.5">
+                                <div className="flex items-center gap-2">
                                   <button
                                     type="button"
                                     onClick={() => setEditQ({ ...editQ, correct_option: L })}
@@ -2334,7 +2334,7 @@ export function ExamsPage({
                                     <button
                                       type="button"
                                       onClick={() => setEditQ({ ...editQ, [diagramField]: null })}
-                                      className="absolute top-1 right-1 w-7 h-7 sm:w-6 sm:h-6 rounded-full bg-white border border-black/10 flex items-center justify-center text-[#ff3b30] cursor-pointer"
+                                      className="absolute top-1 right-1 w-6 h-6 sm:w-6 sm:h-6 rounded-full bg-white border border-black/10 flex items-center justify-center text-[#ff3b30] cursor-pointer"
                                       aria-label={`Remove Option ${L} diagram`}
                                     >
                                       <X className="w-3 h-3" />
@@ -2359,7 +2359,7 @@ export function ExamsPage({
                         />
                       </div>
 
-                      <div className="flex gap-2.5 pt-1">
+                      <div className="flex gap-2 pt-1">
                         <button
                           type="button"
                           className={btnS + ' flex-1'}
@@ -2383,7 +2383,7 @@ export function ExamsPage({
 
                   {/* JSON MODE */}
                   {qMode === 'json' && (
-                    <div className="space-y-3.5">
+                    <div className="space-y-2.5">
                       <p className="text-[13px] leading-5 text-[var(--label-2)]">
                         Paste a JSON array with <code className="font-mono text-[var(--label)]">question_text</code>,{' '}
                         <code className="font-mono text-[var(--label)]">option_a..d</code> (or{' '}
@@ -2396,7 +2396,7 @@ export function ExamsPage({
                         onChange={(e) => setJsonText(e.target.value)}
                         placeholder='[{"question_text":"Find $2+2$","option_a":"3","option_b":"4","option_c":"5","option_d":"6","correct_option":"B"}]'
                       />
-                      <div className="flex gap-2.5">
+                      <div className="flex gap-2">
                         <button
                           type="button"
                           className={btnS + ' flex-1'}
@@ -2419,8 +2419,8 @@ export function ExamsPage({
 
               {/* STEP 3: REVIEW */}
               {step === 'review' && (
-                <div className="space-y-4">
-                  <div className="rounded-[16px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-4 space-y-2 text-[13px]">
+                <div className="space-y-3">
+                  <div className="rounded-[16px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] p-3 space-y-2 text-[13px]">
                     <div className="font-semibold tracking-[-0.015em] text-[16px] text-[var(--label)]">
                       {form.title || '(Untitled)'}
                     </div>
@@ -2428,7 +2428,7 @@ export function ExamsPage({
                       {form.delivery_mode === 'telegram' ? 'Telegram Mini App' : 'Website Link'} ·{' '}
                       {form.duration_minutes} min · Marks +{form.positive_marks} / −{form.negative_marks}
                     </div>
-                    <div className="pt-1 flex flex-wrap items-center gap-2.5 text-[var(--label)] tabular-nums">
+                    <div className="pt-1 flex flex-wrap items-center gap-2 text-[var(--label)] tabular-nums">
                       <Badge
                         s={resolveEffectiveStatus({ ...form, created_at: form.starts_at ?? Date.now() })}
                       />
@@ -2463,7 +2463,7 @@ export function ExamsPage({
                     {qs.map((q, i) => (
                       <div
                         key={q.id}
-                        className="rounded-[16px] border border-[var(--separator)] bg-[var(--bg-grouped)]/50 dark:bg-[#2c2c2e]/50 p-4 text-[14px]"
+                        className="rounded-[16px] border border-[var(--separator)] bg-[var(--bg-grouped)]/50 dark:bg-[#2c2c2e]/50 p-3 text-[14px]"
                       >
                         <div className="font-semibold text-[var(--label-2)] text-[12.5px] mb-1.5">
                           Q{i + 1}

@@ -94,10 +94,10 @@ export function DashboardLayout({
   return (
     <div className="min-h-dvh bg-[var(--canvas)] text-[var(--ink)] flex flex-col">
       {/* Spacious Top Studio Header (64px–68px) */}
-      <header className="sticky top-0 z-40 h-[64px] sm:h-[68px] studio-topbar">
-        <div className="h-full max-w-[1200px] mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
+      <header className="sticky top-0 z-40 py-2 sm:py-0 sm:h-[68px] studio-topbar">
+        <div className="h-full max-w-[1200px] mx-auto px-3 sm:px-6 flex items-center justify-between gap-x-2 gap-y-2 sm:gap-4">
           {/* Left: Brand Lockup + Batch Switcher */}
-          <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-4 min-w-0 flex-1">
             <Link
               to="/"
               className="flex items-center gap-2.5 min-w-0 shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-lg"
@@ -118,22 +118,22 @@ export function DashboardLayout({
             </Link>
 
             {batches.length > 0 && (
-              <div ref={batchRef} className="relative min-w-0">
+              <div ref={batchRef} className="relative min-w-0 order-3 basis-full sm:order-none sm:basis-auto">
                 <button
                   type="button"
                   onClick={() => setBatchOpen((o) => !o)}
                   aria-haspopup="listbox"
                   aria-expanded={batchOpen}
-                  className="inline-flex items-center gap-1 sm:gap-1.5 h-10 sm:h-9 px-2 sm:px-3 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] text-[12.5px] font-medium text-[var(--ink)] max-w-[88px] min-[400px]:max-w-[104px] sm:max-w-[210px] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 sm:gap-1.5 h-10 sm:h-9 px-2 sm:px-3 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] text-[12.5px] font-medium text-[var(--ink)] w-full sm:w-auto sm:max-w-[210px] transition-colors cursor-pointer"
                 >
                   <Layers className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
                   <span className="truncate">{activeBatch ? activeBatch.name : 'All batches'}</span>
-                  <ChevronsUpDown className="w-3.5 h-3.5 shrink-0 text-[var(--ink-3)]" />
+                  <ChevronsUpDown className="w-3.5 h-3.5 shrink-0 text-[var(--ink-3)] ml-auto sm:ml-0" />
                 </button>
                 {batchOpen && (
                   <div
                     role="listbox"
-                    className="animate-pop-in absolute left-0 mt-1.5 w-[230px] rounded-[11px] studio-popover p-1.5 z-50"
+                    className="animate-pop-in absolute left-0 mt-1.5 w-full sm:w-[230px] rounded-[11px] studio-popover p-1.5 z-50"
                   >
                     <button
                       type="button"
