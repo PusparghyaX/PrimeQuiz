@@ -12,12 +12,14 @@ type Props = {
   footer?: React.ReactNode;
   wide?: boolean;
   popup?: boolean;
+  /** Denser header/body/footer (exam wizard). */
+  compact?: boolean;
 };
 
 /**
  * Compact Precision Studio Modal / Drawer Sheet (portaled to document.body)
  */
-export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, popup }: Props) {
+export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, popup, compact }: Props) {
   const panelRef = useRef<HTMLDivElement | null>(null);
   useModalA11y(true, onClose, panelRef);
 
@@ -54,21 +56,21 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
         {!popup && (
           <div
             aria-hidden="true"
-            className="sm:hidden w-9 h-1 rounded-full bg-[var(--border-strong)] mx-auto mt-2 shrink-0"
+            className={`sm:hidden w-9 h-1 rounded-full bg-[var(--border-strong)] mx-auto shrink-0 ${compact ? 'mt-1.5' : 'mt-2'}`}
           />
         )}
-        <div className="flex items-center gap-2.5 border-b border-[var(--border)] px-4 py-3 shrink-0">
+        <div className={`flex items-center border-b border-[var(--border)] shrink-0 ${compact ? 'gap-2 px-3.5 py-2' : 'gap-2.5 px-4 py-3'}`}>
           {icon ? (
-            <div className="w-8 h-8 rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+            <div className={`${compact ? 'w-7 h-7 rounded-[7px]' : 'w-8 h-8 rounded-[8px]'} bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0`}>
               {icon}
             </div>
           ) : null}
           <div className="min-w-0 flex-1">
-            <h2 className="text-[15px] font-semibold tracking-[-0.02em] text-[var(--ink)] leading-tight truncate">
+            <h2 className={`${compact ? 'text-[14px]' : 'text-[15px]'} font-semibold tracking-[-0.02em] text-[var(--ink)] leading-tight truncate`}>
               {title}
             </h2>
             {subtitle ? (
-              <p className="text-[12px] text-[var(--ink-3)] leading-snug truncate mt-0.5">
+              <p className={`${compact ? 'text-[11px]' : 'text-[12px] mt-0.5'} text-[var(--ink-3)] leading-snug truncate`}>
                 {subtitle}
               </p>
             ) : null}
@@ -80,19 +82,19 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
               e.stopPropagation();
               onClose();
             }}
-            className="w-9 h-9 sm:w-7 sm:h-7 rounded-[7px] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] shrink-0 cursor-pointer transition-colors"
+            className={`${compact ? 'w-8 h-8 sm:w-7 sm:h-7' : 'w-9 h-9 sm:w-7 sm:h-7'} rounded-[7px] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] shrink-0 cursor-pointer transition-colors`}
             aria-label="Close"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="p-4 sm:p-5 overflow-y-auto flex-1 overscroll-contain min-h-0">
+        <div className={`${compact ? 'p-3 sm:p-4' : 'p-4 sm:p-5'} overflow-y-auto flex-1 overscroll-contain min-h-0`}>
           {children}
         </div>
 
         {footer ? (
-          <div className="shrink-0 border-t border-[var(--border)] px-4 py-3 bg-[var(--surface)]">
+          <div className={`shrink-0 border-t border-[var(--border)] bg-[var(--surface)] ${compact ? 'px-3.5 py-2' : 'px-4 py-3'}`}>
             {footer}
           </div>
         ) : null}

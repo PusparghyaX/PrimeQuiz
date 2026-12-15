@@ -113,7 +113,7 @@ export function CustomSelect({
   const triggerSizing =
     size === 'sm'
       ? 'h-10 sm:h-9 px-3 text-[12.5px] font-medium rounded-[9px] gap-1.5'
-      : 'w-full min-h-[40px] sm:min-h-[36px] px-3.5 py-2 text-[12.5px] rounded-[10px] gap-2';
+      : 'w-full h-[36px] px-2.5 text-[13px] rounded-[8px] gap-1.5';
 
   return (
     <div ref={rootRef} className={`relative ${size === 'md' ? 'w-full' : 'inline-block'} ${className}`}>
