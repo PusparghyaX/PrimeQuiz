@@ -9,15 +9,12 @@ import {
   Check,
   Code2,
   Copy,
-  ExternalLink,
   Eye,
   EyeOff,
-  Globe,
   KeyRound,
   LogOut,
   Mail,
   Monitor,
-  Send,
   Settings as SettingsIcon,
   ShieldCheck,
   Trash2,
@@ -28,14 +25,15 @@ import { apiChangePassword, apiRequest } from '../api';
 import { useModalA11y } from '../lib/useModalA11y';
 import { ThemeSegmentedControl } from '../components/ThemeToggle';
 import { toastError, toastInfo, toastSuccess } from '../lib/notify';
-import { AsyncButton, CopyButton, useAsyncStatus, useShake } from '../components/ui/MicroInteractions';
+import { AsyncButton, useAsyncStatus, useShake } from '../components/ui/MicroInteractions';
 import { profileInitials } from '../lib/profile';
-import { getStudentAppOrigin } from '../lib/share';
 import { btnP, btnS, card, cardInteractive, inp, inpBare, inpIconWrap, labelReq } from '../styles/ui';
 import type { TeacherProfile } from '../types';
 
 const DEVELOPER_EMAIL = 'pusparghyamanna26@gmail.com';
 
+// botUsername/appShortName remain in the props contract for the caller;
+// Settings no longer renders Exam Links, so they are not destructured.
 interface SettingsPageProps {
   teacher: TeacherProfile;
   botUsername: string;
@@ -44,10 +42,68 @@ interface SettingsPageProps {
   onLogout: () => void;
 }
 
+function SettingsGroup({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div>
+      <h2 className="text-[11.5px] font-medium text-[var(--ink-3)] px-1 pb-1.5">{label}</h2>
+      <div className={`${card} overflow-hidden divide-y divide-[var(--border-subtle)]`}>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function SettingsMenuRow({
+  icon,
+  label,
+  active = false,
+  danger = false,
+  showChevron = false,
+  onClick,
+}: {
+  icon: React.ReactNode;
+  label: string;
+  active?: boolean;
+  danger?: boolean;
+  showChevron?: boolean;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={active ? 'page' : undefined}
+      onClick={onClick}
+      className={`w-full flex items-center gap-3 px-3.5 py-3 text-left cursor-pointer transition-colors hover:bg-[var(--surface-hover)] ${
+        active ? 'md:bg-[var(--accent-tint)]' : ''
+      }`}
+    >
+      <span
+        className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
+          danger
+            ? 'bg-[var(--crimson-tint)] text-[var(--crimson)]'
+            : 'bg-[var(--surface-subtle)] text-[var(--ink-2)]'
+        }`}
+      >
+        {icon}
+      </span>
+      <span
+        className={`flex-1 min-w-0 truncate text-[13.5px] ${
+          danger
+            ? 'text-[var(--crimson)] font-medium'
+            : active
+              ? 'text-[var(--ink)] font-semibold'
+              : 'text-[var(--ink)]'
+        }`}
+      >
+        {label}
+      </span>
+      {showChevron && <ChevronRight className="w-4 h-4 text-[var(--ink-4)] shrink-0" />}
+    </button>
+  );
+}
+
 export function SettingsPage({
   teacher,
-  botUsername,
-  appShortName,
   onProfileUpdated,
   onLogout,
 }: SettingsPageProps) {
@@ -66,7 +122,7 @@ export function SettingsPage({
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
   const [copiedEmail, setCopiedEmail] = useState(false);
-  type SettingsView = 'profile' | 'links' | 'password' | 'appearance' | 'developer';
+  type SettingsView = 'profile' | 'password';
   const [view, setView] = useState<SettingsView>('profile');
   const [mobileOpen, setMobileOpen] = useState(false);
   const openView = (v: SettingsView) => { setView(v); setMobileOpen(true); };
@@ -191,66 +247,93 @@ export function SettingsPage({
     }
   };
 
-  const menuGroups: {
-    label: string;
-    items: {
-      id?: SettingsView;
-      label: string;
-      icon: React.ReactNode;
-      value?: string;
-      danger?: boolean;
-      onClick?: () => void;
-    }[];
-  }[] = [
-    {
-      label: 'Profile',
-      items: [
-        { id: 'profile', label: 'Your Profile', icon: <User className="w-4 h-4" /> },
-        { id: 'links', label: 'Exam Links', icon: <Send className="w-4 h-4" /> },
-      ],
-    },
-    {
-      label: 'Preferences',
-      items: [
-        { id: 'appearance', label: 'Appearance', icon: <Monitor className="w-4 h-4" /> },
-      ],
-    },
-    {
-      label: 'Security',
-      items: [
-        { id: 'password', label: 'Password', icon: <KeyRound className="w-4 h-4" /> },
-      ],
-    },
-    {
-      label: 'Support',
-      items: [
-        { id: 'developer', label: 'Developer & Contacts', icon: <Code2 className="w-4 h-4" /> },
-      ],
-    },
-    {
-      label: 'Account',
-      items: [
-        { label: 'Sign out', icon: <LogOut className="w-4 h-4" />, onClick: onLogout },
-        {
-          label: 'Delete account',
-          icon: <Trash2 className="w-4 h-4" />,
-          danger: true,
-          onClick: openDeleteModal,
-        },
-      ],
-    },
-  ];
+  const detailTitle = view === 'profile' ? 'Your Profile' : 'Password';
 
-  const detailTitle =
-    view === 'profile'
-      ? 'Your Profile'
-      : view === 'links'
-        ? 'Exam Links'
-        : view === 'password'
-          ? 'Password'
-          : view === 'appearance'
-            ? 'Appearance'
-            : 'Developer & Contacts';
+  // Developer & Contacts is expanded by default on the settings page
+  // (like the student site) instead of living behind a menu row. It is
+  // rendered under the menu on mobile and under the detail panel on
+  // desktop, where the banner has room to show in full.
+  const renderDeveloperSection = () => (
+    <div>
+      <h2 className="text-[11.5px] font-medium text-[var(--ink-3)] px-1 pb-1.5">
+        Developer &amp; Contacts
+      </h2>
+      <section>
+        <div className="exam-surface rounded-xl p-4 space-y-3">
+          <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-teal-800 via-teal-700 to-emerald-700 px-4 py-5 text-center shadow-sm">
+            <div className="pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full bg-white/10" />
+            <div className="pointer-events-none absolute -bottom-12 -left-8 h-28 w-28 rounded-full bg-white/10" />
+            <div className="relative flex flex-col items-center gap-2">
+              <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/30">
+                <Code2 className="w-4.5 h-4.5" />
+              </span>
+              <h3 className="whitespace-nowrap text-[13px] min-[400px]:text-[15px] font-bold tracking-tight text-white">
+                Built &amp; Maintained by Pusparghya Manna
+              </h3>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-2.5">
+            <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-2.5 flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="w-7 h-7 rounded-md bg-[var(--surface)] border border-[var(--border)] text-teal-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
+                  <Mail className="w-3.5 h-3.5" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[11.5px] font-semibold text-[var(--ink-3)]">Email</div>
+                  <div className="text-[12px] font-semibold text-[var(--ink)] truncate select-all">
+                    {DEVELOPER_EMAIL}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => void handleCopyEmail()}
+                aria-label="Copy developer email"
+                className="w-9 h-9 sm:w-7 sm:h-7 rounded-md border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink-2)] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
+              >
+                {copiedEmail ? (
+                  <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
+                ) : (
+                  <Copy className="w-3 h-3" />
+                )}
+              </button>
+            </div>
+          </div>
+
+          {(copiedEmail || copyFailed) && (
+            <p role="status" aria-live="polite" className="text-[11px] font-medium">
+              {copiedEmail && (
+                <span className="text-emerald-700 dark:text-emerald-400">
+                  Email copied to clipboard.
+                </span>
+              )}
+              {copyFailed && (
+                <span className="text-[var(--crimson)]">
+                  Couldn’t copy automatically — please copy it manually: {DEVELOPER_EMAIL}
+                </span>
+              )}
+            </p>
+          )}
+
+          <div className="pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--ink-3)]">
+            <span>© {new Date().getFullYear()} PrimeQuiz · Pusparghya Manna</span>
+            <div className="flex items-center gap-3">
+              <Link to="/privacy" className="hover:text-[var(--ink)] transition-colors">
+                Privacy
+              </Link>
+              <Link to="/terms" className="hover:text-[var(--ink)] transition-colors">
+                Terms
+              </Link>
+              <Link to="/contact" className="hover:text-[var(--ink)] transition-colors">
+                Contact
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+  );
 
   return (
     <div className="max-w-[980px] mx-auto">
@@ -270,84 +353,102 @@ export function SettingsPage({
           <button
             type="button"
             onClick={() => openView('profile')}
-            className={`${cardInteractive} w-full p-3.5 flex items-center gap-3 text-left cursor-pointer mb-5`}
+            aria-label={`Your Profile, ${teacher.name}`}
+            className={`${cardInteractive} relative overflow-hidden w-full p-4 flex items-center gap-3.5 text-left cursor-pointer mb-5`}
           >
-            <div className="w-11 h-11 rounded-[10px] bg-[var(--accent-fill)] text-white font-display font-bold text-[16px] flex items-center justify-center shrink-0">
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 bg-[linear-gradient(120deg,var(--accent-tint),transparent_60%)]"
+            />
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-[var(--accent-fill)]"
+            />
+            <div className="relative w-12 h-12 rounded-full bg-[var(--accent-fill)] text-white font-display font-bold text-[17px] tracking-[0.01em] flex items-center justify-center shrink-0 ring-4 ring-[var(--accent-tint)] shadow-[var(--shadow-sm)]">
               {profileInitials(teacher.name, teacher.email)}
             </div>
-            <div className="min-w-0 flex-1">
+            <div className="relative min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
-                <span className="text-[14.5px] font-semibold text-[var(--ink)] truncate">
+                <span className="font-display text-[15.5px] font-bold tracking-[-0.01em] text-[var(--ink)] truncate">
                   {teacher.name}
                 </span>
                 <span title="Verified teacher account" aria-label="Verified teacher account" className="inline-flex shrink-0">
-                  <ShieldCheck className="w-3.5 h-3.5 text-[var(--emerald)]" />
+                  <ShieldCheck className="w-4 h-4 text-[var(--emerald)]" />
                 </span>
               </div>
-              <p className="text-[12px] text-[var(--ink-3)] truncate">
-                {teacher.email}
-                {teacher.institute_name ? ` · ${teacher.institute_name}` : ''}
+              <p className="mt-0.5 flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--ink-2)]">
+                <Building2 className="w-3.5 h-3.5 text-[var(--ink-3)] shrink-0" aria-hidden="true" />
+                <span className="truncate">{teacher.institute_name || 'Teacher account'}</span>
+              </p>
+              <p className="mt-0.5 flex items-center gap-1.5 text-[12px] text-[var(--ink-3)]">
+                <Mail className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                <span className="truncate">{teacher.email}</span>
               </p>
             </div>
-            <ChevronRight className="w-4 h-4 text-[var(--ink-4)] shrink-0" />
+            <span className="relative w-7 h-7 rounded-full bg-[var(--surface-subtle)] border border-[var(--border-subtle)] flex items-center justify-center shrink-0">
+              <ChevronRight className="w-4 h-4 text-[var(--ink-3)]" />
+            </span>
           </button>
 
           <nav aria-label="Settings" className="space-y-5">
-            {menuGroups.map((group) => (
-              <div key={group.label}>
-                <h2 className="text-[11.5px] font-medium text-[var(--ink-3)] px-1 pb-1.5">
-                  {group.label}
-                </h2>
-                <div className={`${card} overflow-hidden divide-y divide-[var(--border-subtle)]`}>
-                  {group.items.map((item) => {
-                    const active = item.id && item.id === view;
-                    return (
-                      <button
-                        key={item.label}
-                        type="button"
-                        aria-current={active ? 'page' : undefined}
-                        onClick={() => (item.id ? openView(item.id) : item.onClick?.())}
-                        className={`w-full flex items-center gap-3 px-3.5 py-3 text-left cursor-pointer transition-colors hover:bg-[var(--surface-hover)] ${
-                          active ? 'md:bg-[var(--accent-tint)]' : ''
-                        }`}
-                      >
-                        <span
-                          className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 ${
-                            item.danger
-                              ? 'bg-[var(--crimson-tint)] text-[var(--crimson)]'
-                              : 'bg-[var(--surface-subtle)] text-[var(--ink-2)]'
-                          }`}
-                        >
-                          {item.icon}
-                        </span>
-                        <span
-                          className={`flex-1 min-w-0 truncate text-[13.5px] ${
-                            item.danger
-                              ? 'text-[var(--crimson)] font-medium'
-                              : active
-                                ? 'text-[var(--ink)] font-semibold'
-                                : 'text-[var(--ink)]'
-                          }`}
-                        >
-                          {item.label}
-                        </span>
-                        {item.id && (
-                          <ChevronRight className="w-4 h-4 text-[var(--ink-4)] shrink-0" />
-                        )}
-                      </button>
-                    );
-                  })}
+            <SettingsGroup label="Profile">
+              <SettingsMenuRow
+                icon={<User className="w-4 h-4" />}
+                label="Your Profile"
+                active={view === 'profile'}
+                showChevron
+                onClick={() => openView('profile')}
+              />
+            </SettingsGroup>
+
+            <SettingsGroup label="Preferences">
+              <div className="px-3.5 py-3 space-y-2.5">
+                <div className="flex items-center gap-3">
+                  <span className="w-7 h-7 rounded-[8px] bg-[var(--surface-subtle)] text-[var(--ink-2)] flex items-center justify-center shrink-0">
+                    <Monitor className="w-4 h-4" />
+                  </span>
+                  <span className="flex-1 min-w-0 truncate text-[13.5px] text-[var(--ink)]">
+                    Appearance
+                  </span>
+                </div>
+                <div className="[&>div]:max-w-none">
+                  <ThemeSegmentedControl />
                 </div>
               </div>
-            ))}
+            </SettingsGroup>
+
+            <SettingsGroup label="Security">
+              <SettingsMenuRow
+                icon={<KeyRound className="w-4 h-4" />}
+                label="Password"
+                active={view === 'password'}
+                showChevron
+                onClick={() => openView('password')}
+              />
+            </SettingsGroup>
+
+            <SettingsGroup label="Account">
+              <SettingsMenuRow
+                icon={<LogOut className="w-4 h-4" />}
+                label="Sign out"
+                onClick={onLogout}
+              />
+              <SettingsMenuRow
+                icon={<Trash2 className="w-4 h-4" />}
+                label="Delete account"
+                danger
+                onClick={openDeleteModal}
+              />
+            </SettingsGroup>
           </nav>
+
+          {/* Developer & Contacts, expanded by default (mobile) */}
+          <div className="md:hidden mt-5">{renderDeveloperSection()}</div>
         </div>
 
         {/* Detail panel */}
-        <div
-          key={view}
-          className={`${mobileOpen ? 'block' : 'hidden md:block'} animate-fade-in min-w-0`}
-        >
+        <div className={`${mobileOpen ? 'block' : 'hidden md:block'} min-w-0`}>
+          <div key={view} className="animate-fade-in">
           <div className="flex items-center gap-2 px-0.5 pb-4">
             <button
               type="button"
@@ -560,161 +661,10 @@ export function SettingsPage({
             </section>
           )}
 
-          {view === 'appearance' && (
-            <section className={`${card} p-4 sm:p-5 space-y-4`}>
-              <div className="space-y-1">
-                <h3 className="text-[14px] font-semibold text-[var(--ink)]">Theme mode</h3>
-                <p className="text-[12.5px] text-[var(--ink-3)]">
-                  Choose how PrimeQuiz looks on this device.
-                </p>
-              </div>
-              <ThemeSegmentedControl />
-              <div className="grid grid-cols-2 gap-2.5 pt-1">
-                <div className="rounded-[10px] border border-[var(--border)] bg-[#f7f8fa] p-3 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11.5px] font-semibold text-[#0f172a]">Light</span>
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#2563eb]" aria-hidden="true" />
-                  </div>
-                  <div className="h-2 w-3/4 rounded bg-[#e2e8f0]" />
-                  <div className="h-2 w-1/2 rounded bg-[#cbd5e1]" />
-                </div>
-                <div className="rounded-[10px] border border-white/10 bg-[#090b10] p-3 space-y-1.5">
-                  <div className="flex items-center justify-between">
-                    <span className="text-[11.5px] font-semibold text-[#f1f5f9]">Dark</span>
-                    <span className="w-2.5 h-2.5 rounded-full bg-[#3b82f6]" aria-hidden="true" />
-                  </div>
-                  <div className="h-2 w-3/4 rounded bg-[#1a202d]" />
-                  <div className="h-2 w-1/2 rounded bg-[#262e40]" />
-                </div>
-              </div>
-            </section>
-          )}
+          </div>
 
-          {view === 'links' && (
-            <section className={`${card} overflow-hidden`}>
-      <div className="divide-y divide-[var(--border-subtle)]">
-        <div className="px-4 py-3 flex items-center gap-3">
-          <div className="w-8 h-8 rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
-            <Send className="w-3.5 h-3.5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-[12.5px] font-semibold text-[var(--ink)]">Telegram</div>
-            <div className="text-[11.5px] text-[var(--ink-3)] font-mono truncate">
-              t.me/{botUsername}/{appShortName}?startapp=exam_code
-            </div>
-          </div>
-          <CopyButton
-            text={`https://t.me/${botUsername}/${appShortName}`}
-            label="Copy bot"
-            className="shrink-0"
-          />
-        </div>
-
-        <div className="px-4 py-3 flex items-center gap-3">
-          <div className="w-8 h-8 rounded-[8px] bg-[var(--emerald-tint)] text-[var(--emerald)] flex items-center justify-center shrink-0">
-            <Globe className="w-3.5 h-3.5" />
-          </div>
-          <div className="min-w-0 flex-1">
-            <div className="text-[12.5px] font-semibold text-[var(--ink)]">Website</div>
-            <div className="text-[11.5px] text-[var(--ink-3)] font-mono truncate">
-              {getStudentAppOrigin(window.location.origin)}/exam/code
-            </div>
-          </div>
-          <CopyButton
-            text={getStudentAppOrigin(window.location.origin)}
-            label="Copy URL"
-            className="shrink-0"
-          />
-        </div>
-      </div>
-      <div className="px-4 py-3 border-t border-[var(--border-subtle)] bg-[var(--surface-subtle)] flex items-center justify-between gap-3">
-        <span className="text-[12px] text-[var(--ink-2)]">
-          Copy an individual exam&apos;s share link from Exams.
-        </span>
-        <Link to="/exams" className={btnS}>
-          Open Exams
-          <ExternalLink className="w-3.5 h-3.5" />
-        </Link>
-      </div>
-            </section>
-          )}
-
-          {view === 'developer' && (
-            <section>
-      <div className="exam-surface rounded-xl p-4 space-y-3">
-        <div className="relative overflow-hidden rounded-xl bg-gradient-to-br from-teal-800 via-teal-700 to-emerald-700 px-4 py-5 text-center shadow-sm">
-          <div className="pointer-events-none absolute -top-10 -right-10 h-28 w-28 rounded-full bg-white/10" />
-          <div className="pointer-events-none absolute -bottom-12 -left-8 h-28 w-28 rounded-full bg-white/10" />
-          <div className="relative flex flex-col items-center gap-2">
-            <span className="inline-flex h-9 w-9 items-center justify-center rounded-full bg-white/15 text-white ring-1 ring-white/30">
-              <Code2 className="w-4.5 h-4.5" />
-            </span>
-            <h3 className="whitespace-nowrap text-[13px] min-[400px]:text-[15px] font-bold tracking-tight text-white">
-              Built &amp; Maintained by Pusparghya Manna
-            </h3>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-2.5">
-          <div className="rounded-lg border border-[var(--border)] bg-[var(--surface-subtle)] p-2.5 flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <div className="w-7 h-7 rounded-md bg-[var(--surface)] border border-[var(--border)] text-teal-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                <Mail className="w-3.5 h-3.5" />
-              </div>
-              <div className="min-w-0">
-                <div className="text-[11.5px] font-semibold text-[var(--ink-3)]">Email</div>
-                <div className="text-[12px] font-semibold text-[var(--ink)] truncate select-all">
-                  {DEVELOPER_EMAIL}
-                </div>
-              </div>
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleCopyEmail()}
-              aria-label="Copy developer email"
-              className="w-9 h-9 sm:w-7 sm:h-7 rounded-md border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink-2)] flex items-center justify-center shrink-0 transition-colors cursor-pointer"
-            >
-              {copiedEmail ? (
-                <Check className="w-3 h-3 text-emerald-600 dark:text-emerald-400" />
-              ) : (
-                <Copy className="w-3 h-3" />
-              )}
-            </button>
-          </div>
-        </div>
-
-        {(copiedEmail || copyFailed) && (
-          <p role="status" aria-live="polite" className="text-[11px] font-medium">
-            {copiedEmail && (
-              <span className="text-emerald-700 dark:text-emerald-400">
-                Email copied to clipboard.
-              </span>
-            )}
-            {copyFailed && (
-              <span className="text-[var(--crimson)]">
-                Couldn’t copy automatically — please copy it manually: {DEVELOPER_EMAIL}
-              </span>
-            )}
-          </p>
-        )}
-
-        <div className="pt-2.5 border-t border-[var(--border-subtle)] flex flex-wrap items-center justify-between gap-2 text-[11.5px] text-[var(--ink-3)]">
-          <span>© {new Date().getFullYear()} PrimeQuiz · Pusparghya Manna</span>
-          <div className="flex items-center gap-3">
-            <Link to="/privacy" className="hover:text-[var(--ink)] transition-colors">
-              Privacy
-            </Link>
-            <Link to="/terms" className="hover:text-[var(--ink)] transition-colors">
-              Terms
-            </Link>
-            <Link to="/contact" className="hover:text-[var(--ink)] transition-colors">
-              Contact
-            </Link>
-          </div>
-        </div>
-      </div>
-            </section>
-          )}
+          {/* Developer & Contacts, expanded by default (desktop) */}
+          <div className="hidden md:block mt-5">{renderDeveloperSection()}</div>
         </div>
       </div>
 

@@ -264,10 +264,18 @@ export function RadialGauge({
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">
-        <span className="text-[18px] font-bold tracking-[-0.02em] text-[var(--ink)] font-mono tabular-nums leading-none">
+        <span
+          className={`font-bold tracking-[-0.02em] text-[var(--ink)] font-mono tabular-nums leading-none ${
+            size <= 76 ? 'text-[15px]' : 'text-[18px]'
+          }`}
+        >
           {Math.round(clamped)}%
         </span>
-        <span className="text-[11.5px] font-medium text-[var(--ink-3)] mt-1 leading-none">
+        <span
+          className={`font-medium text-[var(--ink-3)] mt-1 leading-none ${
+            size <= 76 ? 'text-[10px]' : 'text-[11.5px]'
+          }`}
+        >
           {label}
         </span>
       </div>
@@ -279,9 +287,11 @@ export function RadialGauge({
 export function ScoreDistributionChart({
   buckets,
   title = 'Score distribution',
+  compact = false,
 }: {
   buckets: ScoreBucket[];
   title?: string;
+  compact?: boolean;
 }) {
   const maxCount = Math.max(1, ...buckets.map((b) => b.count));
   const total = buckets.reduce((s, b) => s + b.count, 0);
@@ -298,7 +308,7 @@ export function ScoreDistributionChart({
   const activeBucket = hovered ? buckets.find((b) => b.label === hovered) : null;
 
   return (
-    <div className="space-y-2.5">
+    <div className={compact ? 'space-y-1.5' : 'space-y-2.5'}>
       <div className="flex items-center justify-between gap-2 text-[12px]">
         <span className="font-medium text-[var(--ink-2)]">{title}</span>
         <span className="font-mono text-[11.5px] text-[var(--ink-3)] tabular-nums">
@@ -310,7 +320,11 @@ export function ScoreDistributionChart({
         </span>
       </div>
 
-      <div className="grid grid-cols-5 gap-2.5 items-end h-[108px] pt-2">
+      <div
+        className={`grid grid-cols-5 items-end ${
+          compact ? 'gap-1.5 sm:gap-2 h-[68px] sm:h-[80px] pt-1' : 'gap-2.5 h-[108px] pt-2'
+        }`}
+      >
         {buckets.map((bucket, idx) => {
           const pctHeight =
             total > 0 ? Math.max(bucket.count > 0 ? 18 : 6, (bucket.count / maxCount) * 100) : 6;
@@ -334,9 +348,15 @@ export function ScoreDistributionChart({
               >
                 {bucket.count}
               </span>
-              <div className="w-full flex-1 flex items-end bg-[var(--surface-subtle)] rounded-[6px] overflow-hidden">
+              <div
+                className={`flex-1 flex items-end bg-[var(--surface-subtle)] overflow-hidden ${
+                  compact
+                    ? 'w-full max-w-[30px] justify-center rounded-[5px]'
+                    : 'w-full rounded-[6px]'
+                }`}
+              >
                 <div
-                  className={`w-full rounded-t-[5px] transition-[height,opacity,transform] duration-300 will-change-transform ${
+                  className={`${compact ? 'w-[62%] max-w-[18px]' : 'w-full'} rounded-t-[5px] transition-[height,opacity,transform] duration-300 will-change-transform ${
                     bucket.count > 0 ? barColors[idx % barColors.length] : 'bg-[var(--border)]'
                   } ${hovered && !isHovered ? 'opacity-35' : 'opacity-100'} ${
                     isHovered ? 'scale-x-105' : ''
@@ -344,7 +364,11 @@ export function ScoreDistributionChart({
                   style={{ height: `${pctHeight}%` }}
                 />
               </div>
-              <span className="text-[11.5px] font-mono text-[var(--ink-3)] tabular-nums whitespace-nowrap">
+              <span
+                className={`font-mono text-[var(--ink-3)] tabular-nums whitespace-nowrap ${
+                  compact ? 'text-[10px] sm:text-[11px]' : 'text-[11.5px]'
+                }`}
+              >
                 {bucket.label}
               </span>
             </div>

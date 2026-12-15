@@ -327,7 +327,7 @@ export function ResultsPage({
   // VIEW 1: Exam Index Table
   if (!selectedExam) {
     return (
-      <div className="space-y-4">
+      <div className="space-y-4 pb-8">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <div className="w-9 h-9 rounded-[10px] bg-[var(--amber-tint)] text-[var(--amber)] flex items-center justify-center shrink-0">
@@ -465,7 +465,7 @@ export function ResultsPage({
 
   // VIEW 2: Selected Exam Ranked Student Results + Analytics
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5 sm:space-y-4 pb-8">
       {loadError && loadErrorExamId === selectedExamId && !loading ? (
         <div className="flex items-center justify-between gap-3 rounded-[10px] border border-[var(--crimson)]/25 bg-[var(--crimson)]/10 px-3.5 py-2.5 text-[12.5px] text-[var(--crimson)]">
           <span>Could not load results. {loadError}</span>
@@ -530,47 +530,49 @@ export function ResultsPage({
       {filteredResults.length > 0 && (
         <div className="space-y-3">
           <div className="studio-panel grid grid-cols-2 lg:grid-cols-4 gap-px bg-[var(--border)] overflow-hidden">
-            <div className="bg-[var(--surface)] px-4 py-3">
+            <div className="bg-[var(--surface)] px-3 sm:px-4 py-2.5 sm:py-3">
               <div className="text-[11.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
                 Submissions
               </div>
-              <div className="font-display text-[22px] font-semibold text-[var(--ink)] tabular-nums mt-0.5 leading-none">
+              <div className="font-display text-[20px] sm:text-[22px] font-semibold text-[var(--ink)] tabular-nums mt-0.5 leading-none">
                 <AnimatedCounter value={filteredResults.length} />
               </div>
             </div>
-            <div className="bg-[var(--surface)] px-4 py-3">
+            <div className="bg-[var(--surface)] px-3 sm:px-4 py-2.5 sm:py-3">
               <div className="text-[11.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
                 Mean Score
               </div>
-              <div className="font-display text-[22px] font-semibold text-[var(--accent-text)] tabular-nums mt-0.5 leading-none">
+              <div className="font-display text-[20px] sm:text-[22px] font-semibold text-[var(--accent-text)] tabular-nums mt-0.5 leading-none">
                 <AnimatedCounter value={visualStats.avgPct} suffix="%" />
               </div>
             </div>
-            <div className="bg-[var(--surface)] px-4 py-3">
+            <div className="bg-[var(--surface)] px-3 sm:px-4 py-2.5 sm:py-3">
               <div className="text-[11.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
                 Pass Rate (&ge;40%)
               </div>
-              <div className="font-display text-[22px] font-semibold text-[var(--ink)] tabular-nums mt-0.5 leading-none">
+              <div className="font-display text-[20px] sm:text-[22px] font-semibold text-[var(--ink)] tabular-nums mt-0.5 leading-none">
                 <AnimatedCounter value={visualStats.passRate} suffix="%" />
               </div>
             </div>
-            <div className="bg-[var(--surface)] px-4 py-3">
+            <div className="bg-[var(--surface)] px-3 sm:px-4 py-2.5 sm:py-3">
               <div className="text-[11.5px] font-medium text-[var(--ink-3)] uppercase tracking-[0.05em]">
                 Highest Score
               </div>
-              <div className="font-display text-[22px] font-semibold text-[var(--emerald)] tabular-nums mt-0.5 leading-none">
+              <div className="font-display text-[20px] sm:text-[22px] font-semibold text-[var(--emerald)] tabular-nums mt-0.5 leading-none">
                 <AnimatedCounter value={visualStats.highestPct} suffix="%" />
               </div>
             </div>
           </div>
 
-          <div className={`${card} p-4 sm:p-5`}>
-            <div className="flex flex-col md:flex-row md:items-center gap-5 md:gap-7">
-              <RadialGauge percentage={visualStats.passRate} size={96} strokeWidth={8} label="Pass rate" />
-              <div className="flex-1 min-w-0">
-                <ScoreDistributionChart buckets={visualStats.buckets} title="Score distribution" />
-              </div>
-              <div className="w-full md:w-56 shrink-0 md:border-l md:border-[var(--border)] md:pl-6">
+          <div className={`${card} p-3 sm:p-4`}>
+            <div className="flex items-center gap-3 sm:gap-5">
+              <RadialGauge percentage={visualStats.passRate} size={72} strokeWidth={7} label="Pass rate" />
+              <div className="flex-1 min-w-0 space-y-2.5">
+                <ScoreDistributionChart
+                  buckets={visualStats.buckets}
+                  title="Score distribution"
+                  compact
+                />
                 <ChannelSplitBar
                   telegram={visualStats.tgCount}
                   website={visualStats.webCount}
@@ -599,7 +601,7 @@ export function ResultsPage({
                 key={m.id}
                 type="button"
                 onClick={() => setModeFilter(m.id)}
-                className={`relative z-10 px-2 h-[28px] rounded-[6px] text-[12px] font-medium tabular-nums transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] whitespace-nowrap ${
+                className={`relative z-10 px-1 sm:px-2 h-[28px] rounded-[6px] text-[11.5px] sm:text-[12px] truncate font-medium tabular-nums transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] whitespace-nowrap ${
                   active ? 'text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -625,7 +627,7 @@ export function ResultsPage({
                 key={c.id}
                 type="button"
                 onClick={() => setChannelFilter(c.id)}
-                className={`relative z-10 px-2 h-[28px] rounded-[6px] text-[12px] font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                className={`relative z-10 px-1 sm:px-2 h-[28px] rounded-[6px] text-[11.5px] sm:text-[12px] truncate font-medium transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                   active ? 'text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -658,16 +660,24 @@ export function ResultsPage({
         </div>
       ) : (
         <div className="studio-panel overflow-hidden">
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+          <div className="overflow-hidden">
+            <table className="w-full table-fixed text-left border-collapse">
+              <colgroup>
+                <col className="w-11 sm:w-14" />
+                <col />
+                <col className="hidden md:table-column w-36" />
+                <col className="hidden sm:table-column w-20" />
+                <col className="w-[84px] sm:w-24" />
+                <col className="hidden sm:table-column w-24" />
+              </colgroup>
               <thead>
                 <tr className="border-b border-[var(--border)] bg-[var(--surface-2)]/70 text-[11px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
-                  <th className="py-2.5 pl-4 pr-2 w-14 font-semibold">Rank</th>
-                  <th className="py-2.5 px-3 font-semibold">Student</th>
+                  <th className="py-2.5 pl-3 sm:pl-4 pr-1 sm:pr-2 font-semibold">Rank</th>
+                  <th className="py-2.5 px-2 sm:px-3 font-semibold">Student</th>
                   <th className="py-2.5 px-3 font-semibold hidden md:table-cell">Breakdown</th>
                   <th className="py-2.5 px-3 font-semibold hidden sm:table-cell text-right">Time</th>
-                  <th className="py-2.5 px-3 font-semibold text-right">Score</th>
-                  <th className="py-2.5 pl-2 pr-4 font-semibold text-right">Accuracy</th>
+                  <th className="py-2.5 px-2 sm:px-3 font-semibold text-right">Score</th>
+                  <th className="py-2.5 pl-2 pr-3 sm:pr-4 font-semibold text-right hidden sm:table-cell">Accuracy</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
@@ -680,7 +690,7 @@ export function ResultsPage({
                       onClick={() => void openAttemptDetail(r)}
                       className="group hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
                     >
-                      <td className="py-2.5 pl-4 pr-2 font-mono text-[12.5px] font-semibold tabular-nums whitespace-nowrap">
+                      <td className="py-2.5 pl-3 sm:pl-4 pr-1 sm:pr-2 font-mono text-[12.5px] font-semibold tabular-nums whitespace-nowrap">
                         {isPractice ? (
                           <span className="text-[var(--ink-3)]">—</span>
                         ) : (
@@ -697,9 +707,9 @@ export function ResultsPage({
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 max-w-[260px]">
+                      <td className="py-2.5 px-2 sm:px-3 min-w-0">
                         <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[13.5px] font-medium text-[var(--ink)] group-hover:text-[var(--accent-text)] truncate transition-colors">
+                          <span className="text-[13.5px] font-medium text-[var(--ink)] group-hover:text-[var(--accent-text)] truncate min-w-0 transition-colors">
                             {r.student_name}
                           </span>
                           {isPractice && (
@@ -728,10 +738,16 @@ export function ResultsPage({
                       <td className="py-2.5 px-3 hidden sm:table-cell text-right font-mono text-[12px] text-[var(--ink-2)] tabular-nums whitespace-nowrap">
                         {formatDuration(r.time_taken_seconds)}
                       </td>
-                      <td className="py-2.5 px-3 text-right text-[13px] font-semibold text-[var(--ink)] tabular-nums whitespace-nowrap">
-                        {r.score}/{r.max_score}
+                      <td className="py-2.5 px-2 sm:px-3 text-right tabular-nums whitespace-nowrap">
+                        <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--ink)]">
+                          {r.score}/{r.max_score}
+                          <ChevronRight className="w-3.5 h-3.5 text-[var(--ink-3)] group-hover:text-[var(--ink)] transition-colors sm:hidden" />
+                        </span>
+                        <span className="block sm:hidden font-mono text-[11px] font-medium text-[var(--ink-3)] leading-tight">
+                          {r.percentage}%
+                        </span>
                       </td>
-                      <td className="py-2.5 pl-2 pr-4 text-right whitespace-nowrap">
+                      <td className="py-2.5 pl-2 pr-3 sm:pr-4 text-right whitespace-nowrap hidden sm:table-cell">
                         <span className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-semibold text-[var(--ink)] tabular-nums">
                           {r.percentage}%
                           <ChevronRight className="w-3.5 h-3.5 text-[var(--ink-3)] group-hover:text-[var(--ink)] transition-colors" />
@@ -771,7 +787,7 @@ export function ResultsPage({
                 return (
                   <div
                     key={qs.questionId}
-                    className="px-4 py-3 flex items-center gap-3.5 hover:bg-[var(--surface-hover)] transition-colors"
+                    className="px-3 sm:px-4 py-2.5 sm:py-3 flex items-center gap-2.5 sm:gap-3.5 hover:bg-[var(--surface-hover)] transition-colors"
                   >
                     <span className="font-mono text-[12px] font-semibold text-[var(--ink-3)] w-8 shrink-0 tabular-nums">
                       Q{qs.orderIndex}

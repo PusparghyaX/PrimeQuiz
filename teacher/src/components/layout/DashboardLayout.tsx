@@ -1,22 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import {
-  Check,
-  ChevronsUpDown,
-  Command,
-  Layers,
-  Moon,
-  Plus,
-  Search,
-  Sun,
-} from 'lucide-react';
+import { Check, ChevronsUpDown, Layers, Plus } from 'lucide-react';
 import {
   loadExamsPage,
   loadHomePage,
   loadResultsPage,
   loadSettingsPage,
 } from '../../lib/preload';
-import { useTheme } from '../../lib/theme';
 import type { AttemptSummary, Batch, Exam, TeacherProfile } from '../../types';
 import { CommandPalette } from '../CommandPalette';
 import { NotifPanel } from '../NotifPanel';
@@ -58,7 +48,6 @@ export function DashboardLayout({
 }: DashboardLayoutProps) {
   const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { resolved, setMode } = useTheme();
   const [cmdOpen, setCmdOpen] = useState(false);
   const [batchOpen, setBatchOpen] = useState(false);
   const batchRef = useRef<HTMLDivElement | null>(null);
@@ -106,9 +95,9 @@ export function DashboardLayout({
     <div className="min-h-dvh bg-[var(--canvas)] text-[var(--ink)] flex flex-col">
       {/* Spacious Top Studio Header (64px–68px) */}
       <header className="sticky top-0 z-40 h-[64px] sm:h-[68px] studio-topbar">
-        <div className="h-full max-w-[1200px] mx-auto px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-4">
+        <div className="h-full max-w-[1200px] mx-auto px-3 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           {/* Left: Brand Lockup + Batch Switcher */}
-          <div className="flex items-center gap-3 sm:gap-4 min-w-0">
+          <div className="flex items-center gap-2 sm:gap-4 min-w-0 flex-1">
             <Link
               to="/"
               className="flex items-center gap-2.5 min-w-0 shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-lg"
@@ -129,13 +118,13 @@ export function DashboardLayout({
             </Link>
 
             {batches.length > 0 && (
-              <div ref={batchRef} className="relative">
+              <div ref={batchRef} className="relative min-w-0">
                 <button
                   type="button"
                   onClick={() => setBatchOpen((o) => !o)}
                   aria-haspopup="listbox"
                   aria-expanded={batchOpen}
-                  className="inline-flex items-center gap-1.5 h-10 sm:h-9 px-3 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] text-[12.5px] font-medium text-[var(--ink)] max-w-[128px] sm:max-w-[210px] transition-colors cursor-pointer"
+                  className="inline-flex items-center gap-1 sm:gap-1.5 h-10 sm:h-9 px-2 sm:px-3 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] text-[12.5px] font-medium text-[var(--ink)] max-w-[88px] min-[400px]:max-w-[104px] sm:max-w-[210px] transition-colors cursor-pointer"
                 >
                   <Layers className="w-3.5 h-3.5 text-[var(--accent-text)] shrink-0" />
                   <span className="truncate">{activeBatch ? activeBatch.name : 'All batches'}</span>
@@ -206,31 +195,8 @@ export function DashboardLayout({
             )}
           </div>
 
-          {/* Right: Search + Theme + Notifications + Profile + New Exam */}
+          {/* Right: Notifications + Profile + New Exam (command palette: Ctrl/Cmd+K only) */}
           <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            <button
-              type="button"
-              onClick={() => setCmdOpen(true)}
-              aria-label="Quick search"
-              className="inline-flex items-center gap-2 h-10 sm:h-9 px-2.5 sm:px-3 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors cursor-pointer"
-            >
-              <Search className="w-4 h-4 shrink-0" />
-              <span className="hidden md:inline text-[12.5px]">Search</span>
-              <kbd className="hidden md:inline-flex items-center gap-0.5 text-[11.5px] font-mono text-[var(--ink-3)] bg-[var(--surface-subtle)] border border-[var(--border)] rounded px-1 py-0.5 leading-none">
-                <Command className="w-2.5 h-2.5" />K
-              </kbd>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setMode(resolved === 'dark' ? 'light' : 'dark')}
-              aria-label={resolved === 'dark' ? 'Switch to Light mode' : 'Switch to Dark mode'}
-              title={resolved === 'dark' ? 'Light mode' : 'Dark mode'}
-              className="w-10 h-10 sm:w-9 sm:h-9 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] transition-all duration-150 active:scale-95 cursor-pointer"
-            >
-              {resolved === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
-            </button>
-
             <NotifPanel teacherId={teacher.id} attempts={recentAttempts} />
             <ProfileMenu teacher={teacher} onLogout={onLogout} />
 
@@ -247,7 +213,7 @@ export function DashboardLayout({
       </header>
 
       {/* Main Viewport (bottom padding ensures clear space above floating pill dock) */}
-      <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-5 pb-28 sm:pb-32">
+      <main className="flex-1 w-full max-w-[1200px] mx-auto px-4 sm:px-6 pt-5 pb-36 sm:pb-32">
         <div key={pathname} className="animate-page-in">
           {children}
         </div>

@@ -10,10 +10,10 @@ export const cardInteractive = 'studio-panel-interactive';
 export const btn =
   'inline-flex items-center justify-center gap-1.5 rounded-[8px] font-medium text-[13px] leading-none transition-[background-color,border-color,color,transform,box-shadow] duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 select-none active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--surface)]';
 
-/** Primary CTA — Focused Studio Cobalt */
+/** Primary CTA — Logo Teal (student-portal theme) */
 export const btnP =
   btn +
-  ' bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)] px-3.5 py-2 h-[34px] shadow-[0_1px_2px_rgba(37,99,235,0.22)]';
+  ' bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)] px-3.5 py-2 h-[34px] shadow-[0_1px_2px_rgba(15,118,110,0.22)]';
 
 /** Subtle Tinted Action */
 export const btnTinted =
