@@ -12,7 +12,7 @@ https://github.com/user-attachments/assets/9d5b9049-6f82-49df-be31-8a9406671b0e
 .
 ├── README.md
 ├── worker/    # Cloudflare Worker API (Hono + D1 SQLite + Tigris/R2 media + Gemini OCR)
-├── teacher/   # PrimeQuiz Teacher Web App (React + Vite on Cloudflare Pages)
+├── teacher/   # PrimeQuiz web app (React + Vite on Cloudflare Pages)
 └── student/   # PrimeQuiz Student Exam App & Telegram Mini App (React + Vite on Cloudflare Pages)
 ```
 
