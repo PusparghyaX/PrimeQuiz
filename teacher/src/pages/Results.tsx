@@ -480,50 +480,63 @@ export function ResultsPage({
       ) : null}
 
       {/* Header Row */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
-        <div className="min-w-0">
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedExamId('');
-              setSearchParams({}, { replace: true });
-            }}
-            className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent-text)] hover:underline mb-1 cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" /> Back to results
-          </button>
-          <div className="flex items-center gap-2.5 flex-wrap min-w-0">
-            <h1 className="font-display text-[22px] sm:text-[25px] font-semibold tracking-[-0.025em] text-[var(--ink)] truncate min-w-0 max-w-full leading-tight">
+      <div className="min-w-0">
+        <button
+          type="button"
+          onClick={() => {
+            setSelectedExamId('');
+            setSearchParams({}, { replace: true });
+          }}
+          className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent-text)] hover:underline mb-1 cursor-pointer"
+        >
+          <ArrowLeft className="w-4 h-4" /> Back to results
+        </button>
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <h1 className="font-display text-[22px] sm:text-[25px] font-semibold tracking-[-0.025em] text-[var(--ink)] truncate min-w-0 leading-tight">
               {selectedExam.title}
             </h1>
-            <Badge s={resolveEffectiveStatus(selectedExam)} />
+            <span className="shrink-0">
+              <Badge s={resolveEffectiveStatus(selectedExam)} />
+            </span>
           </div>
-          <p className="text-[13.5px] text-[var(--ink-2)] mt-0.5 tabular-nums">
-            <span className="font-mono">#{selectedExam.public_code}</span> · {filteredResults.length} attempt
-            {filteredResults.length === 1 ? '' : 's'}
-            {!resultsStale && analytics && analytics.summary.totalSubmissions > 0
-              ? ` · Avg ${analytics.summary.avgScore} · Highest ${analytics.summary.highestScore}`
-              : ''}
-          </p>
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            <span className="sm:hidden">
+              <CopyButton
+                copied={copiedBoard}
+                label="Copy"
+                disabledReason={filteredResults.length === 0 ? 'No results to copy yet.' : null}
+                className={`${btnS} !h-9 !px-2.5 !text-[12.5px] !gap-1`}
+                onClick={() => void copyLeaderboardText()}
+              />
+            </span>
+            <span className="hidden sm:block">
+              <CopyButton
+                copied={copiedBoard}
+                label="Copy text"
+                disabledReason={filteredResults.length === 0 ? 'No results to copy yet.' : null}
+                className={btnS}
+                onClick={() => void copyLeaderboardText()}
+              />
+            </span>
+            <button
+              type="button"
+              disabled={filteredResults.length === 0}
+              onClick={exportCsv}
+              className={`${btnS} !h-9 sm:!h-10 !px-2.5 sm:!px-3.5 !text-[12.5px] sm:!text-[14px] !gap-1 sm:!gap-1.5`}
+            >
+              <Download className="w-4 h-4" />
+              <span className="hidden sm:inline">Export&nbsp;</span>CSV
+            </button>
+          </div>
         </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <CopyButton
-            copied={copiedBoard}
-            label="Copy text"
-            disabledReason={filteredResults.length === 0 ? 'No results to copy yet.' : null}
-            className={btnS}
-            onClick={() => void copyLeaderboardText()}
-          />
-          <button
-            type="button"
-            disabled={filteredResults.length === 0}
-            onClick={exportCsv}
-            className={btnS}
-          >
-            <Download className="w-4 h-4" /> Export CSV
-          </button>
-        </div>
+        <p className="text-[13.5px] text-[var(--ink-2)] mt-0.5 tabular-nums">
+          <span className="font-mono">#{selectedExam.public_code}</span> · {filteredResults.length} attempt
+          {filteredResults.length === 1 ? '' : 's'}
+          {!resultsStale && analytics && analytics.summary.totalSubmissions > 0
+            ? ` · Avg ${analytics.summary.avgScore} · Highest ${analytics.summary.highestScore}`
+            : ''}
+        </p>
       </div>
 
       {/* Unified 4-Column Metric Strip + Analytics Panel */}

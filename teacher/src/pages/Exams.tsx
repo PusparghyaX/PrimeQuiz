@@ -26,7 +26,7 @@ import { ShareExamModal } from '../components/ShareExamModal';
 import { AnimatedScanIcon } from '../components/ui/AnimatedIcons';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { ActionOverlay, Badge } from '../components/ui/Primitives';
-import { ListRowsSkeleton } from '../components/ui/Skeletons';
+import { ExamEditSkeleton, ListRowsSkeleton } from '../components/ui/Skeletons';
 import { SchedulePicker } from '../components/ui/SchedulePicker';
 import { AsyncButton, BouncySwitch, useAsyncStatus } from '../components/ui/MicroInteractions';
 import { Sheet } from '../components/ui/Sheet';
@@ -248,6 +248,7 @@ export function ExamsPage({
   const [dragOverOcr, setDragOverOcr] = useState(false);
 
   const [saving, setSaving] = useState(false);
+  const [loadingExam, setLoadingExam] = useState(false);
   const saveStatus = useAsyncStatus();
   const [busyLabel, setBusyLabel] = useState('Saving…');
   const [uploadingImg, setUploadingImg] = useState(false);
@@ -372,8 +373,7 @@ export function ExamsPage({
   };
 
   const startEdit = async (exam: Exam, initialTab: 'details' | 'schedule' = 'details') => {
-    setBusyLabel('Loading exam…');
-    setSaving(true);
+    setLoadingExam(true);
     try {
       const data = await apiRequest<{ exam: Exam; questions: Question[] }>(
         `/api/teacher/exams/${exam.id}`
@@ -423,7 +423,7 @@ export function ExamsPage({
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Failed to load exam');
     } finally {
-      setSaving(false);
+      setLoadingExam(false);
     }
   };
 
@@ -964,6 +964,7 @@ export function ExamsPage({
   return (
     <>
       <ActionOverlay show={saving} label={busyLabel} />
+      {loadingExam ? <ExamEditSkeleton /> : null}
 
       <div className="space-y-4">
         {/* Compact Studio Header */}
