@@ -1,7 +1,7 @@
 {
-  "name": "PrimeQuiz \u2014 Student Exam App",
+  "name": "PrimeQuiz — Student Exam App",
   "short_name": "PrimeQuiz",
-  "description": "PrimeQuiz is an online exam app for students. Join your teacher\u2019s batch, attempt exams on Telegram or the web, and get instant results with solutions and live leaderboards.",
+  "description": "PrimeQuiz is an online exam app for students. Join your teacher’s batch, attempt exams on Telegram or the web, and get instant results with solutions and live leaderboards.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
@@ -12,6 +12,24 @@
       "src": "/icon.svg",
       "sizes": "any",
       "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/favicon-48.png",
+      "sizes": "48x48",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
+      "type": "image/png",
       "purpose": "any"
     }
   ]
