@@ -14,10 +14,12 @@ import { Login, type AuthSyncError } from './components/Login';
 import { NotifyHost } from './components/NotifyHost';
 import {
   clearPendingProfile,
+  getFirebaseIdToken,
   isFirebaseConfigured,
   readPendingProfile,
   subscribeFirebaseAuth,
 } from './firebase';
+import { isTransientAuthError, retryTransient } from './lib/authSync';
 import { toastError } from './lib/notify';
 import { loadWorkspaceCache, saveWorkspaceCache } from './lib/workspaceCache';
 import { initTheme } from './lib/theme';
@@ -348,12 +350,16 @@ export default function App() {
         return;
       }
       try {
-        const res = await apiRequest<{
-          token?: string;
-          teacher: TeacherProfile;
-          botUsername?: string;
-          appShortName?: string;
-        }>('/api/auth/me');
+        const res = await retryTransient(
+          () =>
+            apiRequest<{
+              token?: string;
+              teacher: TeacherProfile;
+              botUsername?: string;
+              appShortName?: string;
+            }>('/api/auth/me'),
+          { onRetry: async () => void (await getFirebaseIdToken(true)) }
+        );
         if (res.token) {
           setSessionToken(res.token);
         }
@@ -388,6 +394,7 @@ export default function App() {
       // same uid must not re-sync (it would overwrite profile edits made
       // in Settings with the Firebase displayName).
       let syncedUid: string | null = null;
+      let syncingUid: string | null = null;
       const unsub = subscribeFirebaseAuth(async (fbUser) => {
         if (!active) return;
         // The password-reset page handles its own flow; a signed-in
@@ -413,31 +420,41 @@ export default function App() {
           setCachedTeacherSession(null);
           if (active) setTeacher(null);
         }
-        if (fbUser.uid === syncedUid) {
+        if (fbUser.uid === syncedUid || fbUser.uid === syncingUid) {
           setBooting(false);
           return;
         }
+        syncingUid = fbUser.uid;
         const email = fbUser.email || '';
         const pending = email ? readPendingProfile(email) : null;
         try {
-          const synced = await apiRequest<{
-            teacher: TeacherProfile;
-            botUsername?: string;
-            appShortName?: string;
-          }>('/api/teacher/sync-profile', {
-            method: 'POST',
-            body: JSON.stringify({
-              // Only a pending registration may set the name. On an
-              // ordinary login send no name at all, so the name saved in
-              // Settings (D1) is never overwritten by the Firebase
-              // displayName or, when that is empty, the email prefix.
-              name: pending?.name || undefined,
-              name_source: pending?.name ? 'registration' : undefined,
-              // Only send institute when registration provided one, so an
-              // existing teacher's institute is never blanked on re-login.
-              institute_name: pending?.instituteName || undefined,
-            }),
-          });
+          // Cold reopen / resume from recent apps: the first sync often
+          // races a waking network or a transient Worker/D1 503 ("Could
+          // not load your account"). Retry silently with backoff,
+          // force-refreshing the Firebase token before each retry, so a
+          // stale token or hiccup never surfaces on the Login screen.
+          const synced = await retryTransient(
+            () =>
+              apiRequest<{
+                teacher: TeacherProfile;
+                botUsername?: string;
+                appShortName?: string;
+              }>('/api/teacher/sync-profile', {
+                method: 'POST',
+                body: JSON.stringify({
+                  // Only a pending registration may set the name. On an
+                  // ordinary login send no name at all, so the name saved
+                  // in Settings (D1) is never overwritten by the Firebase
+                  // displayName or, when that is empty, the email prefix.
+                  name: pending?.name || undefined,
+                  name_source: pending?.name ? 'registration' : undefined,
+                  // Only send institute when registration provided one, so
+                  // an existing institute is never blanked on re-login.
+                  institute_name: pending?.instituteName || undefined,
+                }),
+              }),
+            { onRetry: async () => void (await getFirebaseIdToken(true)) }
+          );
           syncedUid = fbUser.uid;
           if (active) setAuthSyncError(null);
           if (email) clearPendingProfile(email);
@@ -458,24 +475,44 @@ export default function App() {
           const code = (err as { code?: string })?.code;
           const message =
             err instanceof Error ? err.message : 'Could not finish signing in. Please try again.';
-          if (active) {
-            // Never keep a (possibly previous teacher's) workspace up
-            // after a failed sync, and always tell Login why.
-            setTeacher(null);
-            setAuthSyncError({
-              message:
-                code === 'EMAIL_VERIFICATION_REQUIRED'
-                  ? 'Verify your email to continue. We need to confirm this email belongs to you before linking your existing PrimeQuiz data.'
-                  : message,
-              code,
-              email,
-            });
-          }
-          setCachedTeacherSession(null);
-          if (status === 401 && code !== 'EMAIL_VERIFICATION_REQUIRED') {
-            await clearAllAuthSessions();
+          if (isTransientAuthError(err)) {
+            // Retries exhausted but this is still just a hiccup (offline,
+            // 503): keep the Firebase session AND any same-teacher cached
+            // workspace, and let the online/visibility resume handler (or
+            // Try again) re-sync. Wiping the cache here is what turned a
+            // momentary failure on reopen into a Login-screen error.
+            const cachedNow = getCachedTeacherSession();
+            const sameTeacher =
+              cachedNow && email && cachedNow.teacher.email.toLowerCase() === email.toLowerCase();
+            if (active && sameTeacher) {
+              // Keep the cached workspace on screen; sync again on resume.
+              setTeacher(cachedNow.teacher);
+              setAuthSyncError(null);
+            } else if (active) {
+              setTeacher(null);
+              setAuthSyncError({ message, code, email });
+            }
+          } else {
+            if (active) {
+              // Definitive failure: never keep a (possibly previous
+              // teacher's) workspace up, and always tell Login why.
+              setTeacher(null);
+              setAuthSyncError({
+                message:
+                  code === 'EMAIL_VERIFICATION_REQUIRED'
+                    ? 'Verify your email to continue. We need to confirm this email belongs to you before linking your existing PrimeQuiz data.'
+                    : message,
+                code,
+                email,
+              });
+            }
+            setCachedTeacherSession(null);
+            if (status === 401 && code !== 'EMAIL_VERIFICATION_REQUIRED') {
+              await clearAllAuthSessions();
+            }
           }
         } finally {
+          if (syncingUid === fbUser.uid) syncingUid = null;
           if (active) setBooting(false);
         }
       });
@@ -492,6 +529,33 @@ export default function App() {
     // syncRetryNonce: manual retry from Login re-runs the subscription,
     // which re-syncs the still-signed-in Firebase user.
   }, [syncRetryNonce]);
+
+  // Resume recovery: reopening from recent apps / regaining connectivity
+  // after a failed session restore re-runs the sync silently instead of
+  // leaving the teacher on the Login error. Throttled so focus/visibility
+  // flapping cannot hammer the API.
+  const authSyncErrorRef = useRef(authSyncError);
+  authSyncErrorRef.current = authSyncError;
+  const lastResumeRetryRef = useRef(0);
+  useEffect(() => {
+    const maybeRetry = () => {
+      if (!authSyncErrorRef.current) return;
+      if (document.visibilityState === 'hidden') return;
+      const now = Date.now();
+      if (now - lastResumeRetryRef.current < 5000) return;
+      lastResumeRetryRef.current = now;
+      setAuthSyncError(null);
+      setSyncRetryNonce((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', maybeRetry);
+    window.addEventListener('focus', maybeRetry);
+    window.addEventListener('online', maybeRetry);
+    return () => {
+      document.removeEventListener('visibilitychange', maybeRetry);
+      window.removeEventListener('focus', maybeRetry);
+      window.removeEventListener('online', maybeRetry);
+    };
+  }, []);
 
   const handleTeacherChange = useCallback(
     (nextTeacher: TeacherProfile) => {
