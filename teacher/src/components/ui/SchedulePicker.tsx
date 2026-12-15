@@ -118,13 +118,13 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
   return (
     <div className="space-y-1">
       <div className="text-[12.5px] font-medium leading-tight text-[var(--ink)]">{label}</div>
-      <div className="grid grid-cols-[1.15fr_1fr] gap-2">
+      <div className="grid grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] gap-1.5 sm:gap-2">
         {/* Custom Calendar Date Selector */}
         <div ref={calRef} className="relative">
           <button
             type="button"
             onClick={() => setCalOpen((o) => !o)}
-            className={`w-full h-[42px] flex items-center justify-between gap-1.5 rounded-[8px] px-3 text-[13.5px] transition-shadow cursor-pointer focus:outline-none ${
+            className={`w-full h-[42px] flex items-center justify-between gap-1.5 rounded-[8px] px-2 sm:px-3 text-[12.5px] sm:text-[13.5px] transition-shadow cursor-pointer focus:outline-none ${
               calOpen
                 ? 'bg-[var(--surface)] ring-2 ring-[var(--accent)] shadow-[var(--shadow-card)]'
                 : 'bg-[var(--surface)] ring-1 ring-inset ring-[var(--border)] hover:ring-[var(--border-strong)]'
@@ -220,7 +220,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
         </div>
 
         {/* Time Selector (Hour : Minute + AM/PM) */}
-        <div className="flex items-center gap-1.5">
+        <div className="flex items-center gap-1 min-w-0">
           <div className="flex-1 min-w-0">
             <CustomSelect
               value={String(parts.hour12)}
@@ -230,7 +230,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
               options={HOUR_OPTIONS}
               ariaLabel={`${label} hour`}
               size="md"
-              buttonClassName="!px-3.5 tabular-nums !bg-[var(--surface)]"
+              buttonClassName="!px-2 tabular-nums !bg-[var(--surface)] !text-[13px]"
             />
           </div>
           <span className="text-[13.5px] font-medium text-[var(--ink-2)] select-none">:</span>
@@ -243,7 +243,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
               options={minuteOptions}
               ariaLabel={`${label} minute`}
               size="md"
-              buttonClassName="!px-3.5 tabular-nums !bg-[var(--surface)]"
+              buttonClassName="!px-2 tabular-nums !bg-[var(--surface)] !text-[13px]"
             />
           </div>
           <div className="apple-segmented inline-flex shrink-0">
@@ -254,7 +254,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
                   key={m}
                   type="button"
                   onClick={() => onChange(combineLocalPartsToEpoch({ ...parts, meridiem: m }))}
-                  className={`px-2 py-1 rounded-[6px] text-[12.5px] font-semibold transition-colors cursor-pointer ${
+                  className={`px-1.5 py-1 rounded-[6px] text-[11.5px] font-semibold transition-colors cursor-pointer ${
                     active
                       ? 'bg-[var(--accent-fill)] text-white'
                       : 'text-[var(--ink-2)] hover:text-[var(--ink)]'

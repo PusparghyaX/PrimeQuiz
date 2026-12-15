@@ -200,22 +200,22 @@ export function HomePage({
   return (
     <div className="space-y-3.5">
       {/* Compact Header Row */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2.5 min-w-0">
-          <div className="w-10 h-10 rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
+      <div className="flex flex-nowrap items-center justify-between gap-2 sm:gap-3">
+        <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+          <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center shrink-0">
             <LayoutDashboard className="w-4.5 h-4.5" />
           </div>
-          <h1 className="font-[family-name:var(--font-display)] text-[24px] sm:text-[26px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight truncate">
+          <h1 className="font-[family-name:var(--font-display)] text-[20px] sm:text-[26px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight truncate">
             {activeBatchName || 'Overview'}
           </h1>
         </div>
 
-        <div className="flex items-center gap-2 shrink-0">
-          <button type="button" onClick={openNewBatch} className={btnS}>
+        <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          <button type="button" onClick={openNewBatch} className={`${btnS} !h-9 sm:!h-10 !px-2.5 sm:!px-3.5 !text-[12.5px] sm:!text-[14px] !gap-1`}>
             <Layers className="w-4 h-4 text-[var(--accent-text)]" />
             New batch
           </button>
-          <button type="button" onClick={() => navigate('/exams?new=1')} className={`${btnP} sm:hidden`}>
+          <button type="button" onClick={() => navigate('/exams?new=1')} className={`${btnP} sm:hidden !h-9 !px-2.5 !text-[12.5px] !gap-1`}>
             <Plus className="w-4 h-4" />
             New exam
           </button>
