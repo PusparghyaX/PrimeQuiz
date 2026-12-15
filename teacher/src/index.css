@@ -170,7 +170,7 @@ html.dark {
 
 @layer base {
   html {
-    font-size: 12.8px; /* 80% zoom */
+    zoom: 0.8;
     font-family: var(--font-sans);
     background-color: var(--canvas);
     color: var(--ink);
