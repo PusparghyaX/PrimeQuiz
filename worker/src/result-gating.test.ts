@@ -180,11 +180,14 @@ test('ranked score/solutions instant, rank/leaderboard hidden until ends_at', as
   assert.equal(pendingLbBody.rankPublishAt, endsAt);
   assert.equal(pendingLbBody.leaderboard.length, 0);
 
-  // Validate reports pending state for local records.
+  // Validate reports pending state for local records belonging to the caller.
   const validateRes = await workerApp.fetch(
     req('/api/student/results/validate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Student-Client-Id': 'web_client_gate_000001',
+      },
       body: JSON.stringify({ attemptIds: [started.attemptId] }),
     }),
     env

@@ -31,15 +31,26 @@ function base64UrlEncodeJson(obj: unknown): string {
   return base64UrlEncodeBytes(new TextEncoder().encode(JSON.stringify(obj)));
 }
 
-function base64UrlDecodeBytes(input: string): Uint8Array {
-  const padded = input.replace(/-/g, '+').replace(/_/g, '/');
-  const padLen = (4 - (padded.length % 4)) % 4;
-  const binary = atob(padded + '='.repeat(padLen));
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) {
-    out[i] = binary.charCodeAt(i);
+export class InvalidTokenError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InvalidTokenError';
   }
-  return out;
+}
+
+function base64UrlDecodeBytes(input: string): Uint8Array {
+  try {
+    const padded = input.replace(/-/g, '+').replace(/_/g, '/');
+    const padLen = (4 - (padded.length % 4)) % 4;
+    const binary = atob(padded + '='.repeat(padLen));
+    const out = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      out[i] = binary.charCodeAt(i);
+    }
+    return out;
+  } catch {
+    throw new InvalidTokenError('Malformed authorization token');
+  }
 }
 
 function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
@@ -168,11 +179,12 @@ export async function verifyTeacherSessionJwt(
 ): Promise<AuthenticatedTeacher> {
   const parts = token.split('.');
   if (parts.length !== 3) {
-    throw new Error('Malformed session token');
+    throw new InvalidTokenError('Malformed session token');
   }
   const [headerB64, payloadB64, sigB64] = parts;
-  const key = await importHmacKey(resolveSessionSecret(env));
   const sigBytes = base64UrlDecodeBytes(sigB64);
+  const payloadBytes = base64UrlDecodeBytes(payloadB64);
+  const key = await importHmacKey(resolveSessionSecret(env));
   const valid = await crypto.subtle.verify(
     'HMAC',
     key,
@@ -180,10 +192,10 @@ export async function verifyTeacherSessionJwt(
     new TextEncoder().encode(`${headerB64}.${payloadB64}`)
   );
   if (!valid) {
-    throw new Error('Invalid session token signature');
+    throw new InvalidTokenError('Invalid session token signature');
   }
 
-  const payload = JSON.parse(new TextDecoder().decode(base64UrlDecodeBytes(payloadB64))) as {
+  let payload: {
     iss?: string;
     sub?: string;
     email?: string;
@@ -192,12 +204,23 @@ export async function verifyTeacherSessionJwt(
     iat?: number;
     exp?: number;
   };
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(payloadBytes));
+    if (!parsed || typeof parsed !== 'object') {
+      throw new InvalidTokenError('Malformed session token payload');
+    }
+    payload = parsed as typeof payload;
+  } catch (err) {
+    if (err instanceof InvalidTokenError) throw err;
+    throw new InvalidTokenError('Malformed session token payload');
+  }
+
   const nowSec = Math.floor(Date.now() / 1000);
   if (payload.iss !== 'primequiz-worker' || !payload.sub || !payload.email) {
-    throw new Error('Invalid session token claims');
+    throw new InvalidTokenError('Invalid session token claims');
   }
   if (!payload.exp || payload.exp <= nowSec) {
-    throw new Error('Session expired - please sign in again');
+    throw new InvalidTokenError('Session expired - please sign in again');
   }
 
   return {
@@ -240,11 +263,12 @@ export async function verifyPasswordResetToken(
 ): Promise<{ uid: string; email: string; passwordHashFingerprint: string }> {
   const parts = token.split('.');
   if (parts.length !== 3) {
-    throw new Error('Invalid or malformed reset token');
+    throw new InvalidTokenError('Invalid or malformed reset token');
   }
   const [headerB64, payloadB64, sigB64] = parts;
-  const key = await importHmacKey(resolveSessionSecret(env));
   const sigBytes = base64UrlDecodeBytes(sigB64);
+  const payloadBytes = base64UrlDecodeBytes(payloadB64);
+  const key = await importHmacKey(resolveSessionSecret(env));
   const valid = await crypto.subtle.verify(
     'HMAC',
     key,
@@ -252,15 +276,25 @@ export async function verifyPasswordResetToken(
     new TextEncoder().encode(`${headerB64}.${payloadB64}`)
   );
   if (!valid) {
-    throw new Error('Invalid or tampered reset token');
+    throw new InvalidTokenError('Invalid or tampered reset token');
   }
-  const payload = JSON.parse(new TextDecoder().decode(base64UrlDecodeBytes(payloadB64))) as {
+  let payload: {
     iss?: string;
     sub?: string;
     email?: string;
     fp?: string;
     exp?: number;
   };
+  try {
+    const parsed = JSON.parse(new TextDecoder().decode(payloadBytes));
+    if (!parsed || typeof parsed !== 'object') {
+      throw new InvalidTokenError('Invalid reset token claims');
+    }
+    payload = parsed as typeof payload;
+  } catch (err) {
+    if (err instanceof InvalidTokenError) throw err;
+    throw new InvalidTokenError('Invalid reset token claims');
+  }
   const nowSec = Math.floor(Date.now() / 1000);
   if (
     payload.iss !== 'primequiz-worker-reset' ||
@@ -268,10 +302,10 @@ export async function verifyPasswordResetToken(
     !payload.email ||
     !payload.fp
   ) {
-    throw new Error('Invalid reset token claims');
+    throw new InvalidTokenError('Invalid reset token claims');
   }
   if (!payload.exp || payload.exp <= nowSec) {
-    throw new Error('Reset link has expired - please request a new one');
+    throw new InvalidTokenError('Reset link has expired - please request a new one');
   }
   return {
     uid: payload.sub,

@@ -579,11 +579,15 @@ ocrRoutes.post('/parse-page', async (c) => {
 
       if (!res.ok) {
         const errText = await res.text().catch(() => '');
-        console.error('[PrimeQuiz OCR] upstream error', {
-          model,
-          status: res.status,
-          body: errText.slice(0, 500),
-        });
+        console.error(
+          JSON.stringify({
+            event: 'ocr_upstream_error',
+            teacherId: teacher.uid,
+            model,
+            status: res.status,
+            body: errText.slice(0, 500),
+          })
+        );
         lastErrorStatus = res.status;
         lastErrorText = 'OCR service request failed';
         if (res.status === 429) {
@@ -611,7 +615,13 @@ ocrRoutes.post('/parse-page', async (c) => {
 
       const rawText = extractGeminiJsonText(data);
       if (!rawText) {
-        console.error('[PrimeQuiz OCR] empty response', { model });
+        console.error(
+          JSON.stringify({
+            event: 'ocr_empty_response',
+            teacherId: teacher.uid,
+            model,
+          })
+        );
         lastErrorText = 'OCR service returned an empty response';
         continue;
       }
@@ -625,14 +635,27 @@ ocrRoutes.post('/parse-page', async (c) => {
         paddingAppliedPercent: 3,
       });
     } catch (err) {
-      console.error('[PrimeQuiz OCR] request error', {
-        model,
-        error: err instanceof Error ? err.message : String(err),
-      });
+      console.error(
+        JSON.stringify({
+          event: 'ocr_request_error',
+          teacherId: teacher.uid,
+          model,
+          error: err instanceof Error ? err.message : String(err),
+        })
+      );
       lastErrorText = 'OCR processing failed';
       continue;
     }
   }
+
+  console.error(
+    JSON.stringify({
+      event: 'ocr_all_models_failed',
+      teacherId: teacher.uid,
+      lastErrorStatus,
+      lastErrorText,
+    })
+  );
 
   return c.json(
     {

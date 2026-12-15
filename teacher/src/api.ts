@@ -10,6 +10,8 @@ export interface CachedTeacherSession {
   teacher: TeacherProfile;
   botUsername: string;
   appShortName: string;
+  studentAppUrl?: string;
+  studentAppUrlConfigured?: boolean;
 }
 
 let memorySessionToken: string | null = null;
@@ -117,6 +119,8 @@ export function getCachedTeacherSession(): CachedTeacherSession | null {
         teacher: parsed.teacher,
         botUsername: parsed.botUsername || 'PrimeQuiz_Bot',
         appShortName: parsed.appShortName || 'app',
+        studentAppUrl: parsed.studentAppUrl,
+        studentAppUrlConfigured: parsed.studentAppUrlConfigured,
       };
     }
   } catch {
@@ -286,7 +290,7 @@ export async function apiDownloadCsv(
   path: string,
   filename: string,
   timeoutMs = 60_000
-): Promise<void> {
+): Promise<{ truncated: boolean; returnedCount: number | null }> {
   const token = await resolveBearerToken();
   const headers = new Headers();
   if (token) headers.set('Authorization', `Bearer ${token}`);
@@ -323,6 +327,10 @@ export async function apiDownloadCsv(
     err.status = res.status;
     throw err;
   }
+  const truncated = res.headers.get('X-Results-Truncated') === 'true';
+  const returnedHeader = res.headers.get('X-Results-Returned');
+  const returnedCount =
+    returnedHeader !== null && /^\d+$/.test(returnedHeader) ? Number(returnedHeader) : null;
   const rawBlob = await res.blob();
   // UTF-8 BOM so Excel reads non-Latin (e.g. Bengali) names correctly.
   const blob =
@@ -337,6 +345,7 @@ export async function apiDownloadCsv(
   a.click();
   a.remove();
   URL.revokeObjectURL(url);
+  return { truncated, returnedCount };
 }
 
 export async function apiRequestPasswordReset(email: string): Promise<{ message: string }> {

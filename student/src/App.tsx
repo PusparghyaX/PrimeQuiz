@@ -15,6 +15,7 @@ import {
   refreshResultReview,
   startExamAttempt,
   submitExamAttempt,
+  syncBrowserStudentIdentity,
   toggleBookmarkedQuestionId,
   type TelegramWebAppWindow,
 } from './api';
@@ -72,7 +73,9 @@ function ScreenFallback({ variant = 'home' }: { variant?: SkeletonVariant }) {
 import {
   clearSavedAttempt,
   listAllSavedAttempts,
+  listPendingReconciliationAttempts,
   loadSavedAttempt,
+  reconcilePendingRankedAttempts,
   useAttemptSync,
 } from './hooks/useAttemptSync';
 import type {
@@ -157,9 +160,14 @@ export default function App() {
   const [restoredState, setRestoredState] = useState<LocalAttemptState | null>(null);
   const [selectedResultId, setSelectedResultId] = useState<string | null>(null);
   const [leaderboardExamCode, setLeaderboardExamCode] = useState<string | null>(null);
+  const [pendingReconcileCount, setPendingReconcileCount] = useState<number>(
+    () => listPendingReconciliationAttempts().length
+  );
+  const [reconcilingPending, setReconcilingPending] = useState(false);
 
   const refreshSavedAttempts = useCallback(() => {
     setSavedAttempts(listAllSavedAttempts());
+    setPendingReconcileCount(listPendingReconciliationAttempts().length);
   }, []);
 
   // Sequencing: only the latest feed load may apply its result, so a slow
@@ -220,6 +228,39 @@ export default function App() {
       if (seq === feedSeqRef.current) setFeedRefreshing(false);
     }
   }, [refreshSavedAttempts]);
+
+  const runPendingReconciliation = useCallback(async () => {
+    if (listPendingReconciliationAttempts().length === 0) {
+      setPendingReconcileCount(0);
+      return;
+    }
+    setReconcilingPending(true);
+    try {
+      const outcome = await reconcilePendingRankedAttempts();
+      setPendingReconcileCount(outcome.remainingPendingCount);
+      if (outcome.reconciledResults.length > 0) {
+        setResults((prev) => {
+          const reconciledIds = new Set(outcome.reconciledResults.map((r) => r.attemptId));
+          return [
+            ...outcome.reconciledResults,
+            ...prev.filter((r) => !reconciledIds.has(r.attemptId)),
+          ].sort((a, b) => b.submittedAt - a.submittedAt);
+        });
+        void refreshPortalFeeds();
+      }
+    } finally {
+      setReconcilingPending(false);
+    }
+  }, [refreshPortalFeeds]);
+
+  // Reconcile expired ranked attempts automatically when coming back online.
+  useEffect(() => {
+    const onOnline = () => {
+      void runPendingReconciliation();
+    };
+    window.addEventListener('online', onOnline);
+    return () => window.removeEventListener('online', onOnline);
+  }, [runPendingReconciliation]);
 
   // Pending ranks: refetch when the exam ends (and periodically while
   // pending, in case the teacher closes the exam early).
@@ -304,12 +345,35 @@ export default function App() {
     const tgCtx = getTelegramContext();
     setTelegramUser(tgCtx.user);
     setHasTelegramInitData(Boolean(tgCtx.initData));
+    const { switched: identitySwitchedOnBoot } = syncBrowserStudentIdentity();
+    if (identitySwitchedOnBoot) {
+      const freshFeed = getCachedStudentFeed();
+      setBatches(freshFeed?.batches ?? []);
+      setExams(freshFeed ? examsFromFeed(freshFeed) : []);
+      setResults(getCachedStudentResults());
+      setBookmarkedIds(getBookmarkedQuestionIds());
+      setSavedAttempts(listAllSavedAttempts());
+      setPendingReconcileCount(listPendingReconciliationAttempts().length);
+    }
 
-    // Re-read the Telegram user whenever the app regains focus, so a changed
-    // or newly added public profile picture shows without restarting.
+    // Re-read the Telegram user whenever the app regains focus; if a different
+    // account is active in the same browser/WebView, isolate caches immediately.
     const refreshTelegramUser = () => {
       const fresh = getTelegramContext().user;
       if (fresh) setTelegramUser(fresh);
+      const { switched } = syncBrowserStudentIdentity();
+      if (switched) {
+        const freshFeed = getCachedStudentFeed();
+        setBatches(freshFeed?.batches ?? []);
+        setExams(freshFeed ? examsFromFeed(freshFeed) : []);
+        setResults(getCachedStudentResults());
+        setBookmarkedIds(getBookmarkedQuestionIds());
+        setSavedAttempts(listAllSavedAttempts());
+        setPendingReconcileCount(listPendingReconciliationAttempts().length);
+        setSelectedResultId(null);
+        setSelectedBatchId('');
+        void refreshPortalFeeds();
+      }
     };
     const onVisibility = () => {
       if (document.visibilityState === 'visible') refreshTelegramUser();
@@ -380,6 +444,8 @@ export default function App() {
         setExams(allExams);
         setResults(allResults);
         setSavedAttempts(listAllSavedAttempts());
+        setPendingReconcileCount(listPendingReconciliationAttempts().length);
+        void runPendingReconciliation();
 
         if (target.batchCode) {
           const existing = batchFeeds.find(
@@ -622,6 +688,8 @@ export default function App() {
   // never resubmit the stale closure snapshot from the failed attempt.
   const latestAnswersRef = useRef(attemptSync.answers);
   latestAnswersRef.current = attemptSync.answers;
+  const latestClearedRef = useRef(attemptSync.clearedQuestionIds);
+  latestClearedRef.current = attemptSync.clearedQuestionIds;
   const latestRemainingRef = useRef(attemptSync.remainingSeconds);
   latestRemainingRef.current = attemptSync.remainingSeconds;
   const submittingRef = useRef(false);
@@ -649,6 +717,7 @@ export default function App() {
         const result = await submitExamAttempt({
           session: activeSession,
           answers: latestAnswersRef.current,
+          clearedQuestionIds: latestClearedRef.current,
           timeTakenSeconds,
           autoSubmitted,
           kickoutReason,
@@ -908,6 +977,7 @@ export default function App() {
     setBookmarkedIds([]);
     setSelectedResultId(null);
     setSelectedBatchId('');
+    setPendingReconcileCount(0);
     await refreshPortalFeeds();
   }, [refreshPortalFeeds]);
 
@@ -1129,6 +1199,26 @@ export default function App() {
           telegramUser={telegramUser}
         />
 
+        {pendingReconcileCount > 0 && (
+          <div
+            role="status"
+            className="mx-3 mt-3 rounded-xl border border-teal-200 bg-teal-50 text-teal-900 text-xs font-medium px-4 py-3 flex items-center gap-3"
+          >
+            <span className="flex-1">
+              {pendingReconcileCount === 1
+                ? '1 ended exam has unsynced answers saved on this device.'
+                : `${pendingReconcileCount} ended exams have unsynced answers saved on this device.`}
+            </span>
+            <button
+              type="button"
+              disabled={reconcilingPending}
+              onClick={() => void runPendingReconciliation()}
+              className="shrink-0 min-h-9 px-3 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-semibold cursor-pointer"
+            >
+              {reconcilingPending ? 'Syncing...' : 'Sync now'}
+            </button>
+          </div>
+        )}
         {feedError && (
           <div
             role="alert"

@@ -352,8 +352,7 @@ test('cross-teacher media keys are not deleted; validate handles >200 ids', asyn
   const b = await registerTeacher(env, 'b@audit.edu');
   const examA = await createExamWithQuestion(env, a.token, 'Exam A');
 
-  // Teacher B references teacher A's diagram URL, then deletes own exam:
-  // A's file must survive (prefix check + still-referenced check).
+  // Teacher B cannot save teacher A's diagram URL onto own exam (Issue 6).
   const foreignUrl = `/api/media/diagrams/${a.teacher.id}/123-abcdef.png`;
   const examB = await createExamWithQuestion(env, b.token, 'Exam B');
   const putRes = await workerApp.fetch(
@@ -377,7 +376,7 @@ test('cross-teacher media keys are not deleted; validate handles >200 ids', asyn
     }),
     env
   );
-  assert.equal(putRes.status, 200);
+  assert.equal(putRes.status, 403);
   const delRes = await workerApp.fetch(
     req(`/api/teacher/exams/${examB.id}`, {
       method: 'DELETE',
@@ -392,7 +391,10 @@ test('cross-teacher media keys are not deleted; validate handles >200 ids', asyn
   const validateRes = await workerApp.fetch(
     req('/api/student/results/validate', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Student-Client-Id': 'web_client_validate_test_01',
+      },
       body: JSON.stringify({ attemptIds: ids }),
     }),
     env

@@ -11,6 +11,7 @@ import type {
   ExamStatus,
   KickoutReason,
   LeaderboardEntry,
+  LocalAttemptState,
   OptionKey,
   QuestionReviewItem,
   SavedStudentIdentity,
@@ -29,11 +30,23 @@ import {
   loadStudentFeedCache,
   saveStudentFeedCache,
 } from './utils/feedCache';
+import {
+  clearAllScopedStudentStorage,
+  MAX_STORED_RESULTS,
+  readScopedAttemptTokens,
+  readScopedBatches,
+  readScopedBookmarks,
+  readScopedResults,
+  readScopedSavedIdentity,
+  resolveStudentStorageIdentity,
+  syncActiveStudentIdentity,
+  writeScopedAttemptToken,
+  writeScopedBatches,
+  writeScopedBookmarks,
+  writeScopedResults,
+  writeScopedSavedIdentity,
+} from './utils/studentStorage';
 
-const RESULTS_STORAGE_KEY = 'qb_student_results_v2';
-const BOOKMARKS_STORAGE_KEY = 'qb_student_bookmarks_v2';
-const BATCHES_STORAGE_KEY = 'qb_student_batches_v1';
-const IDENTITY_STORAGE_KEY = 'qb_student_identity_v1';
 const CLIENT_ID_STORAGE_KEY = 'qb_student_client_id_v1';
 
 let inMemoryClientId: string | null = null;
@@ -64,7 +77,7 @@ export function getOrCreateStudentClientId(): string {
   return generated;
 }
 
-/** Forget the stored student client id (e.g. on account/data reset). */
+/** Forget the stored student client id and all scoped local caches (e.g. on data reset). */
 export function clearStudentClientId(): void {
   inMemoryClientId = null;
   try {
@@ -72,6 +85,7 @@ export function clearStudentClientId(): void {
   } catch {
     // ignore storage errors
   }
+  clearAllScopedStudentStorage();
   clearStudentFeedCache();
 }
 
@@ -85,6 +99,32 @@ function peekStudentClientId(): string | null {
     // ignore storage errors
   }
   return null;
+}
+
+/** Current resolved storage identity without mutating storage. Empty string if unresolved. */
+export function getCurrentStudentStorageIdentity(): string {
+  const tgUser = getTelegramContext().user;
+  return resolveStudentStorageIdentity(tgUser?.id ?? null, peekStudentClientId());
+}
+
+/** Resolves and synchronizes active browser identity (purging prior-user caches on switch). */
+export function syncBrowserStudentIdentity(): { identity: string; switched: boolean } {
+  const identity = getCurrentStudentStorageIdentity();
+  if (!identity) return { identity: '', switched: false };
+  return syncActiveStudentIdentity(identity);
+}
+
+/** Ensures a storage identity exists before writing user-owned data. */
+export function ensureStudentStorageIdentity(): string {
+  const tgUser = getTelegramContext().user;
+  const identity = resolveStudentStorageIdentity(
+    tgUser?.id ?? null,
+    tgUser?.id ? null : getOrCreateStudentClientId()
+  );
+  if (identity) {
+    syncActiveStudentIdentity(identity);
+  }
+  return identity;
 }
 
 export const APP_CONFIG = {
@@ -258,154 +298,80 @@ async function fetchWorkerJson<T>(path: string, init?: RequestInit): Promise<T> 
   return payload as T;
 }
 
-// Local persistence helpers
+// Identity-scoped local persistence helpers (Issue 4)
 function readStoredResults(): AttemptResultRecord[] {
-  try {
-    const raw = localStorage.getItem(RESULTS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  const identity = getCurrentStudentStorageIdentity();
+  if (!identity) return [];
+  return readScopedResults(identity);
 }
 
-/** Locally stored results, for instant cache-first rendering on open. */
+/** Locally stored results for the resolved identity, for instant cache-first rendering on open. */
 export function getCachedStudentResults(): AttemptResultRecord[] {
+  syncBrowserStudentIdentity();
   return readStoredResults();
 }
 
-const MAX_STORED_RESULTS = 50;
-/** Only the newest records keep their (large) reviewItems in localStorage. */
-const RESULTS_WITH_REVIEW_ITEMS = 10;
-
-/**
- * Newest-first, capped at MAX_STORED_RESULTS, with reviewItems stripped from
- * every record beyond the newest RESULTS_WITH_REVIEW_ITEMS so localStorage
- * quota is not blown by old solution reviews.
- */
-function normalizeStoredResults(records: AttemptResultRecord[]): AttemptResultRecord[] {
-  return [...records]
-    .sort((a, b) => b.submittedAt - a.submittedAt)
-    .slice(0, MAX_STORED_RESULTS)
-    .map((record, idx) =>
-      idx < RESULTS_WITH_REVIEW_ITEMS || !record.reviewItems?.length
-        ? record
-        : { ...record, reviewItems: [] }
-    );
-}
-
 function writeStoredResults(records: AttemptResultRecord[]): boolean {
-  const normalized = normalizeStoredResults(records);
-  try {
-    localStorage.setItem(RESULTS_STORAGE_KEY, JSON.stringify(normalized));
-    return true;
-  } catch {
-    // Quota failure: retry with all reviewItems stripped and fewer records.
-    for (const limit of [25, 10]) {
-      try {
-        const stripped = normalized
-          .slice(0, limit)
-          .map((record) => ({ ...record, reviewItems: [] }));
-        localStorage.setItem(RESULTS_STORAGE_KEY, JSON.stringify(stripped));
-        return true;
-      } catch {
-        // try the next, smaller fallback
-      }
-    }
-    return false;
-  }
+  const identity = ensureStudentStorageIdentity();
+  if (!identity) return false;
+  return writeScopedResults(identity, records);
 }
 
 export function getStoredBatchMemberships(): StoredBatchMembership[] {
-  try {
-    const raw = localStorage.getItem(BATCHES_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  const identity = getCurrentStudentStorageIdentity();
+  if (!identity) return [];
+  return readScopedBatches(identity);
 }
 
 export function saveBatchMembership(item: StoredBatchMembership): StoredBatchMembership[] {
+  const identity = ensureStudentStorageIdentity();
   const cleanCode = normalizeBatchCode(item.joinCode) || item.joinCode.toUpperCase();
   const nextItem: StoredBatchMembership = { ...item, joinCode: cleanCode };
-  const existing = getStoredBatchMemberships().filter(
+  const existing = readScopedBatches(identity).filter(
     (b) => b.joinCode.toUpperCase() !== cleanCode && b.batchId !== item.batchId
   );
   const next = [nextItem, ...existing];
-  try {
-    localStorage.setItem(BATCHES_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
+  writeScopedBatches(identity, next);
   return next;
 }
 
 export function removeBatchMembership(joinCode: string): StoredBatchMembership[] {
+  const identity = getCurrentStudentStorageIdentity();
+  if (!identity) return [];
   const clean = (joinCode || '').trim().toUpperCase();
-  const next = getStoredBatchMemberships().filter((b) => b.joinCode.toUpperCase() !== clean);
-  try {
-    localStorage.setItem(BATCHES_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
+  const next = readScopedBatches(identity).filter((b) => b.joinCode.toUpperCase() !== clean);
+  writeScopedBatches(identity, next);
   return next;
 }
 
 export function getSavedStudentIdentity(): SavedStudentIdentity {
-  try {
-    const raw = localStorage.getItem(IDENTITY_STORAGE_KEY);
-    if (!raw) return { name: '', rollNumber: '' };
-    const parsed = JSON.parse(raw) as Partial<SavedStudentIdentity>;
-    return {
-      name: typeof parsed.name === 'string' ? parsed.name : '',
-      rollNumber: typeof parsed.rollNumber === 'string' ? parsed.rollNumber : '',
-    };
-  } catch {
-    return { name: '', rollNumber: '' };
-  }
+  const identity = getCurrentStudentStorageIdentity();
+  if (!identity) return { name: '', rollNumber: '' };
+  return readScopedSavedIdentity(identity);
 }
 
-export function saveStudentIdentity(identity: SavedStudentIdentity): void {
-  try {
-    localStorage.setItem(
-      IDENTITY_STORAGE_KEY,
-      JSON.stringify({
-        name: identity.name.trim(),
-        rollNumber: identity.rollNumber.trim(),
-      })
-    );
-  } catch {
-    // ignore
-  }
+export function saveStudentIdentity(identityData: SavedStudentIdentity): void {
+  const identity = ensureStudentStorageIdentity();
+  if (!identity) return;
+  writeScopedSavedIdentity(identity, identityData);
 }
 
 export function getBookmarkedQuestionIds(): string[] {
-  try {
-    const raw = localStorage.getItem(BOOKMARKS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
-  } catch {
-    return [];
-  }
+  const identity = getCurrentStudentStorageIdentity();
+  if (!identity) return [];
+  return readScopedBookmarks(identity);
 }
 
 export function toggleBookmarkedQuestionId(questionId: string): string[] {
-  const current = new Set(getBookmarkedQuestionIds());
+  const identity = ensureStudentStorageIdentity();
+  const current = new Set(readScopedBookmarks(identity));
   if (current.has(questionId)) {
     current.delete(questionId);
   } else {
     current.add(questionId);
   }
   const next = Array.from(current);
-  try {
-    localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(next));
-  } catch {
-    // ignore
-  }
+  writeScopedBookmarks(identity, next);
   return next;
 }
 
@@ -813,10 +779,7 @@ export interface StudentFeed {
 
 /** Cache identity: Telegram user when present, else website client id. */
 function studentFeedCacheIdentity(): string {
-  const tgUser = getTelegramContext().user;
-  if (tgUser?.id) return `tg:${tgUser.id}`;
-  const clientId = peekStudentClientId();
-  return clientId ? `web:${clientId}` : '';
+  return getCurrentStudentStorageIdentity();
 }
 
 /**
@@ -826,7 +789,10 @@ function studentFeedCacheIdentity(): string {
  * student on this device.
  */
 export function getCachedStudentFeed(): StudentFeed | null {
-  const cached = loadStudentFeedCache<StudentFeed>(studentFeedCacheIdentity());
+  syncBrowserStudentIdentity();
+  const identity = studentFeedCacheIdentity();
+  if (!identity) return null;
+  const cached = loadStudentFeedCache<StudentFeed>(identity);
   if (!cached) return null;
   const feed = cached.feed;
   if (!Array.isArray(feed.batches) || !Array.isArray(feed.attemptedExams)) {
@@ -965,6 +931,7 @@ export async function startExamAttempt(params: {
     sessionToken: string;
     answersSeq?: number;
     savedAnswers?: Record<string, OptionKey>;
+    remainingSeconds?: number | null;
     attemptMode: AttemptMode;
     countsForLeaderboard: boolean;
     serverNow: number;
@@ -1036,6 +1003,10 @@ export async function startExamAttempt(params: {
     expiresAt: res.expiresAt,
     windowEndsAt: res.windowEndsAt ?? res.exam.ends_at ?? null,
     durationSeconds,
+    serverRemainingSeconds:
+      typeof res.remainingSeconds === 'number' && Number.isFinite(res.remainingSeconds)
+        ? Math.max(0, Math.floor(res.remainingSeconds))
+        : null,
     savedAnswers,
     answersSeq: res.answersSeq ?? 0,
   };
@@ -1053,6 +1024,8 @@ export async function startExamAttempt(params: {
 interface AttemptSyncState {
   seq: number;
   lastSentKeys: Set<string>;
+  /** Cleared question IDs not yet acknowledged by the server (survives reload via snapshot). */
+  pendingCleared: Set<string>;
   /** Highest payload seq whose commit was applied; older commits that
    *  land late must not regress lastSentKeys. */
   committedSeq: number;
@@ -1062,15 +1035,25 @@ const attemptSyncStates = new Map<string, AttemptSyncState>();
 export function primeAttemptSyncState(
   attemptId: string,
   answers: Record<string, OptionKey>,
-  serverSeq?: number
+  serverSeq?: number,
+  pendingCleared?: string[]
 ): void {
   const existing = attemptSyncStates.get(attemptId);
+  const currentKeys = new Set(Object.keys(answers));
+  const mergedPending = new Set<string>([
+    ...(existing?.pendingCleared ?? []),
+    ...(Array.isArray(pendingCleared) ? pendingCleared : []),
+  ]);
+  for (const key of currentKeys) {
+    mergedPending.delete(key);
+  }
   attemptSyncStates.set(attemptId, {
     seq: Math.max(existing?.seq ?? 0, serverSeq ?? 0),
     committedSeq: Math.max(existing?.committedSeq ?? 0, serverSeq ?? 0),
     // Union, never shrink: re-priming mid-attempt must not forget keys the
     // server was already told about (their later clearing must be reported).
-    lastSentKeys: new Set([...(existing?.lastSentKeys ?? []), ...Object.keys(answers)]),
+    lastSentKeys: new Set([...(existing?.lastSentKeys ?? []), ...currentKeys]),
+    pendingCleared: mergedPending,
   });
 }
 
@@ -1080,17 +1063,30 @@ export function getAttemptSyncSeq(attemptId: string): number {
 
 function buildAnswersPayload(
   attemptId: string,
-  answers: Record<string, OptionKey>
+  answers: Record<string, OptionKey>,
+  extraCleared?: string[]
 ): { seq: number; clearedQuestionIds: string[]; commit: () => void } {
   let state = attemptSyncStates.get(attemptId);
   if (!state) {
-    state = { seq: 0, lastSentKeys: new Set(), committedSeq: 0 };
+    state = { seq: 0, lastSentKeys: new Set(), pendingCleared: new Set(), committedSeq: 0 };
     attemptSyncStates.set(attemptId, state);
   }
   state.seq += 1;
   const seq = state.seq;
   const currentKeys = new Set(Object.keys(answers));
-  const clearedQuestionIds = [...state.lastSentKeys].filter((k) => !currentKeys.has(k));
+  const clearedSet = new Set<string>();
+  for (const k of state.lastSentKeys) {
+    if (!currentKeys.has(k)) clearedSet.add(k);
+  }
+  for (const k of state.pendingCleared) {
+    if (!currentKeys.has(k)) clearedSet.add(k);
+  }
+  if (Array.isArray(extraCleared)) {
+    for (const k of extraCleared) {
+      if (typeof k === 'string' && !currentKeys.has(k)) clearedSet.add(k);
+    }
+  }
+  const clearedQuestionIds = [...clearedSet];
   return {
     seq,
     clearedQuestionIds,
@@ -1100,6 +1096,9 @@ function buildAnswersPayload(
       if (seq < state.committedSeq) return;
       state.committedSeq = seq;
       state.lastSentKeys = currentKeys;
+      for (const k of clearedQuestionIds) {
+        state.pendingCleared.delete(k);
+      }
     },
   };
 }
@@ -1112,9 +1111,29 @@ function buildAnswersPayload(
 export async function syncAttemptProgress(params: {
   session: ActiveAttemptSession;
   answers: Record<string, OptionKey>;
+  clearedQuestionIds?: string[];
+  remainingSeconds?: number;
 }): Promise<AutoSaveResult> {
-  const payload = buildAnswersPayload(params.session.attemptId, params.answers);
+  const payload = buildAnswersPayload(
+    params.session.attemptId,
+    params.answers,
+    params.clearedQuestionIds
+  );
   try {
+    const body: Record<string, unknown> = {
+      sessionToken: params.session.sessionToken,
+      answers: params.answers,
+      clearedQuestionIds: payload.clearedQuestionIds,
+      seq: payload.seq,
+    };
+    if (
+      params.session.isPractice &&
+      typeof params.remainingSeconds === 'number' &&
+      Number.isFinite(params.remainingSeconds)
+    ) {
+      body.remainingSeconds = Math.max(0, Math.floor(params.remainingSeconds));
+    }
+
     const res = await fetchWorkerJson<{
       saved?: boolean;
       autoSubmitted?: boolean;
@@ -1132,12 +1151,7 @@ export async function syncAttemptProgress(params: {
       solutions?: WorkerQuestionPayload[] | null;
     }>(`/api/attempts/${encodeURIComponent(params.session.attemptId)}/save`, {
       method: 'PATCH',
-      body: JSON.stringify({
-        sessionToken: params.session.sessionToken,
-        answers: params.answers,
-        clearedQuestionIds: payload.clearedQuestionIds,
-        seq: payload.seq,
-      }),
+      body: JSON.stringify(body),
     });
     payload.commit();
 
@@ -1195,19 +1209,32 @@ export async function syncAttemptProgress(params: {
  */
 export function syncAttemptProgressBeacon(
   session: ActiveAttemptSession,
-  answers: Record<string, OptionKey>
+  answers: Record<string, OptionKey>,
+  options?: { clearedQuestionIds?: string[]; remainingSeconds?: number }
 ): boolean {
   try {
-    const payload = buildAnswersPayload(session.attemptId, answers);
+    const payload = buildAnswersPayload(
+      session.attemptId,
+      answers,
+      options?.clearedQuestionIds
+    );
+    const body: Record<string, unknown> = {
+      sessionToken: session.sessionToken,
+      answers,
+      clearedQuestionIds: payload.clearedQuestionIds,
+      seq: payload.seq,
+    };
+    if (
+      session.isPractice &&
+      typeof options?.remainingSeconds === 'number' &&
+      Number.isFinite(options.remainingSeconds)
+    ) {
+      body.remainingSeconds = Math.max(0, Math.floor(options.remainingSeconds));
+    }
     void fetch(apiUrl(`/api/attempts/${encodeURIComponent(session.attemptId)}/save`), {
       method: 'PATCH',
       headers: buildAuthHeaders(),
-      body: JSON.stringify({
-        sessionToken: session.sessionToken,
-        answers,
-        clearedQuestionIds: payload.clearedQuestionIds,
-        seq: payload.seq,
-      }),
+      body: JSON.stringify(body),
       keepalive: true,
     })
       .then((res) => {
@@ -1227,12 +1254,17 @@ export function syncAttemptProgressBeacon(
 export async function submitExamAttempt(params: {
   session: ActiveAttemptSession;
   answers: Record<string, OptionKey>;
+  clearedQuestionIds?: string[];
   timeTakenSeconds: number;
   autoSubmitted?: boolean;
   kickoutReason?: KickoutReason;
 }): Promise<AttemptResultRecord> {
   const { session, answers, autoSubmitted = false, kickoutReason = null } = params;
-  const payload = buildAnswersPayload(session.attemptId, answers);
+  const payload = buildAnswersPayload(
+    session.attemptId,
+    answers,
+    params.clearedQuestionIds
+  );
 
   const res = await fetchWorkerJson<{
     attemptId: string;
@@ -1281,10 +1313,101 @@ export async function submitExamAttempt(params: {
   return record;
 }
 
+/**
+ * Reconciles an expired local ranked attempt snapshot that still had unsynced
+ * answers/clears when the student went offline (Issue 7).
+ * Returns terminal: true ONLY when the server confirms finalization or rejects
+ * the attempt permanently (401/403/404/409); transient network/5xx errors keep
+ * the local snapshot intact for retry on next reconnect.
+ */
+export async function reconcileExpiredAttemptSnapshot(
+  snapshot: LocalAttemptState
+): Promise<{ terminal: boolean; result: AttemptResultRecord | null }> {
+  if (!snapshot.attemptId || !snapshot.sessionToken) {
+    return { terminal: true, result: null };
+  }
+  try {
+    const res = await fetchWorkerJson<{
+      attemptId?: string;
+      attemptMode?: AttemptMode;
+      countsForLeaderboard?: boolean;
+      autoSubmitted?: boolean;
+      rankPublished?: boolean;
+      rankPublishAt?: number | null;
+      scorecard?: WorkerScorecardPayload | null;
+      solutions?: WorkerQuestionPayload[] | null;
+    }>(`/api/attempts/${encodeURIComponent(snapshot.attemptId)}/submit`, {
+      method: 'POST',
+      body: JSON.stringify({
+        sessionToken: snapshot.sessionToken,
+        answers: snapshot.answers ?? {},
+        clearedQuestionIds: snapshot.clearedQuestionIds ?? [],
+        seq: (snapshot.answersSeq ?? 0) + 1,
+        autoSubmitted: true,
+      }),
+    });
+
+    if (res.scorecard) {
+      const sc = res.scorecard;
+      const attempted = (sc.correctCount || 0) + (sc.wrongCount || 0);
+      const rankPublished = res.rankPublished !== false;
+      const isPractice = (res.attemptMode || snapshot.attemptMode) === 'practice';
+      const subjectLabel = snapshot.examTitle || 'Assessment';
+      const record: AttemptResultRecord = {
+        attemptId: res.attemptId || snapshot.attemptId,
+        examCode: snapshot.examCode,
+        examTitle: snapshot.examTitle,
+        subject: subjectLabel,
+        candidateName: snapshot.candidateName,
+        rollNumber: snapshot.rollNumber,
+        isPractice,
+        attemptMode: isPractice ? 'practice' : 'ranked',
+        countsForLeaderboard:
+          typeof res.countsForLeaderboard === 'boolean'
+            ? res.countsForLeaderboard
+            : snapshot.countsForLeaderboard,
+        autoSubmitted: true,
+        kickoutReason: 'TIME_ENDED',
+        submittedAt: Date.now(),
+        timeTakenSeconds: sc.timeTakenSeconds || snapshot.durationSeconds,
+        durationSeconds: snapshot.durationSeconds,
+        score: sc.score,
+        maxScore: sc.maxScore,
+        percentage: sc.percentage,
+        accuracy:
+          attempted > 0
+            ? Math.round(((sc.correctCount || 0) / attempted) * 1000) / 10
+            : 0,
+        correctCount: sc.correctCount,
+        incorrectCount: sc.wrongCount,
+        unansweredCount: sc.skippedCount,
+        rank: !isPractice && rankPublished ? sc.rank : null,
+        totalParticipants: !isPractice && rankPublished ? sc.totalSubmitted ?? 0 : 0,
+        solutionsHidden: res.solutions === null || res.solutions === undefined,
+        reviewItems: mapWorkerSolutionsToReviewItems(res.solutions, subjectLabel),
+        rankPublished,
+        rankPublishAt: rankPublished ? null : res.rankPublishAt ?? snapshot.windowEndsAt ?? null,
+        attemptToken: snapshot.sessionToken,
+      };
+      persistResultRecord(record);
+      return { terminal: true, result: record };
+    }
+    return { terminal: true, result: null };
+  } catch (err) {
+    if (err instanceof ApiError && [401, 403, 404, 409].includes(err.status)) {
+      return { terminal: true, result: null };
+    }
+    return { terminal: false, result: null };
+  }
+}
+
 /** Fetch scorecard/solutions/rank from the server for a stored record. */
 async function fetchReviewResult(
   record: AttemptResultRecord
 ): Promise<AttemptResultRecord | null> {
+  const storedToken =
+    record.attemptToken ||
+    readScopedAttemptTokens(getCurrentStudentStorageIdentity())[record.attemptId];
   const res = await fetchWorkerJson<{
     rankPublished?: boolean;
     rankPublishAt?: number | null;
@@ -1293,7 +1416,7 @@ async function fetchReviewResult(
     attempt?: { time_taken_seconds?: number; submitted_at?: number | null };
   }>(`/api/attempts/${encodeURIComponent(record.attemptId)}/review`, {
     method: 'GET',
-    headers: record.attemptToken ? { 'X-Attempt-Token': record.attemptToken } : {},
+    headers: storedToken ? { 'X-Attempt-Token': storedToken } : {},
   });
   if (!res.scorecard) return null;
   const scorecard = res.scorecard;
@@ -1336,10 +1459,12 @@ export async function refreshResultReview(
 ): Promise<AttemptResultRecord | null> {
   const fresh = await fetchReviewResult(record);
   if (!fresh) return null;
-  // Keep the locally held token: the server copy never returns one.
-  const merged = { ...fresh, attemptToken: record.attemptToken };
-  persistResultRecord(merged);
-  return merged;
+  const identity = ensureStudentStorageIdentity();
+  if (record.attemptToken && identity) {
+    writeScopedAttemptToken(identity, record.attemptId, record.attemptToken);
+  }
+  persistResultRecord(fresh);
+  return fresh;
 }
 
 interface ServerResultPayload {
@@ -1349,7 +1474,14 @@ interface ServerResultPayload {
   autoSubmitted?: boolean;
   rankPublished?: boolean;
   rankPublishAt?: number | null;
-  exam?: { title?: string; public_code?: string; duration_minutes?: number };
+  exam?: {
+    title?: string;
+    subject?: string;
+    topic?: string;
+    batch_name?: string;
+    public_code?: string;
+    duration_minutes?: number;
+  };
   attempt?: {
     student_name?: string;
     student_roll?: string;
@@ -1378,11 +1510,17 @@ async function fetchServerResults(): Promise<AttemptResultRecord[]> {
         const attempted = (scorecard.correctCount || 0) + (scorecard.wrongCount || 0);
         const rankPublished = r.rankPublished !== false;
         const isPractice = r.attemptMode === 'practice';
+        const subjectLabel =
+          r.exam?.subject?.trim() ||
+          r.exam?.topic?.trim() ||
+          r.exam?.batch_name?.trim() ||
+          r.exam?.title?.trim() ||
+          'Assessment';
         return {
           attemptId: r.attemptId,
           examCode: r.exam?.public_code || '',
           examTitle: r.exam?.title || 'Exam',
-          subject: 'Assessment',
+          subject: subjectLabel,
           candidateName: r.attempt?.student_name || '',
           rollNumber: r.attempt?.student_roll || '',
           isPractice,
@@ -1407,7 +1545,7 @@ async function fetchServerResults(): Promise<AttemptResultRecord[]> {
           totalParticipants:
             !isPractice && rankPublished ? scorecard.totalSubmitted ?? 0 : 0,
           solutionsHidden: r.solutions === null || r.solutions === undefined,
-          reviewItems: mapWorkerSolutionsToReviewItems(r.solutions, 'Assessment'),
+          reviewItems: mapWorkerSolutionsToReviewItems(r.solutions, subjectLabel),
           rankPublished,
           rankPublishAt: rankPublished ? null : r.rankPublishAt ?? null,
         } satisfies AttemptResultRecord;
@@ -1418,6 +1556,7 @@ async function fetchServerResults(): Promise<AttemptResultRecord[]> {
 }
 
 export async function listStudentResults(): Promise<AttemptResultRecord[]> {
+  syncBrowserStudentIdentity();
   const stored = readStoredResults();
   const serverResults = await fetchServerResults();
   if (serverResults.length > 0) {
@@ -1439,6 +1578,7 @@ export async function listStudentResults(): Promise<AttemptResultRecord[]> {
     chunks.push(stored.slice(i, i + CHUNK_SIZE));
   }
 
+  const scopedTokens = readScopedAttemptTokens(getCurrentStudentStorageIdentity());
   const prunedIds = new Set<string>();
   const gateByAttemptId = new Map<
     string,
@@ -1447,6 +1587,11 @@ export async function listStudentResults(): Promise<AttemptResultRecord[]> {
   await Promise.all(
     chunks.map(async (chunk) => {
       try {
+        const attemptTokens: Record<string, string> = {};
+        for (const r of chunk) {
+          const tok = r.attemptToken || scopedTokens[r.attemptId];
+          if (tok) attemptTokens[r.attemptId] = tok;
+        }
         const res = await fetchWorkerJson<{
           existingAttemptIds: string[];
           attempts?: Array<{
@@ -1456,7 +1601,10 @@ export async function listStudentResults(): Promise<AttemptResultRecord[]> {
           }>;
         }>('/api/student/results/validate', {
           method: 'POST',
-          body: JSON.stringify({ attemptIds: chunk.map((r) => r.attemptId) }),
+          body: JSON.stringify({
+            attemptIds: chunk.map((r) => r.attemptId),
+            ...(Object.keys(attemptTokens).length > 0 ? { attemptTokens } : {}),
+          }),
         });
         if (!Array.isArray(res.existingAttemptIds)) return; // malformed: keep chunk
         const existing = new Set(res.existingAttemptIds);

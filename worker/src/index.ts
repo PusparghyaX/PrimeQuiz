@@ -9,6 +9,7 @@ import { studentRoutes } from './routes/student.ts';
 import { teacherRoutes } from './routes/teacher.ts';
 import { telegramRoutes } from './routes/telegram.ts';
 import { notifyLiveExams } from './services/examLiveNotify.ts';
+import { processMediaCleanupOutbox } from './services/mediaCleanup.ts';
 import { pruneExpiredRateLimits } from './services/rateLimit.ts';
 import { notifyPublishedRanks } from './services/resultPublishNotify.ts';
 import type { ExecutionContext, ScheduledEvent, WorkerEnv, WorkerVariables } from './types.ts';
@@ -24,6 +25,16 @@ export const app = new Hono<{
 const DEFAULT_ALLOWED_ORIGINS =
   'https://primequiz-teacher.pages.dev,https://primequiz-student.pages.dev';
 
+// Narrow preview origin pattern for this project's Cloudflare Pages preview
+// deployments only (never arbitrary *.pages.dev tenants).
+const PROJECT_PREVIEW_ORIGIN_RE =
+  /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.primequiz-(?:teacher|student)\.pages\.dev$/i;
+
+export function isAllowedCorsOrigin(origin: string, allowedRaw: string[]): boolean {
+  if (allowedRaw.includes(origin)) return true;
+  return PROJECT_PREVIEW_ORIGIN_RE.test(origin);
+}
+
 const corsMiddleware = cors({
   origin: (origin, c) => {
     const env = (c.env || {}) as Partial<WorkerEnv>;
@@ -33,7 +44,7 @@ const corsMiddleware = cors({
       .filter(Boolean);
 
     if (!origin) return allowedRaw[0] || '';
-    if (allowedRaw.includes(origin)) return origin;
+    if (isAllowedCorsOrigin(origin, allowedRaw)) return origin;
     return '';
   },
   allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
@@ -44,6 +55,7 @@ const corsMiddleware = cors({
     'X-Attempt-Token',
     'X-Student-Client-Id',
   ],
+  exposeHeaders: ['X-Results-Truncated', 'X-Results-Returned', 'Content-Disposition'],
   maxAge: 86400,
 });
 
@@ -109,6 +121,11 @@ export default {
     ctx.waitUntil(
       pruneExpiredRateLimits(env.DB).catch((err) => {
         console.error('[PrimeQuiz Worker] Rate limit prune failed:', err);
+      })
+    );
+    ctx.waitUntil(
+      processMediaCleanupOutbox(env).catch((err) => {
+        console.error('[PrimeQuiz Worker] Media cleanup outbox failed:', err);
       })
     );
   },

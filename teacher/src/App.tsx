@@ -85,12 +85,16 @@ function AuthenticatedWorkspace({
   teacher,
   botUsername,
   appShortName,
+  studentAppUrl,
+  studentAppUrlConfigured,
   onTeacherChange,
   onLogout,
 }: {
   teacher: TeacherProfile;
   botUsername: string;
   appShortName: string;
+  studentAppUrl?: string;
+  studentAppUrlConfigured?: boolean;
   onTeacherChange: (t: TeacherProfile) => void;
   onLogout: () => void;
 }) {
@@ -277,6 +281,9 @@ function AuthenticatedWorkspace({
               activeBatchId={activeBatchId}
               botUsername={botUsername}
               appShortName={appShortName}
+              studentAppUrl={studentAppUrl}
+              studentAppUrlConfigured={studentAppUrlConfigured}
+              timezone={teacher.timezone}
               onRefresh={() => void loadWorkspace()}
             />
           }
@@ -289,6 +296,7 @@ function AuthenticatedWorkspace({
               loading={loading}
               exams={exams}
               activeBatchId={activeBatchId}
+              timezone={teacher.timezone}
               onRefresh={() => void loadWorkspace()}
             />
           }
@@ -332,6 +340,12 @@ export default function App() {
   const [teacher, setTeacher] = useState<TeacherProfile | null>(initialCache?.teacher ?? null);
   const [botUsername, setBotUsername] = useState(initialCache?.botUsername ?? 'PrimeQuiz_Bot');
   const [appShortName, setAppShortName] = useState(initialCache?.appShortName ?? 'app');
+  const [studentAppUrl, setStudentAppUrl] = useState<string | undefined>(
+    initialCache?.studentAppUrl
+  );
+  const [studentAppUrlConfigured, setStudentAppUrlConfigured] = useState<boolean | undefined>(
+    initialCache?.studentAppUrlConfigured
+  );
 
   useEffect(() => {
     initTheme();
@@ -439,6 +453,8 @@ export default function App() {
                 teacher: TeacherProfile;
                 botUsername?: string;
                 appShortName?: string;
+                studentAppUrl?: string;
+                studentAppUrlConfigured?: boolean;
               }>('/api/teacher/sync-profile', {
                 method: 'POST',
                 body: JSON.stringify({
@@ -464,11 +480,15 @@ export default function App() {
             teacher: synced.teacher,
             botUsername: nextBot,
             appShortName: nextShort,
+            studentAppUrl: synced.studentAppUrl,
+            studentAppUrlConfigured: synced.studentAppUrlConfigured,
           });
           if (active) {
             setTeacher(synced.teacher);
             setBotUsername(nextBot);
             setAppShortName(nextShort);
+            setStudentAppUrl(synced.studentAppUrl);
+            setStudentAppUrlConfigured(synced.studentAppUrlConfigured);
           }
         } catch (err) {
           const status = (err as { status?: number })?.status;
@@ -564,9 +584,11 @@ export default function App() {
         teacher: nextTeacher,
         botUsername,
         appShortName,
+        studentAppUrl,
+        studentAppUrlConfigured,
       });
     },
-    [botUsername, appShortName]
+    [botUsername, appShortName, studentAppUrl, studentAppUrlConfigured]
   );
 
   const handleLogout = useCallback(async () => {
@@ -619,6 +641,8 @@ export default function App() {
                   teacher={teacher}
                   botUsername={botUsername}
                   appShortName={appShortName}
+                  studentAppUrl={studentAppUrl}
+                  studentAppUrlConfigured={studentAppUrlConfigured}
                   onTeacherChange={handleTeacherChange}
                   onLogout={stableLogout}
                 />

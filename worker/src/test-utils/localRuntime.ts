@@ -17,7 +17,8 @@ type TableName =
   | 'questions'
   | 'attempts'
   | 'rate_limits'
-  | 'deleted_teachers';
+  | 'deleted_teachers'
+  | 'media_cleanup_outbox';
 type RowRecord = Record<string, unknown>;
 
 interface StoredR2Entry {
@@ -292,6 +293,7 @@ export class LocalD1Database implements D1Database {
     attempts: [],
     rate_limits: [],
     deleted_teachers: [],
+    media_cleanup_outbox: [],
   };
 
   private onChange?: () => void;
@@ -473,8 +475,17 @@ export class LocalD1Database implements D1Database {
         if (tableNameRaw === 'teachers' && row.password_hash === undefined) {
           row.password_hash = '';
         }
+        if (tableNameRaw === 'teachers' && row.timezone === undefined) {
+          row.timezone = 'Asia/Kolkata';
+        }
+        if (tableNameRaw === 'exams' && row.question_revision === undefined) {
+          row.question_revision = 1;
+        }
         if (tableNameRaw === 'attempts' && row.answers_seq === undefined) {
           row.answers_seq = 0;
+        }
+        if (tableNameRaw === 'attempts' && row.question_revision === undefined) {
+          row.question_revision = 1;
         }
 
         const uniqueViolation = (colsToCheck: string[]): boolean =>
@@ -522,6 +533,7 @@ export class LocalD1Database implements D1Database {
         }
         if (tableNameRaw === 'rate_limits') uniqueSets.push(['key', 'window_start']);
         if (tableNameRaw === 'deleted_teachers') uniqueSets.push(['id']);
+        if (tableNameRaw === 'media_cleanup_outbox') uniqueSets.push(['key']);
         for (const colsToCheck of uniqueSets) {
           if (uniqueViolation(colsToCheck)) {
             if (orIgnoreRaw) {
@@ -707,6 +719,9 @@ export async function createLocalRuntime(persistPath?: string): Promise<{
               : [],
             rate_limits: Array.isArray(parsed.tables.rate_limits)
               ? parsed.tables.rate_limits
+              : [],
+            media_cleanup_outbox: Array.isArray(parsed.tables.media_cleanup_outbox)
+              ? parsed.tables.media_cleanup_outbox
               : [],
           };
         }

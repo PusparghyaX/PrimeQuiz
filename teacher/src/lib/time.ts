@@ -1,35 +1,80 @@
-export function formatDuration(sec: number): string {
-  const safe = Math.max(0, Math.floor(sec));
-  const mins = Math.floor(safe / 60);
-  const rem = safe % 60;
-  if (mins >= 60) {
-    const hrs = Math.floor(mins / 60);
-    const remMins = mins % 60;
-    return `${hrs}h ${remMins}m`;
+export const DEFAULT_TIMEZONE = 'Asia/Kolkata';
+
+export const COMMON_TIMEZONES: ReadonlyArray<{ value: string; label: string }> = [
+  { value: 'Asia/Kolkata', label: 'India (IST, UTC+5:30)' },
+  { value: 'UTC', label: 'UTC (GMT+0)' },
+  { value: 'Asia/Dhaka', label: 'Bangladesh (BST, UTC+6)' },
+  { value: 'Asia/Dubai', label: 'UAE (GST, UTC+4)' },
+  { value: 'Asia/Singapore', label: 'Singapore (SGT, UTC+8)' },
+  { value: 'Europe/London', label: 'London (GMT/BST)' },
+  { value: 'America/New_York', label: 'US Eastern (ET)' },
+  { value: 'America/Chicago', label: 'US Central (CT)' },
+  { value: 'America/Los_Angeles', label: 'US Pacific (PT)' },
+  { value: 'Australia/Sydney', label: 'Sydney (AEST/AEDT)' },
+];
+
+export function normalizeTimezone(tz: string | null | undefined): string {
+  const trimmed = (tz || '').trim();
+  if (!trimmed) return DEFAULT_TIMEZONE;
+  try {
+    new Intl.DateTimeFormat('en-IN', { timeZone: trimmed }).format(0);
+    return trimmed;
+  } catch {
+    return DEFAULT_TIMEZONE;
   }
-  return mins > 0 ? `${mins}m ${rem}s` : `${rem}s`;
 }
 
-export const formatDurationSeconds = formatDuration;
-
-export function formatIST(ms: number | string | null | undefined): string {
+export function formatDateTime(ms: number | null | undefined, timezone = DEFAULT_TIMEZONE): string {
   if (!ms) return '-';
-  const date = new Date(ms);
-  if (Number.isNaN(date.getTime())) return '-';
-  return date.toLocaleString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    day: 'numeric',
+  const tz = normalizeTimezone(timezone);
+  const formatted = new Intl.DateTimeFormat('en-IN', {
+    timeZone: tz,
+    day: '2-digit',
     month: 'short',
+    year: 'numeric',
     hour: '2-digit',
     minute: '2-digit',
-  });
+    hour12: true,
+    timeZoneName: 'short',
+  }).format(new Date(ms));
+  return formatted;
+}
+
+export function formatIST(ms: number | null | undefined): string {
+  if (!ms) return '-';
+  return (
+    new Intl.DateTimeFormat('en-IN', {
+      timeZone: DEFAULT_TIMEZONE,
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    }).format(new Date(ms)) + ' IST'
+  );
+}
+
+export function formatDuration(seconds: number): string {
+  if (!seconds || seconds < 0) return '0s';
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  if (m === 0) return `${s}s`;
+  return `${m}m ${s}s`;
 }
 
 export function formatRelativeTime(ms: number | null | undefined): string {
   if (!ms) return '-';
-  const diffSec = Math.max(0, Math.floor((Date.now() - ms) / 1000));
-  if (diffSec < 60) return 'Just now';
-  if (diffSec < 3600) return `${Math.floor(diffSec / 60)}m ago`;
-  if (diffSec < 86400) return `${Math.floor(diffSec / 3600)}h ago`;
-  return `${Math.floor(diffSec / 86400)}d ago`;
+  const diff = Math.max(0, Date.now() - ms);
+  const mins = Math.floor(diff / 60000);
+  if (mins < 1) return 'Just now';
+  if (mins < 60) return `${mins}m ago`;
+  const hrs = Math.floor(mins / 60);
+  if (hrs < 24) return `${hrs}h ago`;
+  const days = Math.floor(hrs / 24);
+  if (days < 7) return `${days}d ago`;
+  return new Intl.DateTimeFormat('en-IN', {
+    day: '2-digit',
+    month: 'short',
+  }).format(new Date(ms));
 }

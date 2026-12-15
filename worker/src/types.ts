@@ -116,6 +116,7 @@ export interface TeacherRow {
   token_version?: number;
   name: string;
   institute_name: string;
+  timezone?: string;
   created_at: number;
 }
 
@@ -162,6 +163,7 @@ export interface ExamRow {
   status: ExamStatus;
   live_notified_at?: number | null;
   results_notified_at?: number | null;
+  question_revision?: number;
   created_at: number;
   updated_at: number;
 }
@@ -202,6 +204,10 @@ export interface AttemptRow {
   auto_submitted?: number;
   answers_json: string;
   answers_seq?: number;
+  question_revision?: number;
+  question_snapshot_json?: string | null;
+  grading_snapshot_json?: string | null;
+  remaining_seconds?: number | null;
   score: number;
   max_score: number;
   correct_count: number;
@@ -211,6 +217,15 @@ export interface AttemptRow {
   expires_at: number;
   submitted_at: number | null;
   time_taken_seconds: number;
+}
+
+export interface MediaCleanupOutboxRow {
+  key: string;
+  teacher_id: string;
+  attempts: number;
+  last_error: string | null;
+  created_at: number;
+  next_retry_at: number;
 }
 
 export type WorkerVariables = {

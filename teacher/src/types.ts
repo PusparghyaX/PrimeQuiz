@@ -9,6 +9,7 @@ export interface TeacherProfile {
   email: string;
   name: string;
   institute_name: string;
+  timezone?: string;
   created_at: number;
 }
 
@@ -170,6 +171,15 @@ export interface OverviewResponse {
   };
   recentAttempts: AttemptSummary[];
   students: StudentPerformanceSummary[];
+  attemptsTruncated?: boolean;
+  returnedAttempts?: number;
+}
+
+export interface ResultsResponse {
+  results: AttemptSummary[];
+  truncated?: boolean;
+  returnedCount?: number;
+  nextOffset?: number | null;
 }
 
 export interface ExamAnalyticsResponse {

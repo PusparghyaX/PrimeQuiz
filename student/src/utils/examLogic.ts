@@ -222,6 +222,7 @@ export function computeRemainingSecondsFromDeadline(
 export function resolveInitialRemainingSeconds(params: {
   isPractice: boolean;
   restoredRemainingSeconds?: number | null;
+  serverRemainingSeconds?: number | null;
   deadlineSeconds: number;
   durationSeconds: number;
 }): number {
@@ -231,6 +232,13 @@ export function resolveInitialRemainingSeconds(params: {
       params.restoredRemainingSeconds > 0
     ) {
       return params.restoredRemainingSeconds;
+    }
+    if (
+      typeof params.serverRemainingSeconds === 'number' &&
+      Number.isFinite(params.serverRemainingSeconds) &&
+      params.serverRemainingSeconds > 0
+    ) {
+      return Math.floor(params.serverRemainingSeconds);
     }
     if (params.deadlineSeconds > 0) {
       return params.deadlineSeconds;
@@ -633,6 +641,7 @@ export function sanitizeAnswers(
 export function mergeResumeAnswers(params: {
   serverAnswers?: Record<string, unknown> | null;
   localAnswers?: Record<string, unknown> | null;
+  clearedQuestionIds?: string[] | null;
   serverSeq?: number | null;
   localSeq?: number | null;
   validQuestionIds?: Iterable<string>;
@@ -640,7 +649,15 @@ export function mergeResumeAnswers(params: {
   const server = sanitizeAnswers(params.serverAnswers, params.validQuestionIds);
   const local = sanitizeAnswers(params.localAnswers, params.validQuestionIds);
   const serverWins = (params.serverSeq ?? 0) > (params.localSeq ?? 0);
-  return serverWins ? { ...local, ...server } : { ...server, ...local };
+  const merged = serverWins ? { ...local, ...server } : { ...server, ...local };
+  if (!serverWins && Array.isArray(params.clearedQuestionIds)) {
+    for (const qId of params.clearedQuestionIds) {
+      if (typeof qId === 'string' && !(qId in local)) {
+        delete merged[qId];
+      }
+    }
+  }
+  return merged;
 }
 
 /**

@@ -91,10 +91,13 @@ Note your deployed Worker URL (e.g., `https://primequiz-api.<your-subdomain>.wor
 | `BOT_USERNAME` | **Yes** | `PrimeQuiz_Bot` | Your Telegram bot username **without** `@`. |
 | `APP_SHORT_NAME` | **Yes** | `app` | Your Telegram Mini App short name configured in `@BotFather`. |
 | `GEMINI_MODEL` | **Yes** | `gemini-4-hydrogen` | Gemini model used for OCR page parsing. |
-| `ALLOWED_ORIGINS` | **Yes** | `https://teacher.example.com,https://student.example.com` | Comma-separated allowed CORS origins for custom domains. *(All `*.pages.dev` origins are allowed automatically.)* |
-| `TEACHER_PORTAL_URL` | **Recommended** | `https://teacher.example.com` | Canonical PrimeQuiz HTTPS origin used to build password-reset links (prevents untrusted redirect origins). |
+| `ALLOWED_ORIGINS` | **Yes** | `https://primequiz-teacher.pages.dev,https://primequiz-student.pages.dev` | Comma-separated allowed CORS origins for production and custom domains. In addition to listed origins, only Cloudflare Pages preview subdomains of `primequiz-teacher.pages.dev` and `primequiz-student.pages.dev` (`https://<branch>.primequiz-teacher.pages.dev` and `https://<branch>.primequiz-student.pages.dev`) are permitted automatically; arbitrary `*.pages.dev` hosts are rejected. |
+| `STUDENT_APP_URL` | **Recommended** | `https://primequiz-student.pages.dev` | Canonical Student Exam App HTTPS origin used in Telegram bot buttons and returned to the Teacher app for share links. |
+| `TEACHER_PORTAL_URL` | **Recommended** | `https://primequiz-teacher.pages.dev` | Canonical PrimeQuiz HTTPS origin used to build password-reset links (prevents untrusted redirect origins). |
 | `RESET_FROM_EMAIL` | Optional | `PrimeQuiz <noreply@primequiz.app>` | Verified Resend sender address for password reset emails. |
-| `FIREBASE_PROJECT_ID` | Optional | `""` *(blank)* | Only needed if you enable Firebase Teacher Auth instead of built-in Worker email/password auth. |
+| `FIREBASE_PROJECT_ID` | **Yes (for Firebase teacher auth)** | `<your-firebase-project-id>` | Firebase project ID used to verify teacher Firebase ID tokens. Must match `VITE_FIREBASE_PROJECT_ID` in `teacher/`. |
+
+> **Database Migrations:** Always run `npx wrangler d1 migrations apply primequiz-db --remote` before deploying a new Worker version (including `0008_revisions_snapshots_outbox_prefs.sql`, which adds question revisions, immutable attempt question snapshots, practice remaining-time persistence, media cleanup outbox, and teacher timezone preferences).
 
 ---
 

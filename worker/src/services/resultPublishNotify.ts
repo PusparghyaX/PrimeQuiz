@@ -1,4 +1,5 @@
 import type { AttemptRow, ExamRow, QuestionRow, WorkerEnv } from '../types.ts';
+import { resolveAttemptExamGrading, resolveAttemptQuestions } from './attemptSnapshot.ts';
 import { isExamCompleted } from './schedule.ts';
 import { calculateExamScore, normalizeAnswersMap } from './scoring.ts';
 import { sendTelegramMessage, type FetchFn } from './telegramBot.ts';
@@ -79,9 +80,11 @@ export async function finalizeExpiredRankedAttempts(
     } catch {
       saved = {};
     }
-    const clean = normalizeAnswersMap(saved, new Set(questions.map((q) => q.id)));
-    const calc = calculateExamScore(exam, questions, clean);
-    const maxDurationSeconds = Math.max(1, Math.round((exam.duration_minutes || 1) * 60));
+    const effectiveQuestions = resolveAttemptQuestions(attempt, questions);
+    const effectiveExam = resolveAttemptExamGrading(attempt, exam);
+    const clean = normalizeAnswersMap(saved, new Set(effectiveQuestions.map((q) => q.id)));
+    const calc = calculateExamScore(effectiveExam, effectiveQuestions, clean);
+    const maxDurationSeconds = Math.max(1, Math.round((effectiveExam.duration_minutes || 1) * 60));
     const elapsed = Math.min(
       Math.max(1, Math.round((now - attempt.started_at) / 1000)),
       maxDurationSeconds
@@ -229,6 +232,15 @@ export async function notifyPublishedRanks(
     result.messagesSent += outcome.sent;
     result.messagesBlocked += outcome.blocked;
     result.messagesFailed += outcome.failed;
+  }
+
+  if (result.examsNotified > 0 || result.messagesFailed > 0) {
+    console.info(
+      JSON.stringify({
+        event: 'cron_rank_publish_notify',
+        ...result,
+      })
+    );
   }
 
   return result;

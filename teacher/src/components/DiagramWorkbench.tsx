@@ -11,6 +11,10 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../api';
 import { toastError } from '../lib/notify';
+import {
+  findOcrMissingAnswerIndices,
+  formatMissingAnswerError,
+} from '../lib/questionEditor';
 import { mapOcrQuestion } from '../lib/questionImport';
 import { renderCroppedDiagramWebp } from '../lib/whiteboardFilter';
 import { btnP, btnS, inp } from '../styles/ui';
@@ -269,6 +273,13 @@ export function DiagramWorkbench({
   const committingRef = useRef(false);
   const handleCommitAll = async () => {
     if (committingRef.current) return;
+    // Block adding OCR questions while any correct_option is missing/null (Issue 17).
+    const missingAnswers = findOcrMissingAnswerIndices(questions);
+    if (missingAnswers.length > 0) {
+      toastError(formatMissingAnswerError(missingAnswers));
+      setActiveQIdx(missingAnswers[0] - 1);
+      return;
+    }
     // Duplicate targets (e.g. from OCR) would race: parallel uploads
     // overwriting urlsByQuestion[target]. Block until resolved.
     for (let i = 0; i < questions.length; i++) {

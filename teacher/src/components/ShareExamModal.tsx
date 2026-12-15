@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { ExternalLink, Globe, MessageCircle, Send, Share2 } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Globe, MessageCircle, Send, Share2 } from 'lucide-react';
 import { AnimatedCheckIcon } from './ui/AnimatedIcons';
 import { Sheet } from './ui/Sheet';
 import { CopyButton } from './ui/MicroInteractions';
@@ -9,7 +9,7 @@ import {
   buildTelegramShareHref,
   buildWhatsAppShareHref,
   copyTextSafely,
-  getStudentAppOrigin,
+  getStudentAppUrlConfigStatus,
   triggerNativeShare,
 } from '../lib/share';
 import { toastError, toastSuccess } from '../lib/notify';
@@ -20,6 +20,9 @@ interface ShareExamModalProps {
   exam: Exam;
   botUsername: string;
   appShortName: string;
+  studentAppUrl?: string;
+  studentAppUrlConfigured?: boolean;
+  timezone?: string;
   onClose: () => void;
 }
 
@@ -27,23 +30,39 @@ export function ShareExamModal({
   exam,
   botUsername,
   appShortName,
+  studentAppUrl,
+  studentAppUrlConfigured,
+  timezone,
   onClose,
 }: ShareExamModalProps) {
   const [copiedMsg, setCopiedMsg] = useState(false);
   const [sharedNow, setSharedNow] = useState(false);
 
+  const studentOriginStatus = useMemo(
+    () =>
+      getStudentAppUrlConfigStatus({
+        fallbackOrigin: window.location.origin,
+        serverStudentUrl: studentAppUrl,
+        serverStudentUrlConfigured: studentAppUrlConfigured,
+      }),
+    [studentAppUrl, studentAppUrlConfigured]
+  );
+
   const shareUrl = useMemo(
     () =>
       buildExamShareUrl(
         exam,
-        getStudentAppOrigin(window.location.origin),
+        studentOriginStatus.origin,
         botUsername,
         appShortName
       ),
-    [exam, botUsername, appShortName]
+    [exam, studentOriginStatus.origin, botUsername, appShortName]
   );
 
-  const fullMessage = useMemo(() => buildExamShareMessage(exam, shareUrl), [exam, shareUrl]);
+  const fullMessage = useMemo(
+    () => buildExamShareMessage(exam, shareUrl, timezone),
+    [exam, shareUrl, timezone]
+  );
   const telegramHref = useMemo(
     () => buildTelegramShareHref(shareUrl, fullMessage),
     [shareUrl, fullMessage]
@@ -102,6 +121,13 @@ export function ShareExamModal({
           )}
           <span className="truncate font-semibold text-[var(--ink)]">{exam.title}</span>
         </div>
+
+        {exam.delivery_mode === 'website' && studentOriginStatus.isMisconfigured && (
+          <div className="rounded-[11px] border border-[var(--amber)]/35 bg-[var(--amber-tint)] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[var(--amber)] flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{studentOriginStatus.reason}</span>
+          </div>
+        )}
 
         {/* Full Message Preview */}
         <div className="rounded-[13px] bg-[var(--surface-subtle)] border border-[var(--border)] p-5">

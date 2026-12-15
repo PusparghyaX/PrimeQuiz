@@ -25,6 +25,13 @@ import {
   readJsonBody,
 } from '../services/http.ts';
 import { rateLimitResponse } from '../services/rateLimit.ts';
+import {
+  resolveAttemptExamGrading,
+  resolveAttemptQuestions,
+  serializeGradingSnapshot,
+  serializeQuestionSnapshot,
+} from '../services/attemptSnapshot.ts';
+import { DEFAULT_TIMEZONE, normalizeTimezone } from '../services/examLiveNotify.ts';
 import { sendTelegramResultReceipt } from '../services/telegramNotify.ts';
 import type {
   AttemptMode,
@@ -260,7 +267,9 @@ async function finalizeAttemptSubmission(params: {
   autoSubmitted: boolean;
   answersSeq?: number;
 }) {
-  const { db, botToken, waitUntil, attempt, exam, questions, rawAnswers, autoSubmitted } = params;
+  const { db, botToken, waitUntil, attempt, rawAnswers, autoSubmitted } = params;
+  const exam = resolveAttemptExamGrading(attempt, params.exam);
+  const questions = resolveAttemptQuestions(attempt, params.questions);
   const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
   const countsForLeaderboard = attemptMode === 'ranked';
 
@@ -337,15 +346,17 @@ async function finalizeAttemptSubmission(params: {
       .bind(attempt.id)
       .first<AttemptRow>();
     const stored = existing ?? attempt;
+    const storedExam = resolveAttemptExamGrading(stored, params.exam);
+    const storedQuestions = resolveAttemptQuestions(stored, params.questions);
     let storedAnswers: Record<string, string> = {};
     try {
       storedAnswers = JSON.parse(stored.answers_json || '{}') as Record<string, string>;
     } catch {
       storedAnswers = {};
     }
-    const storedCalc = calculateExamScore(exam, questions, storedAnswers);
-    const gate = gatedRankFields(exam, attemptMode);
-    const rankFields = await publishedRankFields(db, exam, attempt.id, attemptMode);
+    const storedCalc = calculateExamScore(storedExam, storedQuestions, storedAnswers);
+    const gate = gatedRankFields(storedExam, attemptMode);
+    const rankFields = await publishedRankFields(db, storedExam, attempt.id, attemptMode);
     return {
       attemptId: attempt.id,
       attemptMode,
@@ -364,7 +375,7 @@ async function finalizeAttemptSubmission(params: {
         totalSubmitted: rankFields.totalSubmitted,
         timeTakenSeconds: stored.time_taken_seconds,
       },
-      solutions: buildEnrichedSolutions(exam, questions, storedCalc),
+      solutions: buildEnrichedSolutions(storedExam, storedQuestions, storedCalc),
     };
   }
 
@@ -389,6 +400,19 @@ async function finalizeAttemptSubmission(params: {
       exam.send_tg_receipt === 1 &&
       botToken
     ) {
+      let teacherTimeZone = DEFAULT_TIMEZONE;
+      try {
+        const teacherRow = await db
+          .prepare('SELECT timezone FROM teachers WHERE id = ?')
+          .bind(exam.teacher_id)
+          .first<{ timezone?: string | null }>();
+        if (teacherRow?.timezone) {
+          teacherTimeZone = normalizeTimezone(teacherRow.timezone);
+        }
+      } catch {
+        teacherTimeZone = DEFAULT_TIMEZONE;
+      }
+
       const notifyPromise = sendTelegramResultReceipt({
         botToken,
         chatId: attempt.student_tg_id,
@@ -404,6 +428,7 @@ async function finalizeAttemptSubmission(params: {
         timeTakenSeconds: cappedElapsed,
         rankPublished: isRankPublished(exam, attemptMode, submittedAt),
         rankPublishAt: rankPublishAt(exam, attemptMode, submittedAt),
+        timeZone: teacherTimeZone,
       });
 
       if (waitUntil) {
@@ -423,16 +448,16 @@ async function finalizeAttemptSubmission(params: {
     ...gate,
     // Score/solutions show immediately; rank waits until the exam completes.
     scorecard: {
-          score: calc.score,
-          maxScore: calc.maxScore,
-          percentage: calc.percentage,
-          correctCount: calc.correctCount,
-          wrongCount: calc.wrongCount,
-          skippedCount: calc.skippedCount,
-          rank: gate.rankPublished ? myRank : null,
-          totalSubmitted: gate.rankPublished ? totalRankedSubmitted : 0,
-          timeTakenSeconds: cappedElapsed,
-        },
+      score: calc.score,
+      maxScore: calc.maxScore,
+      percentage: calc.percentage,
+      correctCount: calc.correctCount,
+      wrongCount: calc.wrongCount,
+      skippedCount: calc.skippedCount,
+      rank: gate.rankPublished ? myRank : null,
+      totalSubmitted: gate.rankPublished ? totalRankedSubmitted : 0,
+      timeTakenSeconds: cappedElapsed,
+    },
     solutions:
       exam.show_solutions_after
         ? questions.map((q) => {
@@ -640,6 +665,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
   ]);
   if (identityLimited) return identityLimited;
 
+  const loadedRevision = exam.question_revision ?? 1;
   const questionsRes = await c.env.DB.prepare(
     'SELECT * FROM questions WHERE exam_id = ? ORDER BY order_index ASC'
   )
@@ -782,6 +808,17 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       } catch {
         savedAnswers = {};
       }
+      const resumeExam = resolveAttemptExamGrading(prior, exam);
+      const resumeQuestions = resolveAttemptQuestions(prior, questionsRes.results);
+      const maxDurationSecs = Math.max(1, Math.round((resumeExam.duration_minutes || 1) * 60));
+      const resumeRemainingSeconds =
+        priorMode === 'practice'
+          ? typeof prior.remaining_seconds === 'number' && Number.isFinite(prior.remaining_seconds)
+            ? Math.max(0, Math.min(maxDurationSecs, Math.floor(prior.remaining_seconds)))
+            : prior.expires_at > now
+              ? Math.max(0, Math.ceil((prior.expires_at - now) / 1000))
+              : maxDurationSecs
+          : Math.max(0, Math.ceil((prior.expires_at - now) / 1000));
       return c.json(
         {
           attemptId: prior.id,
@@ -794,21 +831,22 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
           serverNow: now,
           startedAt: prior.started_at,
           expiresAt: prior.expires_at,
-          windowEndsAt: effectiveEndsAt(exam),
+          remainingSeconds: resumeRemainingSeconds,
+          windowEndsAt: effectiveEndsAt(resumeExam),
           exam: {
-            id: exam.id,
-            public_code: exam.public_code,
-            title: exam.title,
-            description: exam.description,
-            duration_minutes: exam.duration_minutes,
-            positive_marks: exam.positive_marks,
-            negative_marks: exam.negative_marks,
-            starts_at: exam.starts_at,
-            ends_at: effectiveEndsAt(exam),
-            show_solutions_after: Boolean(exam.show_solutions_after),
-            allow_practice_after_close: isPracticeAfterCloseEnabled(exam),
+            id: resumeExam.id,
+            public_code: resumeExam.public_code,
+            title: resumeExam.title,
+            description: resumeExam.description,
+            duration_minutes: resumeExam.duration_minutes,
+            positive_marks: resumeExam.positive_marks,
+            negative_marks: resumeExam.negative_marks,
+            starts_at: resumeExam.starts_at,
+            ends_at: effectiveEndsAt(resumeExam),
+            show_solutions_after: Boolean(resumeExam.show_solutions_after),
+            allow_practice_after_close: isPracticeAfterCloseEnabled(resumeExam),
           },
-          questions: questionsRes.results.map(sanitizeQuestionForStudent),
+          questions: resumeQuestions.map(sanitizeQuestionForStudent),
         },
         200
       );
@@ -866,6 +904,12 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     (sum, q) => sum + (q.marks_override ?? exam.positive_marks),
     0
   );
+  const questionSnapshotJson = serializeQuestionSnapshot(questionsRes.results);
+  const gradingSnapshotJson = serializeGradingSnapshot(exam);
+  const initialRemainingSeconds =
+    attemptMode === 'practice'
+      ? Math.max(1, Math.round((exam.duration_minutes || 1) * 60))
+      : null;
 
   const insertValues = [
     attemptId,
@@ -882,6 +926,10 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     attemptMode,
     0,
     '{}',
+    loadedRevision,
+    questionSnapshotJson,
+    gradingSnapshotJson,
+    initialRemainingSeconds,
     0,
     Math.round(maxScore * 100) / 100,
     0,
@@ -895,7 +943,8 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
   const insertColumns = `id, exam_id, teacher_id, student_type, student_tg_id, student_client_id, student_name,
         student_roll, student_username, session_token_hash, status,
         attempt_mode, auto_submitted,
-        answers_json, score, max_score, correct_count, wrong_count,
+        answers_json, question_revision, question_snapshot_json, grading_snapshot_json, remaining_seconds,
+        score, max_score, correct_count, wrong_count,
         skipped_count, started_at, expires_at, submitted_at, time_taken_seconds`;
   try {
     if (countsForLeaderboard && !exam.allow_multiple_attempts) {
@@ -938,6 +987,8 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
             .bind(rotatedHash, winner.id, winner.session_token_hash)
             .run();
           if ((rot.meta?.changes ?? 0) > 0) {
+            const winnerExam = resolveAttemptExamGrading(winner, exam);
+            const winnerQuestions = resolveAttemptQuestions(winner, questionsRes.results);
             return c.json(
               {
                 attemptId: winner.id,
@@ -950,21 +1001,22 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
                 serverNow: now,
                 startedAt: winner.started_at,
                 expiresAt: winner.expires_at,
-                windowEndsAt: effectiveEndsAt(exam),
+                remainingSeconds: Math.max(0, Math.ceil((winner.expires_at - now) / 1000)),
+                windowEndsAt: effectiveEndsAt(winnerExam),
                 exam: {
-                  id: exam.id,
-                  public_code: exam.public_code,
-                  title: exam.title,
-                  description: exam.description,
-                  duration_minutes: exam.duration_minutes,
-                  positive_marks: exam.positive_marks,
-                  negative_marks: exam.negative_marks,
-                  starts_at: exam.starts_at,
-                  ends_at: effectiveEndsAt(exam),
-                  show_solutions_after: Boolean(exam.show_solutions_after),
-                  allow_practice_after_close: isPracticeAfterCloseEnabled(exam),
+                  id: winnerExam.id,
+                  public_code: winnerExam.public_code,
+                  title: winnerExam.title,
+                  description: winnerExam.description,
+                  duration_minutes: winnerExam.duration_minutes,
+                  positive_marks: winnerExam.positive_marks,
+                  negative_marks: winnerExam.negative_marks,
+                  starts_at: winnerExam.starts_at,
+                  ends_at: effectiveEndsAt(winnerExam),
+                  show_solutions_after: Boolean(winnerExam.show_solutions_after),
+                  allow_practice_after_close: isPracticeAfterCloseEnabled(winnerExam),
                 },
-                questions: questionsRes.results.map(sanitizeQuestionForStudent),
+                questions: winnerQuestions.map(sanitizeQuestionForStudent),
               },
               200
             );
@@ -999,6 +1051,30 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     throw err;
   }
 
+  // Verify the teacher did not replace exam questions while this attempt
+  // was being created (Issue 1 race guard). If the revision advanced
+  // concurrently, roll back this fresh attempt and ask the student to retry.
+  const revCheck = await c.env.DB.prepare(
+    'SELECT question_revision FROM exams WHERE id = ?'
+  )
+    .bind(exam.id)
+    .first<{ question_revision?: number }>();
+  if ((revCheck?.question_revision ?? 1) !== loadedRevision) {
+    await c.env.DB.prepare(
+      "DELETE FROM attempts WHERE id = ? AND status = 'in_progress'"
+    )
+      .bind(attemptId)
+      .run()
+      .catch(() => undefined);
+    return c.json(
+      {
+        error: 'Exam questions were just updated by the instructor. Please reload and start again.',
+        code: 'EXAM_QUESTIONS_UPDATED',
+      },
+      409
+    );
+  }
+
   return c.json(
     {
       attemptId,
@@ -1009,6 +1085,8 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       serverNow: now,
       startedAt: now,
       expiresAt,
+      remainingSeconds:
+        initialRemainingSeconds ?? Math.max(0, Math.ceil((expiresAt - now) / 1000)),
       windowEndsAt: effectiveEndsAt(exam),
       exam: {
         id: exam.id,
@@ -1037,6 +1115,7 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
     answers?: Record<string, string | null>;
     clearedQuestionIds?: string[];
     seq?: number;
+    remainingSeconds?: number;
   }>(c);
   if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
@@ -1065,25 +1144,27 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
   ]);
   if (saveLimited) return saveLimited;
 
-  const exam = await c.env.DB.prepare('SELECT * FROM exams WHERE id = ?')
+  const rawExam = await c.env.DB.prepare('SELECT * FROM exams WHERE id = ?')
     .bind(attempt.exam_id)
     .first<ExamRow>();
 
-  if (!exam) {
+  if (!rawExam) {
     return c.json({ error: 'Exam not found' }, 404);
   }
 
   const questionsRes = await c.env.DB.prepare(
     'SELECT * FROM questions WHERE exam_id = ? ORDER BY order_index ASC'
   )
-    .bind(exam.id)
+    .bind(rawExam.id)
     .all<QuestionRow>();
 
+  const exam = resolveAttemptExamGrading(attempt, rawExam);
+  const effectiveQuestions = resolveAttemptQuestions(attempt, questionsRes.results);
   const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
 
   if (attempt.status === 'submitted') {
     const existingAnswers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
-    const existingCalc = calculateExamScore(exam, questionsRes.results, existingAnswers);
+    const existingCalc = calculateExamScore(exam, effectiveQuestions, existingAnswers);
     const gate = gatedRankFields(exam, attemptMode);
     const rankFields = await publishedRankFields(c.env.DB, exam, attempt.id, attemptMode);
     return c.json({
@@ -1107,11 +1188,11 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
         totalSubmitted: rankFields.totalSubmitted,
         timeTakenSeconds: attempt.time_taken_seconds,
       },
-      solutions: buildEnrichedSolutions(exam, questionsRes.results, existingCalc),
+      solutions: buildEnrichedSolutions(exam, effectiveQuestions, existingCalc),
     });
   }
 
-  const questionIds = new Set(questionsRes.results.map((q) => q.id));
+  const questionIds = new Set(effectiveQuestions.map((q) => q.id));
   const savedAnswers = parseSavedAnswers(attempt);
   const storedSeq = attempt.answers_seq ?? 0;
   const clientSeq = parseClientSeq(body.seq);
@@ -1140,7 +1221,7 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
       waitUntil: getSafeWaitUntil(c),
       attempt,
       exam,
-      questions: questionsRes.results,
+      questions: effectiveQuestions,
       rawAnswers: savedAnswers,
       autoSubmitted: true,
     });
@@ -1153,16 +1234,33 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
     });
   }
 
+  const maxDurationSecs = Math.max(1, Math.round((exam.duration_minutes || 1) * 60));
+  const nextRemainingSeconds =
+    attemptMode === 'practice'
+      ? typeof body.remainingSeconds === 'number' && Number.isFinite(body.remainingSeconds)
+        ? Math.max(0, Math.min(maxDurationSecs, Math.floor(body.remainingSeconds)))
+        : typeof attempt.remaining_seconds === 'number' && Number.isFinite(attempt.remaining_seconds)
+          ? Math.max(0, Math.min(maxDurationSecs, Math.floor(attempt.remaining_seconds)))
+          : Math.max(0, Math.ceil((attempt.expires_at - now) / 1000))
+      : null;
+
   const newSeq = clientSeq ?? storedSeq + 1;
   let appliedSeq = storedSeq;
   if (!isStale) {
     // Guard on the seq we read: if a concurrent newer save landed first,
     // this update matches nothing instead of overwriting it.
-    const upd = await c.env.DB.prepare(
-      "UPDATE attempts SET answers_json = ?, answers_seq = ? WHERE id = ? AND status = 'in_progress' AND answers_seq = ?"
-    )
-      .bind(JSON.stringify(cleanAnswers), newSeq, attempt.id, storedSeq)
-      .run();
+    const upd =
+      attemptMode === 'practice'
+        ? await c.env.DB.prepare(
+            "UPDATE attempts SET answers_json = ?, answers_seq = ?, remaining_seconds = ? WHERE id = ? AND status = 'in_progress' AND answers_seq = ?"
+          )
+            .bind(JSON.stringify(cleanAnswers), newSeq, nextRemainingSeconds, attempt.id, storedSeq)
+            .run()
+        : await c.env.DB.prepare(
+            "UPDATE attempts SET answers_json = ?, answers_seq = ? WHERE id = ? AND status = 'in_progress' AND answers_seq = ?"
+          )
+            .bind(JSON.stringify(cleanAnswers), newSeq, attempt.id, storedSeq)
+            .run();
     appliedSeq = (upd.meta?.changes ?? 0) > 0 ? newSeq : storedSeq;
   }
 
@@ -1175,7 +1273,10 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
     attemptMode,
     serverNow: now,
     expiresAt: attempt.expires_at,
-    remainingSeconds: Math.max(0, Math.ceil((attempt.expires_at - now) / 1000)),
+    remainingSeconds:
+      attemptMode === 'practice'
+        ? (nextRemainingSeconds ?? maxDurationSecs)
+        : Math.max(0, Math.ceil((attempt.expires_at - now) / 1000)),
   });
 });
 
@@ -1216,25 +1317,27 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
   ]);
   if (submitLimited) return submitLimited;
 
-  const exam = await c.env.DB.prepare('SELECT * FROM exams WHERE id = ?')
+  const rawExam = await c.env.DB.prepare('SELECT * FROM exams WHERE id = ?')
     .bind(attempt.exam_id)
     .first<ExamRow>();
 
-  if (!exam) {
+  if (!rawExam) {
     return c.json({ error: 'Exam not found' }, 404);
   }
 
   const questionsRes = await c.env.DB.prepare(
     'SELECT * FROM questions WHERE exam_id = ? ORDER BY order_index ASC'
   )
-    .bind(exam.id)
+    .bind(rawExam.id)
     .all<QuestionRow>();
 
+  const exam = resolveAttemptExamGrading(attempt, rawExam);
+  const effectiveQuestions = resolveAttemptQuestions(attempt, questionsRes.results);
   const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
 
   if (attempt.status === 'submitted') {
     const existingAnswers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
-    const existingCalc = calculateExamScore(exam, questionsRes.results, existingAnswers);
+    const existingCalc = calculateExamScore(exam, effectiveQuestions, existingAnswers);
     const gate = gatedRankFields(exam, attemptMode);
     const rankFields = await publishedRankFields(c.env.DB, exam, attempt.id, attemptMode);
     return c.json({
@@ -1255,7 +1358,7 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
         totalSubmitted: rankFields.totalSubmitted,
         timeTakenSeconds: attempt.time_taken_seconds,
       },
-      solutions: buildEnrichedSolutions(exam, questionsRes.results, existingCalc),
+      solutions: buildEnrichedSolutions(exam, effectiveQuestions, existingCalc),
     });
   }
 
@@ -1273,27 +1376,40 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
   // After the deadline, or when this submit payload is stale (a newer save
   // already landed), only the latest saved answers are graded. Otherwise
   // merge the submit payload (incl. cleared answers) over the saved ones.
-  const questionIds = new Set(questionsRes.results.map((q) => q.id));
+  const questionIds = new Set(effectiveQuestions.map((q) => q.id));
   const fallbackAnswers =
     pastDeadline || isStale
       ? savedAnswers
       : mergeClientAnswers(savedAnswers, body.answers, body.clearedQuestionIds, questionIds);
 
-  const result = await finalizeAttemptSubmission({
-    db: c.env.DB,
-    botToken: c.env.BOT_TOKEN,
-    waitUntil: getSafeWaitUntil(c),
-    attempt,
-    exam,
-    questions: questionsRes.results,
-    rawAnswers: fallbackAnswers,
-    autoSubmitted: isAuto,
-    // No client seq: base the finalize guard on the seq we read, so a
-    // concurrent autosave (seq+1) is re-graded instead of overwritten.
-    answersSeq: clientSeq ?? storedSeq,
-  });
+  try {
+    const result = await finalizeAttemptSubmission({
+      db: c.env.DB,
+      botToken: c.env.BOT_TOKEN,
+      waitUntil: getSafeWaitUntil(c),
+      attempt,
+      exam,
+      questions: effectiveQuestions,
+      rawAnswers: fallbackAnswers,
+      autoSubmitted: isAuto,
+      // No client seq: base the finalize guard on the seq we read, so a
+      // concurrent autosave (seq+1) is re-graded instead of overwritten.
+      answersSeq: clientSeq ?? storedSeq,
+    });
 
-  return c.json(result);
+    return c.json(result);
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: 'student_submit_error',
+        attemptId: attempt.id,
+        examId: exam.id,
+        attemptMode,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
+    throw err;
+  }
 });
 
 // 4. Official Exam Leaderboard (Ranked Open-Window Attempts ONLY - Practice Excluded!)
@@ -1492,19 +1608,22 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
     );
   }
 
-  const exam = await c.env.DB.prepare('SELECT * FROM exams WHERE id = ?')
+  const rawExam = await c.env.DB.prepare('SELECT * FROM exams WHERE id = ?')
     .bind(attempt.exam_id)
     .first<ExamRow>();
 
-  if (!exam) {
+  if (!rawExam) {
     return c.json({ error: 'Exam not found' }, 404);
   }
 
   const questionsRes = await c.env.DB.prepare(
     'SELECT * FROM questions WHERE exam_id = ? ORDER BY order_index ASC'
   )
-    .bind(exam.id)
+    .bind(rawExam.id)
     .all<QuestionRow>();
+
+  const exam = resolveAttemptExamGrading(attempt, rawExam);
+  const effectiveQuestions = resolveAttemptQuestions(attempt, questionsRes.results);
 
   let answers: Record<string, string> = {};
   try {
@@ -1512,7 +1631,7 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
   } catch {
     answers = {};
   }
-  const calc = calculateExamScore(exam, questionsRes.results, answers);
+  const calc = calculateExamScore(exam, effectiveQuestions, answers);
   const attemptMode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
   const gate = gatedRankFields(exam, attemptMode);
 
@@ -1561,7 +1680,7 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
       timeTakenSeconds: attempt.time_taken_seconds,
     },
     solutions: exam.show_solutions_after
-      ? questionsRes.results.map((q) => {
+      ? effectiveQuestions.map((q) => {
           const b = calc.breakdown.find((item) => item.questionId === q.id);
           return {
             ...q,
@@ -2275,42 +2394,128 @@ studentRoutes.get('/student/results', async (c) => {
         .all<AttemptRow>();
 
   const now = Date.now();
+  const attempts = attemptsRes.results ?? [];
+  if (attempts.length === 0) {
+    return c.json({ results: [] });
+  }
+
+  // Batch-load all distinct exams once instead of N+1 per attempt (Issue 15).
+  const distinctExamIds = [...new Set(attempts.map((a) => a.exam_id))];
+  const examById = new Map<string, ExamRow>();
+  for (const chunk of chunkArray(distinctExamIds)) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const res = await c.env.DB.prepare(
+      `SELECT * FROM exams WHERE id IN (${placeholders})`
+    )
+      .bind(...chunk)
+      .all<ExamRow>();
+    for (const exam of res.results ?? []) {
+      if (exam.status !== 'draft') {
+        examById.set(exam.id, exam);
+      }
+    }
+  }
+
+  // Compute rank ONCE per distinct completed ranked exam.
+  const rankedExamIdsToLoad = new Set<string>();
+  const legacyQuestionExamIdsToLoad = new Set<string>();
+  for (const attempt of attempts) {
+    const exam = examById.get(attempt.exam_id);
+    if (!exam) continue;
+    const mode: AttemptMode = attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
+    if (mode === 'ranked' && isRankPublished(exam, mode, now)) {
+      rankedExamIdsToLoad.add(exam.id);
+    }
+    if (verified && !attempt.question_snapshot_json) {
+      legacyQuestionExamIdsToLoad.add(exam.id);
+    }
+  }
+
+  const rankByExamId = new Map<
+    string,
+    { ranks: Map<string, number>; totalSubmitted: number }
+  >();
+  if (rankedExamIdsToLoad.size > 0) {
+    const submittedByExam = new Map<
+      string,
+      Array<Pick<AttemptRow, 'id' | 'exam_id' | 'score' | 'time_taken_seconds' | 'submitted_at' | 'attempt_mode'>>
+    >();
+    for (const chunk of chunkArray([...rankedExamIdsToLoad])) {
+      const placeholders = chunk.map(() => '?').join(', ');
+      const res = await c.env.DB.prepare(
+        `SELECT id, exam_id, score, time_taken_seconds, submitted_at, attempt_mode
+         FROM attempts
+         WHERE status = 'submitted' AND exam_id IN (${placeholders})`
+      )
+        .bind(...chunk)
+        .all<
+          Pick<
+            AttemptRow,
+            'id' | 'exam_id' | 'score' | 'time_taken_seconds' | 'submitted_at' | 'attempt_mode'
+          >
+        >();
+      for (const row of res.results ?? []) {
+        const list = submittedByExam.get(row.exam_id) || [];
+        list.push(row);
+        submittedByExam.set(row.exam_id, list);
+      }
+    }
+    for (const [examId, list] of submittedByExam.entries()) {
+      const ranked = rankSubmittedAttempts(list);
+      const ranks = new Map<string, number>();
+      for (const item of ranked) ranks.set(item.id, item.rank);
+      rankByExamId.set(examId, { ranks, totalSubmitted: ranked.length });
+    }
+  }
+
+  const questionsByExamId = new Map<string, QuestionRow[]>();
+  if (verified && legacyQuestionExamIdsToLoad.size > 0) {
+    for (const chunk of chunkArray([...legacyQuestionExamIdsToLoad])) {
+      const placeholders = chunk.map(() => '?').join(', ');
+      const res = await c.env.DB.prepare(
+        `SELECT * FROM questions WHERE exam_id IN (${placeholders}) ORDER BY order_index ASC`
+      )
+        .bind(...chunk)
+        .all<QuestionRow>();
+      for (const q of res.results ?? []) {
+        const list = questionsByExamId.get(q.exam_id) || [];
+        list.push(q);
+        questionsByExamId.set(q.exam_id, list);
+      }
+    }
+  }
+
   const results = [];
-  for (const attempt of attemptsRes.results) {
-    const exam = await c.env.DB.prepare('SELECT * FROM exams WHERE id = ?')
-      .bind(attempt.exam_id)
-      .first<ExamRow>();
-    if (!exam || exam.status === 'draft') continue;
+  for (const attempt of attempts) {
+    const rawExam = examById.get(attempt.exam_id);
+    if (!rawExam) continue;
+    const exam = resolveAttemptExamGrading(attempt, rawExam);
     const attemptMode: AttemptMode =
       attempt.attempt_mode === 'practice' ? 'practice' : 'ranked';
     const gate = gatedRankFields(exam, attemptMode, now);
-    const { rank, totalSubmitted } = await publishedRankFields(
-      c.env.DB,
-      exam,
-      attempt.id,
-      attemptMode,
-      now
-    );
+    const examRankInfo =
+      attemptMode === 'ranked' && gate.rankPublished ? rankByExamId.get(exam.id) : undefined;
+    const rank = examRankInfo ? (examRankInfo.ranks.get(attempt.id) ?? null) : null;
+    const totalSubmitted = examRankInfo ? examRankInfo.totalSubmitted : 0;
+
     let solutions = null;
     let percentage = 0;
     if (verified) {
-      const questionsRes = await c.env.DB.prepare(
-        'SELECT * FROM questions WHERE exam_id = ? ORDER BY order_index ASC'
-      )
-        .bind(exam.id)
-        .all<QuestionRow>();
+      const liveQuestions = questionsByExamId.get(exam.id) || [];
+      const effectiveQuestions = resolveAttemptQuestions(attempt, liveQuestions);
       let answers: Record<string, string> = {};
       try {
         answers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
       } catch {
         answers = {};
       }
-      const calc = calculateExamScore(exam, questionsRes.results, answers);
+      const calc = calculateExamScore(exam, effectiveQuestions, answers);
       percentage = calc.percentage;
-      solutions = buildEnrichedSolutions(exam, questionsRes.results, calc);
+      solutions = buildEnrichedSolutions(exam, effectiveQuestions, calc);
     } else if (attempt.max_score > 0) {
       percentage = Math.round((attempt.score / attempt.max_score) * 1000) / 10;
     }
+
     results.push({
       attemptId: attempt.id,
       attemptMode,
@@ -2354,7 +2559,11 @@ studentRoutes.post('/student/results/validate', async (c) => {
   ]);
   if (limited) return limited;
 
-  const parsed = await readJsonBody<{ attemptIds?: unknown }>(c);
+  const parsed = await readJsonBody<{
+    attemptIds?: unknown;
+    studentClientId?: unknown;
+    attemptTokens?: Record<string, unknown>;
+  }>(c);
   if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const attemptIds = Array.isArray(parsed.body.attemptIds)
     ? parsed.body.attemptIds
@@ -2364,6 +2573,37 @@ studentRoutes.post('/student/results/validate', async (c) => {
   if (attemptIds.length === 0) {
     return c.json({ existingAttemptIds: [], attempts: [] });
   }
+
+  // Require identity-bound proof (verified Telegram user, matching website
+  // studentClientId, or matching attempt session token) so callers cannot
+  // probe existence or state of arbitrary attempt UUIDs (Issue 22).
+  const initData = c.req.header('x-telegram-init-data') || '';
+  const botToken = c.env.BOT_TOKEN || '';
+  const verified =
+    initData && botToken ? await verifyTelegramInitData(initData, botToken) : null;
+  const callerTgId = verified ? String(verified.user.id) : null;
+  const callerClientId =
+    sanitizeClientId(c.req.header('x-student-client-id')) ||
+    sanitizeClientId(parsed.body.studentClientId);
+
+  const rawTokens =
+    parsed.body.attemptTokens && typeof parsed.body.attemptTokens === 'object'
+      ? parsed.body.attemptTokens
+      : null;
+  const tokenHashByAttemptId = new Map<string, string>();
+  if (rawTokens) {
+    for (const id of attemptIds) {
+      const tok = rawTokens[id];
+      if (typeof tok === 'string' && tok.trim().length > 0 && tok.trim().length <= 200) {
+        tokenHashByAttemptId.set(id, await sha256Hex(tok.trim()));
+      }
+    }
+  }
+
+  if (!callerTgId && !callerClientId && tokenHashByAttemptId.size === 0) {
+    return c.json({ existingAttemptIds: [], attempts: [] });
+  }
+
   const existingAttemptIds: string[] = [];
   const attemptStates: Array<{
     id: string;
@@ -2375,13 +2615,25 @@ studentRoutes.post('/student/results/validate', async (c) => {
   for (const chunk of chunkArray(attemptIds)) {
     const placeholders = chunk.map(() => '?').join(', ');
     const rows = await c.env.DB.prepare(
-      `SELECT id, exam_id, attempt_mode FROM attempts WHERE id IN (${placeholders})`
+      `SELECT id, exam_id, attempt_mode, student_tg_id, student_client_id, session_token_hash
+       FROM attempts WHERE id IN (${placeholders})`
     )
       .bind(...chunk)
-      .all<{ id: string; exam_id: string; attempt_mode?: AttemptMode }>();
-    const found = rows.results ?? [];
-    if (found.length === 0) continue;
-    const examIds = [...new Set(found.map((r) => r.exam_id))];
+      .all<
+        Pick<
+          AttemptRow,
+          'id' | 'exam_id' | 'attempt_mode' | 'student_tg_id' | 'student_client_id' | 'session_token_hash'
+        >
+      >();
+    const owned = (rows.results ?? []).filter((r) => {
+      if (callerTgId && r.student_tg_id && r.student_tg_id === callerTgId) return true;
+      if (callerClientId && r.student_client_id && r.student_client_id === callerClientId) return true;
+      const providedHash = tokenHashByAttemptId.get(r.id);
+      if (providedHash && providedHash === r.session_token_hash) return true;
+      return false;
+    });
+    if (owned.length === 0) continue;
+    const examIds = [...new Set(owned.map((r) => r.exam_id))];
     const examById = new Map<string, ExamRow>();
     for (const examChunk of chunkArray(examIds)) {
       const examPlaceholders = examChunk.map(() => '?').join(', ');
@@ -2392,7 +2644,7 @@ studentRoutes.post('/student/results/validate', async (c) => {
         .all<ExamRow>();
       for (const r of examRows.results ?? []) examById.set(r.id, r);
     }
-    for (const r of found) {
+    for (const r of owned) {
       const exam = examById.get(r.exam_id);
       if (!exam) continue;
       existingAttemptIds.push(r.id);

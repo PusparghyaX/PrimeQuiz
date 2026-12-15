@@ -1,6 +1,6 @@
 import type { MiddlewareHandler } from 'hono';
 import type { AuthenticatedTeacher, WorkerEnv, WorkerVariables } from '../types.ts';
-import { SessionConfigError, verifyTeacherSessionJwt } from './session.ts';
+import { InvalidTokenError, SessionConfigError, verifyTeacherSessionJwt } from './session.ts';
 
 export const DEFAULT_FIREBASE_PROJECT_ID = 'primequiz-web';
 
@@ -85,7 +85,7 @@ function base64UrlToUint8Array(input: string): Uint8Array {
     }
     return bytes;
   } catch {
-    throw new Error('Malformed authorization token');
+    throw new InvalidTokenError('Malformed authorization token');
   }
 }
 
@@ -95,11 +95,12 @@ function decodeJwtPart<T>(part: string): T {
     const json = new TextDecoder().decode(bytes);
     const parsed = JSON.parse(json);
     if (!parsed || typeof parsed !== 'object') {
-      throw new Error('Malformed authorization token');
+      throw new InvalidTokenError('Malformed authorization token');
     }
     return parsed as T;
-  } catch {
-    throw new Error('Malformed authorization token');
+  } catch (err) {
+    if (err instanceof InvalidTokenError) throw err;
+    throw new InvalidTokenError('Malformed authorization token');
   }
 }
 
@@ -206,7 +207,7 @@ export async function verifyTeacherToken(
 ): Promise<AuthenticatedTeacher> {
   const parts = token.split('.');
   if (parts.length !== 3) {
-    throw new Error('Malformed authorization token');
+    throw new InvalidTokenError('Malformed authorization token');
   }
 
   const [headerB64, payloadB64, sigB64] = parts;
@@ -217,7 +218,7 @@ export async function verifyTeacherToken(
   }
 
   if (header.alg !== 'RS256' || !header.kid) {
-    throw new Error('Unsupported JWT algorithm or missing kid');
+    throw new InvalidTokenError('Unsupported JWT algorithm or missing kid');
   }
 
   const projectId = firebaseProjectId(env);
@@ -225,33 +226,33 @@ export async function verifyTeacherToken(
   const nowSec = Math.floor(Date.now() / 1000);
 
   if (!payload.exp || payload.exp <= nowSec) {
-    throw new Error('Firebase ID token has expired');
+    throw new InvalidTokenError('Firebase ID token has expired');
   }
   if (payload.iat && payload.iat > nowSec + 300) {
-    throw new Error('Firebase ID token issued in the future');
+    throw new InvalidTokenError('Firebase ID token issued in the future');
   }
   if (payload.auth_time && payload.auth_time > nowSec + 300) {
-    throw new Error('Firebase ID token auth_time in the future');
+    throw new InvalidTokenError('Firebase ID token auth_time in the future');
   }
   const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
   if (!audiences.includes(projectId)) {
-    throw new Error('Firebase ID token audience mismatch');
+    throw new InvalidTokenError('Firebase ID token audience mismatch');
   }
   if (payload.iss !== `https://securetoken.google.com/${projectId}`) {
-    throw new Error('Firebase ID token issuer mismatch');
+    throw new InvalidTokenError('Firebase ID token issuer mismatch');
   }
 
   const uid = payload.sub || payload.user_id;
   if (!uid || typeof uid !== 'string' || uid.length > 128) {
-    throw new Error('Firebase ID token missing valid subject');
+    throw new InvalidTokenError('Firebase ID token missing valid subject');
   }
   if (!payload.email) {
-    throw new Error('Firebase account has no email');
+    throw new InvalidTokenError('Firebase account has no email');
   }
 
   const publicKey = await getFirebasePublicKey(header.kid, fetchFn);
   if (!publicKey) {
-    throw new Error('Unknown Firebase signing key');
+    throw new InvalidTokenError('Unknown Firebase signing key');
   }
 
   const signingInput = new TextEncoder().encode(`${headerB64}.${payloadB64}`);
@@ -263,7 +264,7 @@ export async function verifyTeacherToken(
     signingInput
   );
   if (!valid) {
-    throw new Error('Invalid Firebase ID token signature');
+    throw new InvalidTokenError('Invalid Firebase ID token signature');
   }
 
   const email = payload.email.toLowerCase();
@@ -402,6 +403,9 @@ export const requireTeacherAuth: MiddlewareHandler<{
     }
     c.set('teacher', teacher);
   } catch (err) {
+    if (err instanceof InvalidTokenError) {
+      return c.json({ error: err.message }, 401);
+    }
     if (err instanceof EmailVerificationRequiredError) {
       return c.json({ error: err.message, code: 'EMAIL_VERIFICATION_REQUIRED' }, 403);
     }
@@ -418,7 +422,7 @@ export const requireTeacherAuth: MiddlewareHandler<{
     // not a sign-out.
     const message = err instanceof Error ? err.message : 'Unauthorized';
     const isTokenError =
-      /token|signature|issuer|audience|subject|algorithm|kid|Malformed|email/i.test(message);
+      /token|signature|issuer|audience|subject|algorithm|kid|Malformed|email|expired/i.test(message);
     if (!isTokenError) {
       console.error('[PrimeQuiz Worker] Teacher linking failed:', message);
       return c.json({ error: 'Could not load your account. Please retry.' }, 503);

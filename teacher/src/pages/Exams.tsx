@@ -33,6 +33,13 @@ import { Sheet } from '../components/ui/Sheet';
 import { MAX_OCR_FILE_BYTES, prepareImageForOcr } from '../lib/image';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import {
+  findOcrMissingAnswerIndices,
+  formatMissingAnswerError,
+  isQuestionDraftDirty,
+  shouldApplyDiagramUpload,
+  shouldSendQuestionsUpdate,
+} from '../lib/questionEditor';
+import {
   mapOcrQuestion,
   parseJsonQuestions,
   partitionNewQuestions,
@@ -76,6 +83,9 @@ interface ExamsPageProps {
   activeBatchId: string;
   botUsername: string;
   appShortName: string;
+  studentAppUrl?: string;
+  studentAppUrlConfigured?: boolean;
+  timezone?: string;
   onRefresh: () => void;
 }
 
@@ -222,6 +232,9 @@ export function ExamsPage({
   activeBatchId,
   botUsername,
   appShortName,
+  studentAppUrl,
+  studentAppUrlConfigured,
+  timezone,
   onRefresh,
 }: ExamsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -257,6 +270,14 @@ export function ExamsPage({
   // Snapshot of form+questions when the wizard opened, for dirty checking.
   const initialSnapshotRef = useRef<string>('');
   const initialQuestionsSnapshotRef = useRef<string>('[]');
+  const initialEditQRef = useRef<Question | null>(null);
+  // Session token guarding async diagram uploads against writing into another question (Issue 5).
+  const editorSessionRef = useRef(0);
+  const currentEditQIdRef = useRef<string | null>(null);
+  currentEditQIdRef.current = editQ?.id ?? null;
+  const bumpEditorSession = () => {
+    editorSessionRef.current += 1;
+  };
   // OCR cancellation: bumping the generation invalidates in-flight work.
   const ocrGenerationRef = useRef(0);
   const ocrAbortRef = useRef<Set<AbortController>>(new Set());
@@ -269,9 +290,11 @@ export function ExamsPage({
 
   const startCreate = () => {
     cancelOcr();
+    bumpEditorSession();
     const initialForm = emptyForm(activeBatchId);
     initialSnapshotRef.current = JSON.stringify({ form: initialForm, qs: [] });
     initialQuestionsSnapshotRef.current = JSON.stringify([]);
+    initialEditQRef.current = null;
     setEditId(null);
     setEditingHasSubmissions(false);
     setForm(initialForm);
@@ -379,6 +402,7 @@ export function ExamsPage({
         `/api/teacher/exams/${exam.id}`
       );
       cancelOcr();
+      bumpEditorSession();
       const normalizedStatus: ExamStatus = data.exam.status;
       const loadedQuestions = data.questions || [];
       setEditId(data.exam.id);
@@ -411,6 +435,7 @@ export function ExamsPage({
         qs: loadedQuestions,
       });
       initialQuestionsSnapshotRef.current = JSON.stringify(loadedQuestions);
+      initialEditQRef.current = null;
       setForm(loadedForm);
       setQs(loadedQuestions);
       setStep('info');
@@ -450,11 +475,16 @@ export function ExamsPage({
   const handleCardShare = async (exam: Exam) => {
     const url = buildExamShareUrl(
       exam,
-      getStudentAppOrigin(window.location.origin),
+      getStudentAppOrigin(
+        window.location.origin,
+        undefined,
+        studentAppUrl,
+        studentAppUrlConfigured
+      ),
       botUsername,
       appShortName
     );
-    const fullMessage = buildExamShareMessage(exam, url);
+    const fullMessage = buildExamShareMessage(exam, url, timezone);
     const outcome = await triggerNativeShare({
       title: exam.title,
       text: fullMessage,
@@ -500,14 +530,7 @@ export function ExamsPage({
     open &&
     (JSON.stringify({ form, qs }) !== initialSnapshotRef.current ||
       ocrQueue.some((i) => i.status === 'pending' || i.status === 'running' || i.status === 'done') ||
-      Boolean(
-        editQ &&
-          JSON.stringify(editQ) !==
-            JSON.stringify(qs.find((q) => q.id === editQ.id) ?? null) &&
-          (editQ.question_text.trim() ||
-            editQ.option_a.trim() ||
-            qs.some((q) => q.id === editQ.id))
-      ));
+      isQuestionDraftDirty(initialEditQRef.current, editQ));
 
   const closeSheet = async () => {
     if (isDirty) {
@@ -518,6 +541,9 @@ export function ExamsPage({
       if (!ok) return;
     }
     cancelOcr();
+    bumpEditorSession();
+    initialEditQRef.current = null;
+    setEditQ(null);
     setWorkbenchItem(null);
     setOpen(false);
   };
@@ -637,16 +663,48 @@ export function ExamsPage({
       prev.map((x) => (x.id === itemId ? { ...x, added: true } : x))
     );
 
+  const updateOcrItemQuestionAnswer = (
+    itemId: string,
+    qIdx: number,
+    letter: OptionLetter
+  ) => {
+    setOcrQueue((prev) =>
+      prev.map((x) => {
+        if (x.id !== itemId || !x.extracted) return x;
+        const nextExtracted = x.extracted.map((q, idx) =>
+          idx === qIdx ? { ...q, correct_option: letter } : q
+        );
+        return { ...x, extracted: nextExtracted };
+      })
+    );
+  };
+
   const addOcrDirectly = (item: OcrQueueItem) => {
+    if (editingHasSubmissions) {
+      toastError('Questions are locked because students have already attempted this exam');
+      return;
+    }
     if (item.added) return;
     const extracted = item.extracted || [];
     if (extracted.length === 0) return;
+    const missingAnswers = findOcrMissingAnswerIndices(extracted);
+    if (missingAnswers.length > 0) {
+      toastError(formatMissingAnswerError(missingAnswers));
+      if (!item.isPdf) {
+        setWorkbenchItem(item);
+      }
+      return;
+    }
     appendImportedQuestions(extracted.map((q) => mapOcrQuestion(q)));
     markOcrItemAdded(item.id);
     setQMode('list');
   };
 
   const handleOcrFiles = async (fileList: FileList | File[]) => {
+    if (editingHasSubmissions) {
+      toastError('Questions are locked because students have already attempted this exam');
+      return;
+    }
     const allFiles = Array.from(fileList).filter(
       (f) => f.type.startsWith('image/') || f.type === 'application/pdf' || /\.(png|jpe?g|webp|pdf)$/i.test(f.name)
     );
@@ -712,16 +770,33 @@ export function ExamsPage({
   }, [open, step, qMode, workbenchItem]);
 
   const openManualAdd = () => {
-    setEditQ(emptyQuestion());
+    if (editingHasSubmissions) {
+      toastError('Questions are locked because students have already attempted this exam');
+      return;
+    }
+    bumpEditorSession();
+    const fresh = emptyQuestion();
+    initialEditQRef.current = { ...fresh };
+    setEditQ(fresh);
     setQMode('manual');
   };
 
   const openManualEdit = (q: Question) => {
+    if (editingHasSubmissions) {
+      toastError('Questions are locked because students have already attempted this exam');
+      return;
+    }
+    bumpEditorSession();
+    initialEditQRef.current = { ...q };
     setEditQ({ ...q });
     setQMode('manual');
   };
 
   const saveManualQuestion = () => {
+    if (editingHasSubmissions) {
+      toastError('Questions are locked because students have already attempted this exam');
+      return;
+    }
     if (!editQ) return;
     if (!editQ.question_text.trim()) {
       toastError('Question text is required');
@@ -749,11 +824,13 @@ export function ExamsPage({
       toastError('Select the correct answer option (A-D)');
       return;
     }
+    bumpEditorSession();
     setQs((prev) => {
       const exists = prev.some((x) => x.id === editQ.id);
       if (exists) return prev.map((x) => (x.id === editQ.id ? editQ : x));
       return [...prev, editQ];
     });
+    initialEditQRef.current = null;
     setEditQ(null);
     setQMode('list');
     toastSuccess('Question saved');
@@ -768,7 +845,9 @@ export function ExamsPage({
       | 'option_c_diagram_url'
       | 'option_d_diagram_url'
   ) => {
-    if (!editQ) return;
+    if (!editQ || editingHasSubmissions) return;
+    const capturedSession = editorSessionRef.current;
+    const capturedQuestionId = editQ.id;
     setUploadingImg(true);
     try {
       const prepared = await prepareImageForOcr(file);
@@ -776,17 +855,44 @@ export function ExamsPage({
         method: 'POST',
         body: JSON.stringify({ dataUrl: prepared.dataUrl }),
       });
+      // Discard late upload responses if the teacher switched questions or closed the editor (Issue 5).
+      if (
+        !shouldApplyDiagramUpload({
+          capturedSession,
+          currentSession: editorSessionRef.current,
+          capturedQuestionId,
+          currentQuestionId: currentEditQIdRef.current,
+        })
+      ) {
+        toastError('Diagram upload discarded because you left the question');
+        return;
+      }
       // Functional update: don't revert edits typed while uploading.
-      setEditQ((prev) => (prev ? { ...prev, [field]: uploaded.url } : prev));
+      setEditQ((prev) =>
+        prev && prev.id === capturedQuestionId ? { ...prev, [field]: uploaded.url } : prev
+      );
       toastSuccess('Diagram uploaded');
     } catch (err) {
-      toastError(err instanceof Error ? err.message : 'Diagram upload failed');
+      if (
+        shouldApplyDiagramUpload({
+          capturedSession,
+          currentSession: editorSessionRef.current,
+          capturedQuestionId,
+          currentQuestionId: currentEditQIdRef.current,
+        })
+      ) {
+        toastError(err instanceof Error ? err.message : 'Diagram upload failed');
+      }
     } finally {
       setUploadingImg(false);
     }
   };
 
   const handleImportJson = () => {
+    if (editingHasSubmissions) {
+      toastError('Questions are locked because students have already attempted this exam');
+      return;
+    }
     try {
       const parsed = JSON.parse(jsonText);
       const list = Array.isArray(parsed) ? parsed : parsed.questions;
@@ -864,7 +970,12 @@ export function ExamsPage({
     }
     const questionsChanged =
       !editId || JSON.stringify(qs) !== initialQuestionsSnapshotRef.current;
-    if (questionsChanged && qs.length > 0) {
+    const willSendQuestions = shouldSendQuestionsUpdate({
+      isNewExam: !editId,
+      hasSubmissions: editingHasSubmissions,
+      questionsChanged,
+    });
+    if (willSendQuestions && qs.length > 0) {
       const missingKeyIdx = qs.findIndex(
         (q) => !['A', 'B', 'C', 'D'].includes(q.correct_option)
       );
@@ -915,7 +1026,13 @@ export function ExamsPage({
         setEditId(savedExam.id);
       }
 
-      if (createdThisAttempt || questionsChanged) {
+      if (
+        shouldSendQuestionsUpdate({
+          isNewExam: createdThisAttempt,
+          hasSubmissions: editingHasSubmissions,
+          questionsChanged,
+        })
+      ) {
         await apiRequest(`/api/teacher/exams/${examId}/questions`, {
           method: 'PUT',
           body: JSON.stringify({ questions: qs }),
@@ -1908,16 +2025,29 @@ export function ExamsPage({
                     />
                     {qModeTabs.map((m) => {
                       const active = qMode === m.id;
+                      const lockedTab = editingHasSubmissions && m.id !== 'list';
                       return (
                         <button
                           key={m.id}
                           type="button"
+                          disabled={lockedTab}
+                          aria-disabled={lockedTab}
                           onClick={() => {
+                            if (lockedTab) return;
+                            bumpEditorSession();
                             setQMode(m.id);
-                            if (m.id === 'manual' && !editQ) setEditQ(emptyQuestion());
+                            if (m.id === 'manual' && !editQ) {
+                              const fresh = emptyQuestion();
+                              initialEditQRef.current = { ...fresh };
+                              setEditQ(fresh);
+                            }
                           }}
-                          className={`relative z-10 min-h-8 px-1.5 rounded-[7px] text-[13px] font-medium transition-colors cursor-pointer whitespace-nowrap ${
-                            active ? 'text-[var(--label)]' : 'text-[var(--label-2)] hover:text-[var(--label)]'
+                          className={`relative z-10 min-h-8 px-1.5 rounded-[7px] text-[13px] font-medium transition-colors whitespace-nowrap ${
+                            lockedTab
+                              ? 'opacity-40 cursor-not-allowed text-[var(--label-2)]'
+                              : active
+                                ? 'text-[var(--label)] cursor-pointer'
+                                : 'text-[var(--label-2)] hover:text-[var(--label)] cursor-pointer'
                           }`}
                         >
                           {m.label}
@@ -1937,15 +2067,21 @@ export function ExamsPage({
                         <div className="flex gap-2">
                           <button
                             type="button"
-                            className={btnS}
-                            onClick={() => setQMode('ocr')}
+                            disabled={editingHasSubmissions}
+                            className={`${btnS} ${editingHasSubmissions ? 'opacity-45 cursor-not-allowed' : ''}`}
+                            onClick={() => {
+                              if (editingHasSubmissions) return;
+                              bumpEditorSession();
+                              setQMode('ocr');
+                            }}
                           >
                             <AnimatedScanIcon className="w-4 h-4 text-[var(--accent-text)]" />
                             Scan Photo
                           </button>
                           <button
                             type="button"
-                            className={btnS}
+                            disabled={editingHasSubmissions}
+                            className={`${btnS} ${editingHasSubmissions ? 'opacity-45 cursor-not-allowed' : ''}`}
                             onClick={openManualAdd}
                           >
                             <Plus className="w-4 h-4" /> Add
@@ -2006,17 +2142,20 @@ export function ExamsPage({
                               <div className="flex gap-1.5 mt-2">
                                 <button
                                   type="button"
-                                  className={btnS}
+                                  disabled={editingHasSubmissions}
+                                  className={`${btnS} ${editingHasSubmissions ? 'opacity-45 cursor-not-allowed' : ''}`}
                                   onClick={() => openManualEdit(q)}
                                 >
                                   <Edit3 className="w-4 h-4" /> Edit
                                 </button>
                                 <button
                                   type="button"
-                                  className={btnD}
-                                  onClick={() =>
-                                    setQs((prev) => prev.filter((x) => x.id !== q.id))
-                                  }
+                                  disabled={editingHasSubmissions}
+                                  className={`${btnD} ${editingHasSubmissions ? 'opacity-45 cursor-not-allowed' : ''}`}
+                                  onClick={() => {
+                                    if (editingHasSubmissions) return;
+                                    setQs((prev) => prev.filter((x) => x.id !== q.id));
+                                  }}
                                 >
                                   <Trash2 className="w-4 h-4" /> Remove
                                 </button>
@@ -2083,74 +2222,122 @@ export function ExamsPage({
                       </div>
 
                       {ocrQueue.length > 0 && (
-                        <ul className="space-y-1.5 max-h-48 overflow-y-auto">
-                          {ocrQueue.map((item) => (
-                            <li
-                              key={item.id}
-                              className="flex items-center gap-2 rounded-[8px] border border-[var(--separator)] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] px-3 py-2.5 text-[13.5px]"
-                            >
-                              <span className="truncate flex-1 font-medium text-[var(--label)]">
-                                {item.name}
-                              </span>
-                              {item.status === 'pending' && (
-                                <span className="text-[var(--label-2)]">Queued</span>
-                              )}
-                              {item.status === 'running' && (
-                                <span className="text-[var(--accent-text)] font-medium">
-                                  Scanning…
-                                </span>
-                              )}
-                              {item.status === 'done' && (
-                                <div className="flex items-center gap-2 shrink-0">
-                                  <span className="text-[#1d8338] dark:text-[#30d158] font-semibold tabular-nums">
-                                    {item.extracted?.length ?? 0} Qs
+                        <ul className="space-y-1.5 max-h-60 overflow-y-auto">
+                          {ocrQueue.map((item) => {
+                            const missingIndices =
+                              item.status === 'done' && item.extracted && !item.added
+                                ? findOcrMissingAnswerIndices(item.extracted)
+                                : [];
+                            return (
+                              <li
+                                key={item.id}
+                                className="rounded-[8px] border border-[var(--separator)] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] px-3 py-2.5 text-[13.5px] space-y-2"
+                              >
+                                <div className="flex items-center gap-2">
+                                  <span className="truncate flex-1 font-medium text-[var(--label)]">
+                                    {item.name}
                                   </span>
-                                  {item.extracted && item.extracted.length > 0 && (
-                                    <>
-                                      {item.added ? (
-                                        <span className="px-2 py-0.5 rounded-full bg-[var(--fill-secondary)] text-[var(--label-2)] font-medium text-[12px]">
-                                          Added
-                                        </span>
-                                      ) : (
+                                  {item.status === 'pending' && (
+                                    <span className="text-[var(--label-2)]">Queued</span>
+                                  )}
+                                  {item.status === 'running' && (
+                                    <span className="text-[var(--accent-text)] font-medium">
+                                      Scanning…
+                                    </span>
+                                  )}
+                                  {item.status === 'done' && (
+                                    <div className="flex items-center gap-2 shrink-0">
+                                      <span className="text-[#1d8338] dark:text-[#30d158] font-semibold tabular-nums">
+                                        {item.extracted?.length ?? 0} Qs
+                                      </span>
+                                      {item.extracted && item.extracted.length > 0 && (
                                         <>
-                                          <button
-                                            type="button"
-                                            onClick={() => addOcrDirectly(item)}
-                                            className="px-3 min-h-8 rounded-full bg-[#28cd41] text-white font-medium text-[13px] hover:brightness-95 cursor-pointer"
-                                          >
-                                            Add all
-                                          </button>
-                                          {!item.isPdf && (
-                                            <button
-                                              type="button"
-                                              onClick={() => setWorkbenchItem(item)}
-                                              className="px-3 min-h-8 rounded-full bg-[var(--accent-fill)] text-white font-medium text-[13px] hover:brightness-105 cursor-pointer"
-                                            >
-                                              Review &amp; Crop
-                                            </button>
+                                          {item.added ? (
+                                            <span className="px-2 py-0.5 rounded-full bg-[var(--fill-secondary)] text-[var(--label-2)] font-medium text-[12px]">
+                                              Added
+                                            </span>
+                                          ) : (
+                                            <>
+                                              <button
+                                                type="button"
+                                                onClick={() => addOcrDirectly(item)}
+                                                className="px-3 min-h-8 rounded-full bg-[#28cd41] text-white font-medium text-[13px] hover:brightness-95 cursor-pointer"
+                                              >
+                                                Add all
+                                              </button>
+                                              {!item.isPdf && (
+                                                <button
+                                                  type="button"
+                                                  onClick={() => setWorkbenchItem(item)}
+                                                  className="px-3 min-h-8 rounded-full bg-[var(--accent-fill)] text-white font-medium text-[13px] hover:brightness-105 cursor-pointer"
+                                                >
+                                                  Review &amp; Crop
+                                                </button>
+                                              )}
+                                            </>
                                           )}
                                         </>
                                       )}
-                                    </>
+                                    </div>
+                                  )}
+                                  {item.status === 'error' && (
+                                    <div className="flex items-center gap-2 text-[#d70015] dark:text-[#ff453a] font-medium shrink-0">
+                                      <span title={item.error} className="truncate max-w-[120px]">
+                                        Failed
+                                      </span>
+                                      <button
+                                        type="button"
+                                        className="underline text-[var(--accent-text)] cursor-pointer"
+                                        onClick={() =>
+                                          void processOcrItem(item, ocrGenerationRef.current)
+                                        }
+                                      >
+                                        Retry
+                                      </button>
+                                    </div>
                                   )}
                                 </div>
-                              )}
-                              {item.status === 'error' && (
-                                <div className="flex items-center gap-2 text-[#d70015] dark:text-[#ff453a] font-medium shrink-0">
-                                  <span title={item.error} className="truncate max-w-[120px]">
-                                    Failed
-                                  </span>
-                                  <button
-                                    type="button"
-                                    className="underline text-[var(--accent-text)] cursor-pointer"
-                                    onClick={() => void processOcrItem(item, ocrGenerationRef.current)}
-                                  >
-                                    Retry
-                                  </button>
-                                </div>
-                              )}
-                            </li>
-                          ))}
+                                {missingIndices.length > 0 && (
+                                  <div className="rounded-[7px] border border-[#ff9500]/30 bg-[#ff9500]/10 px-2.5 py-2 text-[12px] text-[#b25000] dark:text-[#ff9f0a] space-y-1.5">
+                                    <div>{formatMissingAnswerError(missingIndices)}</div>
+                                    {item.isPdf && item.extracted && (
+                                      <div className="space-y-1">
+                                        {missingIndices.map((qNum) => {
+                                          const qIdx = qNum - 1;
+                                          const q = item.extracted?.[qIdx];
+                                          if (!q) return null;
+                                          return (
+                                            <div
+                                              key={qNum}
+                                              className="flex items-center justify-between gap-2"
+                                            >
+                                              <span className="truncate text-[var(--label)] font-medium">
+                                                Q{qNum}: {q.question_text.slice(0, 48)}
+                                              </span>
+                                              <div className="flex items-center gap-1 shrink-0">
+                                                {(['A', 'B', 'C', 'D'] as OptionLetter[]).map((L) => (
+                                                  <button
+                                                    key={L}
+                                                    type="button"
+                                                    onClick={() =>
+                                                      updateOcrItemQuestionAnswer(item.id, qIdx, L)
+                                                    }
+                                                    className="w-6 h-6 rounded-full bg-[var(--bg-cell)] border border-[var(--separator)] text-[11.5px] font-semibold text-[var(--label)] hover:bg-[var(--accent-fill)] hover:text-white cursor-pointer"
+                                                  >
+                                                    {L}
+                                                  </button>
+                                                ))}
+                                              </div>
+                                            </div>
+                                          );
+                                        })}
+                                      </div>
+                                    )}
+                                  </div>
+                                )}
+                              </li>
+                            );
+                          })}
                         </ul>
                       )}
 
@@ -2364,6 +2551,8 @@ export function ExamsPage({
                           type="button"
                           className={btnS + ' flex-1'}
                           onClick={() => {
+                            bumpEditorSession();
+                            initialEditQRef.current = null;
                             setEditQ(null);
                             setQMode('list');
                           }}
@@ -2544,6 +2733,9 @@ export function ExamsPage({
           exam={shareExam}
           botUsername={botUsername}
           appShortName={appShortName}
+          studentAppUrl={studentAppUrl}
+          studentAppUrlConfigured={studentAppUrlConfigured}
+          timezone={timezone}
           onClose={() => setShareExam(null)}
         />
       )}

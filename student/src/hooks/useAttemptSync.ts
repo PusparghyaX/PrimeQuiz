@@ -1,9 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ensureStudentStorageIdentity,
   getAttemptSyncSeq,
+  getCurrentStudentStorageIdentity,
   primeAttemptSyncState,
+  reconcileExpiredAttemptSnapshot,
   syncAttemptProgress,
   syncAttemptProgressBeacon,
+  syncBrowserStudentIdentity,
 } from '../api';
 import type {
   ActiveAttemptSession,
@@ -17,91 +21,84 @@ import {
   mergeResumeAnswers,
   resolveInitialRemainingSeconds,
 } from '../utils/examLogic';
-
-const ATTEMPT_STORAGE_PREFIX = 'qb_attempt_v2_';
+import {
+  clearScopedAttemptSnapshot,
+  getScopedAttemptStorageKey,
+  listScopedAttemptSnapshots,
+  loadScopedAttemptSnapshot,
+  saveScopedAttemptSnapshot,
+} from '../utils/studentStorage';
 
 export function getAttemptStorageKey(examCode: string): string {
-  return `${ATTEMPT_STORAGE_PREFIX}${examCode.toLowerCase()}`;
+  const identity = getCurrentStudentStorageIdentity();
+  return getScopedAttemptStorageKey(identity || 'anon', examCode);
 }
 
-function isPracticeAttempt(state: Pick<LocalAttemptState, 'isPractice' | 'attemptMode'>): boolean {
-  return state.isPractice || state.attemptMode === 'practice';
-}
-
-export function loadSavedAttempt(examCode: string): LocalAttemptState | null {
-  try {
-    const key = getAttemptStorageKey(examCode);
-    const raw = localStorage.getItem(key);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as LocalAttemptState;
-    if (!parsed || typeof parsed !== 'object' || !parsed.attemptId) return null;
-    // Practice attempts survive past expiresAt (no hard cutoff); expired
-    // ranked attempts are dead and removed from storage.
-    if (!isPracticeAttempt(parsed) && parsed.expiresAt && Date.now() >= parsed.expiresAt) {
-      try {
-        localStorage.removeItem(key);
-      } catch {
-        // ignore storage errors
-      }
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
+export function loadSavedAttempt(
+  examCode: string,
+  options?: { includeExpiredPending?: boolean }
+): LocalAttemptState | null {
+  syncBrowserStudentIdentity();
+  const identity = getCurrentStudentStorageIdentity();
+  if (!identity) return null;
+  return loadScopedAttemptSnapshot(identity, examCode, undefined, Date.now(), options);
 }
 
 export function clearSavedAttempt(examCode: string): void {
-  try {
-    localStorage.removeItem(getAttemptStorageKey(examCode));
-  } catch {
-    // ignore storage errors
-  }
+  const identity = getCurrentStudentStorageIdentity();
+  clearScopedAttemptSnapshot(identity, examCode);
 }
 
 export function listAllSavedAttempts(): LocalAttemptState[] {
-  const results: LocalAttemptState[] = [];
-  const now = Date.now();
-  try {
-    // Collect keys first: expired ranked entries are deleted during the scan.
-    const keys: string[] = [];
-    for (let i = 0; i < localStorage.length; i += 1) {
-      const key = localStorage.key(i);
-      if (key && key.startsWith(ATTEMPT_STORAGE_PREFIX)) keys.push(key);
-    }
-    for (const key of keys) {
-      const raw = localStorage.getItem(key);
-      if (!raw) continue;
-      let parsed: LocalAttemptState;
-      try {
-        parsed = JSON.parse(raw) as LocalAttemptState;
-      } catch {
-        continue;
-      }
-      if (parsed && parsed.attemptId && parsed.examCode) {
-        // Practice attempts are kept past expiresAt; expired ranked
-        // attempts are deleted from localStorage.
-        if (!isPracticeAttempt(parsed) && parsed.expiresAt && now >= parsed.expiresAt) {
-          try {
-            localStorage.removeItem(key);
-          } catch {
-            // ignore storage errors
-          }
-          continue;
-        }
-        results.push(parsed);
-      }
-    }
-  } catch {
-    // ignore
+  syncBrowserStudentIdentity();
+  const identity = getCurrentStudentStorageIdentity();
+  if (!identity) return [];
+  return listScopedAttemptSnapshots(identity).active;
+}
+
+export function listPendingReconciliationAttempts(): LocalAttemptState[] {
+  syncBrowserStudentIdentity();
+  const identity = getCurrentStudentStorageIdentity();
+  if (!identity) return [];
+  return listScopedAttemptSnapshots(identity).pendingReconciliation;
+}
+
+/**
+ * Reconciles all expired local ranked snapshots that had unsynced offline
+ * answers/clears. Deletes each local snapshot ONLY after the server confirms
+ * finalization or a terminal 4xx state (Issue 7).
+ */
+export async function reconcilePendingRankedAttempts(): Promise<{
+  reconciledResults: AttemptResultRecord[];
+  remainingPendingCount: number;
+}> {
+  const pending = listPendingReconciliationAttempts();
+  if (pending.length === 0) {
+    return { reconciledResults: [], remainingPendingCount: 0 };
   }
-  return results.sort((a, b) => b.startedAt - a.startedAt);
+  const identity = getCurrentStudentStorageIdentity();
+  const reconciledResults: AttemptResultRecord[] = [];
+  let remainingPendingCount = 0;
+
+  for (const snap of pending) {
+    const outcome = await reconcileExpiredAttemptSnapshot(snap);
+    if (outcome.terminal) {
+      clearScopedAttemptSnapshot(identity, snap.examCode);
+      if (outcome.result) {
+        reconciledResults.push(outcome.result);
+      }
+    } else {
+      remainingPendingCount += 1;
+    }
+  }
+  return { reconciledResults, remainingPendingCount };
 }
 
 export type SyncStatus = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
 
 export interface AttemptSyncController {
   answers: Record<string, OptionKey>;
+  clearedQuestionIds: string[];
   markedIds: string[];
   visitedIds: string[];
   currentIndex: number;
@@ -130,6 +127,7 @@ export function useAttemptSync(
   onServerKickout?: (result: AttemptResultRecord, reason: KickoutReason) => void
 ): AttemptSyncController {
   const [answers, setAnswers] = useState<Record<string, OptionKey>>({});
+  const [clearedQuestionIds, setClearedQuestionIds] = useState<string[]>([]);
   const [markedIds, setMarkedIds] = useState<string[]>([]);
   const [visitedIds, setVisitedIds] = useState<string[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -140,10 +138,6 @@ export function useAttemptSync(
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
 
-  // Server clock offset so wall-clock deadline matches Worker time accurately.
-  // Captured exactly once per attempt, synchronously when the session first
-  // appears (so pre-hydration renders can already use it), never recomputed
-  // from session.serverNow afterwards.
   const clockOffsetRef = useRef<number>(0);
   const clockCapturedForRef = useRef<string | null>(null);
   if (session && clockCapturedForRef.current !== session.attemptId) {
@@ -156,11 +150,9 @@ export function useAttemptSync(
   const getServerNow = useCallback(() => Date.now() + clockOffsetRef.current, []);
 
   const kickoutTriggeredRef = useRef<boolean>(false);
-  // Practice countdown deadline (local ms). Practice time is derived from
-  // this deadline instead of decrementing once per interval tick, so
-  // interval/render jitter and background-tab throttling cannot drift it.
   const practiceDeadlineRef = useRef<number | null>(null);
   const lastSyncedAtRef = useRef<number | null>(null);
+  const hasUnsyncedChangesRef = useRef<boolean>(false);
   const syncInFlightRef = useRef<boolean>(false);
   const syncQueuedRef = useRef<boolean>(false);
   const baselineAnswersRef = useRef<string | null>(null);
@@ -169,9 +161,6 @@ export function useAttemptSync(
     onServerKickoutRef.current = onServerKickout;
   }, [onServerKickout]);
 
-  // A restored snapshot only applies to the very same attempt: same exam
-  // code AND same attemptId. A different attemptId means a fresh attempt,
-  // so its answers must not leak into this session.
   const matchingRestoreFor = useCallback(
     (s: ActiveAttemptSession | null): LocalAttemptState | null =>
       s &&
@@ -187,6 +176,7 @@ export function useAttemptSync(
     if (!session) {
       setHydratedAttemptId(null);
       kickoutTriggeredRef.current = false;
+      hasUnsyncedChangesRef.current = false;
       return;
     }
 
@@ -195,17 +185,21 @@ export function useAttemptSync(
     setSyncError(null);
 
     const matchingRestore = matchingRestoreFor(session);
+    const serverWins = (session.answersSeq ?? 0) > (matchingRestore?.answersSeq ?? 0);
+    const validIds = new Set(session.questions.map((q) => q.id));
+    const initialCleared = serverWins
+      ? []
+      : (matchingRestore?.clearedQuestionIds ?? []).filter(
+          (id) => validIds.has(id) && !(matchingRestore?.answers && id in matchingRestore.answers)
+        );
 
-    // Hydrate from BOTH the server-saved answers and the local snapshot:
-    // starting from local-only (blank on a fresh device / cleared
-    // snapshot) made the first autosave report every server answer as
-    // cleared and wipe it.
     const initialAnswers = mergeResumeAnswers({
       serverAnswers: session.savedAnswers,
       localAnswers: matchingRestore?.answers,
+      clearedQuestionIds: initialCleared,
       serverSeq: session.answersSeq,
       localSeq: matchingRestore?.answersSeq,
-      validQuestionIds: session.questions.map((q) => q.id),
+      validQuestionIds: validIds,
     });
     const initialMarked = matchingRestore?.markedIds ?? [];
     const firstQuestionId = session.questions[0]?.id;
@@ -222,26 +216,31 @@ export function useAttemptSync(
       clockOffsetRef.current,
       Date.now()
     );
-    // Practice has no hard deadline: restore the saved remaining time as-is,
-    // or fall back to full duration if localStorage was cleared past expiresAt.
     const initialRemaining = resolveInitialRemainingSeconds({
       isPractice: session.isPractice,
       restoredRemainingSeconds: matchingRestore?.remainingSeconds ?? null,
+      serverRemainingSeconds: session.serverRemainingSeconds ?? null,
       deadlineSeconds: deadlineSecs,
       durationSeconds: session.durationSeconds,
     });
 
-    // Seed cleared-answer tracking with what the server already has, and
-    // continue the sequence past anything this device sent before reload.
     primeAttemptSyncState(
       session.attemptId,
       initialAnswers,
-      Math.max(matchingRestore?.answersSeq ?? 0, session.answersSeq ?? 0)
+      Math.max(matchingRestore?.answersSeq ?? 0, session.answersSeq ?? 0),
+      initialCleared
     );
-    baselineAnswersRef.current = JSON.stringify(initialAnswers);
+    baselineAnswersRef.current = JSON.stringify({
+      answers: initialAnswers,
+      cleared: initialCleared,
+    });
+    hasUnsyncedChangesRef.current = Boolean(
+      matchingRestore?.hasUnsyncedChanges || initialCleared.length > 0
+    );
     lastSyncedAtRef.current = matchingRestore?.lastSyncedAt ?? null;
     setLastSyncedAt(lastSyncedAtRef.current);
     setAnswers(initialAnswers);
+    setClearedQuestionIds(initialCleared);
     setMarkedIds(initialMarked);
     setVisitedIds(initialVisited);
     setCurrentIndex(Math.min(initialIndex, Math.max(0, session.questions.length - 1)));
@@ -256,17 +255,24 @@ export function useAttemptSync(
   const isSessionReady = Boolean(session && hydratedAttemptId === session.attemptId);
   const matchingRestoreNow = matchingRestoreFor(session);
 
+  const preHydrateCleared =
+    session && (session.answersSeq ?? 0) <= (matchingRestoreNow?.answersSeq ?? 0)
+      ? matchingRestoreNow?.clearedQuestionIds ?? []
+      : [];
+
   const effectiveAnswers = isSessionReady
     ? answers
     : session
     ? mergeResumeAnswers({
         serverAnswers: session.savedAnswers,
         localAnswers: matchingRestoreNow?.answers,
+        clearedQuestionIds: preHydrateCleared,
         serverSeq: session.answersSeq,
         localSeq: matchingRestoreNow?.answersSeq,
         validQuestionIds: session.questions.map((q) => q.id),
       })
     : {};
+  const effectiveClearedIds = isSessionReady ? clearedQuestionIds : preHydrateCleared;
   const effectiveMarkedIds = isSessionReady ? markedIds : matchingRestoreNow?.markedIds ?? [];
   const effectiveVisitedIds = isSessionReady
     ? visitedIds
@@ -284,6 +290,7 @@ export function useAttemptSync(
     ? resolveInitialRemainingSeconds({
         isPractice: session.isPractice,
         restoredRemainingSeconds: matchingRestoreNow?.remainingSeconds ?? null,
+        serverRemainingSeconds: session.serverRemainingSeconds ?? null,
         deadlineSeconds: computeRemainingSecondsFromDeadline(
           session.expiresAt,
           clockOffsetRef.current
@@ -294,6 +301,7 @@ export function useAttemptSync(
 
   const stateRef = useRef({
     answers: effectiveAnswers,
+    clearedQuestionIds: effectiveClearedIds,
     markedIds: effectiveMarkedIds,
     visitedIds: effectiveVisitedIds,
     currentIndex: effectiveCurrentIndex,
@@ -303,6 +311,7 @@ export function useAttemptSync(
   useEffect(() => {
     stateRef.current = {
       answers: effectiveAnswers,
+      clearedQuestionIds: effectiveClearedIds,
       markedIds: effectiveMarkedIds,
       visitedIds: effectiveVisitedIds,
       currentIndex: effectiveCurrentIndex,
@@ -310,6 +319,7 @@ export function useAttemptSync(
     };
   }, [
     effectiveAnswers,
+    effectiveClearedIds,
     effectiveMarkedIds,
     effectiveVisitedIds,
     effectiveCurrentIndex,
@@ -325,9 +335,12 @@ export function useAttemptSync(
     const s = sessionRef.current;
     if (!s) return;
     const state = stateRef.current;
+    const identity = ensureStudentStorageIdentity();
+    if (!identity) return;
     const snapshot: LocalAttemptState = {
       attemptId: s.attemptId,
       sessionToken: s.sessionToken,
+      ownerIdentity: identity,
       examCode: s.exam.public_code,
       examTitle: s.exam.title,
       isPractice: s.isPractice,
@@ -342,26 +355,30 @@ export function useAttemptSync(
       remainingSeconds: state.remainingSeconds,
       currentIndex: state.currentIndex,
       answers: state.answers,
+      clearedQuestionIds: state.clearedQuestionIds,
+      hasUnsyncedChanges: hasUnsyncedChangesRef.current,
       markedIds: state.markedIds,
       visitedIds: state.visitedIds,
-      // Last successful server sync, not the local write time.
       lastSyncedAt: lastSyncedAtRef.current,
       answersSeq: getAttemptSyncSeq(s.attemptId),
     };
-    try {
-      localStorage.setItem(getAttemptStorageKey(s.exam.public_code), JSON.stringify(snapshot));
-    } catch {
-      // ignore quota errors
-    }
+    saveScopedAttemptSnapshot(identity, snapshot);
   }, []);
 
   // Persist locally on every interaction (zero network blocking).
-  // remainingSeconds is deliberately NOT a dependency: the 1s countdown
-  // must not rewrite localStorage every tick (see the 10s interval below).
   useEffect(() => {
     if (!session || !isSessionReady) return;
     writeSnapshot();
-  }, [session, isSessionReady, answers, markedIds, visitedIds, currentIndex, writeSnapshot]);
+  }, [
+    session,
+    isSessionReady,
+    answers,
+    clearedQuestionIds,
+    markedIds,
+    visitedIds,
+    currentIndex,
+    writeSnapshot,
+  ]);
 
   // Throttled persistence for remainingSeconds-only changes: at most every 10s.
   useEffect(() => {
@@ -384,14 +401,22 @@ export function useAttemptSync(
     }
     syncInFlightRef.current = true;
     setSyncStatus('saving');
+    const sentAnswers = stateRef.current.answers;
+    const sentCleared = [...stateRef.current.clearedQuestionIds];
+    const sentSerialized = JSON.stringify(sentAnswers);
+    const sentRemaining = stateRef.current.remainingSeconds;
     try {
       const res = await syncAttemptProgress({
         session: s,
-        answers: stateRef.current.answers,
+        answers: sentAnswers,
+        clearedQuestionIds: sentCleared,
+        remainingSeconds: s.isPractice ? sentRemaining : undefined,
       });
       if ((res.kickedOut || res.autoSubmitted) && res.result) {
         lastSyncedAtRef.current = Date.now();
+        hasUnsyncedChangesRef.current = false;
         setLastSyncedAt(lastSyncedAtRef.current);
+        setClearedQuestionIds([]);
         setSyncStatus('saved');
         setSyncError(null);
         if (!kickoutTriggeredRef.current) {
@@ -406,6 +431,16 @@ export function useAttemptSync(
         setLastSyncedAt(lastSyncedAtRef.current);
         setSyncStatus('saved');
         setSyncError(null);
+        const sentClearedSet = new Set(sentCleared);
+        const remainingCleared = stateRef.current.clearedQuestionIds.filter(
+          (id) => !sentClearedSet.has(id)
+        );
+        if (remainingCleared.length !== stateRef.current.clearedQuestionIds.length) {
+          stateRef.current = { ...stateRef.current, clearedQuestionIds: remainingCleared };
+          setClearedQuestionIds(remainingCleared);
+        }
+        const answersUnchanged = JSON.stringify(stateRef.current.answers) === sentSerialized;
+        hasUnsyncedChangesRef.current = !answersUnchanged || remainingCleared.length > 0;
         writeSnapshot();
         if (typeof res.remainingSeconds === 'number' && !s.isPractice) {
           setRemainingSeconds((prev) => Math.min(prev, res.remainingSeconds!));
@@ -425,7 +460,7 @@ export function useAttemptSync(
         setSyncError(res.error || 'You appear to be offline. Answers are saved on this device.');
       } else {
         setSyncStatus('error');
-        setSyncError(res.error || 'Autosave failed. Retrying…');
+        setSyncError(res.error || 'Autosave failed. Retrying...');
       }
     } finally {
       syncInFlightRef.current = false;
@@ -438,9 +473,16 @@ export function useAttemptSync(
     }
   }, [writeSnapshot]);
 
+  // If resumed with pending offline clears/answers, flush them right away once hydrated.
+  useEffect(() => {
+    if (!session || !isSessionReady) return;
+    if (hasUnsyncedChangesRef.current) {
+      const id = window.setTimeout(() => void syncNow(), 400);
+      return () => window.clearTimeout(id);
+    }
+  }, [session, isSessionReady, syncNow]);
+
   // Practice timer: derive remaining time from the deadline (no drift).
-  // Pausing freezes the remaining value; resuming re-arms the deadline.
-  // Ranked attempts keep the wall-clock deadline handling in App.
   useEffect(() => {
     if (!session || !isSessionReady || !session.isPractice) return;
     if (isPaused) {
@@ -462,22 +504,20 @@ export function useAttemptSync(
     return () => window.clearInterval(id);
   }, [session, isSessionReady, isPaused]);
 
-  // Debounced autosave 2.5s after answers change (in addition to the 15s
-  // interval below). The hydration baseline prevents a sync on mount.
+  // Debounced autosave 2.5s after answers or clears change.
   useEffect(() => {
     if (!session || !isSessionReady) return;
-    const serialized = JSON.stringify(answers);
+    const serialized = JSON.stringify({ answers, cleared: clearedQuestionIds });
     if (baselineAnswersRef.current === serialized) return;
     baselineAnswersRef.current = serialized;
     const timer = window.setTimeout(() => {
       void syncNow();
     }, 2500);
     return () => window.clearTimeout(timer);
-  }, [session, isSessionReady, answers, syncNow]);
+  }, [session, isSessionReady, answers, clearedQuestionIds, syncNow]);
 
   // Background autosave + hard-cutoff enforcement every 15 seconds, on tab
-  // refocus / coming back online, and a keepalive beacon sync when the tab
-  // is hidden or the page is unloading.
+  // refocus / coming back online, and a keepalive beacon sync on pagehide.
   useEffect(() => {
     if (!session) return;
     const timer = window.setInterval(() => {
@@ -487,7 +527,10 @@ export function useAttemptSync(
     const beaconSync = () => {
       if (kickoutTriggeredRef.current) return;
       writeSnapshot();
-      syncAttemptProgressBeacon(session, stateRef.current.answers);
+      syncAttemptProgressBeacon(session, stateRef.current.answers, {
+        clearedQuestionIds: stateRef.current.clearedQuestionIds,
+        remainingSeconds: session.isPractice ? stateRef.current.remainingSeconds : undefined,
+      });
     };
 
     const handleVisibility = () => {
@@ -495,7 +538,6 @@ export function useAttemptSync(
         beaconSync();
         return;
       }
-      // Re-sync wall-clock remaining seconds immediately if tab was backgrounded
       if (!session.isPractice) {
         const wallLeft = computeRemainingSecondsFromDeadline(
           session.expiresAt,
@@ -521,16 +563,24 @@ export function useAttemptSync(
   }, [session, syncNow, writeSnapshot]);
 
   const selectAnswer = useCallback((questionId: string, option: OptionKey) => {
+    hasUnsyncedChangesRef.current = true;
     setAnswers((prev) => ({ ...prev, [questionId]: option }));
+    setClearedQuestionIds((prev) =>
+      prev.includes(questionId) ? prev.filter((id) => id !== questionId) : prev
+    );
   }, []);
 
   const clearAnswer = useCallback((questionId: string) => {
+    hasUnsyncedChangesRef.current = true;
     setAnswers((prev) => {
       if (!(questionId in prev)) return prev;
       const next = { ...prev };
       delete next[questionId];
       return next;
     });
+    setClearedQuestionIds((prev) =>
+      prev.includes(questionId) ? prev : [...prev, questionId]
+    );
   }, []);
 
   const toggleMark = useCallback((questionId: string) => {
@@ -554,6 +604,7 @@ export function useAttemptSync(
 
   return {
     answers: effectiveAnswers,
+    clearedQuestionIds: effectiveClearedIds,
     markedIds: effectiveMarkedIds,
     visitedIds: effectiveVisitedIds,
     currentIndex: effectiveCurrentIndex,

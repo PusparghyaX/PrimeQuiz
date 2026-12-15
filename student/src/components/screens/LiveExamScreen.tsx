@@ -234,6 +234,11 @@ export function LiveExamScreen({
     typeof currentQuestion.negative_marks === 'number'
       ? currentQuestion.negative_marks
       : session.exam.negative_marks;
+  const hasCustomQuestionMarks =
+    (typeof currentQuestion.marks === 'number' &&
+      currentQuestion.marks !== session.exam.marks_per_question) ||
+    (typeof currentQuestion.negative_marks === 'number' &&
+      currentQuestion.negative_marks !== session.exam.negative_marks);
 
   const renderPaletteGrid = (closeAfterSelect: boolean) => (
     <div className="space-y-3">
@@ -356,16 +361,22 @@ export function LiveExamScreen({
                       : 'bg-emerald-500'
                   }`}
                 />
-                <span className="hidden min-[480px]:inline">
-                {/error|fail/i.test(syncStatus) || syncError
-                  ? 'Sync error'
-                  : /offline/i.test(syncStatus)
-                  ? 'Offline'
-                  : /saving|syncing|pending/i.test(syncStatus)
-                  ? 'Saving…'
-                  : /saved|synced|online|idle/i.test(syncStatus)
-                  ? 'Saved'
-                  : syncStatus}
+                <span
+                  className={
+                    syncError || /error|fail|offline/i.test(syncStatus)
+                      ? 'inline'
+                      : 'hidden min-[480px]:inline'
+                  }
+                >
+                  {/error|fail/i.test(syncStatus) || syncError
+                    ? 'Reconnecting'
+                    : /offline/i.test(syncStatus)
+                    ? 'Offline'
+                    : /saving|syncing|pending/i.test(syncStatus)
+                    ? 'Saving...'
+                    : /saved|synced|online|idle/i.test(syncStatus)
+                    ? 'Saved'
+                    : syncStatus}
                 </span>
               </span>
             )}
@@ -518,7 +529,13 @@ export function LiveExamScreen({
                 </span>
               </div>
 
-              <div className="flex items-center gap-2 text-[11px] font-mono font-semibold tabular-nums">
+              <div
+                className={`flex items-center gap-1.5 text-[11px] font-mono font-semibold tabular-nums ${
+                  hasCustomQuestionMarks
+                    ? 'px-1.5 py-0.5 rounded-md bg-teal-50 border border-teal-200'
+                    : ''
+                }`}
+              >
                 <span className="text-emerald-700">+{questionPositiveMarks}</span>
                 <span className="text-stone-300">/</span>
                 <span className="text-red-600">

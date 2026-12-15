@@ -122,6 +122,7 @@ export interface ExamQuestion {
 export interface LocalAttemptState {
   attemptId: string;
   sessionToken?: string;
+  ownerIdentity?: string;
   examCode: string;
   examTitle: string;
   isPractice: boolean;
@@ -136,6 +137,8 @@ export interface LocalAttemptState {
   remainingSeconds: number;
   currentIndex: number;
   answers: Record<string, OptionKey>;
+  clearedQuestionIds?: string[];
+  hasUnsyncedChanges?: boolean;
   markedIds: string[];
   visitedIds: string[];
   lastSyncedAt: number | null;
@@ -157,6 +160,8 @@ export interface ActiveAttemptSession {
   expiresAt: number;
   windowEndsAt?: number | null;
   durationSeconds: number;
+  /** Server-persisted remaining time for resumable practice attempts. */
+  serverRemainingSeconds?: number | null;
   /** Answers already saved on the server (resume); hydrate the UI from
    *  these so a resume never shows blank or autosaves them away. */
   savedAnswers?: Record<string, OptionKey>;

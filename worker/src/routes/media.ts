@@ -54,6 +54,43 @@ export const teacherMediaRoutes = new Hono<{
 
 teacherMediaRoutes.use('*', requireTeacherAuth);
 
+const MAX_MULTIPART_BYTES = MAX_UPLOAD_BYTES + 256 * 1024;
+
+async function readBoundedRequestBytes(
+  req: Request,
+  maxBytes: number
+): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; tooLarge: boolean }> {
+  const body = req.body;
+  if (!body) {
+    return { ok: true, bytes: new Uint8Array(0) };
+  }
+  const reader = body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value || value.byteLength === 0) continue;
+      total += value.byteLength;
+      if (total > maxBytes) {
+        await reader.cancel().catch(() => undefined);
+        return { ok: false, tooLarge: true };
+      }
+      chunks.push(value);
+    }
+  } catch {
+    return { ok: false, tooLarge: false };
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.byteLength;
+  }
+  return { ok: true, bytes: out };
+}
+
 teacherMediaRoutes.post('/upload', async (c) => {
   const teacher = c.get('teacher');
 
@@ -75,9 +112,23 @@ teacherMediaRoutes.post('/upload', async (c) => {
   let declaredMime = '';
 
   if (contentTypeHeader.includes('multipart/form-data')) {
+    // Enforce a hard streaming byte ceiling BEFORE parsing multipart FormData
+    // so a missing or spoofed Content-Length cannot buffer an unbounded body.
+    const bounded = await readBoundedRequestBytes(c.req.raw, MAX_MULTIPART_BYTES);
+    if (!bounded.ok) {
+      return c.json(
+        { error: bounded.tooLarge ? 'Image exceeds 5MB limit' : 'Invalid multipart payload' },
+        bounded.tooLarge ? 413 : 400
+      );
+    }
     let formData: FormData;
     try {
-      formData = await c.req.formData();
+      const boundedReq = new Request(c.req.url, {
+        method: 'POST',
+        headers: { 'content-type': c.req.header('content-type') || 'multipart/form-data' },
+        body: bounded.bytes.buffer as ArrayBuffer,
+      });
+      formData = await boundedReq.formData();
     } catch {
       return c.json({ error: 'Invalid multipart payload' }, 400);
     }

@@ -27,13 +27,13 @@ Add the following variables to **both Production and Preview** environments, the
 | Variable | Required | Example Value | Description |
 | --- | --- | --- | --- |
 | `VITE_API_URL` | **Yes** | `https://primequiz-api.<your-subdomain>.workers.dev` | Base URL of your deployed Cloudflare Worker API (no trailing slash). |
-| `VITE_STUDENT_APP_URL` | **Yes** | `https://<your-student-project>.pages.dev` | Base URL of your deployed Student Exam App Cloudflare Pages site. Used when generating Website Mode exam links (`/exam/:code`) and batch links (`/batch/:code`). |
-| `VITE_FIREBASE_API_KEY` | Optional | *(leave blank)* | Only set if you want Firebase Auth for teacher login. Leave blank to use built-in Cloudflare Worker email/password authentication. |
-| `VITE_FIREBASE_AUTH_DOMAIN` | Optional | *(leave blank)* | Optional Firebase Auth domain. |
-| `VITE_FIREBASE_PROJECT_ID` | Optional | *(leave blank)* | Optional Firebase project ID (must also match `FIREBASE_PROJECT_ID` in `worker/`). |
-| `VITE_FIREBASE_APP_ID` | Optional | *(leave blank)* | Optional Firebase app ID. |
+| `VITE_STUDENT_APP_URL` | **Yes** | `https://primequiz-student.pages.dev` | Base URL of your deployed Student Exam App Cloudflare Pages site. Required on custom domains or preview hosts so shared Website Mode links open the student site (otherwise a config warning is displayed in Share and Settings). |
+| `VITE_FIREBASE_API_KEY` | **Required for custom Firebase project** | `AIza...` | Teacher login uses Firebase Authentication. Built-in defaults target the default PrimeQuiz Firebase project; for your own deployment, set all `VITE_FIREBASE_*` keys to match `FIREBASE_PROJECT_ID` in `worker/`. Leaving Firebase unconfigured does not fall back to built-in Worker login in the Teacher UI. |
+| `VITE_FIREBASE_AUTH_DOMAIN` | **Required for custom Firebase project** | `<project>.firebaseapp.com` | Firebase Auth domain for your Firebase project. |
+| `VITE_FIREBASE_PROJECT_ID` | **Required for custom Firebase project** | `<project-id>` | Firebase project ID. Must match `FIREBASE_PROJECT_ID` in `worker/`. |
+| `VITE_FIREBASE_APP_ID` | **Required for custom Firebase project** | `1:...:web:...` | Firebase Web App ID. |
 
-*(Telegram bot username and Mini App short name are fetched automatically from the Worker API, so they do not need to be duplicated here.)*
+*(Telegram bot username, Mini App short name, and fallback `studentAppUrl` are fetched automatically from the Worker API, so they do not need to be duplicated here.)*
 
 ---
 

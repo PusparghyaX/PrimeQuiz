@@ -7,10 +7,29 @@ import {
   type FetchFn,
 } from './telegramBot.ts';
 
+export const DEFAULT_TIMEZONE = 'Asia/Kolkata';
+
+export function normalizeTimezone(raw: unknown): string {
+  if (typeof raw !== 'string') return DEFAULT_TIMEZONE;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 64) return DEFAULT_TIMEZONE;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: trimmed });
+    return trimmed;
+  } catch {
+    return DEFAULT_TIMEZONE;
+  }
+}
+
 export type LiveExamCandidate = Pick<
   ExamRow,
   'id' | 'batch_id' | 'public_code' | 'title' | 'status' | 'starts_at' | 'ends_at' | 'duration_minutes' | 'created_at'
-> & { live_notified_at?: number | null; batch_name?: string | null };
+> & {
+  teacher_id?: string;
+  teacher_timezone?: string | null;
+  live_notified_at?: number | null;
+  batch_name?: string | null;
+};
 
 /**
  * An exam should trigger a "exam is live" bot message when it belongs to a
@@ -30,22 +49,31 @@ export function isExamLiveForNotification(
   return true;
 }
 
-export function formatExamEndTime(endsAt: number): string {
-  return new Intl.DateTimeFormat('en-IN', {
-    timeZone: 'Asia/Kolkata',
+export function formatExamEndTime(endsAt: number, timeZone: string = DEFAULT_TIMEZONE): string {
+  const safeTz = normalizeTimezone(timeZone);
+  const formatted = new Intl.DateTimeFormat('en-IN', {
+    timeZone: safeTz,
     day: 'numeric',
     month: 'short',
     hour: 'numeric',
     minute: '2-digit',
     hour12: true,
   }).format(new Date(endsAt));
+  if (safeTz === DEFAULT_TIMEZONE) return formatted;
+  const tzPart = new Intl.DateTimeFormat('en-US', {
+    timeZone: safeTz,
+    timeZoneName: 'short',
+  })
+    .formatToParts(new Date(endsAt))
+    .find((p) => p.type === 'timeZoneName')?.value;
+  return tzPart ? `${formatted} ${tzPart}` : `${formatted} (${safeTz})`;
 }
 
 export function buildExamLiveMessage(exam: LiveExamCandidate): string {
   const lines = ['🔴 Exam is live!', '', exam.title];
   if (exam.batch_name) lines.push(`Batch: ${exam.batch_name}`);
   const end = effectiveEndsAt(exam);
-  if (end) lines.push(`Ends: ${formatExamEndTime(end)}`);
+  if (end) lines.push(`Ends: ${formatExamEndTime(end, exam.teacher_timezone || DEFAULT_TIMEZONE)}`);
   lines.push('', 'Tap below to start your exam. All the best!');
   return lines.join('\n');
 }
@@ -160,7 +188,7 @@ export async function notifyLiveExams(
   const now = options.now ?? Date.now();
 
   const candidatesRes = await env.DB.prepare(
-    `SELECT e.id, e.batch_id, e.public_code, e.title, e.status, e.starts_at, e.ends_at, e.duration_minutes, e.created_at,
+    `SELECT e.id, e.teacher_id, e.batch_id, e.public_code, e.title, e.status, e.starts_at, e.ends_at, e.duration_minutes, e.created_at,
             e.live_notified_at, b.name AS batch_name
      FROM exams e
      LEFT JOIN batches b ON b.id = e.batch_id
@@ -177,13 +205,53 @@ export async function notifyLiveExams(
     .bind(...(options.examId ? [now, now, options.examId] : [now, now]))
     .all<LiveExamCandidate>();
 
+  const teacherTzMap = new Map<string, string>();
+  const teacherIds = [
+    ...new Set(
+      candidatesRes.results
+        .map((e) => e.teacher_id)
+        .filter((id): id is string => typeof id === 'string' && id.length > 0)
+    ),
+  ];
+  if (teacherIds.length > 0) {
+    try {
+      const placeholders = teacherIds.map(() => '?').join(', ');
+      const tzRes = await env.DB.prepare(
+        `SELECT id, timezone FROM teachers WHERE id IN (${placeholders})`
+      )
+        .bind(...teacherIds)
+        .all<{ id: string; timezone?: string | null }>();
+      for (const row of tzRes.results ?? []) {
+        if (row.timezone) teacherTzMap.set(row.id, normalizeTimezone(row.timezone));
+      }
+    } catch {
+      // Fall back to default Asia/Kolkata if timezone column is not yet present.
+    }
+  }
+
   for (const exam of candidatesRes.results) {
     if (!isExamLiveForNotification(exam, now)) continue;
-    const outcome = await notifyOneExam(env, exam, now, options.fetchFn, options.sleep);
+    const examWithTz: LiveExamCandidate = {
+      ...exam,
+      teacher_timezone:
+        exam.teacher_timezone ||
+        (exam.teacher_id ? teacherTzMap.get(exam.teacher_id) : undefined) ||
+        DEFAULT_TIMEZONE,
+    };
+    const outcome = await notifyOneExam(env, examWithTz, now, options.fetchFn, options.sleep);
     if (outcome.claimed) result.examsNotified += 1;
     result.messagesSent += outcome.sent;
     result.messagesBlocked += outcome.blocked;
     result.messagesFailed += outcome.failed;
+  }
+
+  if (result.examsNotified > 0 || result.messagesFailed > 0) {
+    console.info(
+      JSON.stringify({
+        event: 'cron_exam_live_notify',
+        ...result,
+      })
+    );
   }
 
   return result;

@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DetailSkeleton, ListRowsSkeleton } from '../components/ui/Skeletons';
 import { useSearchParams } from 'react-router-dom';
 import {
+  AlertTriangle,
   ArrowLeft,
   BarChart3,
   CheckCircle2,
@@ -17,7 +18,7 @@ import {
   X,
   XCircle,
 } from 'lucide-react';
-import { apiRequest, resolveMediaUrl } from '../api';
+import { apiDownloadCsv, apiRequest, resolveMediaUrl } from '../api';
 import { MathText } from '../components/MathText';
 import {
   AccuracyBar,
@@ -31,7 +32,12 @@ import { Sheet } from '../components/ui/Sheet';
 import { CopyButton } from '../components/ui/MicroInteractions';
 import { computePassRate, computeScoreBuckets } from '../lib/analytics';
 import { buildCsv } from '../lib/csv';
-import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
+import { confirmAsync, toastError, toastInfo, toastSuccess } from '../lib/notify';
+import {
+  buildLeaderboardCopyText,
+  buildResultsCsvRows,
+  formatDisplayRank,
+} from '../lib/resultsFormat';
 import { formatDuration } from '../lib/time';
 import { resolveEffectiveStatus } from '../lib/schedule';
 import { loadCachedExamResults, saveCachedExamResults } from '../lib/workspaceCache';
@@ -42,6 +48,7 @@ import type {
   Exam,
   ExamAnalyticsResponse,
   OptionLetter,
+  ResultsResponse,
 } from '../types';
 
 interface ResultsPageProps {
@@ -49,6 +56,7 @@ interface ResultsPageProps {
   loading?: boolean;
   exams: Exam[];
   activeBatchId: string;
+  timezone?: string;
   onRefresh: () => void;
 }
 
@@ -57,6 +65,7 @@ export function ResultsPage({
   loading: workspaceLoading = false,
   exams,
   activeBatchId,
+  timezone,
   onRefresh,
 }: ResultsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
@@ -78,6 +87,10 @@ export function ResultsPage({
   const [detailAttempt, setDetailAttempt] = useState<AttemptSummary | null>(null);
   const [detailQuestions, setDetailQuestions] = useState<DetailedQuestionAttempt[]>([]);
   const [copiedBoard, setCopiedBoard] = useState(false);
+  const [resultsTruncated, setResultsTruncated] = useState(false);
+  const [resultsNextOffset, setResultsNextOffset] = useState<number | null>(null);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   const visibleExams = useMemo(
     () => exams.filter((e) => !activeBatchId || e.batch_id === activeBatchId),
@@ -114,6 +127,8 @@ export function ResultsPage({
     if (!examId) {
       setResults([]);
       setAnalytics(null);
+      setResultsTruncated(false);
+      setResultsNextOffset(null);
       setLoading(false);
       return;
     }
@@ -130,7 +145,7 @@ export function ResultsPage({
     setLoading(!cached);
     try {
       const [resData, anaData] = await Promise.all([
-        apiRequest<{ results: AttemptSummary[] }>(
+        apiRequest<ResultsResponse>(
           `/api/teacher/results?examId=${encodeURIComponent(examId)}`,
           { signal: controller.signal }
         ),
@@ -140,10 +155,15 @@ export function ResultsPage({
         ),
       ]);
       if (seq !== loadSeqRef.current) return;
-      setResults(resData.results || []);
+      const rows = resData.results || [];
+      setResults(rows);
       setAnalytics(anaData);
+      setResultsTruncated(Boolean(resData.truncated));
+      setResultsNextOffset(
+        typeof resData.nextOffset === 'number' ? resData.nextOffset : null
+      );
       saveCachedExamResults(teacherId, examId, {
-        results: resData.results || [],
+        results: rows,
         analytics: anaData,
       });
       setLoadError('');
@@ -160,6 +180,33 @@ export function ResultsPage({
       toastError(message);
     } finally {
       if (seq === loadSeqRef.current) setLoading(false);
+    }
+  };
+
+  const loadMoreResults = async () => {
+    if (!selectedExamId || resultsNextOffset === null || loadingMore) return;
+    setLoadingMore(true);
+    try {
+      const resData = await apiRequest<ResultsResponse>(
+        `/api/teacher/results?examId=${encodeURIComponent(selectedExamId)}&offset=${resultsNextOffset}`
+      );
+      const more = resData.results || [];
+      setResults((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        const merged = [...prev];
+        for (const item of more) {
+          if (!seen.has(item.id)) merged.push(item);
+        }
+        return merged;
+      });
+      setResultsTruncated(Boolean(resData.truncated));
+      setResultsNextOffset(
+        typeof resData.nextOffset === 'number' ? resData.nextOffset : null
+      );
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Failed to load more results');
+    } finally {
+      setLoadingMore(false);
     }
   };
 
@@ -247,19 +294,10 @@ export function ResultsPage({
   };
 
   const copyLeaderboardText = async () => {
-    const boardRows = filteredResults.filter((r) => r.attempt_mode !== 'practice');
-    const source = boardRows.length > 0 ? boardRows : filteredResults;
-    if (!selectedExam || source.length === 0) return;
-    const lines = [
-      `${selectedExam.title} - ${modeFilter === 'practice' ? 'Practice Attempts' : 'Leaderboard'}`,
-      ...source.map((r, i) =>
-        r.attempt_mode === 'practice'
-          ? `• ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} [Practice] - ${r.score}/${r.max_score} (${r.percentage}%)`
-          : `${r.rank ?? i + 1}. ${r.student_name}${r.student_roll ? ` (${r.student_roll})` : ''} - ${r.score}/${r.max_score} (${r.percentage}%)`
-      ),
-    ];
+    if (!selectedExam || filteredResults.length === 0) return;
+    const text = buildLeaderboardCopyText(selectedExam.title, modeFilter, filteredResults);
     try {
-      await navigator.clipboard.writeText(lines.join('\n'));
+      await navigator.clipboard.writeText(text);
       setCopiedBoard(true);
       setTimeout(() => setCopiedBoard(false), 1800);
       toastSuccess('Results text copied');
@@ -268,50 +306,31 @@ export function ResultsPage({
     }
   };
 
-  const exportCsv = () => {
-    if (!selectedExam || filteredResults.length === 0) return;
-    const header = [
-      'Rank',
-      'Mode',
-      'Student Name',
-      'Roll Number',
-      'Channel',
-      'Telegram Handle',
-      'Exam Title',
-      'Exam Code',
-      'Score',
-      'Max Score',
-      'Percentage',
-      'Correct',
-      'Wrong',
-      'Skipped',
-      'Time (sec)',
-      'Status',
-      'Submitted At',
-    ];
-    const rows: Array<Array<string | number>> = [header];
-    filteredResults.forEach((r, i) => {
-      const isPractice = r.attempt_mode === 'practice';
-      rows.push([
-        isPractice ? '' : (r.rank ?? i + 1),
-        isPractice ? 'Practice' : 'Ranked',
-        r.student_name,
-        r.student_roll || '',
-        r.student_type,
-        r.student_username ? `@${r.student_username}` : '',
-        selectedExam.title,
-        selectedExam.public_code,
-        r.score,
-        r.max_score,
-        `${r.percentage}%`,
-        r.correct_count,
-        r.wrong_count,
-        r.skipped_count,
-        r.time_taken_seconds,
-        r.status,
-        r.submitted_at ? new Date(r.submitted_at).toISOString() : '',
-      ]);
-    });
+  const exportCsv = async () => {
+    if (!selectedExam || filteredResults.length === 0 || exportingCsv) return;
+    if (resultsTruncated && channelFilter === 'all' && modeFilter === 'all') {
+      setExportingCsv(true);
+      try {
+        const meta = await apiDownloadCsv(
+          `/api/teacher/results/export?examId=${encodeURIComponent(selectedExam.id)}`,
+          `${selectedExam.public_code}-results.csv`
+        );
+        if (meta.truncated) {
+          toastInfo(
+            `Exported the first ${meta.returnedCount ?? results.length} rows (server export cap reached).`
+          );
+        } else {
+          toastSuccess('Full CSV exported');
+        }
+      } catch (err) {
+        toastError(err instanceof Error ? err.message : 'Failed to export CSV');
+      } finally {
+        setExportingCsv(false);
+      }
+      return;
+    }
+
+    const rows = buildResultsCsvRows(filteredResults, timezone);
     const blob = new Blob([buildCsv(rows)], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -321,7 +340,13 @@ export function ResultsPage({
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    toastSuccess('CSV exported');
+    if (resultsTruncated) {
+      toastInfo(
+        `Exported ${filteredResults.length} loaded rows. Load more rows or switch to All to export the complete dataset.`
+      );
+    } else {
+      toastSuccess('CSV exported');
+    }
   };
 
   // VIEW 1: Exam Index Table
@@ -405,12 +430,22 @@ export function ResultsPage({
                       className="group hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
                     >
                       <td className="py-3.5 pl-4 pr-3 max-w-[300px]">
-                        <div className="text-[14.5px] font-medium text-[var(--ink)] group-hover:text-[var(--accent-text)] truncate transition-colors">
-                          {exam.title}
-                        </div>
-                        <div className="text-[12.5px] font-mono text-[var(--ink-3)] mt-0.5 tabular-nums">
-                          #{exam.public_code} · {exam.question_count ?? 0} Qs
-                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            setSelectedExamId(exam.id);
+                            setSearchParams({ examId: exam.id }, { replace: true });
+                          }}
+                          className="w-full text-left rounded-[4px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] cursor-pointer"
+                        >
+                          <div className="text-[14.5px] font-medium text-[var(--ink)] group-hover:text-[var(--accent-text)] truncate transition-colors">
+                            {exam.title}
+                          </div>
+                          <div className="text-[12.5px] font-mono text-[var(--ink-3)] mt-0.5 tabular-nums">
+                            #{exam.public_code} · {exam.question_count ?? 0} Qs
+                          </div>
+                        </button>
                       </td>
                       <td className="py-3.5 px-3.5 text-[13.5px] text-[var(--ink-2)] hidden sm:table-cell whitespace-nowrap">
                         {exam.batch_name ? (
@@ -521,8 +556,8 @@ export function ResultsPage({
             </span>
             <button
               type="button"
-              disabled={filteredResults.length === 0}
-              onClick={exportCsv}
+              disabled={filteredResults.length === 0 || exportingCsv}
+              onClick={() => void exportCsv()}
               className={`${btnS} !h-9 sm:!h-10 !px-2.5 sm:!px-3.5 !text-[12.5px] sm:!text-[14px] !gap-1 sm:!gap-1.5`}
             >
               <Download className="w-4 h-4" />
@@ -538,6 +573,30 @@ export function ResultsPage({
             : ''}
         </p>
       </div>
+
+      {!resultsStale && resultsTruncated && (
+        <div
+          role="status"
+          className="rounded-[11px] border border-[var(--amber)]/35 bg-[var(--amber-tint)] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[var(--amber)] flex flex-wrap items-center justify-between gap-2.5"
+        >
+          <span className="flex items-start gap-2 min-w-0 flex-1">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>
+              Showing {results.length} loaded submissions; more results exist on the server.
+            </span>
+          </span>
+          {resultsNextOffset !== null && (
+            <button
+              type="button"
+              disabled={loadingMore}
+              onClick={() => void loadMoreResults()}
+              className="shrink-0 font-semibold underline underline-offset-2 cursor-pointer disabled:opacity-50"
+            >
+              {loadingMore ? 'Loading...' : 'Load more'}
+            </button>
+          )}
+        </div>
+      )}
 
       {/* Unified 4-Column Metric Strip + Analytics Panel */}
       {filteredResults.length > 0 && (
@@ -694,9 +753,11 @@ export function ResultsPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-[var(--border)]">
-                {filteredResults.map((r, idx) => {
+                {filteredResults.map((r) => {
                   const isPractice = r.attempt_mode === 'practice';
-                  const rankNum = r.rank ?? idx + 1;
+                  const numericRank =
+                    !isPractice && typeof r.rank === 'number' && r.rank > 0 ? r.rank : null;
+                  const rankLabel = formatDisplayRank(r);
                   return (
                     <tr
                       key={r.id}
@@ -704,42 +765,51 @@ export function ResultsPage({
                       className="group hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
                     >
                       <td className="py-3 pl-3 sm:pl-4 pr-1 sm:pr-2 font-mono text-[13.5px] font-semibold tabular-nums whitespace-nowrap">
-                        {isPractice ? (
-                          <span className="text-[var(--ink-3)]">-</span>
+                        {numericRank === null ? (
+                          <span className="text-[var(--ink-3)]">{rankLabel}</span>
                         ) : (
                           <span
                             className={
-                              rankNum === 1
+                              numericRank === 1
                                 ? 'text-[var(--amber)]'
-                                : rankNum <= 3
+                                : numericRank <= 3
                                   ? 'text-[var(--accent-text)]'
                                   : 'text-[var(--ink-3)]'
                             }
                           >
-                            #{rankNum}
+                            {rankLabel}
                           </span>
                         )}
                       </td>
                       <td className="py-3 px-2 sm:px-3.5 min-w-0">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="text-[14.5px] font-medium text-[var(--ink)] group-hover:text-[var(--accent-text)] truncate min-w-0 transition-colors">
-                            {r.student_name}
-                          </span>
-                          {isPractice && (
-                            <span className="text-[12.5px] font-semibold text-[var(--amber)] bg-[var(--amber-tint)] px-1.5 py-0.5 rounded-[5px] shrink-0">
-                              Practice
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            void openAttemptDetail(r);
+                          }}
+                          className="w-full text-left rounded-[4px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] cursor-pointer"
+                        >
+                          <div className="flex items-center gap-2 min-w-0">
+                            <span className="text-[14.5px] font-medium text-[var(--ink)] group-hover:text-[var(--accent-text)] truncate min-w-0 transition-colors">
+                              {r.student_name}
                             </span>
-                          )}
-                          {Boolean(r.auto_submitted) && (
-                            <span className="text-[12.5px] font-medium text-[var(--ink-2)] bg-[var(--surface-2)] px-1.5 py-0.5 rounded-[5px] shrink-0">
-                              Auto
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-[12.5px] text-[var(--ink-3)] truncate mt-0.5 tabular-nums">
-                          {r.student_type === 'telegram' ? 'Telegram' : 'Website'}
-                          {r.student_roll ? ` · Roll ${r.student_roll}` : ''}
-                        </div>
+                            {isPractice && (
+                              <span className="text-[12.5px] font-semibold text-[var(--amber)] bg-[var(--amber-tint)] px-1.5 py-0.5 rounded-[5px] shrink-0">
+                                Practice
+                              </span>
+                            )}
+                            {Boolean(r.auto_submitted) && (
+                              <span className="text-[12.5px] font-medium text-[var(--ink-2)] bg-[var(--surface-2)] px-1.5 py-0.5 rounded-[5px] shrink-0">
+                                Auto
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[12.5px] text-[var(--ink-3)] truncate mt-0.5 tabular-nums">
+                            {r.student_type === 'telegram' ? 'Telegram' : 'Website'}
+                            {r.student_roll ? ` · Roll ${r.student_roll}` : ''}
+                          </div>
+                        </button>
                       </td>
                       <td className="py-3 px-3.5 hidden md:table-cell text-[13px] text-[var(--ink-2)] tabular-nums whitespace-nowrap">
                         <span className="text-[var(--emerald)] font-medium">{r.correct_count}✓</span>
