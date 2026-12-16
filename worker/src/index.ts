@@ -1,7 +1,12 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { EmailVerificationRequiredError } from './auth/firebase.ts';
-import { SessionConfigError } from './auth/session.ts';
+import {
+  allowedOriginsWithDefault,
+  isAllowedCorsOrigin,
+  isTeacherOrigin,
+} from './auth/origins.ts';
+import { CSRF_HEADER_NAME, SessionConfigError } from './auth/session.ts';
 import { authRoutes } from './routes/auth.ts';
 import { publicMediaRoutes, teacherMediaRoutes } from './routes/media.ts';
 import { ocrRoutes } from './routes/ocr.ts';
@@ -19,38 +24,26 @@ export const app = new Hono<{
   Variables: WorkerVariables;
 }>();
 
-// Production origins by default. Localhost is only allowed when it is
-// explicitly listed in ALLOWED_ORIGINS (local dev via .dev.vars), never
-// blanket-allowed in production.
-const DEFAULT_ALLOWED_ORIGINS =
-  'https://primequiz-teacher.pages.dev,https://primequiz-student.pages.dev';
-
-// Narrow preview origin pattern for this project's Cloudflare Pages preview
-// deployments only (never arbitrary *.pages.dev tenants).
-const PROJECT_PREVIEW_ORIGIN_RE =
-  /^https:\/\/[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.primequiz-(?:teacher|student)\.pages\.dev$/i;
-
-export function isAllowedCorsOrigin(origin: string, allowedRaw: string[]): boolean {
-  if (allowedRaw.includes(origin)) return true;
-  return PROJECT_PREVIEW_ORIGIN_RE.test(origin);
-}
+export { isAllowedCorsOrigin };
 
 const corsMiddleware = cors({
   origin: (origin, c) => {
     const env = (c.env || {}) as Partial<WorkerEnv>;
-    const allowedRaw = (env.ALLOWED_ORIGINS || DEFAULT_ALLOWED_ORIGINS)
-      .split(',')
-      .map((s) => s.trim())
-      .filter(Boolean);
+    const allowedRaw = allowedOriginsWithDefault(env as WorkerEnv);
 
     if (!origin) return allowedRaw[0] || '';
     if (isAllowedCorsOrigin(origin, allowedRaw)) return origin;
     return '';
   },
+  // Credentialed requests are for the teacher session cookie. The wrapper
+  // below strips this header again for non-teacher origins, so the student
+  // site never gets credentialed CORS access.
+  credentials: true,
   allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   allowHeaders: [
     'Content-Type',
     'Authorization',
+    CSRF_HEADER_NAME,
     'X-Telegram-Init-Data',
     'X-Attempt-Token',
     'X-Student-Client-Id',
@@ -59,7 +52,23 @@ const corsMiddleware = cors({
   maxAge: 86400,
 });
 
-app.use('*', corsMiddleware);
+app.use('*', async (c, next) => {
+  const res = await corsMiddleware(c, next);
+  const origin = c.req.header('origin') || '';
+  if (!origin || !isTeacherOrigin(origin, c.env)) {
+    const response = res instanceof Response ? res : c.res;
+    c.res.headers.delete('Access-Control-Allow-Credentials');
+    const headers = new Headers(response.headers);
+    headers.delete('Access-Control-Allow-Credentials');
+    c.res = new Response(response.body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers,
+    });
+    return c.res;
+  }
+  return res;
+});
 app.use('*', async (c, next) => {
   await next();
   c.header('X-Content-Type-Options', 'nosniff');

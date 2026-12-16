@@ -4,6 +4,7 @@ import workerApp from './index.ts';
 import { processMediaCleanupOutbox } from './services/mediaCleanup.ts';
 import { formatExamEndTime } from './services/examLiveNotify.ts';
 import { createLocalRuntime } from './test-utils/localRuntime.ts';
+import { sessionTokenFromResponse } from './test-utils/sessionCookie.ts';
 import type { WorkerEnv } from './types.ts';
 
 const TINY_PNG = new Uint8Array([
@@ -45,7 +46,8 @@ async function registerTeacher(env: WorkerEnv, email: string) {
     env
   );
   assert.equal(res.status, 201);
-  return (await res.json()) as { token: string; teacher: { id: string } };
+  const body = (await res.json()) as { teacher: { id: string } };
+  return { ...body, token: sessionTokenFromResponse(res) };
 }
 
 async function createExamWithQuestion(

@@ -23,6 +23,7 @@ import {
   formatWindowTimestamp,
   normalizeBatchCode,
   resolveMediaUrl,
+  resolveSubjectLabel,
   sanitizeAnswers,
 } from './utils/examLogic';
 import {
@@ -31,7 +32,18 @@ import {
   saveStudentFeedCache,
 } from './utils/feedCache';
 import {
+  acknowledgeOfflineUnsyncedResult,
+  diffOfflineUnsyncedChanges,
+  gradedAnswersFromReviewItems,
+  snapshotOfflineCopy,
+} from './utils/reconciliation';
+import {
+  acknowledgeScopedAttemptSnapshot,
+  captureStudentIdentity as captureIdentity,
   clearAllScopedStudentStorage,
+  hasUnsyncedAttemptChanges,
+  isStudentIdentityCaptureCurrent as isCaptureCurrent,
+  markScopedAttemptSnapshotAwaitingAcknowledgement,
   MAX_STORED_RESULTS,
   readScopedAttemptTokens,
   readScopedBatches,
@@ -45,7 +57,10 @@ import {
   writeScopedBookmarks,
   writeScopedResults,
   writeScopedSavedIdentity,
+  type StudentIdentityCapture,
 } from './utils/studentStorage';
+
+export type { StudentIdentityCapture };
 
 const CLIENT_ID_STORAGE_KEY = 'qb_student_client_id_v1';
 
@@ -125,6 +140,54 @@ export function ensureStudentStorageIdentity(): string {
     syncActiveStudentIdentity(identity);
   }
   return identity;
+}
+
+/**
+ * Capture the active identity and generation at the start of async work.
+ * Verify with isCurrentStudentIdentityCapture before persisting or
+ * updating state. A switch to another account, or back again, makes the
+ * capture stale.
+ */
+export function captureCurrentStudentIdentity(): StudentIdentityCapture {
+  return captureIdentity(ensureStudentStorageIdentity());
+}
+
+export function isCurrentStudentIdentityCapture(
+  capture: StudentIdentityCapture | null | undefined
+): boolean {
+  return isCaptureCurrent(capture, getCurrentStudentStorageIdentity());
+}
+
+export function isStaleStudentIdentityError(err: unknown): boolean {
+  return err instanceof ApiError && err.code === 'IDENTITY_CHANGED';
+}
+
+function staleStudentIdentityError(): ApiError {
+  return new ApiError(
+    'Account changed while loading. Please try again for the current account.',
+    0,
+    { code: 'IDENTITY_CHANGED' }
+  );
+}
+
+function assertCaptureCurrent(capture: StudentIdentityCapture): void {
+  if (!isCurrentStudentIdentityCapture(capture)) {
+    throw staleStudentIdentityError();
+  }
+}
+
+/**
+ * Capture for work owned by a known identity, such as an attempt session
+ * or a stored result. If that identity is no longer active, return an
+ * already stale capture without noting the old identity, so legitimate
+ * work for the new account is not invalidated as a side effect.
+ */
+function captureAtStart(expectedIdentity?: string): StudentIdentityCapture {
+  const current = ensureStudentStorageIdentity();
+  if (expectedIdentity && expectedIdentity !== current) {
+    return Object.freeze({ identity: expectedIdentity, generation: -1 });
+  }
+  return captureIdentity(current);
 }
 
 export const APP_CONFIG = {
@@ -228,7 +291,12 @@ function apiUrl(path: string): string {
 
 const FETCH_TIMEOUT_MS = 15_000;
 
-async function fetchWorkerJson<T>(path: string, init?: RequestInit): Promise<T> {
+async function fetchWorkerJson<T>(
+  path: string,
+  init?: RequestInit,
+  capture?: StudentIdentityCapture
+): Promise<T> {
+  if (capture) assertCaptureCurrent(capture);
   const callerSignal = init?.signal ?? null;
   const controller = new AbortController();
   let timedOut = false;
@@ -298,8 +366,15 @@ async function fetchWorkerJson<T>(path: string, init?: RequestInit): Promise<T> 
   return payload as T;
 }
 
-// Identity-scoped local persistence helpers (Issue 4)
-function readStoredResults(): AttemptResultRecord[] {
+// Identity-scoped local persistence helpers (Issue 4). Async callers pass
+// the capture taken when they started; the identity is never re-resolved
+// at write time, which is how a previous account result could otherwise
+// be stored under the next account.
+function readStoredResults(capture?: StudentIdentityCapture): AttemptResultRecord[] {
+  if (capture) {
+    if (!isCurrentStudentIdentityCapture(capture)) return [];
+    return readScopedResults(capture.identity);
+  }
   const identity = getCurrentStudentStorageIdentity();
   if (!identity) return [];
   return readScopedResults(identity);
@@ -307,14 +382,20 @@ function readStoredResults(): AttemptResultRecord[] {
 
 /** Locally stored results for the resolved identity, for instant cache-first rendering on open. */
 export function getCachedStudentResults(): AttemptResultRecord[] {
-  syncBrowserStudentIdentity();
-  return readStoredResults();
+  const { identity } = syncBrowserStudentIdentity();
+  if (!identity) return [];
+  return readScopedResults(identity);
 }
 
-function writeStoredResults(records: AttemptResultRecord[]): boolean {
-  const identity = ensureStudentStorageIdentity();
-  if (!identity) return false;
-  return writeScopedResults(identity, records);
+function writeStoredResults(
+  records: AttemptResultRecord[],
+  capture: StudentIdentityCapture
+): boolean {
+  if (!isCurrentStudentIdentityCapture(capture)) return false;
+  const owned = records
+    .filter((r) => !r.ownerIdentity || r.ownerIdentity === capture.identity)
+    .map((r) => ({ ...r, ownerIdentity: capture.identity }));
+  return writeScopedResults(capture.identity, owned);
 }
 
 export function getStoredBatchMemberships(): StoredBatchMembership[] {
@@ -323,8 +404,14 @@ export function getStoredBatchMemberships(): StoredBatchMembership[] {
   return readScopedBatches(identity);
 }
 
-export function saveBatchMembership(item: StoredBatchMembership): StoredBatchMembership[] {
-  const identity = ensureStudentStorageIdentity();
+export function saveBatchMembership(
+  item: StoredBatchMembership,
+  capture?: StudentIdentityCapture
+): StoredBatchMembership[] {
+  if (capture && !isCurrentStudentIdentityCapture(capture)) {
+    return readScopedBatches(capture.identity);
+  }
+  const identity = capture?.identity ?? ensureStudentStorageIdentity();
   const cleanCode = normalizeBatchCode(item.joinCode) || item.joinCode.toUpperCase();
   const nextItem: StoredBatchMembership = { ...item, joinCode: cleanCode };
   const existing = readScopedBatches(identity).filter(
@@ -350,8 +437,12 @@ export function getSavedStudentIdentity(): SavedStudentIdentity {
   return readScopedSavedIdentity(identity);
 }
 
-export function saveStudentIdentity(identityData: SavedStudentIdentity): void {
-  const identity = ensureStudentStorageIdentity();
+export function saveStudentIdentity(
+  identityData: SavedStudentIdentity,
+  capture?: StudentIdentityCapture
+): void {
+  if (capture && !isCurrentStudentIdentityCapture(capture)) return;
+  const identity = capture?.identity ?? ensureStudentStorageIdentity();
   if (!identity) return;
   writeScopedSavedIdentity(identity, identityData);
 }
@@ -403,8 +494,8 @@ interface WorkerExamPayload {
   attempt_count?: number;
   batch_id?: string | null;
   batch_name?: string | null;
-  subject?: string;
-  topic?: string;
+  subject?: string | null;
+  topic?: string | null;
   teacher_name?: string;
   institute_name?: string;
   tgLink?: string;
@@ -524,8 +615,7 @@ function mapWorkerExamToMeta(
     id: raw.id,
     public_code: raw.public_code,
     title: raw.title,
-    subject:
-      raw.subject?.trim() || raw.topic?.trim() || batchName || instituteName || 'Assessment',
+    subject: resolveSubjectLabel(raw.subject, raw.topic, batchName),
     description:
       raw.description?.trim() ||
       `Timed MCQ assessment by ${teacherName}${instituteName ? ` · ${instituteName}` : ''}.`,
@@ -687,21 +777,47 @@ function mapWorkerSubmissionToRecord(params: {
   };
 }
 
-function persistResultRecord(record: AttemptResultRecord): void {
-  const existing = readStoredResults().filter((r) => r.attemptId !== record.attemptId);
-  writeStoredResults([record, ...existing]);
+function persistResultRecord(
+  record: AttemptResultRecord,
+  capture: StudentIdentityCapture
+): boolean {
+  if (!isCurrentStudentIdentityCapture(capture)) return false;
+  if (record.ownerIdentity && record.ownerIdentity !== capture.identity) return false;
+  const owned = { ...record, ownerIdentity: capture.identity };
+  const existing = readStoredResults(capture).filter(
+    (r) => r.attemptId !== record.attemptId
+  );
+  return writeStoredResults([owned, ...existing], capture);
+}
+
+/** Attach the preserved unsynced copy and warning flag to a result. */
+function withOfflineUnsyncedNotice(
+  record: AttemptResultRecord,
+  copy: ReturnType<typeof diffOfflineUnsyncedChanges>
+): AttemptResultRecord {
+  if (!copy.hasUnsyncedChanges) return record;
+  return {
+    ...record,
+    offlineUnsyncedChangesDidNotCount: true,
+    unsyncedAnswers: copy.answers,
+    unsyncedClearedQuestionIds: copy.clearedQuestionIds,
+  };
 }
 
 // ---- Batch Enrollment & Student Exam Feed APIs ----
 
 export async function getBatchPreview(joinCode: string): Promise<BatchInfo> {
+  const capture = captureAtStart();
   const clean = normalizeBatchCode(joinCode);
   if (!clean) {
     throw new ApiError('Enter a valid batch code.', 400);
   }
   const res = await fetchWorkerJson<{ batch: BatchInfo }>(
-    `/api/batch/${encodeURIComponent(clean)}`
+    `/api/batch/${encodeURIComponent(clean)}`,
+    undefined,
+    capture
   );
+  assertCaptureCurrent(capture);
   return res.batch;
 }
 
@@ -710,6 +826,7 @@ export async function enrollInBatch(params: {
   studentName: string;
   studentRoll: string;
 }): Promise<EnrolledBatchFeed> {
+  const capture = captureAtStart();
   const clean = normalizeBatchCode(params.joinCode);
   if (!clean) {
     throw new ApiError('Enter a valid batch code.', 400);
@@ -724,29 +841,42 @@ export async function enrollInBatch(params: {
       scheduled: WorkerExamPayload[];
       past: WorkerExamPayload[];
     };
-  }>(`/api/batch/${encodeURIComponent(clean)}/enroll`, {
-    method: 'POST',
-    body: JSON.stringify({
-      studentName: params.studentName.trim(),
-      studentRoll: params.studentRoll.trim(),
-      studentClientId: getOrCreateStudentClientId(),
-    }),
-  });
+  }>(
+    `/api/batch/${encodeURIComponent(clean)}/enroll`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        studentName: params.studentName.trim(),
+        studentRoll: params.studentRoll.trim(),
+        studentClientId: getOrCreateStudentClientId(),
+      }),
+    },
+    capture
+  );
 
+  // The enrollment may have completed for the previous account on the
+  // server, but nothing is stored or shown for the new account.
+  assertCaptureCurrent(capture);
   if (params.studentName.trim()) {
-    saveStudentIdentity({
-      name: params.studentName.trim(),
-      rollNumber: params.studentRoll.trim(),
-    });
+    saveStudentIdentity(
+      {
+        name: params.studentName.trim(),
+        rollNumber: params.studentRoll.trim(),
+      },
+      capture
+    );
   }
 
-  saveBatchMembership({
-    enrollmentId: res.enrollment.id,
-    joinCode: res.batch.join_code || clean,
-    batchId: res.batch.id,
-    batchName: res.batch.name,
-    enrolledAt: res.enrollment.enrolled_at || Date.now(),
-  });
+  saveBatchMembership(
+    {
+      enrollmentId: res.enrollment.id,
+      joinCode: res.batch.join_code || clean,
+      batchId: res.batch.id,
+      batchName: res.batch.name,
+      enrolledAt: res.enrollment.enrolled_at || Date.now(),
+    },
+    capture
+  );
 
   const fallback = {
     id: res.batch.id,
@@ -755,6 +885,7 @@ export async function enrollInBatch(params: {
     institute_name: res.batch.institute_name,
   };
 
+  assertCaptureCurrent(capture);
   return {
     enrollmentId: res.enrollment.id,
     enrolledAt: res.enrollment.enrolled_at || Date.now(),
@@ -816,7 +947,8 @@ export function examsFromFeed(feed: StudentFeed): ExamMeta[] {
 }
 
 export async function listStudentBatches(): Promise<StudentFeed> {
-  const stored = getStoredBatchMemberships();
+  const capture = captureAtStart();
+  const stored = readScopedBatches(capture.identity);
   const tgCtx = getTelegramContext();
   // A website student who attempted an exam via direct link has a stored
   // client id but may have no batch memberships - still fetch their feed.
@@ -846,7 +978,8 @@ export async function listStudentBatches(): Promise<StudentFeed> {
       };
     }>;
     attemptedExams?: WorkerExamPayload[];
-  }>(`/api/student/batches${qs}`);
+  }>(`/api/student/batches${qs}`, undefined, capture);
+  assertCaptureCurrent(capture);
 
   const batches = (res.batches || []).map((item) => {
     const fallback = {
@@ -880,8 +1013,10 @@ export async function listStudentBatches(): Promise<StudentFeed> {
       mapWorkerExamToMeta(e, res.serverNow)
     ),
   };
-  // Save for instant cache-first rendering on next open.
-  saveStudentFeedCache(studentFeedCacheIdentity(), feed);
+  // Save for instant cache-first rendering on next open, under the
+  // identity that started the load only.
+  assertCaptureCurrent(capture);
+  saveStudentFeedCache(capture.identity, feed);
   return feed;
 }
 
@@ -893,15 +1028,22 @@ export async function listExams(preloaded?: StudentFeed): Promise<ExamMeta[]> {
 }
 
 export async function getExamMeta(publicCode: string): Promise<ExamMeta | null> {
+  const capture = captureAtStart();
   const rawClean = (publicCode || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
   if (!rawClean) return null;
 
   try {
     const res = await fetchWorkerJson<{ serverNow: number; exam: WorkerExamPayload }>(
-      `/api/exam/${encodeURIComponent(rawClean.toUpperCase())}/meta`
+      `/api/exam/${encodeURIComponent(rawClean.toUpperCase())}/meta`,
+      undefined,
+      capture
     );
+    assertCaptureCurrent(capture);
     return mapWorkerExamToMeta(res.exam, res.serverNow);
   } catch (err) {
+    if (!isCurrentStudentIdentityCapture(capture)) {
+      throw staleStudentIdentityError();
+    }
     if (err instanceof ApiError && err.status === 404) {
       return null;
     }
@@ -917,13 +1059,17 @@ export async function startExamAttempt(params: {
   metaHint?: ExamMeta;
   resumeSessionToken?: string;
 }): Promise<ActiveAttemptSession> {
+  const capture = captureAtStart();
   const rawClean = (params.publicCode || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
 
   if (params.candidateName.trim()) {
-    saveStudentIdentity({
-      name: params.candidateName.trim(),
-      rollNumber: params.rollNumber.trim(),
-    });
+    saveStudentIdentity(
+      {
+        name: params.candidateName.trim(),
+        rollNumber: params.rollNumber.trim(),
+      },
+      capture
+    );
   }
 
   const res = await fetchWorkerJson<{
@@ -940,15 +1086,23 @@ export async function startExamAttempt(params: {
     windowEndsAt?: number | null;
     exam: WorkerExamPayload;
     questions: WorkerQuestionPayload[];
-  }>(`/api/exam/${encodeURIComponent(rawClean.toUpperCase())}/start`, {
-    method: 'POST',
-    body: JSON.stringify({
-      studentName: params.candidateName.trim(),
-      studentRoll: params.rollNumber.trim(),
-      studentClientId: getOrCreateStudentClientId(),
-      ...(params.resumeSessionToken ? { resumeSessionToken: params.resumeSessionToken } : {}),
-    }),
-  });
+  }>(
+    `/api/exam/${encodeURIComponent(rawClean.toUpperCase())}/start`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        studentName: params.candidateName.trim(),
+        studentRoll: params.rollNumber.trim(),
+        studentClientId: getOrCreateStudentClientId(),
+        ...(params.resumeSessionToken
+          ? { resumeSessionToken: params.resumeSessionToken }
+          : {}),
+      }),
+    },
+    capture
+  );
+  // Do not hand the previous account session to the new account.
+  assertCaptureCurrent(capture);
 
   const mappedMeta = mapWorkerExamToMeta(
     {
@@ -958,6 +1112,15 @@ export async function startExamAttempt(params: {
       // with undefined) so the live exam does not degrade to 'Assessment'.
       delivery_mode:
         params.metaHint?.delivery_mode || res.exam.delivery_mode || 'website',
+      // Server subject/topic win; the opened exam's label is only a
+      // fallback when the start payload carries neither.
+      subject:
+        res.exam.subject?.trim() ||
+        (!res.exam.topic?.trim() &&
+        params.metaHint?.subject &&
+        params.metaHint.subject !== 'Assessment'
+          ? params.metaHint.subject
+          : undefined),
       batch_name: params.metaHint?.batch_name ?? res.exam.batch_name,
       teacher_name: params.metaHint?.created_by ?? res.exam.teacher_name,
       institute_name: params.metaHint?.institute_name ?? res.exam.institute_name,
@@ -966,10 +1129,6 @@ export async function startExamAttempt(params: {
     },
     res.serverNow
   );
-  if (mappedMeta.subject === 'Assessment' && params.metaHint?.subject) {
-    mappedMeta.subject = params.metaHint.subject;
-  }
-
   const mappedQuestions = res.questions.map((q, idx) =>
     mapWorkerQuestion(q, idx, mappedMeta.subject)
   );
@@ -988,9 +1147,11 @@ export async function startExamAttempt(params: {
     Math.ceil((res.expiresAt - res.startedAt) / 1000)
   );
 
+  assertCaptureCurrent(capture);
   return {
     attemptId: res.attemptId,
     sessionToken: res.sessionToken,
+    ownerIdentity: capture.identity,
     exam: mappedMeta,
     questions: mappedQuestions,
     isPractice: res.attemptMode === 'practice',
@@ -1114,6 +1275,17 @@ export async function syncAttemptProgress(params: {
   clearedQuestionIds?: string[];
   remainingSeconds?: number;
 }): Promise<AutoSaveResult> {
+  const capture = captureAtStart(params.session.ownerIdentity);
+  if (!isCurrentStudentIdentityCapture(capture)) {
+    return {
+      saved: false,
+      autoSubmitted: false,
+      kickedOut: false,
+      error: 'Account changed. This save was not applied to the current account.',
+      errorStatus: 0,
+      staleIdentity: true,
+    };
+  }
   const payload = buildAnswersPayload(
     params.session.attemptId,
     params.answers,
@@ -1149,10 +1321,26 @@ export async function syncAttemptProgress(params: {
       rankPublishAt?: number | null;
       scorecard?: WorkerScorecardPayload | null;
       solutions?: WorkerQuestionPayload[] | null;
-    }>(`/api/attempts/${encodeURIComponent(params.session.attemptId)}/save`, {
-      method: 'PATCH',
-      body: JSON.stringify(body),
-    });
+    }>(
+      `/api/attempts/${encodeURIComponent(params.session.attemptId)}/save`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(body),
+      },
+      capture
+    );
+    if (!isCurrentStudentIdentityCapture(capture)) {
+      // The server may have saved for the previous account. Do not commit
+      // local sync state, persist a result, or kick out the new account.
+      return {
+        saved: false,
+        autoSubmitted: false,
+        kickedOut: false,
+        error: 'Account changed. This save was not applied to the current account.',
+        errorStatus: 0,
+        staleIdentity: true,
+      };
+    }
     payload.commit();
 
     if (res.kickedOut || res.autoSubmitted || res.alreadySubmitted) {
@@ -1171,13 +1359,26 @@ export async function syncAttemptProgress(params: {
         rankPublished: res.rankPublished,
         rankPublishAt: res.rankPublishAt ?? null,
       });
-      persistResultRecord(record);
+      // Deadline policy: only answers last saved on the server counted.
+      // If this save carried changes the graded answers do not reflect,
+      // preserve them on the result with a warning until acknowledged.
+      const gradedRecord = withOfflineUnsyncedNotice(
+        { ...record, ownerIdentity: capture.identity },
+        res.solutions
+          ? diffOfflineUnsyncedChanges({
+              answers: params.answers,
+              clearedQuestionIds: params.clearedQuestionIds ?? [],
+              gradedAnswers: gradedAnswersFromReviewItems(record.reviewItems),
+            })
+          : { answers: {}, clearedQuestionIds: [], hasUnsyncedChanges: false }
+      );
+      persistResultRecord(gradedRecord, capture);
       return {
         saved: true,
         autoSubmitted: true,
         kickedOut: true,
         reason: res.reason ?? 'TIME_ENDED',
-        result: record,
+        result: gradedRecord,
       };
     }
 
@@ -1189,6 +1390,19 @@ export async function syncAttemptProgress(params: {
       expiresAt: res.expiresAt,
     };
   } catch (err) {
+    if (
+      isStaleStudentIdentityError(err) ||
+      !isCurrentStudentIdentityCapture(capture)
+    ) {
+      return {
+        saved: false,
+        autoSubmitted: false,
+        kickedOut: false,
+        error: 'Account changed. This save was not applied to the current account.',
+        errorStatus: 0,
+        staleIdentity: true,
+      };
+    }
     // Surface the failure instead of swallowing it: errorStatus 0 means
     // network failure / timeout (offline), 401/403/404 are terminal.
     return {
@@ -1213,6 +1427,8 @@ export function syncAttemptProgressBeacon(
   options?: { clearedQuestionIds?: string[]; remainingSeconds?: number }
 ): boolean {
   try {
+    const capture = captureAtStart(session.ownerIdentity);
+    if (!isCurrentStudentIdentityCapture(capture)) return false;
     const payload = buildAnswersPayload(
       session.attemptId,
       answers,
@@ -1240,7 +1456,8 @@ export function syncAttemptProgressBeacon(
       .then((res) => {
         // fetch resolves on HTTP errors too: committing then would mark
         // cleared keys as reported when the server never applied them.
-        if (res.ok) payload.commit();
+        // A switch during the beacon also blocks the local commit.
+        if (res.ok && isCurrentStudentIdentityCapture(capture)) payload.commit();
       })
       .catch(() => {
         // fire-and-forget: nothing can be done with a failure during unload
@@ -1260,6 +1477,8 @@ export async function submitExamAttempt(params: {
   kickoutReason?: KickoutReason;
 }): Promise<AttemptResultRecord> {
   const { session, answers, autoSubmitted = false, kickoutReason = null } = params;
+  const capture = captureAtStart(session.ownerIdentity);
+  assertCaptureCurrent(capture);
   const payload = buildAnswersPayload(
     session.attemptId,
     answers,
@@ -1275,16 +1494,28 @@ export async function submitExamAttempt(params: {
     rankPublishAt?: number | null;
     scorecard: WorkerScorecardPayload | null;
     solutions: WorkerQuestionPayload[] | null;
-  }>(`/api/attempts/${encodeURIComponent(session.attemptId)}/submit`, {
-    method: 'POST',
-    body: JSON.stringify({
-      sessionToken: session.sessionToken,
-      answers,
-      clearedQuestionIds: payload.clearedQuestionIds,
-      seq: payload.seq,
-      autoSubmitted,
-    }),
+  }>(
+    `/api/attempts/${encodeURIComponent(session.attemptId)}/submit`,
+    {
+      method: 'POST',
+      body: JSON.stringify({
+        sessionToken: session.sessionToken,
+        answers,
+        clearedQuestionIds: payload.clearedQuestionIds,
+        seq: payload.seq,
+        autoSubmitted,
+      }),
+    },
+    capture
+  ).catch((err: unknown) => {
+    // A submit already in flight is not aborted, so the server can still
+    // finalize it for the previous account. Local handling is invalidated.
+    if (!isCurrentStudentIdentityCapture(capture)) {
+      throw staleStudentIdentityError();
+    }
+    throw err;
   });
+  assertCaptureCurrent(capture);
   payload.commit();
 
   const record = mapWorkerSubmissionToRecord({
@@ -1309,8 +1540,20 @@ export async function submitExamAttempt(params: {
     rankPublishAt: res.rankPublishAt ?? null,
   });
 
-  persistResultRecord(record);
-  return record;
+  const expiredSubmit = autoSubmitted || Date.now() >= session.expiresAt;
+  const gradedRecord = withOfflineUnsyncedNotice(
+    { ...record, ownerIdentity: capture.identity },
+    expiredSubmit && res.solutions
+      ? diffOfflineUnsyncedChanges({
+          answers,
+          clearedQuestionIds: params.clearedQuestionIds ?? [],
+          gradedAnswers: gradedAnswersFromReviewItems(record.reviewItems),
+        })
+      : { answers: {}, clearedQuestionIds: [], hasUnsyncedChanges: false }
+  );
+  assertCaptureCurrent(capture);
+  persistResultRecord(gradedRecord, capture);
+  return gradedRecord;
 }
 
 /**
@@ -1322,9 +1565,40 @@ export async function submitExamAttempt(params: {
  */
 export async function reconcileExpiredAttemptSnapshot(
   snapshot: LocalAttemptState
-): Promise<{ terminal: boolean; result: AttemptResultRecord | null }> {
+): Promise<{
+  terminal: boolean;
+  result: AttemptResultRecord | null;
+  awaitingAcknowledgement: boolean;
+  staleIdentity?: boolean;
+}> {
+  const capture = captureAtStart(snapshot.ownerIdentity);
+  if (!isCurrentStudentIdentityCapture(capture)) {
+    return {
+      terminal: false,
+      result: null,
+      awaitingAcknowledgement: false,
+      staleIdentity: true,
+    };
+  }
+  const preserveForAcknowledgement = (
+    outcome: NonNullable<LocalAttemptState['reconciliationOutcome']>
+  ): boolean => {
+    if (!hasUnsyncedAttemptChanges(snapshot)) return false;
+    if (!isCurrentStudentIdentityCapture(capture)) return false;
+    markScopedAttemptSnapshotAwaitingAcknowledgement(
+      capture.identity,
+      snapshot,
+      outcome
+    );
+    // Report awaiting even if marking failed, so the caller never clears
+    // the snapshot. The result copy or a later retry preserves it.
+    return true;
+  };
   if (!snapshot.attemptId || !snapshot.sessionToken) {
-    return { terminal: true, result: null };
+    // Nothing can be graded without a token. Keep the unsynced copy for
+    // acknowledgement instead of silently deleting it.
+    const awaiting = preserveForAcknowledgement('unavailable');
+    return { terminal: true, result: null, awaitingAcknowledgement: awaiting };
   }
   try {
     const res = await fetchWorkerJson<{
@@ -1336,23 +1610,29 @@ export async function reconcileExpiredAttemptSnapshot(
       rankPublishAt?: number | null;
       scorecard?: WorkerScorecardPayload | null;
       solutions?: WorkerQuestionPayload[] | null;
-    }>(`/api/attempts/${encodeURIComponent(snapshot.attemptId)}/submit`, {
-      method: 'POST',
-      body: JSON.stringify({
-        sessionToken: snapshot.sessionToken,
-        answers: snapshot.answers ?? {},
-        clearedQuestionIds: snapshot.clearedQuestionIds ?? [],
-        seq: (snapshot.answersSeq ?? 0) + 1,
-        autoSubmitted: true,
-      }),
-    });
+    }>(
+      `/api/attempts/${encodeURIComponent(snapshot.attemptId)}/submit`,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          sessionToken: snapshot.sessionToken,
+          answers: snapshot.answers ?? {},
+          clearedQuestionIds: snapshot.clearedQuestionIds ?? [],
+          seq: (snapshot.answersSeq ?? 0) + 1,
+          autoSubmitted: true,
+        }),
+      },
+      capture
+    );
+    assertCaptureCurrent(capture);
 
     if (res.scorecard) {
       const sc = res.scorecard;
       const attempted = (sc.correctCount || 0) + (sc.wrongCount || 0);
       const rankPublished = res.rankPublished !== false;
       const isPractice = (res.attemptMode || snapshot.attemptMode) === 'practice';
-      const subjectLabel = snapshot.examTitle || 'Assessment';
+      const subjectLabel = resolveSubjectLabel(snapshot.subject);
+      const reviewItems = mapWorkerSolutionsToReviewItems(res.solutions, subjectLabel);
       const record: AttemptResultRecord = {
         attemptId: res.attemptId || snapshot.attemptId,
         examCode: snapshot.examCode,
@@ -1384,40 +1664,108 @@ export async function reconcileExpiredAttemptSnapshot(
         rank: !isPractice && rankPublished ? sc.rank : null,
         totalParticipants: !isPractice && rankPublished ? sc.totalSubmitted ?? 0 : 0,
         solutionsHidden: res.solutions === null || res.solutions === undefined,
-        reviewItems: mapWorkerSolutionsToReviewItems(res.solutions, subjectLabel),
+        reviewItems,
         rankPublished,
         rankPublishAt: rankPublished ? null : res.rankPublishAt ?? snapshot.windowEndsAt ?? null,
         attemptToken: snapshot.sessionToken,
+        ownerIdentity: capture.identity,
       };
-      persistResultRecord(record);
-      return { terminal: true, result: record };
+      // Deadline policy: only the last answers saved on the server count.
+      // Offline changes the graded answers do not reflect are preserved
+      // on the result and in the snapshot until the student acknowledges
+      // the result. They are never silently deleted.
+      const copy = res.solutions
+        ? snapshotOfflineCopy(snapshot, gradedAnswersFromReviewItems(reviewItems))
+        : hasUnsyncedAttemptChanges(snapshot)
+        ? snapshotOfflineCopy(snapshot, null)
+        : { answers: {}, clearedQuestionIds: [], hasUnsyncedChanges: false };
+      const gradedRecord = withOfflineUnsyncedNotice(record, copy);
+      assertCaptureCurrent(capture);
+      persistResultRecord(gradedRecord, capture);
+      const awaiting = copy.hasUnsyncedChanges
+        ? preserveForAcknowledgement('graded')
+        : false;
+      return {
+        terminal: true,
+        result: gradedRecord,
+        awaitingAcknowledgement: awaiting,
+      };
     }
-    return { terminal: true, result: null };
+    const awaiting = preserveForAcknowledgement('unavailable');
+    return { terminal: true, result: null, awaitingAcknowledgement: awaiting };
   } catch (err) {
-    if (err instanceof ApiError && [401, 403, 404, 409].includes(err.status)) {
-      return { terminal: true, result: null };
+    if (
+      isStaleStudentIdentityError(err) ||
+      !isCurrentStudentIdentityCapture(capture)
+    ) {
+      return {
+        terminal: false,
+        result: null,
+        awaitingAcknowledgement: false,
+        staleIdentity: true,
+      };
     }
-    return { terminal: false, result: null };
+    if (err instanceof ApiError && [401, 403, 404, 409].includes(err.status)) {
+      const awaiting = preserveForAcknowledgement('rejected');
+      return { terminal: true, result: null, awaitingAcknowledgement: awaiting };
+    }
+    return { terminal: false, result: null, awaitingAcknowledgement: false };
   }
+}
+
+/**
+ * Acknowledge a result whose offline changes did not count. Removes the
+ * preserved unsynced copy from the result and clears the retained
+ * snapshot, only for the identity that owns the result.
+ */
+export function acknowledgeOfflineUnsyncedResultRecord(
+  record: AttemptResultRecord,
+  captureAtCallStart?: StudentIdentityCapture
+): AttemptResultRecord | null {
+  const capture = captureAtCallStart ?? captureAtStart(record.ownerIdentity);
+  if (!isCurrentStudentIdentityCapture(capture)) return null;
+  if (record.ownerIdentity && record.ownerIdentity !== capture.identity) return null;
+  const updated = acknowledgeOfflineUnsyncedResult({
+    ...record,
+    ownerIdentity: capture.identity,
+  });
+  const existing = readStoredResults(capture);
+  if (existing.some((r) => r.attemptId === record.attemptId)) {
+    const next = existing.map((r) => (r.attemptId === record.attemptId ? updated : r));
+    if (!writeStoredResults(next, capture)) return null;
+  }
+  if (!isCurrentStudentIdentityCapture(capture)) return null;
+  acknowledgeScopedAttemptSnapshot(capture.identity, record.examCode, record.attemptId);
+  return updated;
 }
 
 /** Fetch scorecard/solutions/rank from the server for a stored record. */
 async function fetchReviewResult(
-  record: AttemptResultRecord
+  record: AttemptResultRecord,
+  capture: StudentIdentityCapture
 ): Promise<AttemptResultRecord | null> {
+  assertCaptureCurrent(capture);
+  if (record.ownerIdentity && record.ownerIdentity !== capture.identity) {
+    throw staleStudentIdentityError();
+  }
   const storedToken =
     record.attemptToken ||
-    readScopedAttemptTokens(getCurrentStudentStorageIdentity())[record.attemptId];
+    readScopedAttemptTokens(capture.identity)[record.attemptId];
   const res = await fetchWorkerJson<{
     rankPublished?: boolean;
     rankPublishAt?: number | null;
     scorecard?: WorkerScorecardPayload | null;
     solutions?: WorkerQuestionPayload[] | null;
     attempt?: { time_taken_seconds?: number; submitted_at?: number | null };
-  }>(`/api/attempts/${encodeURIComponent(record.attemptId)}/review`, {
-    method: 'GET',
-    headers: storedToken ? { 'X-Attempt-Token': storedToken } : {},
-  });
+  }>(
+    `/api/attempts/${encodeURIComponent(record.attemptId)}/review`,
+    {
+      method: 'GET',
+      headers: storedToken ? { 'X-Attempt-Token': storedToken } : {},
+    },
+    capture
+  );
+  assertCaptureCurrent(capture);
   if (!res.scorecard) return null;
   const scorecard = res.scorecard;
   const attemptedCount = (scorecard.correctCount || 0) + (scorecard.wrongCount || 0);
@@ -1425,6 +1773,7 @@ async function fetchReviewResult(
   const rankPublished = res.rankPublished !== false;
   return {
     ...record,
+    ownerIdentity: capture.identity,
     rankPublished,
     rankPublishAt: rankPublished ? null : res.rankPublishAt ?? record.rankPublishAt ?? null,
     resultPublished: undefined,
@@ -1455,15 +1804,18 @@ async function fetchReviewResult(
  * Throws on network/HTTP failure so the caller can show a retry.
  */
 export async function refreshResultReview(
-  record: AttemptResultRecord
+  record: AttemptResultRecord,
+  captureAtCallStart?: StudentIdentityCapture
 ): Promise<AttemptResultRecord | null> {
-  const fresh = await fetchReviewResult(record);
+  const capture = captureAtCallStart ?? captureAtStart(record.ownerIdentity);
+  assertCaptureCurrent(capture);
+  const fresh = await fetchReviewResult(record, capture);
+  assertCaptureCurrent(capture);
   if (!fresh) return null;
-  const identity = ensureStudentStorageIdentity();
-  if (record.attemptToken && identity) {
-    writeScopedAttemptToken(identity, record.attemptId, record.attemptToken);
+  if (record.attemptToken) {
+    writeScopedAttemptToken(capture.identity, record.attemptId, record.attemptToken);
   }
-  persistResultRecord(fresh);
+  persistResultRecord(fresh, capture);
   return fresh;
 }
 
@@ -1476,9 +1828,9 @@ interface ServerResultPayload {
   rankPublishAt?: number | null;
   exam?: {
     title?: string;
-    subject?: string;
-    topic?: string;
-    batch_name?: string;
+    subject?: string | null;
+    topic?: string | null;
+    batch_name?: string | null;
     public_code?: string;
     duration_minutes?: number;
   };
@@ -1497,11 +1849,16 @@ interface ServerResultPayload {
  * submission immediately - even if this client has no local record
  * (submitted on another device, storage cleared, record pruned).
  */
-async function fetchServerResults(): Promise<AttemptResultRecord[]> {
+async function fetchServerResults(
+  capture: StudentIdentityCapture
+): Promise<AttemptResultRecord[]> {
   try {
     const res = await fetchWorkerJson<{ results?: ServerResultPayload[] }>(
-      '/api/student/results'
+      '/api/student/results',
+      undefined,
+      capture
     );
+    assertCaptureCurrent(capture);
     if (!Array.isArray(res.results)) return [];
     return res.results
       .filter((r) => r.attemptId && r.scorecard)
@@ -1510,12 +1867,11 @@ async function fetchServerResults(): Promise<AttemptResultRecord[]> {
         const attempted = (scorecard.correctCount || 0) + (scorecard.wrongCount || 0);
         const rankPublished = r.rankPublished !== false;
         const isPractice = r.attemptMode === 'practice';
-        const subjectLabel =
-          r.exam?.subject?.trim() ||
-          r.exam?.topic?.trim() ||
-          r.exam?.batch_name?.trim() ||
-          r.exam?.title?.trim() ||
-          'Assessment';
+        const subjectLabel = resolveSubjectLabel(
+          r.exam?.subject,
+          r.exam?.topic,
+          r.exam?.batch_name
+        );
         return {
           attemptId: r.attemptId,
           examCode: r.exam?.public_code || '',
@@ -1548,25 +1904,36 @@ async function fetchServerResults(): Promise<AttemptResultRecord[]> {
           reviewItems: mapWorkerSolutionsToReviewItems(r.solutions, subjectLabel),
           rankPublished,
           rankPublishAt: rankPublished ? null : r.rankPublishAt ?? null,
+          ownerIdentity: capture.identity,
         } satisfies AttemptResultRecord;
       });
-  } catch {
+  } catch (err) {
+    if (
+      isStaleStudentIdentityError(err) ||
+      !isCurrentStudentIdentityCapture(capture)
+    ) {
+      throw staleStudentIdentityError();
+    }
     return [];
   }
 }
 
 export async function listStudentResults(): Promise<AttemptResultRecord[]> {
-  syncBrowserStudentIdentity();
-  const stored = readStoredResults();
-  const serverResults = await fetchServerResults();
+  const capture = captureAtStart();
+  const stored: AttemptResultRecord[] = readStoredResults(capture)
+    .filter((r) => !r.ownerIdentity || r.ownerIdentity === capture.identity)
+    .map((r) => ({ ...r, ownerIdentity: capture.identity }));
+  const serverResults = await fetchServerResults(capture);
+  assertCaptureCurrent(capture);
   if (serverResults.length > 0) {
     const known = new Set(stored.map((r) => r.attemptId));
     const missing = serverResults.filter((r) => !known.has(r.attemptId));
     if (missing.length > 0) {
       stored.push(...missing);
-      writeStoredResults(stored);
+      writeStoredResults(stored, capture);
     }
   }
+  assertCaptureCurrent(capture);
   if (stored.length === 0) return stored;
   // Prune results whose exam/attempt was deleted by the teacher so they
   // vanish from Results and averages. Validate in chunks of 100 ids and
@@ -1578,7 +1945,7 @@ export async function listStudentResults(): Promise<AttemptResultRecord[]> {
     chunks.push(stored.slice(i, i + CHUNK_SIZE));
   }
 
-  const scopedTokens = readScopedAttemptTokens(getCurrentStudentStorageIdentity());
+  const scopedTokens = readScopedAttemptTokens(capture.identity);
   const prunedIds = new Set<string>();
   const gateByAttemptId = new Map<
     string,
@@ -1599,13 +1966,17 @@ export async function listStudentResults(): Promise<AttemptResultRecord[]> {
             rankPublished: boolean;
             rankPublishAt: number | null;
           }>;
-        }>('/api/student/results/validate', {
-          method: 'POST',
-          body: JSON.stringify({
-            attemptIds: chunk.map((r) => r.attemptId),
-            ...(Object.keys(attemptTokens).length > 0 ? { attemptTokens } : {}),
-          }),
-        });
+        }>(
+          '/api/student/results/validate',
+          {
+            method: 'POST',
+            body: JSON.stringify({
+              attemptIds: chunk.map((r) => r.attemptId),
+              ...(Object.keys(attemptTokens).length > 0 ? { attemptTokens } : {}),
+            }),
+          },
+          capture
+        );
         if (!Array.isArray(res.existingAttemptIds)) return; // malformed: keep chunk
         const existing = new Set(res.existingAttemptIds);
         for (const record of chunk) {
@@ -1623,9 +1994,14 @@ export async function listStudentResults(): Promise<AttemptResultRecord[]> {
     })
   );
 
+  assertCaptureCurrent(capture);
   let changed = prunedIds.size > 0 || stored.length > MAX_STORED_RESULTS;
   const kept = stored
-    .filter((r) => !prunedIds.has(r.attemptId))
+    // A result with an unacknowledged unsynced copy is kept until the
+    // student acknowledges it, even if the exam was deleted meanwhile.
+    .filter(
+      (r) => !prunedIds.has(r.attemptId) || r.offlineUnsyncedChangesDidNotCount
+    )
     .map((record) => {
       if (record.isPractice) return record;
       const gate = gateByAttemptId.get(record.attemptId);
@@ -1683,16 +2059,18 @@ export async function listStudentResults(): Promise<AttemptResultRecord[]> {
       const legacyZeroed = record.resultPublished === false;
       const rankJustPublished = Boolean(gate?.rankPublished) && record.rankPublished === false;
       if (!legacyZeroed && !rankJustPublished) return record;
-      const fresh = await fetchReviewResult(record).catch(() => null);
+      const fresh = await fetchReviewResult(record, capture).catch(() => null);
       if (!fresh) return record;
       changed = true;
       return fresh;
     })
   );
 
+  assertCaptureCurrent(capture);
   if (changed) {
-    writeStoredResults(hydrated);
+    writeStoredResults(hydrated, capture);
   }
+  assertCaptureCurrent(capture);
   return hydrated.sort((a, b) => b.submittedAt - a.submittedAt);
 }
 
@@ -1706,10 +2084,11 @@ export interface ExamLeaderboardResult {
 export async function getExamLeaderboard(
   publicCode: string
 ): Promise<ExamLeaderboardResult> {
+  const capture = captureAtStart();
   const rawClean = (publicCode || '').trim().replace(/[^a-zA-Z0-9_-]/g, '');
   if (!rawClean) return { entries: [], rankPublished: true, rankPublishAt: null };
 
-  const ownAttemptIds = new Set(readStoredResults().map((r) => r.attemptId));
+  const ownAttemptIds = new Set(readStoredResults(capture).map((r) => r.attemptId));
 
   // Errors propagate to the caller (no silent empty leaderboard on failure).
   const res = await fetchWorkerJson<{
@@ -1728,7 +2107,12 @@ export async function getExamLeaderboard(
       submitted_at: number | null;
       is_current_user?: boolean;
     }>;
-  }>(`/api/exam/${encodeURIComponent(rawClean.toUpperCase())}/leaderboard`);
+  }>(
+    `/api/exam/${encodeURIComponent(rawClean.toUpperCase())}/leaderboard`,
+    undefined,
+    capture
+  );
+  assertCaptureCurrent(capture);
 
   const entries = (res.leaderboard || []).map((row, idx) => {
     const attemptId = row.attempt_id || `lb_${rawClean}_${idx}`;

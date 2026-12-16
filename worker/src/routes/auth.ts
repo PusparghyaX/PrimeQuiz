@@ -1,7 +1,13 @@
 import { Hono } from 'hono';
 import { requireTeacherAuth } from '../auth/firebase.ts';
+import { isTeacherOrigin } from '../auth/origins.ts';
 import {
+  CSRF_HEADER_NAME,
+  CSRF_HEADER_VALUE,
   DUMMY_PASSWORD_HASH,
+  buildClearTeacherSessionCookie,
+  buildTeacherSessionCookie,
+  readTeacherSessionCookie,
   hashPassword,
   SESSION_TTL_SEC,
   SessionConfigError,
@@ -134,10 +140,12 @@ authRoutes.post('/register', async (c) => {
   }
 
   const token = await signTeacherSessionJwt({ uid: id, email, name }, c.env, 0);
+  // The session JWT travels only in the HttpOnly cookie, never in the
+  // JSON body where page JavaScript could read and persist it.
+  c.header('Set-Cookie', buildTeacherSessionCookie(token));
 
   return c.json(
     {
-      token,
       teacher: {
         id,
         email,
@@ -192,9 +200,9 @@ authRoutes.post('/login', async (c) => {
     c.env,
     teacher.token_version ?? 0
   );
+  c.header('Set-Cookie', buildTeacherSessionCookie(token));
 
   return c.json({
-    token,
     teacher: {
       id: teacher.id,
       email: teacher.email,
@@ -226,17 +234,17 @@ authRoutes.get('/me', requireTeacherAuth, async (c) => {
     auth.authSource === 'session' &&
     typeof auth.expiresAt === 'number' &&
     auth.expiresAt - nowSec < SESSION_TTL_SEC / 2;
-  const token = shouldRefresh
-    ? await signTeacherSessionJwt(
-        { uid: teacher.id, email: teacher.email, name: teacher.name },
-        c.env,
-        teacher.token_version ?? 0
-      )
-    : undefined;
+  if (shouldRefresh) {
+    const token = await signTeacherSessionJwt(
+      { uid: teacher.id, email: teacher.email, name: teacher.name },
+      c.env,
+      teacher.token_version ?? 0
+    );
+    c.header('Set-Cookie', buildTeacherSessionCookie(token));
+  }
 
   const { token_version: _tv, ...publicTeacher } = teacher;
   return c.json({
-    ...(token ? { token } : {}),
     teacher: publicTeacher,
     botUsername: c.env.BOT_USERNAME || 'PrimeQuiz_Bot',
     appShortName: c.env.APP_SHORT_NAME || 'app',
@@ -299,8 +307,37 @@ authRoutes.post('/change-password', requireTeacherAuth, async (c) => {
     c.env,
     nextTokenVersion
   );
+  c.header('Set-Cookie', buildTeacherSessionCookie(token));
 
-  return c.json({ ok: true, token });
+  return c.json({ ok: true });
+});
+
+// Clears the session cookie. Deliberately not behind requireTeacherAuth:
+// an expired or revoked cookie must still be clearable. When a cookie is
+// presented, the same origin + CSRF rules as other cookie-authenticated
+// mutations apply, so another site cannot force-logout a teacher.
+authRoutes.post('/logout', async (c) => {
+  const cookieToken = readTeacherSessionCookie(c.req.header('cookie'));
+  if (cookieToken) {
+    const origin = c.req.header('origin') || '';
+    if (origin && !isTeacherOrigin(origin, c.env)) {
+      return c.json(
+        { error: 'Session cookie is not accepted from this origin.', code: 'CSRF_ORIGIN_REJECTED' },
+        403
+      );
+    }
+    if (c.req.header(CSRF_HEADER_NAME.toLowerCase()) !== CSRF_HEADER_VALUE) {
+      return c.json(
+        {
+          error: 'Missing CSRF header for cookie-authenticated request.',
+          code: 'CSRF_HEADER_REQUIRED',
+        },
+        403
+      );
+    }
+  }
+  c.header('Set-Cookie', buildClearTeacherSessionCookie());
+  return c.json({ ok: true });
 });
 
 authRoutes.post('/request-reset', async (c) => {
@@ -448,5 +485,8 @@ authRoutes.post('/reset-password', async (c) => {
     return c.json({ error: 'This reset link has already been used' }, 400);
   }
 
+  // Outstanding session cookies are revoked by the token_version bump;
+  // also clear this browser's cookie so it stops presenting a dead one.
+  c.header('Set-Cookie', buildClearTeacherSessionCookie());
   return c.json({ ok: true });
 });

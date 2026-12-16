@@ -1,13 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  captureCurrentStudentIdentity,
   ensureStudentStorageIdentity,
   getAttemptSyncSeq,
   getCurrentStudentStorageIdentity,
+  isCurrentStudentIdentityCapture,
   primeAttemptSyncState,
   reconcileExpiredAttemptSnapshot,
   syncAttemptProgress,
   syncAttemptProgressBeacon,
   syncBrowserStudentIdentity,
+  type StudentIdentityCapture,
 } from '../api';
 import type {
   ActiveAttemptSession,
@@ -22,10 +25,12 @@ import {
   resolveInitialRemainingSeconds,
 } from '../utils/examLogic';
 import {
+  acknowledgeScopedAttemptSnapshot,
   clearScopedAttemptSnapshot,
   getScopedAttemptStorageKey,
   listScopedAttemptSnapshots,
   loadScopedAttemptSnapshot,
+  markScopedAttemptSnapshotAwaitingAcknowledgement,
   saveScopedAttemptSnapshot,
 } from '../utils/studentStorage';
 
@@ -44,9 +49,10 @@ export function loadSavedAttempt(
   return loadScopedAttemptSnapshot(identity, examCode, undefined, Date.now(), options);
 }
 
-export function clearSavedAttempt(examCode: string): void {
-  const identity = getCurrentStudentStorageIdentity();
-  clearScopedAttemptSnapshot(identity, examCode);
+export function clearSavedAttempt(examCode: string, identity?: string): void {
+  // Async callers pass the identity captured when they started, so a
+  // late completion never clears the next account snapshot.
+  clearScopedAttemptSnapshot(identity ?? getCurrentStudentStorageIdentity(), examCode);
 }
 
 export function listAllSavedAttempts(): LocalAttemptState[] {
@@ -63,27 +69,86 @@ export function listPendingReconciliationAttempts(): LocalAttemptState[] {
   return listScopedAttemptSnapshots(identity).pendingReconciliation;
 }
 
+/** Reconciled snapshots kept for inspection until acknowledgement. */
+export function listAwaitingAcknowledgementAttempts(): LocalAttemptState[] {
+  syncBrowserStudentIdentity();
+  const identity = getCurrentStudentStorageIdentity();
+  if (!identity) return [];
+  return listScopedAttemptSnapshots(identity).awaitingAcknowledgement;
+}
+
+/**
+ * Acknowledge a retained snapshot with no result record, for example when
+ * reconciliation was rejected. Only the owning identity can clear it.
+ */
+export function acknowledgeRetainedAttemptSnapshot(
+  snapshot: LocalAttemptState,
+  captureAtCallStart?: StudentIdentityCapture
+): boolean {
+  const capture = captureAtCallStart ?? captureCurrentStudentIdentity();
+  if (!isCurrentStudentIdentityCapture(capture)) return false;
+  if (snapshot.ownerIdentity && snapshot.ownerIdentity !== capture.identity) {
+    return false;
+  }
+  return acknowledgeScopedAttemptSnapshot(
+    capture.identity,
+    snapshot.examCode,
+    snapshot.attemptId
+  );
+}
+
 /**
  * Reconciles all expired local ranked snapshots that had unsynced offline
- * answers/clears. Deletes each local snapshot ONLY after the server confirms
- * finalization or a terminal 4xx state (Issue 7).
+ * answers/clears. A snapshot is cleared only when nothing was lost. When
+ * offline changes did not count, it is retained until acknowledgement.
  */
-export async function reconcilePendingRankedAttempts(): Promise<{
+export async function reconcilePendingRankedAttempts(
+  captureAtCallStart?: StudentIdentityCapture
+): Promise<{
   reconciledResults: AttemptResultRecord[];
   remainingPendingCount: number;
+  awaitingAcknowledgementCount: number;
+  staleIdentity?: boolean;
 }> {
-  const pending = listPendingReconciliationAttempts();
-  if (pending.length === 0) {
-    return { reconciledResults: [], remainingPendingCount: 0 };
+  const capture = captureAtCallStart ?? captureCurrentStudentIdentity();
+  if (!isCurrentStudentIdentityCapture(capture)) {
+    return {
+      reconciledResults: [],
+      remainingPendingCount: 0,
+      awaitingAcknowledgementCount: 0,
+      staleIdentity: true,
+    };
   }
-  const identity = getCurrentStudentStorageIdentity();
+  const pending = listScopedAttemptSnapshots(capture.identity).pendingReconciliation;
   const reconciledResults: AttemptResultRecord[] = [];
   let remainingPendingCount = 0;
+  let staleIdentity = false;
 
-  for (const snap of pending) {
+  for (let i = 0; i < pending.length; i += 1) {
+    const snap = pending[i];
+    // Stop before dispatching another account snapshot with new auth.
+    if (!isCurrentStudentIdentityCapture(capture)) {
+      staleIdentity = true;
+      remainingPendingCount += pending.length - i;
+      break;
+    }
+    if (snap.ownerIdentity && snap.ownerIdentity !== capture.identity) {
+      remainingPendingCount += 1;
+      continue;
+    }
     const outcome = await reconcileExpiredAttemptSnapshot(snap);
+    if (outcome.staleIdentity || !isCurrentStudentIdentityCapture(capture)) {
+      staleIdentity = true;
+      remainingPendingCount += pending.length - i;
+      break;
+    }
     if (outcome.terminal) {
-      clearScopedAttemptSnapshot(identity, snap.examCode);
+      if (!outcome.awaitingAcknowledgement) {
+        // Nothing was lost, so the snapshot can be cleared. When offline
+        // changes did not count, the snapshot is retained until the
+        // student acknowledges the result.
+        clearScopedAttemptSnapshot(capture.identity, snap.examCode);
+      }
       if (outcome.result) {
         reconciledResults.push(outcome.result);
       }
@@ -91,7 +156,40 @@ export async function reconcilePendingRankedAttempts(): Promise<{
       remainingPendingCount += 1;
     }
   }
-  return { reconciledResults, remainingPendingCount };
+  return {
+    reconciledResults: staleIdentity ? [] : reconciledResults,
+    remainingPendingCount,
+    awaitingAcknowledgementCount: staleIdentity
+      ? 0
+      : listScopedAttemptSnapshots(capture.identity).awaitingAcknowledgement.length,
+    staleIdentity,
+  };
+}
+
+/**
+ * Retain the local snapshot for a result whose offline changes did not
+ * count, until the student acknowledges that result.
+ */
+export function markSavedAttemptAwaitingAcknowledgement(
+  examCode: string,
+  attemptId: string,
+  captureAtCallStart?: StudentIdentityCapture
+): boolean {
+  const capture = captureAtCallStart ?? captureCurrentStudentIdentity();
+  if (!isCurrentStudentIdentityCapture(capture)) return false;
+  const snapshot = loadScopedAttemptSnapshot(
+    capture.identity,
+    examCode,
+    undefined,
+    Date.now(),
+    { includeExpiredPending: true }
+  );
+  if (!snapshot || snapshot.attemptId !== attemptId) return false;
+  return markScopedAttemptSnapshotAwaitingAcknowledgement(
+    capture.identity,
+    snapshot,
+    'graded'
+  );
 }
 
 export type SyncStatus = 'idle' | 'saving' | 'saved' | 'offline' | 'error';
@@ -337,12 +435,15 @@ export function useAttemptSync(
     const state = stateRef.current;
     const identity = ensureStudentStorageIdentity();
     if (!identity) return;
+    // Never write a previous account session snapshot under a new account.
+    if (s.ownerIdentity && s.ownerIdentity !== identity) return;
     const snapshot: LocalAttemptState = {
       attemptId: s.attemptId,
       sessionToken: s.sessionToken,
       ownerIdentity: identity,
       examCode: s.exam.public_code,
       examTitle: s.exam.title,
+      subject: s.exam.subject,
       isPractice: s.isPractice,
       attemptMode: s.attemptMode,
       countsForLeaderboard: s.countsForLeaderboard,
@@ -390,6 +491,8 @@ export function useAttemptSync(
   const syncNow = useCallback(async (): Promise<void> => {
     const s = sessionRef.current;
     if (!s || kickoutTriggeredRef.current) return;
+    const capture = captureCurrentStudentIdentity();
+    if (s.ownerIdentity && s.ownerIdentity !== capture.identity) return;
     if (syncInFlightRef.current) {
       syncQueuedRef.current = true;
       return;
@@ -412,6 +515,11 @@ export function useAttemptSync(
         clearedQuestionIds: sentCleared,
         remainingSeconds: s.isPractice ? sentRemaining : undefined,
       });
+      if (res.staleIdentity || !isCurrentStudentIdentityCapture(capture)) {
+        // Account changed while saving. Do not update state, clear a
+        // snapshot, or kick out the new account session.
+        return;
+      }
       if ((res.kickedOut || res.autoSubmitted) && res.result) {
         lastSyncedAtRef.current = Date.now();
         hasUnsyncedChangesRef.current = false;
@@ -421,7 +529,18 @@ export function useAttemptSync(
         setSyncError(null);
         if (!kickoutTriggeredRef.current) {
           kickoutTriggeredRef.current = true;
-          clearSavedAttempt(s.exam.public_code);
+          // Keep the snapshot when offline changes did not count. It is
+          // cleared on acknowledgement of the result.
+          if (!res.result.offlineUnsyncedChangesDidNotCount) {
+            clearSavedAttempt(s.exam.public_code, capture.identity);
+          } else {
+            writeSnapshot();
+            markSavedAttemptAwaitingAcknowledgement(
+              s.exam.public_code,
+              res.result.attemptId,
+              capture
+            );
+          }
           onServerKickoutRef.current?.(res.result, res.reason ?? 'TIME_ENDED');
         }
         return;
@@ -464,7 +583,11 @@ export function useAttemptSync(
       }
     } finally {
       syncInFlightRef.current = false;
-      if (syncQueuedRef.current && !kickoutTriggeredRef.current) {
+      if (
+        syncQueuedRef.current &&
+        !kickoutTriggeredRef.current &&
+        isCurrentStudentIdentityCapture(capture)
+      ) {
         syncQueuedRef.current = false;
         void syncNow();
       } else {

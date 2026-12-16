@@ -138,121 +138,403 @@ export class LocalR2Bucket implements R2Bucket {
   }
 }
 
+// Minimal SQL WHERE evaluator for the local D1 adapter. Supports the
+// expression shapes the Worker actually issues: AND/OR/NOT with
+// parentheses, comparisons, IS [NOT] NULL, [NOT] IN, [NOT] LIKE ... ESCAPE,
+// arithmetic, COALESCE/LOWER/UPPER/LENGTH/INSTR/SUBSTR, and correlated or
+// uncorrelated EXISTS / NOT EXISTS subqueries. Parameters are consumed in
+// textual order while parsing, exactly like SQLite binds them.
+type WhereNode =
+  | { kind: 'or' | 'and'; left: WhereNode; right: WhereNode }
+  | { kind: 'not'; operand: WhereNode }
+  | { kind: 'cmp'; op: string; left: WhereNode; right: WhereNode }
+  | { kind: 'isNull'; negated: boolean; operand: WhereNode }
+  | { kind: 'in'; negated: boolean; operand: WhereNode; values: WhereNode[] }
+  | { kind: 'like'; negated: boolean; operand: WhereNode; pattern: WhereNode; escape: WhereNode | null }
+  | { kind: 'exists'; table: string; alias: string | null; where: WhereNode | null }
+  | { kind: 'arith'; op: string; left: WhereNode; right: WhereNode }
+  | { kind: 'func'; name: string; args: WhereNode[] }
+  | { kind: 'column'; qualifier: string | null; name: string }
+  | { kind: 'literal'; value: unknown };
+
+interface WhereScope {
+  alias: string | null;
+  row: RowRecord;
+}
+
 function parseWhere(
   whereClause: string | undefined,
   params: unknown[],
-  paramStartIdx: number
+  paramStartIdx: number,
+  tables?: Record<TableName, RowRecord[]>
 ): { predicate: (row: RowRecord) => boolean; nextParamIdx: number } {
   if (!whereClause || !whereClause.trim()) {
     return { predicate: () => true, nextParamIdx: paramStartIdx };
   }
 
-  // Split into OR groups, each a list of AND conditions. Parameter order is
-  // textual, so walk conditions left to right consuming params.
-  let idx = paramStartIdx;
-  type Check = (row: RowRecord) => boolean;
-  const orGroups: Check[][] = [];
+  const src = whereClause;
+  let pos = 0;
+  let paramIdx = paramStartIdx;
 
-  for (const orPart of whereClause.trim().split(/\s+OR\s+/i)) {
-    const checks: Check[] = [];
-    for (const condRaw of orPart.split(/\s+AND\s+/i)) {
-      let cond = condRaw.trim();
-      if (cond.startsWith('(') && cond.endsWith(')') && !/\bIN\s*\(/i.test(cond)) {
-        cond = cond.slice(1, -1).trim();
-      }
-      if (!cond) continue;
+  const skipWs = () => {
+    while (pos < src.length && /\s/.test(src[pos])) pos += 1;
+  };
+  const peekWord = (): string => {
+    skipWs();
+    const m = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(pos));
+    return m ? m[0].toUpperCase() : '';
+  };
+  const eatWord = (word: string): boolean => {
+    if (peekWord() !== word) return false;
+    skipWs();
+    pos += word.length;
+    return true;
+  };
+  const expectChar = (ch: string) => {
+    skipWs();
+    if (src[pos] !== ch) throw new Error(`Unsupported SQL in local D1 adapter: ${src}`);
+    pos += 1;
+  };
 
-      const inMatch = /^([a-zA-Z0-9_.]+)\s+IN\s*\(([^)]+)\)$/i.exec(cond);
-      if (inMatch) {
-        const col = inMatch[1].split('.').pop() as string;
-        const rawItems = inMatch[2].split(',').map((x) => x.trim()).filter(Boolean);
-        const values: unknown[] = [];
-        for (const item of rawItems) {
-          if (item === '?') {
-            values.push(params[idx]);
-            idx += 1;
-          } else if (item.startsWith("'") && item.endsWith("'")) {
-            values.push(item.slice(1, -1));
-          } else if (/^[0-9]+(?:\.[0-9]+)?$/.test(item)) {
-            values.push(Number(item));
-          }
-        }
-        checks.push((row) => values.includes(row[col]));
-        continue;
-      }
-      const isNotNull = /^([a-zA-Z0-9_.]+)\s+IS\s+NOT\s+NULL$/i.exec(cond);
-      if (isNotNull) {
-        const col = isNotNull[1].split('.').pop() as string;
-        checks.push((row) => row[col] !== null && row[col] !== undefined);
-        continue;
-      }
-      const isNull = /^([a-zA-Z0-9_.]+)\s+IS\s+NULL$/i.exec(cond);
-      if (isNull) {
-        const col = isNull[1].split('.').pop() as string;
-        checks.push((row) => row[col] === null || row[col] === undefined);
-        continue;
-      }
-      const lowerCmp = /^lower\(\s*([a-zA-Z0-9_.]+)\s*\)\s*(=|!=|<>)\s*(\?|'[^']*')$/i.exec(cond);
-      if (lowerCmp) {
-        const col = lowerCmp[1].split('.').pop() as string;
-        const op = lowerCmp[2];
-        let expected: string;
-        if (lowerCmp[3] === '?') {
-          expected = String(params[idx] ?? '').toLowerCase();
-          idx += 1;
-        } else {
-          expected = lowerCmp[3].slice(1, -1).toLowerCase();
-        }
-        checks.push((row) => {
-          const actual = String(row[col] ?? '').toLowerCase();
-          return op === '=' ? actual === expected : actual !== expected;
-        });
-        continue;
-      }
-      const cmp = /^([a-zA-Z0-9_.]+)\s*(=|!=|<>|<=|>=|<|>)\s*(\?|'[^']*'|[0-9]+)$/.exec(cond);
-      if (cmp) {
-        const col = cmp[1].split('.').pop() as string;
-        const op = cmp[2];
-        let expected: unknown;
-        if (cmp[3] === '?') {
-          expected = params[idx];
-          idx += 1;
-        } else if (cmp[3].startsWith("'")) {
-          expected = cmp[3].slice(1, -1);
-        } else {
-          expected = Number(cmp[3]);
-        }
-        checks.push((row) => {
-          const actual = row[col];
-          switch (op) {
-            case '=':
-              return actual === expected;
-            case '!=':
-            case '<>':
-              return actual !== expected;
-            case '<':
-              return (actual as number) < (expected as number);
-            case '<=':
-              return (actual as number) <= (expected as number);
-            case '>':
-              return (actual as number) > (expected as number);
-            case '>=':
-              return (actual as number) >= (expected as number);
-            default:
-              return false;
-          }
-        });
-        continue;
-      }
-      // Unknown condition: fail closed so unsupported SQL is noticed.
-      checks.push(() => false);
+  function parseOr(): WhereNode {
+    let left = parseAnd();
+    while (eatWord('OR')) left = { kind: 'or', left, right: parseAnd() };
+    return left;
+  }
+  function parseAnd(): WhereNode {
+    let left = parseUnary();
+    while (eatWord('AND')) left = { kind: 'and', left, right: parseUnary() };
+    return left;
+  }
+  function parseUnary(): WhereNode {
+    if (eatWord('NOT')) return { kind: 'not', operand: parseUnary() };
+    return parseComparison();
+  }
+  function parseComparison(): WhereNode {
+    const left = parseAdditive();
+    if (eatWord('IS')) {
+      const negated = eatWord('NOT');
+      if (!eatWord('NULL')) throw new Error(`Unsupported SQL in local D1 adapter: ${src}`);
+      return { kind: 'isNull', negated, operand: left };
     }
-    orGroups.push(checks);
+    const negated = peekWord() === 'NOT';
+    if (negated) {
+      const save = pos;
+      eatWord('NOT');
+      if (peekWord() !== 'IN' && peekWord() !== 'LIKE') pos = save;
+    }
+    if (eatWord('IN')) {
+      expectChar('(');
+      const values: WhereNode[] = [];
+      skipWs();
+      if (src[pos] !== ')') {
+        values.push(parseAdditive());
+        while (true) {
+          skipWs();
+          if (src[pos] !== ',') break;
+          pos += 1;
+          values.push(parseAdditive());
+        }
+      }
+      expectChar(')');
+      return { kind: 'in', negated, operand: left, values };
+    }
+    if (eatWord('LIKE')) {
+      const pattern = parseAdditive();
+      const escape = eatWord('ESCAPE') ? parseAdditive() : null;
+      return { kind: 'like', negated, operand: left, pattern, escape };
+    }
+    skipWs();
+    const opMatch = /^(<>|!=|<=|>=|=|<|>)/.exec(src.slice(pos));
+    if (opMatch) {
+      pos += opMatch[1].length;
+      return { kind: 'cmp', op: opMatch[1], left, right: parseAdditive() };
+    }
+    return left;
+  }
+  function parseAdditive(): WhereNode {
+    let left = parseMultiplicative();
+    while (true) {
+      skipWs();
+      if (src.startsWith('||', pos)) {
+        pos += 2;
+        left = { kind: 'arith', op: '||', left, right: parseMultiplicative() };
+      } else if (src[pos] === '+' || src[pos] === '-') {
+        const op = src[pos];
+        pos += 1;
+        left = { kind: 'arith', op, left, right: parseMultiplicative() };
+      } else break;
+    }
+    return left;
+  }
+  function parseMultiplicative(): WhereNode {
+    let left = parsePrimary();
+    while (true) {
+      skipWs();
+      if (src[pos] === '*' || src[pos] === '/' || src[pos] === '%') {
+        const op = src[pos];
+        pos += 1;
+        left = { kind: 'arith', op, left, right: parsePrimary() };
+      } else break;
+    }
+    return left;
+  }
+  function parsePrimary(): WhereNode {
+    skipWs();
+    const ch = src[pos];
+    if (ch === '(') {
+      pos += 1;
+      const inner = parseOr();
+      expectChar(')');
+      return inner;
+    }
+    if (ch === '?') {
+      pos += 1;
+      const value = params[paramIdx];
+      paramIdx += 1;
+      return { kind: 'literal', value: value ?? null };
+    }
+    if (ch === "'") {
+      pos += 1;
+      let value = '';
+      while (pos < src.length) {
+        if (src[pos] === "'") {
+          if (src[pos + 1] === "'") {
+            value += "'";
+            pos += 2;
+          } else {
+            pos += 1;
+            break;
+          }
+        } else {
+          value += src[pos];
+          pos += 1;
+        }
+      }
+      return { kind: 'literal', value };
+    }
+    if (ch === '-' || ch === '+') {
+      const sign = ch === '-' ? -1 : 1;
+      pos += 1;
+      const operand = parsePrimary();
+      return { kind: 'arith', op: '*', left: { kind: 'literal', value: sign }, right: operand };
+    }
+    const numMatch = /^[0-9]+(?:\.[0-9]+)?/.exec(src.slice(pos));
+    if (numMatch) {
+      pos += numMatch[0].length;
+      return { kind: 'literal', value: Number(numMatch[0]) };
+    }
+    const word = peekWord();
+    if (!word) throw new Error(`Unsupported SQL in local D1 adapter: ${src}`);
+    if (word === 'NULL') {
+      eatWord('NULL');
+      return { kind: 'literal', value: null };
+    }
+    if (word === 'EXISTS') {
+      eatWord('EXISTS');
+      expectChar('(');
+      if (!eatWord('SELECT')) throw new Error(`Unsupported SQL in local D1 adapter: ${src}`);
+      skipWs();
+      // Skip the select list (only "1" is used) up to FROM.
+      const fromIdx = src.slice(pos).search(/\bFROM\b/i);
+      if (fromIdx === -1) throw new Error(`Unsupported SQL in local D1 adapter: ${src}`);
+      pos += fromIdx + 4;
+      skipWs();
+      const tableMatch = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(pos));
+      if (!tableMatch) throw new Error(`Unsupported SQL in local D1 adapter: ${src}`);
+      const table = tableMatch[0];
+      pos += table.length;
+      let alias: string | null = null;
+      const maybeAlias = peekWord();
+      if (maybeAlias && maybeAlias !== 'WHERE') {
+        alias = maybeAlias.toLowerCase();
+        eatWord(maybeAlias);
+      }
+      const where = eatWord('WHERE') ? parseOr() : null;
+      expectChar(')');
+      return { kind: 'exists', table, alias, where };
+    }
+    // Function call or column reference.
+    skipWs();
+    const identMatch = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(pos));
+    if (!identMatch) throw new Error(`Unsupported SQL in local D1 adapter: ${src}`);
+    const ident = identMatch[0];
+    pos += ident.length;
+    skipWs();
+    if (src[pos] === '(') {
+      pos += 1;
+      const args: WhereNode[] = [];
+      skipWs();
+      if (src[pos] !== ')') {
+        args.push(parseOr());
+        while (true) {
+          skipWs();
+          if (src[pos] !== ',') break;
+          pos += 1;
+          args.push(parseOr());
+        }
+      }
+      expectChar(')');
+      return { kind: 'func', name: ident.toUpperCase(), args };
+    }
+    if (src[pos] === '.') {
+      pos += 1;
+      const colMatch = /^[A-Za-z_][A-Za-z0-9_]*/.exec(src.slice(pos));
+      if (!colMatch) throw new Error(`Unsupported SQL in local D1 adapter: ${src}`);
+      pos += colMatch[0].length;
+      return { kind: 'column', qualifier: ident.toLowerCase(), name: colMatch[0] };
+    }
+    return { kind: 'column', qualifier: null, name: ident };
+  }
+
+  const ast = parseOr();
+  skipWs();
+  if (pos < src.length) {
+    throw new Error(`Unsupported SQL in local D1 adapter: ${src}`);
+  }
+
+  const truthy = (v: unknown): boolean => v !== null && v !== undefined && v !== false && v !== 0;
+
+  function evaluate(node: WhereNode, scopes: WhereScope[]): unknown {
+    switch (node.kind) {
+      case 'literal':
+        return node.value;
+      case 'column': {
+        for (let i = scopes.length - 1; i >= 0; i -= 1) {
+          const scope = scopes[i];
+          if (node.qualifier) {
+            if (scope.alias === node.qualifier) return scope.row[node.name] ?? null;
+          } else if (node.name in scope.row) {
+            return scope.row[node.name] ?? null;
+          }
+        }
+        // Qualified columns whose alias is unknown here (merged JOIN rows
+        // lose alias info in this adapter) fall back to the bare column.
+        if (node.qualifier) {
+          for (let i = scopes.length - 1; i >= 0; i -= 1) {
+            if (node.name in scopes[i].row) return scopes[i].row[node.name] ?? null;
+          }
+        }
+        // Column absent from every scope reads as NULL, matching rows that
+        // simply never had the column written in this adapter.
+        return null;
+      }
+      case 'and':
+        return truthy(evaluate(node.left, scopes)) && truthy(evaluate(node.right, scopes));
+      case 'or':
+        return truthy(evaluate(node.left, scopes)) || truthy(evaluate(node.right, scopes));
+      case 'not': {
+        const v = evaluate(node.operand, scopes);
+        return v === null || v === undefined ? null : !truthy(v);
+      }
+      case 'isNull': {
+        const v = evaluate(node.operand, scopes);
+        const isNull = v === null || v === undefined;
+        return node.negated ? !isNull : isNull;
+      }
+      case 'cmp': {
+        const l = evaluate(node.left, scopes);
+        const r = evaluate(node.right, scopes);
+        if (l === null || l === undefined || r === null || r === undefined) return null;
+        switch (node.op) {
+          case '=': return l === r;
+          case '!=':
+          case '<>': return l !== r;
+          case '<': return (l as number) < (r as number);
+          case '<=': return (l as number) <= (r as number);
+          case '>': return (l as number) > (r as number);
+          case '>=': return (l as number) >= (r as number);
+          default: return null;
+        }
+      }
+      case 'in': {
+        const v = evaluate(node.operand, scopes);
+        if (v === null || v === undefined) return null;
+        const found = node.values.some((item) => evaluate(item, scopes) === v);
+        return node.negated ? !found : found;
+      }
+      case 'like': {
+        const v = evaluate(node.operand, scopes);
+        const pattern = evaluate(node.pattern, scopes);
+        if (v === null || v === undefined || pattern === null || pattern === undefined) return null;
+        const esc = node.escape ? String(evaluate(node.escape, scopes) ?? '') : '';
+        let regex = '^';
+        const pat = String(pattern);
+        for (let i = 0; i < pat.length; i += 1) {
+          const c = pat[i];
+          if (esc && c === esc && i + 1 < pat.length) {
+            regex += pat[i + 1].replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            i += 1;
+          } else if (c === '%') regex += '.*';
+          else if (c === '_') regex += '.';
+          else regex += c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        }
+        regex += '$';
+        const matched = new RegExp(regex, 'is').test(String(v));
+        return node.negated ? !matched : matched;
+      }
+      case 'exists': {
+        const rows = tables?.[node.table as TableName];
+        if (!rows) throw new Error(`Unknown table: ${node.table}`);
+        return rows.some((row) =>
+          node.where
+            ? truthy(evaluate(node.where, [...scopes, { alias: node.alias, row }]))
+            : true
+        );
+      }
+      case 'arith': {
+        const l = evaluate(node.left, scopes);
+        const r = evaluate(node.right, scopes);
+        if (l === null || l === undefined || r === null || r === undefined) return null;
+        if (node.op === '||') return `${l}${r}`;
+        const ln = Number(l);
+        const rn = Number(r);
+        switch (node.op) {
+          case '+': return ln + rn;
+          case '-': return ln - rn;
+          case '*': return ln * rn;
+          case '/': return rn === 0 ? null : ln / rn;
+          case '%': return rn === 0 ? null : ln % rn;
+          default: return null;
+        }
+      }
+      case 'func': {
+        const args = node.args.map((a) => evaluate(a, scopes));
+        switch (node.name) {
+          case 'COALESCE':
+            return args.find((a) => a !== null && a !== undefined) ?? null;
+          case 'LOWER':
+            return args[0] === null || args[0] === undefined ? null : String(args[0]).toLowerCase();
+          case 'UPPER':
+            return args[0] === null || args[0] === undefined ? null : String(args[0]).toUpperCase();
+          case 'LENGTH':
+            return args[0] === null || args[0] === undefined ? null : String(args[0]).length;
+          case 'INSTR': {
+            if (args[0] === null || args[0] === undefined || args[1] === null || args[1] === undefined) return null;
+            return String(args[0]).indexOf(String(args[1])) + 1;
+          }
+          case 'SUBSTR': {
+            if (args[0] === null || args[0] === undefined || args[1] === null || args[1] === undefined) return null;
+            const str = String(args[0]);
+            let start = Number(args[1]);
+            if (start > 0) start -= 1;
+            else if (start < 0) start = Math.max(0, str.length + start);
+            return args[2] === null || args[2] === undefined
+              ? str.slice(start)
+              : str.slice(start, start + Number(args[2]));
+          }
+          default:
+            throw new Error(`Unsupported SQL function in local D1 adapter: ${node.name}`);
+        }
+      }
+      default:
+        return null;
+    }
   }
 
   return {
-    predicate: (row) => orGroups.some((group) => group.every((check) => check(row))),
-    nextParamIdx: idx,
+    predicate: (row) => truthy(evaluate(ast, [{ alias: null, row }])),
+    nextParamIdx: paramIdx,
   };
 }
 
@@ -341,7 +623,7 @@ export class LocalD1Database implements D1Database {
           rows = joined;
         }
 
-        const { predicate, nextParamIdx } = parseWhere(whereRaw, boundParams, 0);
+        const { predicate, nextParamIdx } = parseWhere(whereRaw, boundParams, 0, db.tables);
         let matched = applyOrderBy(rows.filter(predicate), orderRaw);
 
         const cols = colsRaw.trim();
@@ -412,19 +694,17 @@ export class LocalD1Database implements D1Database {
       }
 
       const insertSelectMatch =
-        /^INSERT\s+INTO\s+([a-zA-Z0-9_]+)\s*\((.+?)\)\s+SELECT\s+([?,\s]+)\s+WHERE\s+NOT\s+EXISTS\s*\(\s*SELECT\s+1\s+FROM\s+([a-zA-Z0-9_]+)\s+WHERE\s+(.+)\)$/i.exec(
+        /^INSERT\s+INTO\s+([a-zA-Z0-9_]+)\s*\((.+?)\)\s+SELECT\s+([?,\s]+)\s+WHERE\s+(.+)$/i.exec(
           sql
         );
       if (insertSelectMatch) {
-        const [, tableNameRaw, colsRaw, selectRaw, existsTableRaw, existsWhereRaw] =
-          insertSelectMatch;
+        const [, tableNameRaw, colsRaw, selectRaw, whereRaw] = insertSelectMatch;
         const table = db.tables[tableNameRaw as TableName];
-        const existsTable = db.tables[existsTableRaw as TableName];
-        if (!table || !existsTable) throw new Error('Unknown table in INSERT SELECT');
+        if (!table) throw new Error('Unknown table in INSERT SELECT');
         const cols = colsRaw.split(',').map((c) => c.trim());
         const selectCount = selectRaw.split(',').filter((x) => x.trim() === '?').length;
-        const { predicate } = parseWhere(existsWhereRaw, boundParams, selectCount);
-        if (existsTable.some((row) => predicate({ ...row }))) {
+        const { predicate } = parseWhere(whereRaw, boundParams, selectCount, db.tables);
+        if (!predicate({})) {
           return { results: [], success: true, meta: { changes: 0 } };
         }
         const row: RowRecord = {};
@@ -446,6 +726,23 @@ export class LocalD1Database implements D1Database {
             throw new Error(
               'UNIQUE constraint failed: attempts.exam_id, attempts.student_identity (in_progress)'
             );
+          }
+        }
+        const pkCols: Record<string, string[]> = {
+          teachers: ['id', 'email'],
+          batches: ['id', 'join_code'],
+          exams: ['id', 'public_code'],
+          questions: ['id'],
+          attempts: ['id'],
+          media_cleanup_outbox: ['key'],
+        };
+        for (const col of pkCols[tableNameRaw] ?? []) {
+          if (
+            row[col] !== null &&
+            row[col] !== undefined &&
+            table.some((existing) => existing[col] === row[col])
+          ) {
+            throw new Error(`UNIQUE constraint failed: ${tableNameRaw}.${col}`);
           }
         }
         table.push(row);
@@ -606,7 +903,7 @@ export class LocalD1Database implements D1Database {
             updates.push({ col: incrMatch[1], val: { __increment: delta } });
           }
         }
-        const { predicate } = parseWhere(whereRaw, boundParams, pIdx);
+        const { predicate } = parseWhere(whereRaw, boundParams, pIdx, db.tables);
         let changes = 0;
         for (const row of table) {
           if (predicate(row)) {
@@ -635,7 +932,7 @@ export class LocalD1Database implements D1Database {
         const [, tableNameRaw, whereRaw] = deleteMatch;
         const table = db.tables[tableNameRaw as TableName];
         if (!table) throw new Error(`Unknown table: ${tableNameRaw}`);
-        const { predicate } = parseWhere(whereRaw, boundParams, 0);
+        const { predicate } = parseWhere(whereRaw, boundParams, 0, db.tables);
         const before = table.length;
         db.tables[tableNameRaw as TableName] = table.filter((row) => !predicate(row));
         const changes = before - db.tables[tableNameRaw as TableName].length;

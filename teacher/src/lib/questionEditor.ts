@@ -105,3 +105,29 @@ export function shouldSendQuestionsUpdate(params: {
   if (params.hasSubmissions) return false;
   return params.questionsChanged;
 }
+
+/**
+ * Question editing locks when students have submitted OR are actively
+ * attempting (the Worker rejects question replacement in both cases).
+ * The editor must use the same predicate, including active attempts,
+ * or it leaves mutation enabled and the save fails partway through.
+ */
+export function isQuestionEditingLocked(counts: {
+  attempt_count?: number | null;
+  practice_count?: number | null;
+  active_attempt_count?: number | null;
+}): boolean {
+  return (
+    (counts.attempt_count ?? 0) > 0 ||
+    (counts.practice_count ?? 0) > 0 ||
+    (counts.active_attempt_count ?? 0) > 0
+  );
+}
+
+/**
+ * Pasted-but-not-yet-imported JSON is unsaved work: closing the editor
+ * must warn instead of silently discarding it.
+ */
+export function isJsonImportDirty(jsonText: string): boolean {
+  return jsonText.trim().length > 0;
+}

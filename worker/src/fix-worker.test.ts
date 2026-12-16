@@ -11,6 +11,7 @@ import { notifyLiveExams } from './services/examLiveNotify.ts';
 import { pruneExpiredRateLimits } from './services/rateLimit.ts';
 import { sendTelegramMessage } from './services/telegramBot.ts';
 import { createLocalRuntime } from './test-utils/localRuntime.ts';
+import { sessionTokenFromResponse } from './test-utils/sessionCookie.ts';
 import type { AuthenticatedTeacher, WorkerEnv } from './types.ts';
 
 async function makeEnv() {
@@ -40,7 +41,8 @@ async function registerTeacher(env: WorkerEnv, email: string) {
     env
   );
   assert.equal(res.status, 201);
-  return (await res.json()) as { token: string; teacher: { id: string } };
+  const body = (await res.json()) as { teacher: { id: string } };
+  return { ...body, token: sessionTokenFromResponse(res) };
 }
 
 let examSeq = 0;

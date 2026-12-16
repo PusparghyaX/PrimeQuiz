@@ -3,6 +3,7 @@ import test from 'node:test';
 import workerApp from './index.ts';
 import { computeTelegramInitDataHash } from './auth/telegram.ts';
 import { createLocalRuntime } from './test-utils/localRuntime.ts';
+import { sessionTokenFromResponse } from './test-utils/sessionCookie.ts';
 import type { WorkerEnv } from './types.ts';
 
 const BOT_TOKEN = '123456:TEST_BOT_SECRET_TOKEN';
@@ -55,7 +56,8 @@ async function registerTeacher(env: WorkerEnv) {
     env
   );
   assert.equal(res.status, 201);
-  return (await res.json()) as { token: string; teacher: { id: string } };
+  const body = (await res.json()) as { teacher: { id: string } };
+  return { ...body, token: sessionTokenFromResponse(res) };
 }
 
 async function createExam(

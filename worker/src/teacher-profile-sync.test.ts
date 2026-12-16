@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import workerApp from './index.ts';
 import { createLocalRuntime } from './test-utils/localRuntime.ts';
+import { sessionTokenFromResponse } from './test-utils/sessionCookie.ts';
 import type { WorkerEnv } from './types.ts';
 
 async function makeEnv() {
@@ -31,7 +32,8 @@ async function registerTeacher(env: WorkerEnv, email: string, name: string) {
     env
   );
   assert.equal(res.status, 201);
-  return (await res.json()) as { token: string; teacher: { id: string; name: string } };
+  const body = (await res.json()) as { teacher: { id: string; name: string } };
+  return { ...body, token: sessionTokenFromResponse(res) };
 }
 
 async function syncProfile(env: WorkerEnv, token: string, body: Record<string, unknown>) {

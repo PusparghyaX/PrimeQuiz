@@ -57,22 +57,7 @@
       }
 }
     </script>
-    <!-- Google Analytics: set VITE_GA_MEASUREMENT_ID (G-XXXXXXXXXX) in Cloudflare Pages env vars; no-ops when unset. -->
-    <script>
-      (function () {
-        var id = '%VITE_GA_MEASUREMENT_ID%';
-        if (!/^G-[A-Z0-9]+$/.test(id)) return;
-        var s = document.createElement('script');
-        s.async = true;
-        s.src = 'https://www.googletagmanager.com/gtag/js?id=' + id;
-        document.head.appendChild(s);
-        window.dataLayer = window.dataLayer || [];
-        function gtag() { window.dataLayer.push(arguments); }
-        window.gtag = gtag;
-        gtag('js', new Date());
-        gtag('config', id);
-      })();
-    </script>
+    <!-- Google Analytics is injected by vite.config.ts only when VITE_GA_MEASUREMENT_ID is set. -->
     <meta name="theme-color" content="#FAF9F6" />
     <script>
       (function () {

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createLocalRuntime } from './test-utils/localRuntime.ts';
+import { sessionTokenFromResponse } from './test-utils/sessionCookie.ts';
 import workerApp from './index.ts';
 import { normalizeOcrCorrectOption, normalizeParsedQuestions } from './routes/ocr.ts';
 import type { WorkerEnv } from './types.ts';
@@ -66,7 +67,10 @@ test('Worker enforces real teacher auth, multi-teacher isolation, dual-mode exam
     env
   );
   assert.equal(regARes.status, 201);
-  const regA = (await regARes.json()) as { token: string; teacher: { id: string } };
+  const regA = {
+    ...((await regARes.json()) as { teacher: { id: string } }),
+    token: sessionTokenFromResponse(regARes),
+  };
   const teacherAToken = regA.token;
 
   // /api/auth/me verifies session; a fresh token is only minted past half-life
@@ -105,7 +109,7 @@ test('Worker enforces real teacher auth, multi-teacher isolation, dual-mode exam
     env
   );
   assert.equal(regBRes.status, 201);
-  const { token: teacherBToken } = (await regBRes.json()) as { token: string };
+  const teacherBToken = sessionTokenFromResponse(regBRes);
 
   // 2. Teacher A creates Telegram exam & Website exam + questions
   const createTgExam = await workerApp.fetch(
@@ -344,7 +348,7 @@ test('Scheduled window hard-cutoff auto-submit, practice-after-close leaderboard
     env
   );
   assert.equal(regRes.status, 201);
-  const { token } = (await regRes.json()) as { token: string };
+  const token = sessionTokenFromResponse(regRes);
 
   // Create Batch -> receives auto join_code
   const batchRes = await workerApp.fetch(
@@ -661,7 +665,7 @@ test('Bug fixes #1-#10: website single-attempt lock, concurrency lock + resume, 
     baseEnv
   );
   assert.equal(regRes.status, 201);
-  const { token } = (await regRes.json()) as { token: string };
+  const token = sessionTokenFromResponse(regRes);
 
   const examRes = await workerApp.fetch(
     new Request('http://localhost/api/teacher/exams', {

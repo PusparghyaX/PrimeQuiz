@@ -11,9 +11,13 @@ import {
 } from 'lucide-react';
 import {
   ApiError,
+  captureCurrentStudentIdentity,
   enrollInBatch,
   getBatchPreview,
   getSavedStudentIdentity,
+  isCurrentStudentIdentityCapture,
+  isStaleStudentIdentityError,
+  type StudentIdentityCapture,
 } from '../api';
 import type { BatchInfo, EnrolledBatchFeed, TelegramUser } from '../types';
 import { normalizeBatchCode } from '../utils/examLogic';
@@ -24,7 +28,7 @@ interface BatchEnrollModalProps {
   initialCode?: string | null;
   telegramUser: TelegramUser | null;
   hasTelegramInitData: boolean;
-  onEnrolled: (feed: EnrolledBatchFeed) => void;
+  onEnrolled: (feed: EnrolledBatchFeed, capture: StudentIdentityCapture) => void;
   onClose: () => void;
 }
 
@@ -165,6 +169,7 @@ export function BatchEnrollModal({
       setError('Enter your full name (at least 2 characters) to enroll.');
       return;
     }
+    const capture = captureCurrentStudentIdentity();
     const requestId = ++requestIdRef.current;
     activeEnrollIdRef.current = requestId;
     setEnrolling(true);
@@ -179,12 +184,23 @@ export function BatchEnrollModal({
         studentRoll: studentRoll.trim(),
       });
       // Only report success if this modal session is still the current one
-      // (not closed/reopened or superseded while the request was in flight).
+      // (not closed/reopened or superseded while the request was in flight)
+      // and the same student account is still active.
       if (requestId !== requestIdRef.current) return;
-      onEnrolled(feed);
+      if (!isCurrentStudentIdentityCapture(capture)) {
+        setError('Account changed. Please enroll again for the current account.');
+        return;
+      }
+      onEnrolled(feed, capture);
     } catch (err) {
       if (requestId !== requestIdRef.current) return;
-      setError(err instanceof Error ? err.message : 'Could not complete enrollment.');
+      setError(
+        isStaleStudentIdentityError(err)
+          ? 'Account changed. Please enroll again for the current account.'
+          : err instanceof Error
+          ? err.message
+          : 'Could not complete enrollment.'
+      );
     } finally {
       if (activeEnrollIdRef.current === requestId) {
         activeEnrollIdRef.current = null;

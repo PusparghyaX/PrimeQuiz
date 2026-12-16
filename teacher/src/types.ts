@@ -62,6 +62,9 @@ export interface Exam {
   question_count?: number;
   attempt_count?: number;
   practice_count?: number;
+  /** In-progress attempts inside the lock window (ranked before expiry,
+   *  practice inside its resume window). Locks question editing. */
+  active_attempt_count?: number;
   tgLink?: string;
 }
 

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import workerApp from './index.ts';
 import { createLocalRuntime } from './test-utils/localRuntime.ts';
+import { sessionTokenFromResponse } from './test-utils/sessionCookie.ts';
 import type { WorkerEnv } from './types.ts';
 
 async function makeEnv() {
@@ -38,7 +39,7 @@ async function setupExam(
     env
   );
   assert.equal(regRes.status, 201);
-  const { token } = (await regRes.json()) as { token: string };
+  const token = sessionTokenFromResponse(regRes);
   const examRes = await workerApp.fetch(
     req('/api/teacher/exams', {
       method: 'POST',

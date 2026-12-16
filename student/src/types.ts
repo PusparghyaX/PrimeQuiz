@@ -125,6 +125,8 @@ export interface LocalAttemptState {
   ownerIdentity?: string;
   examCode: string;
   examTitle: string;
+  /** Resolved subject label at attempt start; absent on older snapshots. */
+  subject?: string;
   isPractice: boolean;
   attemptMode: AttemptMode;
   countsForLeaderboard: boolean;
@@ -143,11 +145,23 @@ export interface LocalAttemptState {
   visitedIds: string[];
   lastSyncedAt: number | null;
   answersSeq?: number;
+  /**
+   * Set after expired-attempt reconciliation when offline changes did not
+   * count (or could not be graded). The snapshot is kept for inspection
+   * until the student acknowledges the result. It must not be reconciled
+   * again or resumed while this is true.
+   */
+  reconciliationAwaitingAcknowledgement?: boolean;
+  reconciliationOutcome?: 'graded' | 'rejected' | 'unavailable';
+  reconciledAt?: number;
 }
 
 export interface ActiveAttemptSession {
   attemptId: string;
   sessionToken: string;
+  /** Storage identity that started this session. Async saves and submits
+   *  for the session are invalidated if the active identity changes. */
+  ownerIdentity?: string;
   exam: ExamMeta;
   questions: ExamQuestion[];
   isPractice: boolean;
@@ -218,6 +232,17 @@ export interface AttemptResultRecord {
   resultPublishAt?: number | null;
   /** Attempt session token, kept locally to fetch the rank after publish. */
   attemptToken?: string;
+  /** Storage identity that owns this record on this device. */
+  ownerIdentity?: string;
+  /**
+   * True when offline changes made before expiry did not sync in time.
+   * Deadline policy: only the last answers saved on the server count.
+   * The unsynced copy below is preserved until the student acknowledges
+   * the result, then it is removed.
+   */
+  offlineUnsyncedChangesDidNotCount?: boolean;
+  unsyncedAnswers?: Record<string, OptionKey>;
+  unsyncedClearedQuestionIds?: string[];
 }
 
 export interface AutoSaveResult {
@@ -232,6 +257,9 @@ export interface AutoSaveResult {
   error?: string;
   /** HTTP status of the failure; 0 means network failure / timeout / offline. */
   errorStatus?: number;
+  /** True when the active student identity changed while saving. The
+   *  response must not update state or storage for the new identity. */
+  staleIdentity?: boolean;
 }
 
 export interface LeaderboardEntry {

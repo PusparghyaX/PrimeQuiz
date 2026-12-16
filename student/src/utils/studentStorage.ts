@@ -58,6 +58,56 @@ export function resolveStudentStorageIdentity(
   return '';
 }
 
+/**
+ * Immutable identity capture for async work. An operation captures the
+ * identity and generation when it starts and verifies both before it
+ * persists anything or updates React state. Switching accounts bumps the
+ * generation, so a request started under the previous account is
+ * invalidated even if the student later switches back to that account.
+ */
+export interface StudentIdentityCapture {
+  readonly identity: string;
+  readonly generation: number;
+}
+
+let activeIdentityForGeneration = '';
+let studentIdentityGeneration = 0;
+
+function noteStudentIdentity(identity: string): number {
+  if (!identity) return studentIdentityGeneration;
+  if (identity !== activeIdentityForGeneration) {
+    activeIdentityForGeneration = identity;
+    studentIdentityGeneration += 1;
+  }
+  return studentIdentityGeneration;
+}
+
+export function captureStudentIdentity(identity: string): StudentIdentityCapture {
+  return Object.freeze({
+    identity,
+    generation: noteStudentIdentity(identity),
+  });
+}
+
+export function isStudentIdentityCaptureCurrent(
+  capture: StudentIdentityCapture | null | undefined,
+  currentIdentity: string
+): boolean {
+  if (!capture?.identity || capture.identity !== currentIdentity) {
+    // Note the new identity so switching back cannot revive this capture.
+    if (currentIdentity) noteStudentIdentity(currentIdentity);
+    return false;
+  }
+  noteStudentIdentity(currentIdentity);
+  return capture.generation === studentIdentityGeneration;
+}
+
+/** Invalidate every in-flight capture, for example on a data reset. */
+export function invalidateStudentIdentityCaptures(): void {
+  activeIdentityForGeneration = '';
+  studentIdentityGeneration += 1;
+}
+
 function listStorageKeys(storage: StorageLike): string[] {
   const keys: string[] = [];
   for (let i = 0; i < storage.length; i += 1) {
@@ -76,6 +126,8 @@ export function syncActiveStudentIdentity(
   identity: string,
   storage: StorageLike | null = getDefaultBrowserStorage()
 ): { identity: string; switched: boolean } {
+  // Any identity change invalidates async work captured under the old one.
+  if (identity) noteStudentIdentity(identity);
   if (!identity || !storage) {
     return { identity: identity || '', switched: false };
   }
@@ -412,6 +464,55 @@ export function clearScopedAttemptSnapshot(
   }
 }
 
+export function isReconciliationAwaitingAcknowledgement(
+  state: Pick<LocalAttemptState, 'reconciliationAwaitingAcknowledgement'>
+): boolean {
+  return Boolean(state.reconciliationAwaitingAcknowledgement);
+}
+
+/**
+ * Keep an expired snapshot for inspection after reconciliation instead of
+ * deleting it. It stays until the student acknowledges the result.
+ */
+export function markScopedAttemptSnapshotAwaitingAcknowledgement(
+  identity: string,
+  snapshot: LocalAttemptState,
+  outcome: NonNullable<LocalAttemptState['reconciliationOutcome']>,
+  storage: StorageLike | null = getDefaultBrowserStorage()
+): boolean {
+  if (!identity) return false;
+  if (snapshot.ownerIdentity && snapshot.ownerIdentity !== identity) return false;
+  return saveScopedAttemptSnapshot(
+    identity,
+    {
+      ...snapshot,
+      reconciliationAwaitingAcknowledgement: true,
+      reconciliationOutcome: outcome,
+      reconciledAt: Date.now(),
+    },
+    storage
+  );
+}
+
+/**
+ * Clear a retained snapshot only on acknowledgement, and only when it is
+ * still the same attempt. A newer attempt for the same exam is untouched.
+ */
+export function acknowledgeScopedAttemptSnapshot(
+  identity: string,
+  examCode: string,
+  attemptId: string,
+  storage: StorageLike | null = getDefaultBrowserStorage()
+): boolean {
+  if (!identity || !attemptId) return false;
+  const existing = loadScopedAttemptSnapshot(identity, examCode, storage, Date.now(), {
+    includeExpiredPending: true,
+  });
+  if (!existing || existing.attemptId !== attemptId) return false;
+  clearScopedAttemptSnapshot(identity, examCode, storage);
+  return true;
+}
+
 export function loadScopedAttemptSnapshot(
   identity: string,
   examCode: string,
@@ -429,12 +530,20 @@ export function loadScopedAttemptSnapshot(
     if (parsed.ownerIdentity !== identity) return null;
 
     if (isExpiredRankedAttempt(parsed, now)) {
-      if (hasUnsyncedAttemptChanges(parsed)) {
-        // Preserve expired ranked attempts with unsynced answers/clears for reconciliation.
+      if (
+        hasUnsyncedAttemptChanges(parsed) ||
+        isReconciliationAwaitingAcknowledgement(parsed)
+      ) {
+        // Preserve expired ranked attempts with unsynced answers/clears for
+        // reconciliation, and reconciled copies until acknowledgement.
         return options?.includeExpiredPending ? parsed : null;
       }
       storage.removeItem(key);
       return null;
+    }
+    if (isReconciliationAwaitingAcknowledgement(parsed)) {
+      // A reconciled copy is for inspection only, never for resuming.
+      return options?.includeExpiredPending ? parsed : null;
     }
     return parsed;
   } catch {
@@ -446,10 +555,17 @@ export function listScopedAttemptSnapshots(
   identity: string,
   storage: StorageLike | null = getDefaultBrowserStorage(),
   now: number = Date.now()
-): { active: LocalAttemptState[]; pendingReconciliation: LocalAttemptState[] } {
+): {
+  active: LocalAttemptState[];
+  pendingReconciliation: LocalAttemptState[];
+  awaitingAcknowledgement: LocalAttemptState[];
+} {
   const active: LocalAttemptState[] = [];
   const pendingReconciliation: LocalAttemptState[] = [];
-  if (!identity || !storage) return { active, pendingReconciliation };
+  const awaitingAcknowledgement: LocalAttemptState[] = [];
+  if (!identity || !storage) {
+    return { active, pendingReconciliation, awaitingAcknowledgement };
+  }
   try {
     const prefix = `${ATTEMPT_SNAPSHOT_PREFIX}${encodeURIComponent(identity)}::`;
     const keys = listStorageKeys(storage).filter((k) => k.startsWith(prefix));
@@ -465,6 +581,10 @@ export function listScopedAttemptSnapshots(
       if (!parsed || !parsed.attemptId || !parsed.examCode) continue;
       if (parsed.ownerIdentity !== identity) continue;
 
+      if (isReconciliationAwaitingAcknowledgement(parsed)) {
+        awaitingAcknowledgement.push(parsed);
+        continue;
+      }
       if (isExpiredRankedAttempt(parsed, now)) {
         if (hasUnsyncedAttemptChanges(parsed)) {
           pendingReconciliation.push(parsed);
@@ -484,12 +604,14 @@ export function listScopedAttemptSnapshots(
   }
   active.sort((a, b) => b.startedAt - a.startedAt);
   pendingReconciliation.sort((a, b) => b.startedAt - a.startedAt);
-  return { active, pendingReconciliation };
+  awaitingAcknowledgement.sort((a, b) => b.startedAt - a.startedAt);
+  return { active, pendingReconciliation, awaitingAcknowledgement };
 }
 
 export function clearAllScopedStudentStorage(
   storage: StorageLike | null = getDefaultBrowserStorage()
 ): void {
+  invalidateStudentIdentityCaptures();
   if (!storage) return;
   try {
     clearStudentFeedCache(storage);

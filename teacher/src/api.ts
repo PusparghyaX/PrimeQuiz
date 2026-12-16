@@ -1,9 +1,9 @@
 import { changePassword, getFirebaseIdToken, signOutFirebase } from './firebase';
 import type { TeacherProfile } from './types';
 import { clearTeacherDataCaches } from './lib/workspaceCache';
+import { clearLegacySessionToken, withCsrfHeader } from './lib/session';
 
 const API_BASE = (import.meta.env.VITE_API_URL || '').replace(/\/+$/, '');
-const SESSION_KEY = 'primequiz_session_jwt';
 const PROFILE_CACHE_KEY = 'primequiz_teacher_session_v1';
 
 export interface CachedTeacherSession {
@@ -14,14 +14,15 @@ export interface CachedTeacherSession {
   studentAppUrlConfigured?: boolean;
 }
 
-let memorySessionToken: string | null = null;
+// The worker session JWT lives only in a Secure HttpOnly cookie set by
+// the Worker (see lib/session.ts). It is never stored in localStorage or
+// sessionStorage; any copy persisted by an older build is deleted here
+// on load and never reused.
+clearLegacySessionToken(
+  typeof localStorage !== 'undefined' ? localStorage : null,
+  typeof sessionStorage !== 'undefined' ? sessionStorage : null
+);
 
-// NOTE (audit #2): the session JWT is persisted in localStorage so teachers
-// stay signed in across tab/browser restarts. Moving it to an httpOnly
-// cookie requires a backend change (cookie issuance + CSRF protection) and
-// is tracked separately; the backend has shortened token TTL. Mitigations
-// in place: no dangerouslySetInnerHTML sinks except KaTeX output rendered
-// with trust:false, and central 401 handling below clears the session.
 let unauthorizedHandler: (() => void) | null = null;
 
 /** Register the app-level handler invoked on any authenticated 401. */
@@ -39,11 +40,14 @@ const AUTH_PATHS_EXEMPT_FROM_401_HANDLER = [
   '/api/auth/request-reset',
   '/api/auth/reset-password',
   '/api/auth/change-password',
+  '/api/auth/logout',
+  // Session probe on boot: App handles a 401 (no cookie session) itself.
+  '/api/auth/me',
 ];
 
 function handleUnauthorized(path: string) {
   if (AUTH_PATHS_EXEMPT_FROM_401_HANDLER.some((p) => path.startsWith(p))) return;
-  setSessionToken(null);
+  clearLegacySessionToken(localStorage, sessionStorage);
   setCachedTeacherSession(null);
   unauthorizedHandler?.();
 }
@@ -58,43 +62,6 @@ export function resolveMediaUrl(url: string | null | undefined): string {
     return url;
   }
   return `${API_BASE}${url}`;
-}
-
-export function setSessionToken(token: string | null) {
-  memorySessionToken = token;
-  try {
-    if (token) {
-      localStorage.setItem(SESSION_KEY, token);
-      sessionStorage.removeItem(SESSION_KEY);
-    } else {
-      localStorage.removeItem(SESSION_KEY);
-      sessionStorage.removeItem(SESSION_KEY);
-    }
-  } catch {
-    // Ignore restricted storage contexts
-  }
-}
-
-export function getSessionToken(): string | null {
-  if (memorySessionToken) return memorySessionToken;
-  try {
-    const stored = localStorage.getItem(SESSION_KEY);
-    if (stored) {
-      memorySessionToken = stored;
-      return stored;
-    }
-    // Seamlessly migrate any legacy sessionStorage token from older builds
-    const legacy = sessionStorage.getItem(SESSION_KEY);
-    if (legacy) {
-      memorySessionToken = legacy;
-      localStorage.setItem(SESSION_KEY, legacy);
-      sessionStorage.removeItem(SESSION_KEY);
-      return legacy;
-    }
-  } catch {
-    // Ignore
-  }
-  return null;
 }
 
 export function setCachedTeacherSession(session: CachedTeacherSession | null) {
@@ -130,8 +97,20 @@ export function getCachedTeacherSession(): CachedTeacherSession | null {
 }
 
 export async function clearAllAuthSessions(): Promise<void> {
-  setSessionToken(null);
+  clearLegacySessionToken(localStorage, sessionStorage);
   setCachedTeacherSession(null);
+  // Best-effort: ask the Worker to clear the HttpOnly session cookie.
+  // Local sign-out proceeds even if this fails (offline, already gone).
+  try {
+    await fetch(`${API_BASE}/api/auth/logout`, {
+      method: 'POST',
+      credentials: 'include',
+      headers: withCsrfHeader(new Headers(), 'POST'),
+    });
+  } catch {
+    // Ignore: the cookie expires on its own and Firebase sign-out below
+    // is the visible part of logging out.
+  }
   // Cached dashboard/results data must not linger after logout or be
   // visible to the next account on this device. (Notification read-state
   // is per-teacher and intentionally kept.)
@@ -140,9 +119,10 @@ export async function clearAllAuthSessions(): Promise<void> {
 }
 
 async function resolveBearerToken(): Promise<string | null> {
-  const fbToken = await getFirebaseIdToken();
-  if (fbToken) return fbToken;
-  return getSessionToken();
+  // Firebase ID token when signed in with Firebase. Otherwise no Bearer
+  // header is sent and the HttpOnly session cookie authenticates the
+  // request (credentials: 'include' below).
+  return getFirebaseIdToken();
 }
 
 export async function apiRequest<T = unknown>(
@@ -150,7 +130,7 @@ export async function apiRequest<T = unknown>(
   options: RequestInit & { timeoutMs?: number } = {}
 ): Promise<T> {
   const token = await resolveBearerToken();
-  const headers = new Headers(options.headers);
+  const headers = withCsrfHeader(new Headers(options.headers), options.method);
   if (token && !headers.has('Authorization')) {
     headers.set('Authorization', `Bearer ${token}`);
   }
@@ -178,6 +158,7 @@ export async function apiRequest<T = unknown>(
     let res = await fetch(`${API_BASE}${path}`, {
       ...options,
       headers,
+      credentials: 'include',
       signal: controller.signal,
     });
 
@@ -192,6 +173,7 @@ export async function apiRequest<T = unknown>(
         res = await fetch(`${API_BASE}${path}`, {
           ...options,
           headers: retryHeaders,
+          credentials: 'include',
           signal: controller.signal,
         });
       }
@@ -236,13 +218,11 @@ export async function apiRegister(payload: {
   password: string;
   institute_name?: string;
 }): Promise<{
-  token: string;
   teacher: TeacherProfile;
   botUsername: string;
   appShortName: string;
 }> {
   const res = await apiRequest<{
-    token: string;
     teacher: TeacherProfile;
     botUsername: string;
     appShortName: string;
@@ -250,7 +230,7 @@ export async function apiRegister(payload: {
     method: 'POST',
     body: JSON.stringify(payload),
   });
-  setSessionToken(res.token);
+  // Session cookie was set by the Worker response; nothing to store.
   setCachedTeacherSession({
     teacher: res.teacher,
     botUsername: res.botUsername,
@@ -263,13 +243,11 @@ export async function apiLogin(payload: {
   email: string;
   password: string;
 }): Promise<{
-  token: string;
   teacher: TeacherProfile;
   botUsername: string;
   appShortName: string;
 }> {
   const res = await apiRequest<{
-    token: string;
     teacher: TeacherProfile;
     botUsername: string;
     appShortName: string;
@@ -277,7 +255,7 @@ export async function apiLogin(payload: {
     method: 'POST',
     body: JSON.stringify(payload),
   });
-  setSessionToken(res.token);
+  // Session cookie was set by the Worker response; nothing to store.
   setCachedTeacherSession({
     teacher: res.teacher,
     botUsername: res.botUsername,
@@ -299,7 +277,11 @@ export async function apiDownloadCsv(
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   let res: Response;
   try {
-    res = await fetch(`${API_BASE}${path}`, { headers, signal: controller.signal });
+    res = await fetch(`${API_BASE}${path}`, {
+      headers,
+      credentials: 'include',
+      signal: controller.signal,
+    });
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new Error('Export timed out. Please try again.');

@@ -35,7 +35,9 @@ import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import {
   findOcrMissingAnswerIndices,
   formatMissingAnswerError,
+  isJsonImportDirty,
   isQuestionDraftDirty,
+  isQuestionEditingLocked,
   shouldApplyDiagramUpload,
   shouldSendQuestionsUpdate,
 } from '../lib/questionEditor';
@@ -303,6 +305,7 @@ export function ExamsPage({
     setInfoTab('details');
     setQMode('list');
     setEditQ(null);
+    setJsonText('');
     setOcrQueue([]);
     setWorkbenchItem(null);
     setOpen(true);
@@ -406,9 +409,18 @@ export function ExamsPage({
       const normalizedStatus: ExamStatus = data.exam.status;
       const loadedQuestions = data.questions || [];
       setEditId(data.exam.id);
+      // Lock on submitted, practice, or actively in-progress attempts.
+      // Merge the list row with the fresh detail counts so a stale list
+      // can never unlock an exam a student has just started.
       setEditingHasSubmissions(
-        (exam.attempt_count ?? data.exam.attempt_count ?? 0) > 0 ||
-          (exam.practice_count ?? data.exam.practice_count ?? 0) > 0
+        isQuestionEditingLocked({
+          attempt_count: Math.max(exam.attempt_count ?? 0, data.exam.attempt_count ?? 0),
+          practice_count: Math.max(exam.practice_count ?? 0, data.exam.practice_count ?? 0),
+          active_attempt_count: Math.max(
+            exam.active_attempt_count ?? 0,
+            data.exam.active_attempt_count ?? 0
+          ),
+        })
       );
       const loadedForm: ExamFormState = {
         title: data.exam.title,
@@ -442,6 +454,7 @@ export function ExamsPage({
       setInfoTab(initialTab);
       setQMode('list');
       setEditQ(null);
+      setJsonText('');
       setOcrQueue([]);
       setWorkbenchItem(null);
       setOpen(true);
@@ -530,6 +543,7 @@ export function ExamsPage({
     open &&
     (JSON.stringify({ form, qs }) !== initialSnapshotRef.current ||
       ocrQueue.some((i) => i.status === 'pending' || i.status === 'running' || i.status === 'done') ||
+      isJsonImportDirty(jsonText) ||
       isQuestionDraftDirty(initialEditQRef.current, editQ));
 
   const closeSheet = async () => {
@@ -544,6 +558,7 @@ export function ExamsPage({
     bumpEditorSession();
     initialEditQRef.current = null;
     setEditQ(null);
+    setJsonText('');
     setWorkbenchItem(null);
     setOpen(false);
   };
@@ -629,6 +644,10 @@ export function ExamsPage({
     incoming: Question[],
     notes: string[] = []
   ): number => {
+    if (editingHasSubmissions) {
+      toastError('Questions are locked because students have submitted or are currently attempting this exam');
+      return 0;
+    }
     const { added, duplicates } = partitionNewQuestions(qs, incoming);
     if (added.length > 0) setQs((prev) => [...prev, ...added]);
     const allNotes = [...notes];
@@ -681,7 +700,7 @@ export function ExamsPage({
 
   const addOcrDirectly = (item: OcrQueueItem) => {
     if (editingHasSubmissions) {
-      toastError('Questions are locked because students have already attempted this exam');
+      toastError('Questions are locked because students have submitted or are currently attempting this exam');
       return;
     }
     if (item.added) return;
@@ -702,7 +721,7 @@ export function ExamsPage({
 
   const handleOcrFiles = async (fileList: FileList | File[]) => {
     if (editingHasSubmissions) {
-      toastError('Questions are locked because students have already attempted this exam');
+      toastError('Questions are locked because students have submitted or are currently attempting this exam');
       return;
     }
     const allFiles = Array.from(fileList).filter(
@@ -771,7 +790,7 @@ export function ExamsPage({
 
   const openManualAdd = () => {
     if (editingHasSubmissions) {
-      toastError('Questions are locked because students have already attempted this exam');
+      toastError('Questions are locked because students have submitted or are currently attempting this exam');
       return;
     }
     bumpEditorSession();
@@ -783,7 +802,7 @@ export function ExamsPage({
 
   const openManualEdit = (q: Question) => {
     if (editingHasSubmissions) {
-      toastError('Questions are locked because students have already attempted this exam');
+      toastError('Questions are locked because students have submitted or are currently attempting this exam');
       return;
     }
     bumpEditorSession();
@@ -794,7 +813,7 @@ export function ExamsPage({
 
   const saveManualQuestion = () => {
     if (editingHasSubmissions) {
-      toastError('Questions are locked because students have already attempted this exam');
+      toastError('Questions are locked because students have submitted or are currently attempting this exam');
       return;
     }
     if (!editQ) return;
@@ -890,7 +909,7 @@ export function ExamsPage({
 
   const handleImportJson = () => {
     if (editingHasSubmissions) {
-      toastError('Questions are locked because students have already attempted this exam');
+      toastError('Questions are locked because students have submitted or are currently attempting this exam');
       return;
     }
     try {
@@ -968,8 +987,28 @@ export function ExamsPage({
         return;
       }
     }
+    if (isJsonImportDirty(jsonText)) {
+      // Pasted JSON that was never imported would be discarded by saving.
+      saveStatus.setTransient('error');
+      toastError('Import the pasted JSON questions first, or clear the JSON box');
+      setStep('questions');
+      setQMode('json');
+      return;
+    }
     const questionsChanged =
       !editId || JSON.stringify(qs) !== initialQuestionsSnapshotRef.current;
+    if (editId && editingHasSubmissions && questionsChanged) {
+      // Question mutation is disabled while locked, so changed questions
+      // here mean the lock landed after editing. Saving metadata alone
+      // would silently drop the question changes: stop before any write.
+      saveStatus.setTransient('error');
+      toastError(
+        'Questions are locked because students have submitted or are currently attempting this exam. Nothing was saved.'
+      );
+      setStep('questions');
+      setQMode('list');
+      return;
+    }
     const willSendQuestions = shouldSendQuestionsUpdate({
       isNewExam: !editId,
       hasSubmissions: editingHasSubmissions,
@@ -991,6 +1030,7 @@ export function ExamsPage({
     setSaving(true);
     saveStatus.setStatus('loading');
     let createdThisAttempt = false;
+    let questionsSavedThisAttempt = false;
     try {
       const payload = {
         ...form,
@@ -1008,6 +1048,26 @@ export function ExamsPage({
       let savedExam: Exam;
 
       if (examId) {
+        if (willSendQuestions) {
+          // Preflight the lock on fresh counts, then save questions
+          // before metadata. If a student started (or submitted) since
+          // the editor opened, the save stops here with nothing written
+          // instead of saving metadata and then failing on questions.
+          const fresh = await apiRequest<{ exam: Exam }>(`/api/teacher/exams/${examId}`);
+          if (isQuestionEditingLocked(fresh.exam)) {
+            setEditingHasSubmissions(true);
+            throw new Error(
+              'Questions are now locked because a student has submitted or is currently attempting this exam. Nothing was saved.'
+            );
+          }
+          await apiRequest(`/api/teacher/exams/${examId}/questions`, {
+            method: 'PUT',
+            body: JSON.stringify({ questions: qs }),
+          });
+          questionsSavedThisAttempt = true;
+          // A retry after a metadata failure must not resend questions.
+          initialQuestionsSnapshotRef.current = JSON.stringify(qs);
+        }
         const res = await apiRequest<{ exam: Exam }>(`/api/teacher/exams/${examId}`, {
           method: 'PUT',
           body: JSON.stringify(payload),
@@ -1027,9 +1087,10 @@ export function ExamsPage({
       }
 
       if (
+        createdThisAttempt &&
         shouldSendQuestionsUpdate({
-          isNewExam: createdThisAttempt,
-          hasSubmissions: editingHasSubmissions,
+          isNewExam: true,
+          hasSubmissions: false,
           questionsChanged,
         })
       ) {
@@ -1037,12 +1098,14 @@ export function ExamsPage({
           method: 'PUT',
           body: JSON.stringify({ questions: qs }),
         });
+        questionsSavedThisAttempt = true;
       }
 
       toastSuccess(createdThisAttempt ? 'Exam created' : 'Exam updated');
       saveStatus.setTransient('success');
       initialSnapshotRef.current = JSON.stringify({ form, qs });
       initialQuestionsSnapshotRef.current = JSON.stringify(qs);
+      setJsonText('');
       cancelOcr();
       setOpen(false);
       setShareExam(savedExam);
@@ -1051,9 +1114,11 @@ export function ExamsPage({
       const msg = err instanceof Error ? err.message : 'Failed to save exam';
       saveStatus.setTransient('error');
       toastError(
-        createdThisAttempt
+        createdThisAttempt && !questionsSavedThisAttempt
           ? `${msg} - the exam was created; press Save again to retry saving questions.`
-          : msg
+          : questionsSavedThisAttempt && editId
+            ? `${msg} - questions were saved, but exam details were not; press Save again to retry the details.`
+            : msg
       );
     } finally {
       setSaving(false);
@@ -2009,7 +2074,7 @@ export function ExamsPage({
                 <div className="space-y-2">
                   {editingHasSubmissions && (
                     <div className="rounded-[8px] border border-[#ff9500]/30 bg-[#ff9500]/10 px-3 py-2 text-[13px] leading-[18px] text-[#b25000] dark:text-[#ff9f0a]">
-                      Questions are locked because students have already attempted this exam. You can still update exam title, batch, status, or schedule.
+                      Questions are locked because students have submitted or are currently attempting this exam. You can still update exam title, batch, status, or schedule.
                     </div>
                   )}
 
@@ -2581,6 +2646,7 @@ export function ExamsPage({
                       </p>
                       <textarea
                         className={inp + ' min-h-[140px] font-mono text-[13.5px] leading-5'}
+                        disabled={editingHasSubmissions}
                         value={jsonText}
                         onChange={(e) => setJsonText(e.target.value)}
                         placeholder='[{"question_text":"Find $2+2$","option_a":"3","option_b":"4","option_c":"5","option_d":"6","correct_option":"B"}]'
@@ -2595,7 +2661,8 @@ export function ExamsPage({
                         </button>
                         <button
                           type="button"
-                          className={btnP + ' flex-1'}
+                          disabled={editingHasSubmissions}
+                          className={`${btnP} flex-1 ${editingHasSubmissions ? 'opacity-45 cursor-not-allowed' : ''}`}
                           onClick={handleImportJson}
                         >
                           Import

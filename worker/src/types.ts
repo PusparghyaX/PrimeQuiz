@@ -94,6 +94,8 @@ export interface AuthenticatedTeacher {
   picture?: string;
   /** 'session' = legacy worker HS256 JWT, 'firebase' = Firebase Auth ID token */
   authSource?: 'session' | 'firebase';
+  /** How the credential arrived: explicit Bearer header or session cookie. */
+  authVia?: 'bearer' | 'cookie';
   /** Original Firebase user id (uid may be resolved to a linked teacher row) */
   firebaseUid?: string;
   /** token_version claim from a session JWT (revocation check) */
@@ -164,6 +166,7 @@ export interface ExamRow {
   live_notified_at?: number | null;
   results_notified_at?: number | null;
   question_revision?: number;
+  question_write_claim?: string | null;
   created_at: number;
   updated_at: number;
 }

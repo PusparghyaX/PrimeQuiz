@@ -1,4 +1,5 @@
 import { Hono } from 'hono';
+import { buildClearTeacherSessionCookie } from '../auth/session.ts';
 import {
   EmailVerificationRequiredError,
   isDeletedTeacherBlocked,
@@ -89,6 +90,78 @@ function notifyIfRanksPublished(
 
 const PRACTICE_RESUME_WINDOW_MS = 7 * 24 * 60 * 60 * 1000;
 
+/**
+ * Active-attempt counts per exam, using exactly the question-lock
+ * predicate from PUT /exams/:id/questions: ranked attempts count while
+ * in progress before expiry, practice attempts count through their
+ * 7-day resume window. The editor lock must see these, not only
+ * submitted attempts, or it leaves question editing enabled and the
+ * save fails with 409 after metadata was already written.
+ */
+async function activeAttemptCountMap(
+  db: WorkerEnv['DB'],
+  teacherId: string,
+  nowMs: number
+): Promise<Map<string, number>> {
+  const [liveRes, practiceLiveRes] = await Promise.all([
+    db
+      .prepare(
+        `SELECT exam_id, COUNT(*) AS n FROM attempts
+         WHERE teacher_id = ? AND status = 'in_progress' AND attempt_mode != 'practice'
+           AND expires_at > ? GROUP BY exam_id`
+      )
+      .bind(teacherId, nowMs)
+      .all<{ exam_id: string; n: number }>(),
+    db
+      .prepare(
+        `SELECT exam_id, COUNT(*) AS n FROM attempts
+         WHERE teacher_id = ? AND status = 'in_progress' AND attempt_mode = 'practice'
+           AND expires_at > ? GROUP BY exam_id`
+      )
+      .bind(teacherId, nowMs - PRACTICE_RESUME_WINDOW_MS)
+      .all<{ exam_id: string; n: number }>(),
+  ]);
+  const map = new Map<string, number>();
+  for (const row of [...liveRes.results, ...practiceLiveRes.results]) {
+    map.set(row.exam_id, (map.get(row.exam_id) || 0) + row.n);
+  }
+  return map;
+}
+
+/** Lock counts for one exam, for the editor opening on fresh data. */
+async function examLockCounts(
+  db: WorkerEnv['DB'],
+  examId: string,
+  nowMs: number
+): Promise<{ attempt_count: number; practice_count: number; active_attempt_count: number }> {
+  const count = async (sql: string, ...binds: unknown[]) => {
+    const row = await db.prepare(sql).bind(...binds).first<{ n: number }>();
+    return row?.n ?? 0;
+  };
+  const [submitted, practiceSubmitted, live, practiceLive] = await Promise.all([
+    count("SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'submitted'", examId),
+    count(
+      "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'submitted' AND attempt_mode = 'practice'",
+      examId
+    ),
+    count(
+      "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'in_progress' AND attempt_mode != 'practice' AND expires_at > ?",
+      examId,
+      nowMs
+    ),
+    count(
+      "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'in_progress' AND attempt_mode = 'practice' AND expires_at > ?",
+      examId,
+      nowMs - PRACTICE_RESUME_WINDOW_MS
+    ),
+  ]);
+  return {
+    attempt_count: submitted,
+    practice_count: practiceSubmitted,
+    active_attempt_count: live + practiceLive,
+  };
+}
+
 async function collectExamMediaKeys(
   db: WorkerEnv['DB'],
   examIds: string[]
@@ -175,6 +248,62 @@ async function queryTeacherSummaryAttempts(
     if (batch.length < pageLimit) break;
   }
   return collected;
+}
+
+type RankableSummary = Pick<
+  AttemptRow,
+  'id' | 'exam_id' | 'score' | 'time_taken_seconds' | 'submitted_at' | 'attempt_mode'
+>;
+
+/**
+ * Global ranks for the given exams, computed over the COMPLETE
+ * submitted ranked-attempt set of each exam (lightweight columns,
+ * chunked pagination with no row cap) before any page slicing.
+ * Ranks therefore stay correct across offset pages and beyond the
+ * results response cap, instead of ranking only the fetched subset.
+ */
+async function computeGlobalRankLookup(
+  db: WorkerEnv['DB'],
+  teacherId: string,
+  examIds: string[]
+): Promise<Map<string, number>> {
+  const rankLookup = new Map<string, number>();
+  const uniqueExamIds = [...new Set(examIds)];
+  if (uniqueExamIds.length === 0) return rankLookup;
+
+  const byExam = new Map<string, RankableSummary[]>();
+  for (const chunk of chunkArray(uniqueExamIds)) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    let offset = 0;
+    for (;;) {
+      const res = await db
+        .prepare(
+          `SELECT id, exam_id, score, time_taken_seconds, submitted_at, attempt_mode
+           FROM attempts
+           WHERE teacher_id = ? AND status = 'submitted'
+             AND COALESCE(attempt_mode, 'ranked') != 'practice'
+             AND exam_id IN (${placeholders})
+           ORDER BY exam_id ASC, score DESC, time_taken_seconds ASC, submitted_at ASC, id ASC
+           LIMIT ? OFFSET ?`
+        )
+        .bind(teacherId, ...chunk, SUMMARY_PAGE_SIZE, offset)
+        .all<RankableSummary>();
+      const batch = res.results ?? [];
+      for (const row of batch) {
+        const list = byExam.get(row.exam_id) || [];
+        list.push(row);
+        byExam.set(row.exam_id, list);
+      }
+      offset += batch.length;
+      if (batch.length < SUMMARY_PAGE_SIZE) break;
+    }
+  }
+  for (const list of byExam.values()) {
+    for (const ranked of rankSubmittedAttempts(list)) {
+      rankLookup.set(ranked.id, ranked.rank);
+    }
+  }
+  return rankLookup;
 }
 
 function publicAttempt<T extends AttemptRow>(a: T) {
@@ -354,6 +483,13 @@ teacherRoutes.post('/sync-profile', async (c) => {
       ? normalizeTimezone(body.timezone)
       : normalizeTimezone(teacher.timezone);
   const tzChanged = nextTz !== normalizeTimezone(teacher.timezone);
+
+  // A Firebase sign-in supersedes any worker session cookie left on this
+  // browser (possibly for a different teacher): clear it so signing out
+  // of Firebase cannot fall back into the previous cookie session.
+  if (auth.authSource === 'firebase') {
+    c.header('Set-Cookie', buildClearTeacherSessionCookie());
+  }
 
   const profileConfig = {
     botUsername: c.env.BOT_USERNAME || 'PrimeQuiz_Bot',
@@ -929,13 +1065,24 @@ teacherRoutes.get('/exams', async (c) => {
     .all<{ exam_id: string; n: number }>();
   const qCountMap = new Map(qCountsRes.results.map((r) => [r.exam_id, r.n]));
 
-  const aCountsRes = await c.env.DB.prepare(
-    `SELECT exam_id, COUNT(*) AS n FROM attempts
-     WHERE teacher_id = ? AND status = 'submitted' GROUP BY exam_id`
-  )
-    .bind(auth.uid)
-    .all<{ exam_id: string; n: number }>();
+  const [aCountsRes, pCountsRes, activeCountMap] = await Promise.all([
+    c.env.DB.prepare(
+      `SELECT exam_id, COUNT(*) AS n FROM attempts
+       WHERE teacher_id = ? AND status = 'submitted' GROUP BY exam_id`
+    )
+      .bind(auth.uid)
+      .all<{ exam_id: string; n: number }>(),
+    c.env.DB.prepare(
+      `SELECT exam_id, COUNT(*) AS n FROM attempts
+       WHERE teacher_id = ? AND status = 'submitted' AND attempt_mode = 'practice'
+       GROUP BY exam_id`
+    )
+      .bind(auth.uid)
+      .all<{ exam_id: string; n: number }>(),
+    activeAttemptCountMap(c.env.DB, auth.uid, Date.now()),
+  ]);
   const aCountMap = new Map(aCountsRes.results.map((r) => [r.exam_id, r.n]));
+  const pCountMap = new Map(pCountsRes.results.map((r) => [r.exam_id, r.n]));
 
   const filtered = examsRes.results
     .filter((exam) => {
@@ -956,6 +1103,8 @@ teacherRoutes.get('/exams', async (c) => {
       batch_name: exam.batch_id ? batchMap.get(exam.batch_id) || null : null,
       question_count: qCountMap.get(exam.id) || 0,
       attempt_count: aCountMap.get(exam.id) || 0,
+      practice_count: pCountMap.get(exam.id) || 0,
+      active_attempt_count: activeCountMap.get(exam.id) || 0,
       tgLink: buildTelegramExamLink(c.env.BOT_USERNAME, c.env.APP_SHORT_NAME, exam.public_code),
     }));
 
@@ -1128,6 +1277,8 @@ teacherRoutes.post('/exams', async (c) => {
         ...exam,
         question_count: 0,
         attempt_count: 0,
+        practice_count: 0,
+        active_attempt_count: 0,
         tgLink: buildTelegramExamLink(c.env.BOT_USERNAME, c.env.APP_SHORT_NAME, exam.public_code),
       },
     },
@@ -1155,9 +1306,13 @@ teacherRoutes.get('/exams/:id', async (c) => {
     .bind(id)
     .all<QuestionRow>();
 
+  const lockCounts = await examLockCounts(c.env.DB, id, Date.now());
+
   return c.json({
     exam: {
       ...exam,
+      ...lockCounts,
+      question_count: questions.results.length,
       tgLink: buildTelegramExamLink(c.env.BOT_USERNAME, c.env.APP_SHORT_NAME, exam.public_code),
     },
     questions: questions.results,
@@ -1433,6 +1588,7 @@ teacherRoutes.delete('/exams/:id', async (c) => {
     id,
     cleanupPending: cleanup.cleanupPending,
     cleanupFailedCount: cleanup.failedKeys.length,
+    cleanupEnqueueFailedCount: cleanup.enqueueFailedKeys.length,
   });
 });
 
@@ -1455,6 +1611,48 @@ interface QuestionInput {
   negative_override?: number | null;
 }
 
+/**
+ * Whether question replacement is locked for an exam right now.
+ * Questions are locked once students have submitted OR while any
+ * student has an active in-progress attempt. Practice attempts count
+ * as live only inside their resume window (7 days past the duration
+ * deadline, mirroring student expiry). COUNT queries, not a capped
+ * row scan: a LIMIT scan could miss the one submitted/live attempt
+ * beyond the cap and allow the edit.
+ */
+async function questionEditLockState(
+  db: WorkerEnv['DB'],
+  examId: string,
+  now: number
+): Promise<{ hasSubmitted: boolean; hasLiveAttempt: boolean }> {
+  const submittedRes = await db
+    .prepare("SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'submitted'")
+    .bind(examId)
+    .first<{ n: number }>();
+  const liveRes = await db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'in_progress' AND expires_at > ?"
+    )
+    .bind(examId, now)
+    .first<{ n: number }>();
+  const practiceLiveRes = await db
+    .prepare(
+      "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'in_progress' AND attempt_mode = 'practice' AND expires_at > ?"
+    )
+    .bind(examId, now - PRACTICE_RESUME_WINDOW_MS)
+    .first<{ n: number }>();
+  return {
+    hasSubmitted: (submittedRes?.n ?? 0) > 0,
+    hasLiveAttempt: (liveRes?.n ?? 0) > 0 || (practiceLiveRes?.n ?? 0) > 0,
+  };
+}
+
+function questionEditLockError(lock: { hasSubmitted: boolean }): string {
+  return lock.hasSubmitted
+    ? 'Questions cannot be edited after students have submitted this exam. Create a new exam instead.'
+    : 'Questions cannot be edited while students are actively taking this exam. Wait for active attempts to finish or create a new exam.';
+}
+
 teacherRoutes.put('/exams/:id/questions', async (c) => {
   const auth = c.get('teacher');
   const examId = c.req.param('id');
@@ -1463,10 +1661,10 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
   const body = parsed.body;
 
   const exam = await c.env.DB.prepare(
-    'SELECT id FROM exams WHERE id = ? AND teacher_id = ?'
+    'SELECT id, question_revision FROM exams WHERE id = ? AND teacher_id = ?'
   )
     .bind(examId, auth.uid)
-    .first<{ id: string }>();
+    .first<{ id: string; question_revision?: number }>();
 
   if (!exam) {
     return c.json({ error: 'Exam not found' }, 404);
@@ -1479,40 +1677,13 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
     return c.json({ error: 'An exam can have at most 200 questions' }, 400);
   }
 
-  // Questions are locked once students have submitted OR while any
-  // student has an active in-progress attempt (editing question IDs
-  // mid-exam would silently drop autosaved answers during grading).
-  // COUNT queries, not a capped row scan: a LIMIT scan could miss the
-  // one submitted/live attempt beyond the cap and allow the edit.
-  // Practice attempts count as live only inside their resume window
-  // (7 days past the duration deadline, mirroring student expiry).
-  const nowLockCheck = Date.now();
-  const submittedRes = await c.env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'submitted'"
-  )
-    .bind(examId)
-    .first<{ n: number }>();
-  const liveRes = await c.env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'in_progress' AND expires_at > ?"
-  )
-    .bind(examId, nowLockCheck)
-    .first<{ n: number }>();
-  const practiceLiveRes = await c.env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'in_progress' AND attempt_mode = 'practice' AND expires_at > ?"
-  )
-    .bind(examId, nowLockCheck - 7 * 24 * 60 * 60 * 1000)
-    .first<{ n: number }>();
-  const hasSubmitted = (submittedRes?.n ?? 0) > 0;
-  const hasLiveAttempt = (liveRes?.n ?? 0) > 0 || (practiceLiveRes?.n ?? 0) > 0;
-  if (hasSubmitted || hasLiveAttempt) {
-    return c.json(
-      {
-        error: hasSubmitted
-          ? 'Questions cannot be edited after students have submitted this exam. Create a new exam instead.'
-          : 'Questions cannot be edited while students are actively taking this exam. Wait for active attempts to finish or create a new exam.',
-      },
-      409
-    );
+  // Advisory pre-check for a precise error message. The authoritative
+  // guard is the atomic conditional claim in the replacement batch
+  // below, which re-tests the same predicate inside the transaction
+  // so a student start that lands after this check still wins.
+  const lock = await questionEditLockState(c.env.DB, examId, Date.now());
+  if (lock.hasSubmitted || lock.hasLiveAttempt) {
+    return c.json({ error: questionEditLockError(lock) }, 409);
   }
 
   const normalized: QuestionRow[] = [];
@@ -1611,8 +1782,51 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
 
   const oldMediaKeys = await collectExamMediaKeys(c.env.DB, [examId]);
 
+  // Atomic conditional-write protocol (migration 0009). The first
+  // statement claims the replacement: it bumps the revision and stamps
+  // a unique claim token ONLY if the revision is still the one this
+  // request read, no other claim is active, and no blocking attempt
+  // exists at commit time. Every following statement is conditional on
+  // that token, and the last one clears it, all inside one D1 batch
+  // transaction. Student attempt inserts are likewise conditional on
+  // the loaded revision and a NULL claim, so exactly one side wins:
+  // a start that commits first makes this claim fail (409, questions
+  // untouched), and a replacement that commits first makes the start
+  // fail with EXAM_QUESTIONS_UPDATED.
+  const expectedRevision = exam.question_revision ?? 1;
+  const claimToken = crypto.randomUUID();
+  const claimNow = Date.now();
+  const claimExists =
+    'EXISTS (SELECT 1 FROM exams WHERE id = ? AND question_write_claim = ?)';
   const statements = [
-    c.env.DB.prepare('DELETE FROM questions WHERE exam_id = ?').bind(examId),
+    c.env.DB
+      .prepare(
+        `UPDATE exams
+         SET updated_at = ?, question_revision = question_revision + 1, question_write_claim = ?
+         WHERE id = ? AND teacher_id = ? AND question_revision = ?
+           AND question_write_claim IS NULL
+           AND NOT EXISTS (
+             SELECT 1 FROM attempts
+             WHERE exam_id = ? AND (
+               status = 'submitted'
+               OR (status = 'in_progress' AND attempt_mode = 'practice' AND expires_at > ?)
+               OR (status = 'in_progress' AND COALESCE(attempt_mode, 'ranked') != 'practice' AND expires_at > ?)
+             )
+           )`
+      )
+      .bind(
+        claimNow,
+        claimToken,
+        examId,
+        auth.uid,
+        expectedRevision,
+        examId,
+        claimNow - PRACTICE_RESUME_WINDOW_MS,
+        claimNow
+      ),
+    c.env.DB
+      .prepare(`DELETE FROM questions WHERE exam_id = ? AND ${claimExists}`)
+      .bind(examId, examId, claimToken),
     ...normalized.map((q) =>
       c.env.DB
         .prepare(
@@ -1621,7 +1835,8 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
         option_a, option_a_diagram_url, option_b, option_b_diagram_url,
         option_c, option_c_diagram_url, option_d, option_d_diagram_url,
         correct_option, explanation, marks_override, negative_override
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ) SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        WHERE ${claimExists}`
         )
         .bind(
           q.id,
@@ -1640,14 +1855,35 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
           q.correct_option,
           q.explanation,
           q.marks_override,
-          q.negative_override
+          q.negative_override,
+          examId,
+          claimToken
         )
     ),
-    c.env.DB.prepare(
-      'UPDATE exams SET updated_at = ?, question_revision = question_revision + 1 WHERE id = ? AND teacher_id = ?'
-    ).bind(Date.now(), examId, auth.uid),
+    c.env.DB
+      .prepare(
+        'UPDATE exams SET question_write_claim = NULL WHERE id = ? AND question_write_claim = ?'
+      )
+      .bind(examId, claimToken),
   ];
-  await c.env.DB.batch(statements);
+  const batchResults = await c.env.DB.batch(statements);
+  if ((batchResults[0]?.meta?.changes ?? 0) === 0) {
+    // Claim lost: a blocking attempt or a newer revision landed first.
+    // The token-conditional statements above were all no-ops, so the
+    // existing questions are untouched.
+    const currentLock = await questionEditLockState(c.env.DB, examId, Date.now());
+    if (currentLock.hasSubmitted || currentLock.hasLiveAttempt) {
+      return c.json({ error: questionEditLockError(currentLock) }, 409);
+    }
+    return c.json(
+      {
+        error:
+          'Exam questions were just updated in another session. Please reload and try again.',
+        code: 'EXAM_QUESTIONS_UPDATED',
+      },
+      409
+    );
+  }
 
   const keptKeys = new Set<string>();
   for (const q of normalized) {
@@ -1667,6 +1903,7 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
     questions: normalized,
     count: normalized.length,
     cleanupPending: cleanup.cleanupPending,
+    cleanupEnqueueFailedCount: cleanup.enqueueFailedKeys.length,
   });
 });
 
@@ -1741,23 +1978,6 @@ teacherRoutes.get('/results', async (c) => {
     );
   }
 
-  // Compute rank within each exam BEFORE channel/search filtering so filtered views
-  // keep each student's true official rank.
-  const byExam = new Map<string, AttemptRow[]>();
-  for (const a of scopedAttempts) {
-    if (a.status === 'submitted') {
-      const list = byExam.get(a.exam_id) || [];
-      list.push(a);
-      byExam.set(a.exam_id, list);
-    }
-  }
-  const rankLookup = new Map<string, number>();
-  for (const list of byExam.values()) {
-    for (const ranked of rankSubmittedAttempts(list)) {
-      rankLookup.set(ranked.id, ranked.rank);
-    }
-  }
-
   const filtered = scopedAttempts.filter((a) => {
     const exam = examMap.get(a.exam_id);
     if (!exam) return false;
@@ -1768,6 +1988,16 @@ teacherRoutes.get('/results', async (c) => {
     }
     return true;
   });
+
+  // Global ranks over the complete submitted set of each exam on this
+  // page, so offset pages and results beyond the response cap keep
+  // true ranks. Channel/search filtering above does not affect the
+  // rank set.
+  const rankLookup = await computeGlobalRankLookup(
+    c.env.DB,
+    auth.uid,
+    filtered.map((a) => a.exam_id)
+  );
 
   const rows = filtered.map((a) => {
     const exam = examMap.get(a.exam_id)!;
@@ -1943,20 +2173,14 @@ teacherRoutes.get('/results/export', async (c) => {
     'Submitted At',
   ];
 
-  const byExamExport = new Map<string, AttemptRow[]>();
-  for (const a of filtered) {
-    if (a.status === 'submitted') {
-      const list = byExamExport.get(a.exam_id) || [];
-      list.push(a);
-      byExamExport.set(a.exam_id, list);
-    }
-  }
-  const rankMap = new Map<string, number>();
-  for (const list of byExamExport.values()) {
-    for (const r of rankSubmittedAttempts(list)) {
-      rankMap.set(r.id, r.rank);
-    }
-  }
+  // Same global rank lookup as the results endpoint: ranks come from
+  // the complete submitted set, not only the exported (possibly
+  // truncated) subset.
+  const rankMap = await computeGlobalRankLookup(
+    c.env.DB,
+    auth.uid,
+    filtered.map((a) => a.exam_id)
+  );
 
   const lines = [header.map(escapeCsvCell).join(',')];
   for (const a of filtered) {
@@ -2137,9 +2361,11 @@ teacherRoutes.delete('/account', async (c) => {
   await c.env.DB.batch(deleteStatements);
   const cleanup = await deleteMediaKeys(c.env, auth.uid, mediaKeys);
 
+  c.header('Set-Cookie', buildClearTeacherSessionCookie());
   return c.json({
     deleted: true,
     cleanupPending: cleanup.cleanupPending,
     cleanupFailedCount: cleanup.failedKeys.length,
+    cleanupEnqueueFailedCount: cleanup.enqueueFailedKeys.length,
   });
 });

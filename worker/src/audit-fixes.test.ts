@@ -4,6 +4,7 @@ import workerApp from './index.ts';
 import { resolveResetOrigin } from './routes/auth.ts';
 import { detectImageMime } from './routes/media.ts';
 import { createLocalRuntime } from './test-utils/localRuntime.ts';
+import { sessionTokenFromResponse } from './test-utils/sessionCookie.ts';
 import type { WorkerEnv } from './types.ts';
 
 async function makeEnv(): Promise<{ env: WorkerEnv; db: Awaited<ReturnType<typeof createLocalRuntime>>['db'] }> {
@@ -35,7 +36,8 @@ async function registerTeacher(env: WorkerEnv, email: string) {
     env
   );
   assert.equal(res.status, 201);
-  return (await res.json()) as { token: string; teacher: { id: string } };
+  const body = (await res.json()) as { teacher: { id: string } };
+  return { ...body, token: sessionTokenFromResponse(res) };
 }
 
 async function createExamWithQuestion(env: WorkerEnv, token: string, title = 'Audit Exam') {
@@ -216,7 +218,7 @@ test('password change revokes old session token', async () => {
     env
   );
   assert.equal(changeRes.status, 200);
-  const { token: newToken } = (await changeRes.json()) as { token: string };
+  const newToken = sessionTokenFromResponse(changeRes);
 
   const oldRes = await workerApp.fetch(
     req('/api/auth/me', { headers: { Authorization: `Bearer ${token}` } }),
@@ -588,14 +590,17 @@ test('alreadySubmitted on /save and /submit returns enriched solutions; review r
   assert.equal(dupSave.solutions[0]?.selected_option, 'A');
   assert.equal(dupSave.solutions[0]?.result_status, 'correct');
 
-  // Review endpoint must reject X-Student-Client-Id alone (requires X-Attempt-Token)
+  // Review endpoint must reject X-Student-Client-Id alone (requires
+  // X-Attempt-Token). Unknown and unauthorized IDs return the same
+  // 404 shape so attempt existence is never confirmed.
   const forgedReview = await workerApp.fetch(
     req(`/api/attempts/${started.attemptId}/review`, {
       headers: { 'X-Student-Client-Id': clientId },
     }),
     env
   );
-  assert.equal(forgedReview.status, 403);
+  assert.equal(forgedReview.status, 404);
+  assert.deepEqual(await forgedReview.json(), { error: 'Attempt not found' });
 });
 
 test('PUT /exams/:id/questions locks on active in-progress attempts while PUT /exams/:id metadata edit still succeeds', async () => {

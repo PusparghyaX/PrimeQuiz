@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   Bookmark,
   CheckCircle2,
@@ -9,6 +10,7 @@ import {
 } from 'lucide-react';
 import type { AttemptResultRecord, OptionKey } from '../../types';
 import { getOptionDiagramUrl } from '../../utils/examLogic';
+import { OFFLINE_UNSYNCED_WARNING } from '../../utils/reconciliation';
 import { DiagramRenderer } from '../DiagramRenderer';
 import { MathText } from '../MathText';
 
@@ -21,6 +23,7 @@ interface AnswersScreenProps {
   onRetryReview?: () => void;
   onToggleBookmark: (questionId: string) => void;
   onBack: () => void;
+  onAcknowledgeOfflineUnsynced?: () => void;
 }
 
 type ReviewFilter = 'all' | 'correct' | 'incorrect' | 'skipped' | 'bookmarked';
@@ -35,6 +38,7 @@ export function AnswersScreen({
   onRetryReview,
   onToggleBookmark,
   onBack,
+  onAcknowledgeOfflineUnsynced,
 }: AnswersScreenProps) {
   const [filter, setFilter] = useState<ReviewFilter>('all');
 
@@ -84,6 +88,53 @@ export function AnswersScreen({
       </header>
 
       <main className="max-w-3xl mx-auto px-3 sm:px-5 pt-4 space-y-3.5">
+        {result.offlineUnsyncedChangesDidNotCount && (
+          <section
+            role="alert"
+            className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 flex items-start gap-2.5"
+          >
+            <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+            <div className="flex-1 space-y-1.5 text-xs">
+              <div className="font-bold text-amber-950">Offline changes did not count</div>
+              <p className="text-amber-900/90 leading-relaxed">
+                {OFFLINE_UNSYNCED_WARNING} Your unsynced copy is saved on this device
+                until you acknowledge this result.
+              </p>
+              {result.reviewItems.some(
+                (item) =>
+                  result.unsyncedAnswers?.[item.question.id] ||
+                  result.unsyncedClearedQuestionIds?.includes(item.question.id)
+              ) && (
+                <ul className="text-amber-900/90 leading-relaxed list-disc pl-4 space-y-0.5">
+                  {result.reviewItems
+                    .filter(
+                      (item) =>
+                        result.unsyncedAnswers?.[item.question.id] ||
+                        result.unsyncedClearedQuestionIds?.includes(item.question.id)
+                    )
+                    .map((item) => (
+                      <li key={item.question.id}>
+                        Q{item.question.index + 1}:{' '}
+                        {result.unsyncedAnswers?.[item.question.id]
+                          ? `offline answer ${result.unsyncedAnswers[item.question.id]} did not count.`
+                          : 'offline clear did not count.'}{' '}
+                        Graded answer: {item.selectedOption ?? 'blank'}.
+                      </li>
+                    ))}
+                </ul>
+              )}
+              {onAcknowledgeOfflineUnsynced && (
+                <button
+                  type="button"
+                  onClick={onAcknowledgeOfflineUnsynced}
+                  className="min-h-9 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer"
+                >
+                  I understand
+                </button>
+              )}
+            </div>
+          </section>
+        )}
         {/* Quick Jump Palette + Filter Tabs */}
         <section className="exam-surface rounded-xl p-3.5 sm:p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">

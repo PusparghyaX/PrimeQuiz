@@ -1,6 +1,15 @@
 import type { MiddlewareHandler } from 'hono';
 import type { AuthenticatedTeacher, WorkerEnv, WorkerVariables } from '../types.ts';
-import { InvalidTokenError, SessionConfigError, verifyTeacherSessionJwt } from './session.ts';
+import { isTeacherOrigin } from './origins.ts';
+import {
+  CSRF_HEADER_NAME,
+  CSRF_HEADER_VALUE,
+  InvalidTokenError,
+  SessionConfigError,
+  isMutatingMethod,
+  readTeacherSessionCookie,
+  verifyTeacherSessionJwt,
+} from './session.ts';
 
 export const DEFAULT_FIREBASE_PROJECT_ID = 'primequiz-web';
 
@@ -352,12 +361,48 @@ export const requireTeacherAuth: MiddlewareHandler<{
 }> = async (c, next) => {
   const authHeader = c.req.header('authorization') || '';
   const match = /^Bearer\s+(.+)$/i.exec(authHeader.trim());
-  if (!match) {
-    return c.json({ error: 'Missing Authorization Bearer token' }, 401);
+  // An explicit Bearer credential (Firebase ID token, or a legacy worker
+  // session JWT from a non-browser client) always wins. Only when no
+  // Bearer credential is sent does the ambient HttpOnly session cookie
+  // authenticate the request, and then CSRF rules apply.
+  const cookieToken = match ? null : readTeacherSessionCookie(c.req.header('cookie'));
+  if (!match && !cookieToken) {
+    return c.json({ error: 'Missing teacher authorization' }, 401);
+  }
+  if (cookieToken) {
+    // The cookie is ambient authority, so bind it to the teacher site:
+    // a request carrying it from any other origin (including the student
+    // site) is rejected even for reads.
+    const origin = c.req.header('origin') || '';
+    if (origin && !isTeacherOrigin(origin, c.env)) {
+      return c.json(
+        { error: 'Session cookie is not accepted from this origin.', code: 'CSRF_ORIGIN_REJECTED' },
+        403
+      );
+    }
+    // Mutating cookie-authenticated requests must carry the custom CSRF
+    // header. A cross-site form or simple request cannot set it, and a
+    // cross-site fetch that tries triggers a CORS preflight that only
+    // allowlisted teacher origins pass.
+    if (
+      isMutatingMethod(c.req.method) &&
+      c.req.header(CSRF_HEADER_NAME.toLowerCase()) !== CSRF_HEADER_VALUE
+    ) {
+      return c.json(
+        {
+          error: 'Missing CSRF header for cookie-authenticated request.',
+          code: 'CSRF_HEADER_REQUIRED',
+        },
+        403
+      );
+    }
   }
 
   try {
-    const teacher = await verifyTeacherToken(match[1].trim(), c.env);
+    const teacher = cookieToken
+      ? await verifyTeacherSessionJwt(cookieToken, c.env)
+      : await verifyTeacherToken(match![1].trim(), c.env);
+    teacher.authVia = cookieToken ? 'cookie' : 'bearer';
     if (teacher.authSource === 'firebase') {
       // Unverified email: no teacher row is created or linked (see
       // resolveLinkedTeacherId). The teacher UI prompts for verification.

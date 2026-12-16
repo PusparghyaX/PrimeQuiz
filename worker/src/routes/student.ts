@@ -946,6 +946,34 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
         answers_json, question_revision, question_snapshot_json, grading_snapshot_json, remaining_seconds,
         score, max_score, correct_count, wrong_count,
         skipped_count, started_at, expires_at, submitted_at, time_taken_seconds`;
+  // Atomic conditional insert: the attempt row only lands if the exam
+  // is still on the question revision this start loaded and no teacher
+  // question replacement is being claimed (migration 0009). Together
+  // with the teacher claim batch, which refuses to replace questions
+  // while a blocking attempt exists, this serializes starts against
+  // replacements: whichever write commits first wins, and the loser
+  // gets a clean 409 instead of a mixed-version exam.
+  const revisionGuard =
+    'EXISTS (SELECT 1 FROM exams WHERE id = ? AND question_revision = ? AND question_write_claim IS NULL)';
+  const questionsUpdatedResponse = () =>
+    c.json(
+      {
+        error: 'Exam questions were just updated by the instructor. Please reload and start again.',
+        code: 'EXAM_QUESTIONS_UPDATED',
+      },
+      409
+    );
+  const revisionStillCurrent = async (): Promise<boolean> => {
+    const current = await c.env.DB.prepare(
+      'SELECT question_revision, question_write_claim FROM exams WHERE id = ?'
+    )
+      .bind(exam.id)
+      .first<{ question_revision?: number; question_write_claim?: string | null }>();
+    return (
+      (current?.question_revision ?? 1) === loadedRevision &&
+      !current?.question_write_claim
+    );
+  };
   try {
     if (countsForLeaderboard && !exam.allow_multiple_attempts) {
       // Atomic single-ranked-attempt claim: the INSERT only lands when no
@@ -959,16 +987,20 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       const claim = await c.env.DB.prepare(
         `INSERT INTO attempts (${insertColumns})
          SELECT ${insertValues.map(() => '?').join(', ')}
-         WHERE NOT EXISTS (
-           SELECT 1 FROM attempts
-           WHERE exam_id = ? AND attempt_mode = 'ranked'
-             AND status IN ('in_progress', 'submitted')
-             AND ${identityColumn} = ?
-         )`
+         WHERE ${revisionGuard}
+           AND NOT EXISTS (
+             SELECT 1 FROM attempts
+             WHERE exam_id = ? AND attempt_mode = 'ranked'
+               AND status IN ('in_progress', 'submitted')
+               AND ${identityColumn} = ?
+           )`
       )
-        .bind(...insertValues, exam.id, identityValue)
+        .bind(...insertValues, exam.id, loadedRevision, exam.id, identityValue)
         .run();
       if ((claim.meta?.changes ?? 0) === 0) {
+        if (!(await revisionStillCurrent())) {
+          return questionsUpdatedResponse();
+        }
         // Lost a concurrent-start race: if the winning attempt is still
         // in progress for this same strong identity, resume it (rotated
         // token) instead of erroring; otherwise it is a submitted ranked
@@ -1031,12 +1063,16 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
         );
       }
     } else {
-      await c.env.DB.prepare(
+      const inserted = await c.env.DB.prepare(
         `INSERT INTO attempts (${insertColumns})
-         VALUES (${insertValues.map(() => '?').join(', ')})`
+         SELECT ${insertValues.map(() => '?').join(', ')}
+         WHERE ${revisionGuard}`
       )
-        .bind(...insertValues)
+        .bind(...insertValues, exam.id, loadedRevision)
         .run();
+      if ((inserted.meta?.changes ?? 0) === 0) {
+        return questionsUpdatedResponse();
+      }
     }
   } catch (err) {
     if (isUniqueConstraintError(err)) {
@@ -1049,30 +1085,6 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       );
     }
     throw err;
-  }
-
-  // Verify the teacher did not replace exam questions while this attempt
-  // was being created (Issue 1 race guard). If the revision advanced
-  // concurrently, roll back this fresh attempt and ask the student to retry.
-  const revCheck = await c.env.DB.prepare(
-    'SELECT question_revision FROM exams WHERE id = ?'
-  )
-    .bind(exam.id)
-    .first<{ question_revision?: number }>();
-  if ((revCheck?.question_revision ?? 1) !== loadedRevision) {
-    await c.env.DB.prepare(
-      "DELETE FROM attempts WHERE id = ? AND status = 'in_progress'"
-    )
-      .bind(attemptId)
-      .run()
-      .catch(() => undefined);
-    return c.json(
-      {
-        error: 'Exam questions were just updated by the instructor. Please reload and start again.',
-        code: 'EXAM_QUESTIONS_UPDATED',
-      },
-      409
-    );
   }
 
   return c.json(
@@ -1576,19 +1588,15 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
     .bind(attemptId)
     .first<AttemptRow>();
 
-  if (!attempt) {
-    return c.json({ error: 'Attempt not found' }, 404);
-  }
-
   // Owner proof: attempt session token or verified Telegram identity.
   // X-Student-Client-Id alone is intentionally NOT accepted to prevent
   // unauthorized access to answers/solutions if a client id or attempt id leaks.
   const token = (c.req.header('x-attempt-token') || '').trim();
   let isOwner = false;
-  if (token && (await sha256Hex(token)) === attempt.session_token_hash) {
+  if (attempt && token && (await sha256Hex(token)) === attempt.session_token_hash) {
     isOwner = true;
   }
-  if (!isOwner) {
+  if (attempt && !isOwner) {
     const initData = c.req.header('x-telegram-init-data') || '';
     const botToken = c.env.BOT_TOKEN || '';
     const verified =
@@ -1597,8 +1605,11 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
       isOwner = true;
     }
   }
-  if (!isOwner) {
-    return c.json({ error: 'Invalid attempt token' }, 403);
+  // Unknown attempt IDs and failed owner proof return the identical
+  // status and body, so the endpoint never confirms that a candidate
+  // attempt ID exists.
+  if (!attempt || !isOwner) {
+    return c.json({ error: 'Attempt not found' }, 404);
   }
 
   if (attempt.status !== 'submitted') {
@@ -1786,17 +1797,65 @@ async function formatStudentExamFeed(
   };
 }
 
+type StudentBatchExamFeed = Awaited<ReturnType<typeof formatStudentExamFeed>>;
+
+const EMPTY_BATCH_FEED: StudentBatchExamFeed = {
+  exams: [],
+  grouped: { live: [], scheduled: [], past: [] },
+};
+
+/**
+ * Feeds for many batches with grouped queries: exams for all batches
+ * load together (chunked IN), question/attempt counts aggregate once
+ * for the whole exam set inside formatStudentExamFeed, and rows are
+ * grouped back into per-batch feeds in memory. Query count grows with
+ * chunk count, not with the number of batches.
+ */
+async function buildStudentBatchExamFeeds(
+  db: WorkerEnv['DB'],
+  env: Pick<WorkerEnv, 'BOT_USERNAME' | 'APP_SHORT_NAME'>,
+  batchIds: string[],
+  now: number
+): Promise<Map<string, StudentBatchExamFeed>> {
+  const uniqueBatchIds = [...new Set(batchIds)];
+  const feeds = new Map<string, StudentBatchExamFeed>();
+  if (uniqueBatchIds.length === 0) return feeds;
+
+  const examRows: ExamRow[] = [];
+  for (const chunk of chunkArray(uniqueBatchIds)) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const examsRes = await db
+      .prepare(
+        `SELECT * FROM exams WHERE batch_id IN (${placeholders}) ORDER BY created_at DESC`
+      )
+      .bind(...chunk)
+      .all<ExamRow>();
+    examRows.push(...examsRes.results);
+  }
+
+  const formatted = await formatStudentExamFeed(db, env, examRows, now);
+  for (const batchId of uniqueBatchIds) {
+    const exams = formatted.exams.filter((e) => e.batch_id === batchId);
+    feeds.set(batchId, {
+      exams,
+      grouped: {
+        live: formatted.grouped.live.filter((e) => e.batch_id === batchId),
+        scheduled: formatted.grouped.scheduled.filter((e) => e.batch_id === batchId),
+        past: formatted.grouped.past.filter((e) => e.batch_id === batchId),
+      },
+    });
+  }
+  return feeds;
+}
+
 async function buildStudentBatchExamFeed(
   db: WorkerEnv['DB'],
   env: Pick<WorkerEnv, 'BOT_USERNAME' | 'APP_SHORT_NAME'>,
   batchId: string,
   now: number
 ) {
-  const examsRes = await db
-    .prepare('SELECT * FROM exams WHERE batch_id = ? ORDER BY created_at DESC')
-    .bind(batchId)
-    .all<ExamRow>();
-  return formatStudentExamFeed(db, env, examsRes.results, now);
+  const feeds = await buildStudentBatchExamFeeds(db, env, [batchId], now);
+  return feeds.get(batchId) ?? EMPTY_BATCH_FEED;
 }
 
 /**
@@ -2282,38 +2341,44 @@ studentRoutes.get('/student/batches', async (c) => {
   }
 
   const seenBatchIds = new Set<string>();
-  const out = [];
+  const entries: Array<{
+    enrollment_id: string;
+    enrolled_at: number;
+    batch: BatchRow;
+  }> = [];
   for (const en of matchedEnrollments) {
     if (seenBatchIds.has(en.batch_id)) continue;
     const batch = batchById.get(en.batch_id);
     if (!batch) continue;
     seenBatchIds.add(batch.id);
-    const teacher = teacherById.get(batch.teacher_id);
-    const feed = await buildStudentBatchExamFeed(c.env.DB, c.env, batch.id, now);
-    out.push({
-      enrollment_id: en.id,
-      enrolled_at: en.enrolled_at,
-      batch: {
-        id: batch.id,
-        name: batch.name,
-        description: batch.description,
-        join_code: batch.join_code,
-        teacher_name: teacher?.name || 'Instructor',
-        institute_name: teacher?.institute_name || '',
-      },
-      ...feed,
-    });
+    entries.push({ enrollment_id: en.id, enrolled_at: en.enrolled_at, batch });
   }
 
   for (const code of joinCodeList) {
     const batch = batchByCode.get(code);
     if (!batch || seenBatchIds.has(batch.id)) continue;
     seenBatchIds.add(batch.id);
-    const teacher = teacherById.get(batch.teacher_id);
-    const feed = await buildStudentBatchExamFeed(c.env.DB, c.env, batch.id, now);
-    out.push({
+    entries.push({
       enrollment_id: `code_${batch.join_code}`,
       enrolled_at: now,
+      batch,
+    });
+  }
+
+  // One grouped feed load for every selected batch (no per-batch N+1).
+  const feedsByBatchId = await buildStudentBatchExamFeeds(
+    c.env.DB,
+    c.env,
+    entries.map((entry) => entry.batch.id),
+    now
+  );
+  const out = entries.map((entry) => {
+    const batch = entry.batch;
+    const teacher = teacherById.get(batch.teacher_id);
+    const feed = feedsByBatchId.get(batch.id) ?? EMPTY_BATCH_FEED;
+    return {
+      enrollment_id: entry.enrollment_id,
+      enrolled_at: entry.enrolled_at,
       batch: {
         id: batch.id,
         name: batch.name,
@@ -2323,8 +2388,8 @@ studentRoutes.get('/student/batches', async (c) => {
         institute_name: teacher?.institute_name || '',
       },
       ...feed,
-    });
-  }
+    };
+  });
 
   // Attempted exams outside enrolled batches (e.g. unassigned exam from a
   // direct link) must still appear in the student's Exams feed.
@@ -2414,6 +2479,27 @@ studentRoutes.get('/student/results', async (c) => {
         examById.set(exam.id, exam);
       }
     }
+  }
+
+  // Batch names for the subject label: the schema stores no subject or
+  // topic metadata (checked migrations 0001 to 0009), so the batch name
+  // is the most specific label available and subject/topic stay null.
+  const batchNameById = new Map<string, string>();
+  const resultBatchIds = [
+    ...new Set(
+      [...examById.values()]
+        .map((exam) => exam.batch_id)
+        .filter((id): id is string => Boolean(id))
+    ),
+  ];
+  for (const chunk of chunkArray(resultBatchIds)) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const res = await c.env.DB.prepare(
+      `SELECT id, name FROM batches WHERE id IN (${placeholders})`
+    )
+      .bind(...chunk)
+      .all<Pick<BatchRow, 'id' | 'name'>>();
+    for (const b of res.results ?? []) batchNameById.set(b.id, b.name);
   }
 
   // Compute rank ONCE per distinct completed ranked exam.
@@ -2529,6 +2615,10 @@ studentRoutes.get('/student/results', async (c) => {
         duration_minutes: exam.duration_minutes,
         ends_at: effectiveEndsAt(exam),
         show_solutions_after: Boolean(exam.show_solutions_after),
+        batch_id: exam.batch_id ?? null,
+        batch_name: exam.batch_id ? batchNameById.get(exam.batch_id) ?? null : null,
+        subject: null,
+        topic: null,
       },
       attempt: {
         student_name: attempt.student_name,

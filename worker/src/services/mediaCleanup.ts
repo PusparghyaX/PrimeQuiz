@@ -60,20 +60,74 @@ export function validateDiagramUrlForTeacher(
 }
 
 /**
- * Collects every /api/media/ key still referenced by ANY question across
- * ALL teachers so deleting one teacher's exam or account can never break
- * another teacher's existing reference.
+ * Returns the subset of candidate keys still referenced by ANY question
+ * across ALL teachers, so deleting one teacher's exam or account can
+ * never break another teacher's existing reference.
+ *
+ * Each candidate is checked with indexed point/range lookups on the
+ * diagram-key expression indexes (migration 0009): one statement per
+ * candidate key per diagram column, batched into a single round trip
+ * per chunk. This replaces the old full scan that materialized every
+ * diagram URL in the questions table in Worker memory. URL forms
+ * covered: canonical relative paths, absolute URLs containing the
+ * /api/media/ marker, percent-encoded keys, and trailing query or
+ * fragment suffixes (matched as an indexed key-prefix range).
  */
-async function collectAllReferencedMediaKeys(db: WorkerEnv['DB']): Promise<Set<string>> {
+export async function findReferencedMediaKeys(
+  db: WorkerEnv['DB'],
+  candidateKeys: Iterable<string>
+): Promise<Set<string>> {
+  const candidates = [...new Set(candidateKeys)];
   const referenced = new Set<string>();
-  const rows = await db
-    .prepare(`SELECT ${DIAGRAM_URL_COLUMNS.join(', ')} FROM questions`)
-    .all<Record<string, string | null>>();
-  for (const row of rows.results ?? []) {
+  if (candidates.length === 0) return referenced;
+
+  const statements: Array<{ key: string; stmt: ReturnType<WorkerEnv['DB']['prepare']> }> = [];
+  for (const key of candidates) {
+    const fullyEncoded = encodeURIComponent(key);
+    const variants = [
+      ...new Set([
+        key,
+        fullyEncoded,
+        // Percent-encoding hex digits may be stored lower-case.
+        fullyEncoded.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase()),
+        key.split('/').map(encodeURIComponent).join('/'),
+      ]),
+    ];
     for (const col of DIAGRAM_URL_COLUMNS) {
-      const key = mediaKeyFromUrl(row[col]);
-      if (key) referenced.add(key);
+      const expr = `substr(${col}, instr(${col}, '/api/media/') + 11)`;
+      const inPlaceholders = variants.map(() => '?').join(', ');
+      const rangeConds: string[] = [];
+      const params: string[] = [...variants];
+      for (const variant of variants) {
+        // Suffix ranges: strings starting with variant + '?' lie in
+        // [variant + '?', variant + '@'), and variant + '#' in
+        // [variant + '#', variant + '$'), so both stay index ranges.
+        rangeConds.push(`(${expr} >= ? AND ${expr} < ?)`);
+        params.push(`${variant}?`, `${variant}@`);
+        rangeConds.push(`(${expr} >= ? AND ${expr} < ?)`);
+        params.push(`${variant}#`, `${variant}$`);
+      }
+      statements.push({
+        key,
+        stmt: db
+          .prepare(
+            `SELECT 1 AS found FROM questions
+             WHERE instr(${col}, '/api/media/') > 0
+               AND (${expr} IN (${inPlaceholders}) OR ${rangeConds.join(' OR ')})
+             LIMIT 1`
+          )
+          .bind(...params),
+      });
     }
+  }
+
+  const STATEMENT_CHUNK = 25;
+  for (let i = 0; i < statements.length; i += STATEMENT_CHUNK) {
+    const chunk = statements.slice(i, i + STATEMENT_CHUNK);
+    const results = await db.batch(chunk.map((entry) => entry.stmt));
+    results.forEach((res, idx) => {
+      if ((res.results ?? []).length > 0) referenced.add(chunk[idx].key);
+    });
   }
   return referenced;
 }
@@ -81,6 +135,12 @@ async function collectAllReferencedMediaKeys(db: WorkerEnv['DB']): Promise<Set<s
 export interface MediaDeleteSummary {
   deletedCount: number;
   failedKeys: string[];
+  /**
+   * Keys whose delete failed AND whose retry could not be enqueued.
+   * No retry is scheduled for these, so callers must surface them
+   * distinctly from ordinary pending cleanup.
+   */
+  enqueueFailedKeys: string[];
   cleanupPending: boolean;
 }
 
@@ -93,25 +153,28 @@ async function enqueueMediaCleanup(
   teacherId: string,
   errorMsg: string,
   now: number
-): Promise<void> {
+): Promise<boolean> {
   const nextRetryAt = now + RETRY_BASE_MS;
-  await db
-    .prepare(
-      `INSERT OR IGNORE INTO media_cleanup_outbox (key, teacher_id, attempts, last_error, created_at, next_retry_at)
-       VALUES (?, ?, ?, ?, ?, ?)`
-    )
-    .bind(key, teacherId, 1, errorMsg.slice(0, 500), now, nextRetryAt)
-    .run()
-    .catch((err) => {
-      console.error(
-        JSON.stringify({
-          event: 'media_cleanup_outbox_enqueue_failed',
-          key,
-          teacherId,
-          error: err instanceof Error ? err.message : String(err),
-        })
-      );
-    });
+  try {
+    await db
+      .prepare(
+        `INSERT OR IGNORE INTO media_cleanup_outbox (key, teacher_id, attempts, last_error, created_at, next_retry_at)
+         VALUES (?, ?, ?, ?, ?, ?)`
+      )
+      .bind(key, teacherId, 1, errorMsg.slice(0, 500), now, nextRetryAt)
+      .run();
+    return true;
+  } catch (err) {
+    console.error(
+      JSON.stringify({
+        event: 'media_cleanup_outbox_enqueue_failed',
+        key,
+        teacherId,
+        error: err instanceof Error ? err.message : String(err),
+      })
+    );
+    return false;
+  }
 }
 
 /**
@@ -129,18 +192,19 @@ export async function deleteMediaKeys(
   const prefix = safeTeacherMediaPrefix(teacherId);
   const candidates = [...new Set(keys)].filter((key) => key.startsWith(prefix));
   if (candidates.length === 0) {
-    return { deletedCount: 0, failedKeys: [], cleanupPending: false };
+    return { deletedCount: 0, failedKeys: [], enqueueFailedKeys: [], cleanupPending: false };
   }
 
-  const referenced = await collectAllReferencedMediaKeys(env.DB);
+  const referenced = await findReferencedMediaKeys(env.DB, candidates);
   const toDelete = candidates.filter((key) => !referenced.has(key));
   if (toDelete.length === 0) {
-    return { deletedCount: 0, failedKeys: [], cleanupPending: false };
+    return { deletedCount: 0, failedKeys: [], enqueueFailedKeys: [], cleanupPending: false };
   }
 
   const store = getMediaStore(env);
   let deletedCount = 0;
   const failedKeys: string[] = [];
+  const enqueueFailedKeys: string[] = [];
 
   for (const key of toDelete) {
     try {
@@ -157,13 +221,27 @@ export async function deleteMediaKeys(
           error: msg,
         })
       );
-      await enqueueMediaCleanup(env.DB, key, teacherId, msg, now);
+      const enqueued = await enqueueMediaCleanup(env.DB, key, teacherId, msg, now);
+      if (!enqueued) {
+        // Delete failed and no retry record exists: this object would
+        // otherwise be orphaned silently, so report it distinctly.
+        enqueueFailedKeys.push(key);
+        console.error(
+          JSON.stringify({
+            event: 'media_cleanup_retry_lost',
+            key,
+            teacherId,
+            error: msg,
+          })
+        );
+      }
     }
   }
 
   return {
     deletedCount,
     failedKeys,
+    enqueueFailedKeys,
     cleanupPending: failedKeys.length > 0,
   };
 }
@@ -213,7 +291,10 @@ export async function processMediaCleanupOutbox(
 
   if (dueRows.length === 0) return result;
 
-  const referenced = await collectAllReferencedMediaKeys(env.DB);
+  const referenced = await findReferencedMediaKeys(
+    env.DB,
+    dueRows.map((row) => row.key)
+  );
   const store = getMediaStore(env);
 
   for (const row of dueRows) {

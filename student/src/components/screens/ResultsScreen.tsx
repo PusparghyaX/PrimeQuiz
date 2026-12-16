@@ -11,6 +11,7 @@ import {
   XCircle,
 } from 'lucide-react';
 import type { AttemptResultRecord } from '../../types';
+import { OFFLINE_UNSYNCED_WARNING } from '../../utils/reconciliation';
 import {
   formatDurationVerbose,
   formatRankPublishTime,
@@ -25,6 +26,7 @@ interface ResultsScreenProps {
   onViewLeaderboard: (examCode: string) => void;
   onReattemptExam: (examCode: string) => void;
   onBrowseExams: () => void;
+  onAcknowledgeOfflineUnsynced?: (attemptId: string) => void;
 }
 
 export function ResultsScreen({
@@ -35,6 +37,7 @@ export function ResultsScreen({
   onViewLeaderboard,
   onReattemptExam,
   onBrowseExams,
+  onAcknowledgeOfflineUnsynced,
 }: ResultsScreenProps) {
   if (results.length === 0) {
     return (
@@ -107,6 +110,31 @@ export function ResultsScreen({
                 ? 'The scheduled exam window ended, so your saved answers were automatically submitted.'
                 : 'Your exam timer reached 00:00 and all saved answers were automatically submitted.'}
             </p>
+          </div>
+        </section>
+      )}
+
+      {activeResult.offlineUnsyncedChangesDidNotCount && (
+        <section
+          role="alert"
+          className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-3 flex items-start gap-2.5"
+        >
+          <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+          <div className="flex-1 space-y-1.5 text-xs">
+            <div className="font-bold text-amber-950">Offline changes did not count</div>
+            <p className="text-amber-900/90 leading-relaxed">
+              {OFFLINE_UNSYNCED_WARNING} Your unsynced copy is saved on this device
+              until you acknowledge this result.
+            </p>
+            {onAcknowledgeOfflineUnsynced && (
+              <button
+                type="button"
+                onClick={() => onAcknowledgeOfflineUnsynced(activeResult.attemptId)}
+                className="min-h-9 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer"
+              >
+                I understand
+              </button>
+            )}
           </div>
         </section>
       )}

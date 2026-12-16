@@ -4,10 +4,8 @@ import {
   apiRequest,
   clearAllAuthSessions,
   getCachedTeacherSession,
-  getSessionToken,
   setCachedTeacherSession,
   setUnauthorizedHandler,
-  setSessionToken,
 } from './api';
 import { DashboardLayout } from './components/layout/DashboardLayout';
 import { Login, type AuthSyncError } from './components/Login';
@@ -321,16 +319,13 @@ function AuthenticatedWorkspace({
 }
 
 export default function App() {
-  const initialToken = getSessionToken();
   // Cache is cleared on logout/401, so a cached teacher means "was signed
   // in on this device": render the workspace immediately and validate in
   // the background instead of flashing a skeleton/login on every refresh.
-  // (Firebase sessions have no legacy token, so gating this on the token
-  // forced the boot skeleton for every Firebase teacher.)
+  // The worker session cookie is HttpOnly, so its presence cannot be
+  // checked here; without a cache we boot-probe the session instead.
   const initialCache = getCachedTeacherSession();
-  const [booting, setBooting] = useState(
-    !initialCache && (Boolean(initialToken) || isFirebaseConfigured)
-  );
+  const [booting, setBooting] = useState(!initialCache);
   const [leaving, setLeaving] = useState(false);
   // Profile-sync failure after a successful Firebase sign-in. Surfaced
   // on the Login screen (with retry / verification actions) instead of
@@ -355,28 +350,19 @@ export default function App() {
     let active = true;
 
     async function hydrateExistingSession() {
-      const token = getSessionToken();
-      if (!token) {
-        if (active) {
-          setTeacher(null);
-          setBooting(false);
-        }
-        return;
-      }
+      // No Firebase user: the HttpOnly worker session cookie (if any) is
+      // the only credential left, so probe it. A 401 simply means there
+      // is no cookie session and the Login screen should show.
       try {
         const res = await retryTransient(
           () =>
             apiRequest<{
-              token?: string;
               teacher: TeacherProfile;
               botUsername?: string;
               appShortName?: string;
             }>('/api/auth/me'),
           { onRetry: async () => void (await getFirebaseIdToken(true)) }
         );
-        if (res.token) {
-          setSessionToken(res.token);
-        }
         const nextBot = res.botUsername || 'PrimeQuiz_Bot';
         const nextShort = res.appShortName || 'app';
         setCachedTeacherSession({
@@ -392,10 +378,13 @@ export default function App() {
       } catch (err) {
         const status = (err as { status?: number })?.status;
         if (status === 401 || status === 404) {
-          await clearAllAuthSessions();
+          // No live cookie session: drop any stale cached workspace so a
+          // previous teacher is never shown to the next person here.
+          setCachedTeacherSession(null);
           if (active) setTeacher(null);
         } else if (active && !getCachedTeacherSession()) {
-          // Transient error with no cached profile - keep token intact and show sign-in fallback
+          // Transient error with no cached profile: show sign-in fallback.
+          // The cookie itself is untouched and may work on retry.
           setTeacher(null);
         }
       } finally {

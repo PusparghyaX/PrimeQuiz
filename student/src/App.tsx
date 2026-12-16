@@ -1,14 +1,19 @@
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { motion, MotionConfig } from 'motion/react';
 import {
+  acknowledgeOfflineUnsyncedResultRecord,
   ApiError,
+  captureCurrentStudentIdentity,
   clearStudentClientId,
   examsFromFeed,
   getBookmarkedQuestionIds,
   getCachedStudentFeed,
   getCachedStudentResults,
+  getCurrentStudentStorageIdentity,
   getExamMeta,
   getTelegramContext,
+  isCurrentStudentIdentityCapture,
+  isStaleStudentIdentityError,
   listExams,
   listStudentBatches,
   listStudentResults,
@@ -17,6 +22,7 @@ import {
   submitExamAttempt,
   syncBrowserStudentIdentity,
   toggleBookmarkedQuestionId,
+  type StudentIdentityCapture,
   type TelegramWebAppWindow,
 } from './api';
 import { BootLoadingScreen } from './components/LoadingSkeleton';
@@ -71,10 +77,13 @@ function ScreenFallback({ variant = 'home' }: { variant?: SkeletonVariant }) {
   );
 }
 import {
+  acknowledgeRetainedAttemptSnapshot,
   clearSavedAttempt,
   listAllSavedAttempts,
+  listAwaitingAcknowledgementAttempts,
   listPendingReconciliationAttempts,
   loadSavedAttempt,
+  markSavedAttemptAwaitingAcknowledgement,
   reconcilePendingRankedAttempts,
   useAttemptSync,
 } from './hooks/useAttemptSync';
@@ -97,6 +106,10 @@ import {
   shouldBlockWithTelegramGate,
   shouldRefetchFeeds,
 } from './utils/examLogic';
+import {
+  OFFLINE_UNSYNCED_PENDING_WARNING,
+  OFFLINE_UNSYNCED_WARNING,
+} from './utils/reconciliation';
 
 function pushUrlSilently(path: string) {
   try {
@@ -164,10 +177,17 @@ export default function App() {
     () => listPendingReconciliationAttempts().length
   );
   const [reconcilingPending, setReconcilingPending] = useState(false);
+  const [awaitingAckAttempts, setAwaitingAckAttempts] = useState<LocalAttemptState[]>(
+    () => listAwaitingAcknowledgementAttempts()
+  );
+  const reconcileSeqRef = useRef(0);
+  const startSeqRef = useRef(0);
+  const submitSeqRef = useRef(0);
 
   const refreshSavedAttempts = useCallback(() => {
     setSavedAttempts(listAllSavedAttempts());
     setPendingReconcileCount(listPendingReconciliationAttempts().length);
+    setAwaitingAckAttempts(listAwaitingAcknowledgementAttempts());
   }, []);
 
   // Sequencing: only the latest feed load may apply its result, so a slow
@@ -178,6 +198,7 @@ export default function App() {
   const [feedRefreshing, setFeedRefreshing] = useState(false);
 
   const refreshPortalFeeds = useCallback(async () => {
+    const capture = captureCurrentStudentIdentity();
     const seq = ++feedSeqRef.current;
     setFeedRefreshing(true);
     try {
@@ -187,7 +208,9 @@ export default function App() {
         listStudentBatches(),
         listStudentResults(),
       ]);
-      if (seq !== feedSeqRef.current) return null;
+      if (seq !== feedSeqRef.current || !isCurrentStudentIdentityCapture(capture)) {
+        return null;
+      }
       let freshBatches: EnrolledBatchFeed[] | null = null;
       let freshExams: ExamMeta[] | null = null;
       let freshResults: AttemptResultRecord[] | null = null;
@@ -195,7 +218,9 @@ export default function App() {
       if (batchesRes.status === 'fulfilled') {
         freshBatches = batchesRes.value.batches;
         freshExams = await listExams(batchesRes.value);
-        if (seq !== feedSeqRef.current) return null;
+        if (seq !== feedSeqRef.current || !isCurrentStudentIdentityCapture(capture)) {
+          return null;
+        }
         setBatches(freshBatches);
         setExams(freshExams);
         setSelectedBatchId((prev) =>
@@ -230,14 +255,27 @@ export default function App() {
   }, [refreshSavedAttempts]);
 
   const runPendingReconciliation = useCallback(async () => {
+    const capture = captureCurrentStudentIdentity();
     if (listPendingReconciliationAttempts().length === 0) {
-      setPendingReconcileCount(0);
+      if (isCurrentStudentIdentityCapture(capture)) {
+        setPendingReconcileCount(0);
+        setAwaitingAckAttempts(listAwaitingAcknowledgementAttempts());
+      }
       return;
     }
+    const seq = ++reconcileSeqRef.current;
     setReconcilingPending(true);
     try {
-      const outcome = await reconcilePendingRankedAttempts();
+      const outcome = await reconcilePendingRankedAttempts(capture);
+      if (
+        seq !== reconcileSeqRef.current ||
+        outcome.staleIdentity ||
+        !isCurrentStudentIdentityCapture(capture)
+      ) {
+        return;
+      }
       setPendingReconcileCount(outcome.remainingPendingCount);
+      setAwaitingAckAttempts(listAwaitingAcknowledgementAttempts());
       if (outcome.reconciledResults.length > 0) {
         setResults((prev) => {
           const reconciledIds = new Set(outcome.reconciledResults.map((r) => r.attemptId));
@@ -249,9 +287,34 @@ export default function App() {
         void refreshPortalFeeds();
       }
     } finally {
-      setReconcilingPending(false);
+      if (seq === reconcileSeqRef.current) setReconcilingPending(false);
     }
   }, [refreshPortalFeeds]);
+
+  const handleAcknowledgeOfflineUnsynced = useCallback(
+    (attemptId: string) => {
+      const capture = captureCurrentStudentIdentity();
+      const record = results.find((r) => r.attemptId === attemptId);
+      if (!record) return;
+      const updated = acknowledgeOfflineUnsyncedResultRecord(record, capture);
+      if (!updated || !isCurrentStudentIdentityCapture(capture)) return;
+      setResults((prev) =>
+        prev.map((r) => (r.attemptId === attemptId ? updated : r))
+      );
+      refreshSavedAttempts();
+    },
+    [results, refreshSavedAttempts]
+  );
+
+  const handleAcknowledgeRetainedSnapshot = useCallback(
+    (snapshot: LocalAttemptState) => {
+      const capture = captureCurrentStudentIdentity();
+      if (acknowledgeRetainedAttemptSnapshot(snapshot, capture)) {
+        refreshSavedAttempts();
+      }
+    },
+    [refreshSavedAttempts]
+  );
 
   // Reconcile expired ranked attempts automatically when coming back online.
   useEffect(() => {
@@ -316,6 +379,12 @@ export default function App() {
   // Immediate server-side kickout handler when autosave detects expired timer or closed scheduled window
   const handleServerKickout = useCallback(
     async (result: AttemptResultRecord, _reason: KickoutReason) => {
+      if (
+        result.ownerIdentity &&
+        result.ownerIdentity !== getCurrentStudentStorageIdentity()
+      ) {
+        return;
+      }
       setActiveSession(null);
       setRestoredState(null);
       // Result shows right away; only the rank stays pending until the
@@ -325,9 +394,10 @@ export default function App() {
       setActiveTab('results');
       setScreen('results');
       pushUrlSilently(`/?a=${result.attemptId}`);
+      refreshSavedAttempts();
       await refreshPortalFeeds();
     },
-    [refreshPortalFeeds]
+    [refreshPortalFeeds, refreshSavedAttempts]
   );
 
   const attemptSync = useAttemptSync(activeSession, restoredState, handleServerKickout);
@@ -354,15 +424,30 @@ export default function App() {
       setBookmarkedIds(getBookmarkedQuestionIds());
       setSavedAttempts(listAllSavedAttempts());
       setPendingReconcileCount(listPendingReconciliationAttempts().length);
+      setAwaitingAckAttempts(listAwaitingAcknowledgementAttempts());
     }
 
     // Re-read the Telegram user whenever the app regains focus; if a different
     // account is active in the same browser/WebView, isolate caches immediately.
     const refreshTelegramUser = () => {
-      const fresh = getTelegramContext().user;
-      if (fresh) setTelegramUser(fresh);
+      const freshCtx = getTelegramContext();
+      if (freshCtx.user) setTelegramUser(freshCtx.user);
+      setHasTelegramInitData(Boolean(freshCtx.initData));
       const { switched } = syncBrowserStudentIdentity();
       if (switched) {
+        // Invalidate in-flight feed, reconciliation, start and submit
+        // work from the previous account, and drop its session and
+        // selections so nothing from that account stays on screen.
+        feedSeqRef.current += 1;
+        reconcileSeqRef.current += 1;
+        startSeqRef.current += 1;
+        submitSeqRef.current += 1;
+        submittingRef.current = false;
+        if (submitRetryRef.current.timer) {
+          window.clearTimeout(submitRetryRef.current.timer);
+        }
+        submitRetryRef.current = { attempts: 0, timer: null, capture: null };
+        reviewFetchInFlightRef.current.clear();
         const freshFeed = getCachedStudentFeed();
         setBatches(freshFeed?.batches ?? []);
         setExams(freshFeed ? examsFromFeed(freshFeed) : []);
@@ -370,8 +455,30 @@ export default function App() {
         setBookmarkedIds(getBookmarkedQuestionIds());
         setSavedAttempts(listAllSavedAttempts());
         setPendingReconcileCount(listPendingReconciliationAttempts().length);
+        setAwaitingAckAttempts(listAwaitingAcknowledgementAttempts());
         setSelectedResultId(null);
         setSelectedBatchId('');
+        setSelectedExam(null);
+        setExamNotFoundCode(null);
+        setActiveSession(null);
+        setRestoredState(null);
+        setLeaderboardExamCode(null);
+        setBatchModalOpen(false);
+        setPendingBatchCode(null);
+        setForceTelegramGate(false);
+        setLeaveAttemptConfirmOpen(false);
+        setStartError(null);
+        setSubmitError(null);
+        setFeedError(null);
+        setOpenExamError(null);
+        setReviewError(null);
+        setReviewLoadingId(null);
+        setIsStartingExam(false);
+        setIsSubmittingExam(false);
+        setReconcilingPending(false);
+        setFeedRefreshing(false);
+        setActiveTab('home');
+        setScreen('home');
         void refreshPortalFeeds();
       }
     };
@@ -401,6 +508,7 @@ export default function App() {
       setBooting(true);
     }
     let mounted = true;
+    const bootCapture = captureCurrentStudentIdentity();
     const bootSeq = ++feedSeqRef.current;
     (async () => {
       try {
@@ -410,7 +518,13 @@ export default function App() {
           listStudentBatches(),
           listStudentResults(),
         ]);
-        if (!mounted || bootSeq !== feedSeqRef.current) return;
+        if (
+          !mounted ||
+          bootSeq !== feedSeqRef.current ||
+          !isCurrentStudentIdentityCapture(bootCapture)
+        ) {
+          return;
+        }
         const studentFeed =
           batchesRes.status === 'fulfilled'
             ? batchesRes.value
@@ -439,12 +553,19 @@ export default function App() {
         if (bootErrors.length > 0) setFeedError(bootErrors.join(' '));
         else feedLoadedAtRef.current = Date.now();
         const allExams = await listExams(studentFeed);
-        if (!mounted || bootSeq !== feedSeqRef.current) return;
+        if (
+          !mounted ||
+          bootSeq !== feedSeqRef.current ||
+          !isCurrentStudentIdentityCapture(bootCapture)
+        ) {
+          return;
+        }
         setBatches(batchFeeds);
         setExams(allExams);
         setResults(allResults);
         setSavedAttempts(listAllSavedAttempts());
         setPendingReconcileCount(listPendingReconciliationAttempts().length);
+        setAwaitingAckAttempts(listAwaitingAcknowledgementAttempts());
         void runPendingReconciliation();
 
         if (target.batchCode) {
@@ -461,14 +582,14 @@ export default function App() {
           }
         } else if (target.examCode) {
           const meta = await getExamMeta(target.examCode).catch((err) => {
-            if (mounted) {
+            if (mounted && isCurrentStudentIdentityCapture(bootCapture)) {
               setOpenExamError(
                 err instanceof Error ? err.message : 'Could not load this exam.'
               );
             }
             return null;
           });
-          if (!mounted) return;
+          if (!mounted || !isCurrentStudentIdentityCapture(bootCapture)) return;
           if (meta) {
             setSelectedExam(meta);
             setExamNotFoundCode(null);
@@ -529,11 +650,13 @@ export default function App() {
   );
 
   const handleOpenExam = useCallback(async (publicCode: string) => {
+    const capture = captureCurrentStudentIdentity();
     setForceTelegramGate(false);
     setStartError(null);
     setOpenExamError(null);
     try {
       const meta = await getExamMeta(publicCode);
+      if (!isCurrentStudentIdentityCapture(capture)) return;
       if (meta) {
         setSelectedExam(meta);
         setExamNotFoundCode(null);
@@ -545,6 +668,9 @@ export default function App() {
         setScreen('exam-details');
       }
     } catch (err) {
+      if (isStaleStudentIdentityError(err) || !isCurrentStudentIdentityCapture(capture)) {
+        return;
+      }
       // Non-404 (offline/timeout/server): show retryable error, not "not found"
       setSelectedExam(null);
       setExamNotFoundCode(publicCode);
@@ -553,11 +679,14 @@ export default function App() {
       );
       setScreen('exam-details');
     }
-    setSavedAttempts(listAllSavedAttempts());
+    if (isCurrentStudentIdentityCapture(capture)) {
+      setSavedAttempts(listAllSavedAttempts());
+    }
   }, []);
 
   const handleBatchEnrolled = useCallback(
-    async (feed: EnrolledBatchFeed) => {
+    async (feed: EnrolledBatchFeed, capture?: StudentIdentityCapture) => {
+      if (capture && !isCurrentStudentIdentityCapture(capture)) return;
       setBatchModalOpen(false);
       setPendingBatchCode(null);
       setSelectedBatchId(feed.batch.id);
@@ -572,6 +701,8 @@ export default function App() {
   const handleStartExam = useCallback(
     async (params: { candidateName: string; rollNumber: string; isPractice: boolean }) => {
       if (!selectedExam) return;
+      const capture = captureCurrentStudentIdentity();
+      const seq = ++startSeqRef.current;
       setIsStartingExam(true);
       setStartError(null);
       try {
@@ -582,13 +713,18 @@ export default function App() {
           isPractice: params.isPractice,
           metaHint: selectedExam,
         });
-        // Only discard the saved attempt once the fresh start succeeded
-        clearSavedAttempt(selectedExam.public_code);
+        if (!isCurrentStudentIdentityCapture(capture)) return;
+        // Only discard the saved attempt once the fresh start succeeded,
+        // and only the snapshot owned by the identity that started it.
+        clearSavedAttempt(selectedExam.public_code, capture.identity);
         setRestoredState(null);
         setSubmitError(null);
         setActiveSession(session);
         setScreen('live-exam');
       } catch (err) {
+        if (isStaleStudentIdentityError(err) || !isCurrentStudentIdentityCapture(capture)) {
+          return;
+        }
         if (err instanceof ApiError && err.code === 'TELEGRAM_ONLY') {
           setForceTelegramGate(true);
         } else {
@@ -597,7 +733,7 @@ export default function App() {
           );
         }
       } finally {
-        setIsStartingExam(false);
+        if (seq === startSeqRef.current) setIsStartingExam(false);
       }
     },
     [selectedExam]
@@ -605,9 +741,12 @@ export default function App() {
 
   const handleResumeAttempt = useCallback(async () => {
     if (!selectedExam) return;
+    const capture = captureCurrentStudentIdentity();
     const saved = loadSavedAttempt(selectedExam.public_code);
     if (!saved) return;
+    if (saved.ownerIdentity && saved.ownerIdentity !== capture.identity) return;
 
+    const seq = ++startSeqRef.current;
     setIsStartingExam(true);
     setStartError(null);
     try {
@@ -620,6 +759,7 @@ export default function App() {
         resumeSessionToken: saved.sessionToken,
       });
 
+      if (!isCurrentStudentIdentityCapture(capture)) return;
       // Restore local answers only if the server resumed the SAME attempt;
       // a different attemptId means a fresh attempt - old answers must not leak in.
       const syncedRestore: LocalAttemptState | null =
@@ -637,6 +777,9 @@ export default function App() {
       setActiveSession(freshSession);
       setScreen('live-exam');
     } catch (err) {
+      if (isStaleStudentIdentityError(err) || !isCurrentStudentIdentityCapture(capture)) {
+        return;
+      }
       if (err instanceof ApiError && err.code === 'TELEGRAM_ONLY') {
         setForceTelegramGate(true);
       } else {
@@ -645,7 +788,7 @@ export default function App() {
         );
       }
     } finally {
-      setIsStartingExam(false);
+      if (seq === startSeqRef.current) setIsStartingExam(false);
     }
   }, [selectedExam]);
 
@@ -693,13 +836,23 @@ export default function App() {
   const latestRemainingRef = useRef(attemptSync.remainingSeconds);
   latestRemainingRef.current = attemptSync.remainingSeconds;
   const submittingRef = useRef(false);
-  const submitRetryRef = useRef<{ attempts: number; timer: number | null }>({
+  const submitRetryRef = useRef<{
+    attempts: number;
+    timer: number | null;
+    capture: StudentIdentityCapture | null;
+  }>({
     attempts: 0,
     timer: null,
+    capture: null,
   });
   const handleFinalizeSubmit = useCallback(
     async (autoSubmitted = false): Promise<boolean> => {
       if (!activeSession || submittingRef.current) return false;
+      const capture = captureCurrentStudentIdentity();
+      if (activeSession.ownerIdentity && activeSession.ownerIdentity !== capture.identity) {
+        return false;
+      }
+      const seq = ++submitSeqRef.current;
       submittingRef.current = true;
       setIsSubmittingExam(true);
       try {
@@ -723,13 +876,24 @@ export default function App() {
           kickoutReason,
         });
 
+        if (!isCurrentStudentIdentityCapture(capture)) return false;
         if (submitRetryRef.current.timer) {
           window.clearTimeout(submitRetryRef.current.timer);
           submitRetryRef.current.timer = null;
         }
         submitRetryRef.current.attempts = 0;
+        submitRetryRef.current.capture = null;
         setSubmitError(null);
-        clearSavedAttempt(activeSession.exam.public_code);
+        if (result.offlineUnsyncedChangesDidNotCount) {
+          // Retain the unsynced copy until the result is acknowledged.
+          markSavedAttemptAwaitingAcknowledgement(
+            activeSession.exam.public_code,
+            result.attemptId,
+            capture
+          );
+        } else {
+          clearSavedAttempt(activeSession.exam.public_code, capture.identity);
+        }
         setActiveSession(null);
         setRestoredState(null);
         // Show the result right away; only the rank stays pending until
@@ -739,9 +903,19 @@ export default function App() {
         setActiveTab('results');
         setScreen('results');
         pushUrlSilently(`/?a=${result.attemptId}`);
+        refreshSavedAttempts();
         await refreshPortalFeeds();
         return true;
       } catch (err) {
+        if (isStaleStudentIdentityError(err) || !isCurrentStudentIdentityCapture(capture)) {
+          if (submitRetryRef.current.timer) {
+            window.clearTimeout(submitRetryRef.current.timer);
+            submitRetryRef.current.timer = null;
+          }
+          submitRetryRef.current.attempts = 0;
+          submitRetryRef.current.capture = null;
+          return false;
+        }
         // Never fail silently: keep the attempt (and local answers) alive,
         // show the error, and retry auto-submit with backoff until acked.
         const message =
@@ -759,17 +933,22 @@ export default function App() {
           if (submitRetryRef.current.timer) {
             window.clearTimeout(submitRetryRef.current.timer);
           }
+          submitRetryRef.current.capture = capture;
           submitRetryRef.current.timer = window.setTimeout(() => {
+            // Never retry a previous account submit in a new session.
+            if (!isCurrentStudentIdentityCapture(capture)) return;
             void handleFinalizeSubmitRef.current(true);
           }, delay);
         }
         return false;
       } finally {
-        submittingRef.current = false;
-        setIsSubmittingExam(false);
+        if (seq === submitSeqRef.current) {
+          submittingRef.current = false;
+          setIsSubmittingExam(false);
+        }
       }
     },
-    [activeSession, refreshPortalFeeds, getClockOffset]
+    [activeSession, refreshPortalFeeds, refreshSavedAttempts, getClockOffset]
   );
   const handleFinalizeSubmitRef = useRef(handleFinalizeSubmit);
   handleFinalizeSubmitRef.current = handleFinalizeSubmit;
@@ -901,16 +1080,19 @@ export default function App() {
   // from the server when the student opens the review.
   const handleReviewSolutions = useCallback(
     (attemptId: string) => {
+      const capture = captureCurrentStudentIdentity();
+      const record = results.find((r) => r.attemptId === attemptId);
+      if (record?.ownerIdentity && record.ownerIdentity !== capture.identity) return;
       setSelectedResultId(attemptId);
       setScreen('answers');
-      const record = results.find((r) => r.attemptId === attemptId);
       if (!record || !needsReviewRefetch(record)) return;
       if (reviewFetchInFlightRef.current.has(attemptId)) return;
       reviewFetchInFlightRef.current.add(attemptId);
       setReviewLoadingId(attemptId);
       setReviewError(null);
-      refreshResultReview(record)
+      refreshResultReview(record, capture)
         .then((fresh) => {
+          if (!isCurrentStudentIdentityCapture(capture)) return;
           if (fresh) {
             setResults((prev) =>
               prev.map((r) => (r.attemptId === attemptId ? fresh : r))
@@ -929,6 +1111,12 @@ export default function App() {
           }
         })
         .catch((err) => {
+          if (
+            isStaleStudentIdentityError(err) ||
+            !isCurrentStudentIdentityCapture(capture)
+          ) {
+            return;
+          }
           setReviewError({
             attemptId,
             message:
@@ -941,7 +1129,9 @@ export default function App() {
         })
         .finally(() => {
           reviewFetchInFlightRef.current.delete(attemptId);
-          setReviewLoadingId((prev) => (prev === attemptId ? null : prev));
+          if (isCurrentStudentIdentityCapture(capture)) {
+            setReviewLoadingId((prev) => (prev === attemptId ? null : prev));
+          }
         });
     },
     [results]
@@ -953,6 +1143,7 @@ export default function App() {
   }, []);
 
   const handleClearLocalData = useCallback(async () => {
+    const capture = captureCurrentStudentIdentity();
     try {
       localStorage.removeItem('qb_student_results_v2');
       localStorage.removeItem('qb_student_bookmarks_v2');
@@ -962,22 +1153,25 @@ export default function App() {
       localStorage.removeItem('qb_last_name');
       localStorage.removeItem('qb_last_roll');
       for (const att of listAllSavedAttempts()) {
-        clearSavedAttempt(att.examCode);
+        clearSavedAttempt(att.examCode, capture.identity);
       }
       clearStudentClientId();
-      try {
-        const { clearScratchpadStrokes } = await import('./components/ScratchpadModal');
-        clearScratchpadStrokes();
-      } catch {
-        // scratchpad module unavailable - nothing to clear
-      }
     } catch {
       // ignore
     }
+    // Reset state synchronously. The data reset invalidates identity
+    // captures by design, and a later account switch owns its own state.
     setBookmarkedIds([]);
     setSelectedResultId(null);
     setSelectedBatchId('');
     setPendingReconcileCount(0);
+    setAwaitingAckAttempts([]);
+    try {
+      const { clearScratchpadStrokes } = await import('./components/ScratchpadModal');
+      clearScratchpadStrokes();
+    } catch {
+      // scratchpad module unavailable - nothing to clear
+    }
     await refreshPortalFeeds();
   }, [refreshPortalFeeds]);
 
@@ -1001,8 +1195,10 @@ export default function App() {
       danger
       onClose={() => setLeaveAttemptConfirmOpen(false)}
       onConfirm={() => {
+        const capture = captureCurrentStudentIdentity();
         setLeaveAttemptConfirmOpen(false);
         void attemptSync.syncNow().finally(() => {
+          if (!isCurrentStudentIdentityCapture(capture)) return;
           setActiveSession(null);
           setRestoredState(null);
           handleSelectTab('home');
@@ -1178,6 +1374,9 @@ export default function App() {
             reviewError?.attemptId === targetResult.attemptId ? reviewError.message : null
           }
           onRetryReview={() => handleReviewSolutions(targetResult.attemptId)}
+          onAcknowledgeOfflineUnsynced={() =>
+            handleAcknowledgeOfflineUnsynced(targetResult.attemptId)
+          }
           onToggleBookmark={handleToggleBookmark}
           onBack={() => {
             setActiveTab('results');
@@ -1188,6 +1387,16 @@ export default function App() {
       );
     }
   }
+
+  const unacknowledgedResult = results.find(
+    (r) => r.offlineUnsyncedChangesDidNotCount
+  );
+  const retainedWithoutResult = awaitingAckAttempts.find(
+    (snap) =>
+      !results.some(
+        (r) => r.attemptId === snap.attemptId && r.offlineUnsyncedChangesDidNotCount
+      )
+  );
 
   // Standard Portal Shell with Compact Top Bar & Mobile Bottom Dock
   return (
@@ -1207,7 +1416,8 @@ export default function App() {
             <span className="flex-1">
               {pendingReconcileCount === 1
                 ? '1 ended exam has unsynced answers saved on this device.'
-                : `${pendingReconcileCount} ended exams have unsynced answers saved on this device.`}
+                : `${pendingReconcileCount} ended exams have unsynced answers saved on this device.`}{' '}
+              {OFFLINE_UNSYNCED_PENDING_WARNING}
             </span>
             <button
               type="button"
@@ -1216,6 +1426,48 @@ export default function App() {
               className="shrink-0 min-h-9 px-3 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-semibold cursor-pointer"
             >
               {reconcilingPending ? 'Syncing...' : 'Sync now'}
+            </button>
+          </div>
+        )}
+        {unacknowledgedResult && screen !== 'results' && (
+          <div
+            role="alert"
+            className="mx-3 mt-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-medium px-4 py-3 flex items-center gap-3"
+          >
+            <span className="flex-1">
+              Offline changes did not count for {unacknowledgedResult.examTitle}.{' '}
+              {OFFLINE_UNSYNCED_WARNING} Your unsynced copy is saved until you
+              acknowledge the result.
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedResultId(unacknowledgedResult.attemptId);
+                setActiveTab('results');
+                setScreen('results');
+              }}
+              className="shrink-0 min-h-9 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer"
+            >
+              View result
+            </button>
+          </div>
+        )}
+        {retainedWithoutResult && (
+          <div
+            role="alert"
+            className="mx-3 mt-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-900 text-xs font-medium px-4 py-3 flex items-center gap-3"
+          >
+            <span className="flex-1">
+              Offline changes did not count for {retainedWithoutResult.examTitle}.{' '}
+              {OFFLINE_UNSYNCED_WARNING} Your unsynced copy is saved on this device
+              until you acknowledge this.
+            </span>
+            <button
+              type="button"
+              onClick={() => handleAcknowledgeRetainedSnapshot(retainedWithoutResult)}
+              className="shrink-0 min-h-9 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 text-white font-semibold cursor-pointer"
+            >
+              I understand
             </button>
           </div>
         )}
@@ -1307,6 +1559,7 @@ export default function App() {
               }}
               onReattemptExam={handleOpenExam}
               onBrowseExams={() => handleSelectTab('exams')}
+              onAcknowledgeOfflineUnsynced={handleAcknowledgeOfflineUnsynced}
             />
           )}
 

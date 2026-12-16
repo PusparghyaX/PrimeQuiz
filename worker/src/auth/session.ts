@@ -4,6 +4,62 @@ import type { AuthenticatedTeacher, WorkerEnv } from '../types.ts';
 const PBKDF2_ITERATIONS = 100_000;
 export const SESSION_TTL_SEC = 7 * 24 * 60 * 60;
 
+// Teacher session cookie. The teacher site (pages.dev) and the Worker API
+// (workers.dev) are cross-site, so the cookie needs SameSite=None to be
+// sent on credentialed fetch calls at all; Secure + HttpOnly keep it off
+// plain HTTP and out of JavaScript. Ambient-cookie CSRF risk from
+// SameSite=None is closed in requireTeacherAuth: cookie-authenticated
+// mutating requests must carry the custom CSRF header below (which forces
+// a CORS preflight that only allowlisted teacher origins pass) and, when
+// an Origin header is present, it must be a teacher origin.
+export const SESSION_COOKIE_NAME = 'primequiz_session';
+export const CSRF_HEADER_NAME = 'X-PrimeQuiz-CSRF';
+export const CSRF_HEADER_VALUE = '1';
+
+export function buildTeacherSessionCookie(token: string): string {
+  return [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(token)}`,
+    'Path=/api',
+    `Max-Age=${SESSION_TTL_SEC}`,
+    'HttpOnly',
+    'Secure',
+    'SameSite=None',
+  ].join('; ');
+}
+
+export function buildClearTeacherSessionCookie(): string {
+  return [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/api',
+    'Max-Age=0',
+    'HttpOnly',
+    'Secure',
+    'SameSite=None',
+  ].join('; ');
+}
+
+/** Reads the teacher session cookie value from a Cookie header, if any. */
+export function readTeacherSessionCookie(cookieHeader: string | null | undefined): string | null {
+  if (!cookieHeader) return null;
+  for (const part of cookieHeader.split(';')) {
+    const eq = part.indexOf('=');
+    if (eq <= 0) continue;
+    if (part.slice(0, eq).trim() !== SESSION_COOKIE_NAME) continue;
+    const raw = part.slice(eq + 1).trim();
+    if (!raw) return null;
+    try {
+      return decodeURIComponent(raw);
+    } catch {
+      return raw;
+    }
+  }
+  return null;
+}
+
+export function isMutatingMethod(method: string): boolean {
+  return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase());
+}
+
 function bytesToHex(bytes: Uint8Array): string {
   return Array.from(bytes)
     .map((b) => b.toString(16).padStart(2, '0'))

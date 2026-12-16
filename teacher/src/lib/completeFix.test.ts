@@ -3,7 +3,9 @@ import test from 'node:test';
 import {
   findOcrMissingAnswerIndices,
   formatMissingAnswerError,
+  isJsonImportDirty,
   isQuestionDraftDirty,
+  isQuestionEditingLocked,
   shouldApplyDiagramUpload,
   shouldSendQuestionsUpdate,
 } from './questionEditor.ts';
@@ -238,4 +240,30 @@ test('Issue 23: formatDateTime respects configured timezone and defaults to Asia
   assert.notEqual(ist, ny);
   assert.ok(/05:30\s*pm/i.test(ist), `Expected 5:30 pm IST, got: ${ist}`);
   assert.ok(/08:00\s*am/i.test(ny), `Expected 8:00 am ET, got: ${ny}`);
+});
+
+test('active attempts lock question editing like submissions do', () => {
+  assert.equal(isQuestionEditingLocked({}), false);
+  assert.equal(
+    isQuestionEditingLocked({ attempt_count: 0, practice_count: 0, active_attempt_count: 0 }),
+    false
+  );
+  // The audit case: only an in-progress attempt, nothing submitted yet.
+  assert.equal(
+    isQuestionEditingLocked({ attempt_count: 0, practice_count: 0, active_attempt_count: 1 }),
+    true
+  );
+  assert.equal(isQuestionEditingLocked({ attempt_count: 2 }), true);
+  assert.equal(isQuestionEditingLocked({ practice_count: 1 }), true);
+  assert.equal(
+    isQuestionEditingLocked({ attempt_count: null, active_attempt_count: undefined }),
+    false
+  );
+});
+
+test('pasted JSON counts as unsaved work until imported or cleared', () => {
+  assert.equal(isJsonImportDirty(''), false);
+  assert.equal(isJsonImportDirty('   \n  '), false);
+  assert.equal(isJsonImportDirty('[{"question_text":"2+2?"}]'), true);
+  assert.equal(isJsonImportDirty('not even json yet'), true);
 });

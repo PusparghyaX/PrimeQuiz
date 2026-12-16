@@ -248,6 +248,22 @@ export function resolveInitialRemainingSeconds(params: {
   return Math.max(0, params.deadlineSeconds);
 }
 
+/**
+ * Subject label for an exam or result. Uses the first real label the
+ * server sent (subject, then topic, then batch name). The exam title and
+ * institute name are not subjects, so they are never used here; with no
+ * label from the server the honest generic fallback is "Assessment".
+ */
+export function resolveSubjectLabel(
+  ...candidates: Array<string | null | undefined>
+): string {
+  for (const candidate of candidates) {
+    const label = candidate?.trim();
+    if (label) return label;
+  }
+  return 'Assessment';
+}
+
 export function formatWindowTimestamp(ts: number | null | undefined): string {
   if (!ts) return '';
   return new Date(ts).toLocaleString('en-IN', {

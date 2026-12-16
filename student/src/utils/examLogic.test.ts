@@ -21,6 +21,7 @@ import {
   resolveInitialRemainingSeconds,
   resolveMediaUrl,
   resolveSelectedBatchId,
+  resolveSubjectLabel,
   sanitizeAnswers,
   shouldRefetchFeeds,
   scoreAttempt,
@@ -672,4 +673,13 @@ test('tokenizeMath keeps currency amounts as text, real math still parses', () =
     { type: 'math', value: '5 + 3', display: false },
     { type: 'text', value: ' units' },
   ]);
+});
+
+test('resolveSubjectLabel prefers subject, then topic, then batch name', () => {
+  assert.equal(resolveSubjectLabel(' Physics ', 'Optics', 'Class 12'), 'Physics');
+  assert.equal(resolveSubjectLabel(null, ' Optics ', 'Class 12'), 'Optics');
+  assert.equal(resolveSubjectLabel(undefined, '  ', ' Class 12 '), 'Class 12');
+  // No label from the server: generic fallback, never the exam title.
+  assert.equal(resolveSubjectLabel(null, undefined, ''), 'Assessment');
+  assert.equal(resolveSubjectLabel(), 'Assessment');
 });
