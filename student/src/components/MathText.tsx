@@ -113,7 +113,7 @@ export function MathText({ text, className = '', inline = false }: MathTextProps
         }
         if (!katexApi) {
           return (
-            <span key={idx} className="font-mono text-[0.95em]">
+            <span key={idx} className="font-mono text-[0.95em] break-words [overflow-wrap:anywhere]">
               {tok.value}
             </span>
           );
@@ -122,7 +122,7 @@ export function MathText({ text, className = '', inline = false }: MathTextProps
         const html = renderMathHtml(katexApi, tok.value, displayMode);
         if (!html) {
           return (
-            <span key={idx} className="font-mono text-[0.95em]">
+            <span key={idx} className="font-mono text-[0.95em] break-words [overflow-wrap:anywhere]">
               {tok.value}
             </span>
           );
@@ -131,7 +131,7 @@ export function MathText({ text, className = '', inline = false }: MathTextProps
           return (
             <span
               key={idx}
-              className="block my-2 overflow-x-auto"
+              className="block my-2 max-w-full overflow-x-auto overflow-y-hidden"
               // Safe: rendered by KaTeX with trust: false (no raw HTML/JS links)
               dangerouslySetInnerHTML={{ __html: html }}
             />
@@ -140,7 +140,7 @@ export function MathText({ text, className = '', inline = false }: MathTextProps
         return (
           <span
             key={idx}
-            className="inline-block align-middle max-w-full overflow-x-auto"
+            className="inline-block align-middle max-w-full overflow-x-auto overflow-y-hidden"
             // Safe: rendered by KaTeX with trust: false (no raw HTML/JS links)
             dangerouslySetInnerHTML={{ __html: html }}
           />

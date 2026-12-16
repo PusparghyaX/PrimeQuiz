@@ -26,7 +26,7 @@ import { useModalA11y } from '../lib/useModalA11y';
 import { ThemeSegmentedControl } from '../components/ThemeToggle';
 import { toastError, toastInfo, toastSuccess } from '../lib/notify';
 import { AsyncButton, useAsyncStatus, useShake } from '../components/ui/MicroInteractions';
-import { profileInitials } from '../lib/profile';
+import { TeacherAvatar } from '../components/TeacherAvatar';
 import { btnP, btnS, card, cardInteractive, inp, inpBare, inpIconWrap, labelReq } from '../styles/ui';
 import type { TeacherProfile } from '../types';
 
@@ -364,9 +364,10 @@ export function SettingsPage({
               aria-hidden="true"
               className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-[var(--accent-fill)]"
             />
-            <div className="relative w-12 h-12 rounded-full bg-[var(--accent-fill)] text-white font-display font-bold text-[18px] tracking-[0.01em] flex items-center justify-center shrink-0 ring-4 ring-[var(--accent-tint)] shadow-[var(--shadow-sm)]">
-              {profileInitials(teacher.name, teacher.email)}
-            </div>
+            <TeacherAvatar
+              teacher={teacher}
+              className="relative w-12 h-12 font-display font-bold text-[18px] tracking-[0.01em] ring-4 ring-[var(--accent-tint)] shadow-[var(--shadow-sm)]"
+            />
             <div className="relative min-w-0 flex-1">
               <div className="flex items-center gap-1.5">
                 <span className="font-display text-[16.5px] font-bold tracking-[-0.01em] text-[var(--ink)] truncate">

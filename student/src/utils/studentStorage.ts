@@ -45,14 +45,23 @@ export function getDefaultBrowserStorage(): StorageLike | null {
   }
 }
 
+/**
+ * Storage identity precedence: Telegram inside the Mini App, then the
+ * signed-in web student account, then the guest browser client id.
+ * Each prefix scopes its own caches, results and attempt snapshots, so
+ * accounts sharing a device never see each other's data.
+ */
 export function resolveStudentStorageIdentity(
   tgUserId?: number | string | null,
-  clientId?: string | null
+  clientId?: string | null,
+  firebaseUid?: string | null
 ): string {
   if (tgUserId !== null && tgUserId !== undefined) {
     const cleanTg = String(tgUserId).trim();
     if (cleanTg) return `tg:${cleanTg}`;
   }
+  const cleanUid = (firebaseUid ?? '').trim();
+  if (cleanUid) return `fb:${cleanUid}`;
   const cleanClient = (clientId ?? '').trim();
   if (cleanClient) return `web:${cleanClient}`;
   return '';

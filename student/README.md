@@ -1,6 +1,6 @@
 # PrimeQuiz Student Exam App (`student/`)
 
-Standalone React + Vite web application and **Telegram Mini App** for students. Supports direct exam opening (`/exam/:code` or Telegram `startapp=exam_:code`), batch enrollment (`/batch/:code` or `startapp=batch_:code`), strict browser locking for Telegram Mode exams, zero-lag local exam taking, zoomable diagrams, scratchpad, formula sheet, scorecards, solutions, and live leaderboards.
+Standalone React + Vite web application and **Telegram Mini App** for students. On the web, students sign in with Firebase email/password (verified email required) or Google, and their enrollments, attempts and results are tied to that account. Inside Telegram, the Telegram identity is used instead and no web login is shown. Supports direct exam opening (`/exam/:code` or Telegram `startapp=exam_:code`), batch enrollment (`/batch/:code` or `startapp=batch_:code`), strict browser locking for Telegram Mode exams, zero-lag local exam taking, zoomable diagrams, scratchpad, formula sheet, scorecards, solutions, and live leaderboards.
 
 ---
 
@@ -29,6 +29,7 @@ Add the following variables to **both Production and Preview** environments, the
 | `VITE_API_BASE_URL` | **Yes** | `https://primequiz-api.<your-subdomain>.workers.dev` | Base URL of your deployed Cloudflare Worker API (no trailing slash). |
 | `VITE_TG_BOT_USERNAME` | **Yes** | `PrimeQuiz_Bot` | Your Telegram bot username **without** `@`. Used to construct the "Open in Telegram" deep link on the Telegram browser lock gate. |
 | `VITE_TG_APP_NAME` | **Yes** | `app` | Your Telegram Mini App short name from `@BotFather`. |
+| `VITE_FIREBASE_*` | No | See `.env.example` | Firebase web config for student login. Defaults target the PrimeQuiz Firebase project; override to match `FIREBASE_PROJECT_ID` in `worker/` for your own deployment. |
 
 ---
 

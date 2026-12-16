@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@types/katex": "^0.16.8",
+    "firebase": "^13.5.1",
     "katex": "^0.19.1",
     "lucide-react": "^0.546.0",
     "motion": "^12.23.24",

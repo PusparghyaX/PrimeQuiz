@@ -19,14 +19,15 @@ import {
   isStaleStudentIdentityError,
   type StudentIdentityCapture,
 } from '../api';
-import type { BatchInfo, EnrolledBatchFeed, TelegramUser } from '../types';
-import { normalizeBatchCode } from '../utils/examLogic';
+import type { BatchInfo, EnrolledBatchFeed, TelegramUser, WebStudentUser } from '../types';
+import { defaultRollNumber, normalizeBatchCode } from '../utils/examLogic';
 import { Modal } from './Modal';
 
 interface BatchEnrollModalProps {
   open: boolean;
   initialCode?: string | null;
   telegramUser: TelegramUser | null;
+  webUser?: WebStudentUser | null;
   hasTelegramInitData: boolean;
   onEnrolled: (feed: EnrolledBatchFeed, capture: StudentIdentityCapture) => void;
   onClose: () => void;
@@ -36,6 +37,7 @@ export function BatchEnrollModal({
   open,
   initialCode,
   telegramUser,
+  webUser = null,
   hasTelegramInitData,
   onEnrolled,
   onClose,
@@ -48,7 +50,12 @@ export function BatchEnrollModal({
 
   const savedIdentity = getSavedStudentIdentity();
   const [studentName, setStudentName] = useState(savedIdentity.name);
-  const [studentRoll, setStudentRoll] = useState(savedIdentity.rollNumber);
+  const [studentRoll, setStudentRoll] = useState(() =>
+    defaultRollNumber({
+      telegramUserId: telegramUser?.id,
+      savedRollNumber: savedIdentity.rollNumber,
+    })
+  );
 
   const isTelegramLinked = Boolean(hasTelegramInitData && telegramUser);
 
@@ -98,7 +105,12 @@ export function BatchEnrollModal({
     setError(null);
     const saved = getSavedStudentIdentity();
     setStudentName((prev) => saved.name || prev);
-    setStudentRoll((prev) => saved.rollNumber || prev);
+    setStudentRoll((prev) =>
+      defaultRollNumber({
+        telegramUserId: telegramUser?.id,
+        savedRollNumber: saved.rollNumber || prev,
+      })
+    );
 
     const cleaned = normalizeBatchCode(initialCode);
     if (cleaned) {
@@ -165,7 +177,7 @@ export function BatchEnrollModal({
   const handleEnroll = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!preview || enrolling) return;
-    if (!isTelegramLinked && studentName.trim().length < 2) {
+    if (!isTelegramLinked && !webUser && studentName.trim().length < 2) {
       setError('Enter your full name (at least 2 characters) to enroll.');
       return;
     }
@@ -180,7 +192,9 @@ export function BatchEnrollModal({
         studentName:
           isTelegramLinked && telegramUser
             ? [telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')
-            : studentName.trim(),
+            : webUser
+              ? webUser.name
+              : studentName.trim(),
         studentRoll: studentRoll.trim(),
       });
       // Only report success if this modal session is still the current one
@@ -326,6 +340,48 @@ export function BatchEnrollModal({
                   </div>
                   {/* Roll is submitted for Telegram users too, so it must be
                       visible and editable rather than a hidden saved value. */}
+                  <div>
+                    <label
+                      htmlFor="enroll-student-roll"
+                      className="block text-[11px] font-semibold text-stone-700 mb-1"
+                    >
+                      Roll <span className="text-stone-400 font-normal">(Optional)</span>
+                    </label>
+                    <input
+                      id="enroll-student-roll"
+                      type="text"
+                      value={studentRoll}
+                      disabled={enrolling}
+                      onChange={(e) => setStudentRoll(e.target.value)}
+                      placeholder="e.g. 101"
+                      className="w-full px-2.5 py-1.5 rounded-lg border border-stone-300 bg-white text-xs font-mono text-stone-900 placeholder:font-sans focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:opacity-60"
+                    />
+                  </div>
+                </div>
+              ) : webUser ? (
+                <div className="space-y-2.5">
+                  <div className="rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      {webUser.picture ? (
+                        <img
+                          src={webUser.picture}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-stone-200"
+                          onError={(e) => {
+                            e.currentTarget.style.display = 'none';
+                          }}
+                        />
+                      ) : null}
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold text-stone-900 truncate">{webUser.name}</div>
+                        <div className="text-[10.5px] text-stone-500 font-mono truncate">{webUser.email}</div>
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700 shrink-0">
+                      <ShieldCheck className="w-3.5 h-3.5" /> Linked
+                    </span>
+                  </div>
                   <div>
                     <label
                       htmlFor="enroll-student-roll"

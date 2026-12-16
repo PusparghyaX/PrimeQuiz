@@ -18,6 +18,7 @@ type TableName =
   | 'attempts'
   | 'rate_limits'
   | 'deleted_teachers'
+  | 'student_accounts'
   | 'media_cleanup_outbox';
 type RowRecord = Record<string, unknown>;
 
@@ -575,6 +576,7 @@ export class LocalD1Database implements D1Database {
     attempts: [],
     rate_limits: [],
     deleted_teachers: [],
+    student_accounts: [],
     media_cleanup_outbox: [],
   };
 
@@ -775,8 +777,14 @@ export class LocalD1Database implements D1Database {
         if (tableNameRaw === 'teachers' && row.timezone === undefined) {
           row.timezone = 'Asia/Kolkata';
         }
+        if (tableNameRaw === 'teachers' && row.photo_url === undefined) {
+          row.photo_url = '';
+        }
         if (tableNameRaw === 'exams' && row.question_revision === undefined) {
           row.question_revision = 1;
+        }
+        if (tableNameRaw === 'exams' && row.delivery_channel === undefined) {
+          row.delivery_channel = 'both';
         }
         if (tableNameRaw === 'attempts' && row.answers_seq === undefined) {
           row.answers_seq = 0;
@@ -830,6 +838,9 @@ export class LocalD1Database implements D1Database {
         }
         if (tableNameRaw === 'rate_limits') uniqueSets.push(['key', 'window_start']);
         if (tableNameRaw === 'deleted_teachers') uniqueSets.push(['id']);
+        if (tableNameRaw === 'student_accounts') {
+          uniqueSets.push(['id'], ['firebase_uid'], ['email']);
+        }
         if (tableNameRaw === 'media_cleanup_outbox') uniqueSets.push(['key']);
         for (const colsToCheck of uniqueSets) {
           if (uniqueViolation(colsToCheck)) {
@@ -1013,6 +1024,9 @@ export async function createLocalRuntime(persistPath?: string): Promise<{
             attempts: Array.isArray(parsed.tables.attempts) ? parsed.tables.attempts : [],
             deleted_teachers: Array.isArray(parsed.tables.deleted_teachers)
               ? parsed.tables.deleted_teachers
+              : [],
+            student_accounts: Array.isArray(parsed.tables.student_accounts)
+              ? parsed.tables.student_accounts
               : [],
             rate_limits: Array.isArray(parsed.tables.rate_limits)
               ? parsed.tables.rate_limits

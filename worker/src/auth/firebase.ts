@@ -185,6 +185,27 @@ interface JwtHeader {
   typ?: string;
 }
 
+export const GOOGLE_SIGN_IN_PROVIDER = 'google.com';
+
+/**
+ * Profile picture URL safe to store on the teacher row and render as an
+ * avatar. Google profile pictures are served from googleusercontent.com
+ * over https; anything else is dropped rather than stored.
+ */
+export function sanitizeTeacherPhotoUrl(raw: string | null | undefined): string {
+  const value = (raw || '').trim().slice(0, 2048);
+  if (!value) return '';
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    if (url.protocol !== 'https:') return '';
+    if (host !== 'googleusercontent.com' && !host.endsWith('.googleusercontent.com')) return '';
+    return url.toString();
+  } catch {
+    return '';
+  }
+}
+
 interface FirebaseJwtPayload {
   aud?: string | string[];
   iss?: string;
@@ -202,18 +223,30 @@ interface FirebaseJwtPayload {
   };
 }
 
+export interface VerifiedFirebaseUser {
+  uid: string;
+  firebaseUid?: string;
+  email: string;
+  emailVerified: boolean;
+  name: string;
+  profileName?: string;
+  picture?: string;
+  authSource?: 'firebase';
+  /** Firebase sign_in_provider claim, e.g. 'password' or 'google.com'. */
+  signInProvider: string;
+}
+
 /**
- * Verifies either:
- * 1. Firebase Auth ID token (RS256 via Google's securetoken JWKS), OR
- * 2. Legacy worker-issued HS256 teacher session JWT from the old
- *    /api/auth/login or /api/auth/register endpoints (kept working
- *    server-side for existing accounts/sessions).
+ * Verifies a Firebase Auth ID token (RS256 via Google's securetoken
+ * JWKS). Shared by teacher and web student auth; callers decide what a
+ * verified identity may do. Throws InvalidTokenError for a bad token and
+ * AuthUnavailableError when Google's keys cannot be reached.
  */
-export async function verifyTeacherToken(
+export async function verifyFirebaseIdToken(
   token: string,
   env: WorkerEnv,
   fetchFn: typeof fetch = fetch
-): Promise<AuthenticatedTeacher> {
+): Promise<VerifiedFirebaseUser> {
   const parts = token.split('.');
   if (parts.length !== 3) {
     throw new InvalidTokenError('Malformed authorization token');
@@ -221,10 +254,6 @@ export async function verifyTeacherToken(
 
   const [headerB64, payloadB64, sigB64] = parts;
   const header = decodeJwtPart<JwtHeader>(headerB64);
-
-  if (header.alg === 'HS256') {
-    return verifyTeacherSessionJwt(token, env);
-  }
 
   if (header.alg !== 'RS256' || !header.kid) {
     throw new InvalidTokenError('Unsupported JWT algorithm or missing kid');
@@ -277,15 +306,50 @@ export async function verifyTeacherToken(
   }
 
   const email = payload.email.toLowerCase();
+  const signInProvider =
+    typeof payload.firebase?.sign_in_provider === 'string'
+      ? payload.firebase.sign_in_provider
+      : undefined;
+  const profileName =
+    typeof payload.name === 'string' && payload.name.trim()
+      ? payload.name.trim().slice(0, 120)
+      : undefined;
   return {
     uid,
     firebaseUid: uid,
     email,
-    emailVerified: Boolean(payload.email_verified),
-    name: payload.name || email.split('@')[0] || 'Instructor',
-    picture: payload.picture,
+    // Email/password accounts must verify their email before linking or
+    // creating a teacher row. A Google sign-in already proves mailbox
+    // ownership through Google, so it counts as verified even when the
+    // email_verified claim is absent or false.
+    emailVerified: Boolean(payload.email_verified) || signInProvider === GOOGLE_SIGN_IN_PROVIDER,
+    name: profileName || email.split('@')[0] || 'Instructor',
+    profileName,
+    picture: sanitizeTeacherPhotoUrl(payload.picture) || undefined,
+    signInProvider: signInProvider || '',
     authSource: 'firebase',
   };
+}
+
+/**
+ * Verifies either a Firebase Auth ID token or a legacy worker-issued
+ * HS256 teacher session JWT kept working server-side.
+ */
+export async function verifyTeacherToken(
+  token: string,
+  env: WorkerEnv,
+  fetchFn: typeof fetch = fetch
+): Promise<AuthenticatedTeacher> {
+  const parts = token.split('.');
+  if (parts.length !== 3) {
+    throw new InvalidTokenError('Malformed authorization token');
+  }
+  const header = decodeJwtPart<JwtHeader>(parts[0]);
+  if (header.alg === 'HS256') {
+    return verifyTeacherSessionJwt(token, env);
+  }
+  const user = await verifyFirebaseIdToken(token, env, fetchFn);
+  return { ...user, firebaseUid: user.uid, authSource: 'firebase' };
 }
 
 /**

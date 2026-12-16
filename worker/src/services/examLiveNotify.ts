@@ -1,5 +1,13 @@
 import type { ExamRow, WorkerEnv } from '../types.ts';
+import { channelAllowsTelegram, resolveDeliveryChannel } from './delivery.ts';
 import { effectiveEndsAt } from './schedule.ts';
+import {
+  buildExamShareMessage,
+  buildExamShareUrl,
+  DEFAULT_TIMEZONE,
+  formatExamEndTime,
+  normalizeTimezone,
+} from './shareMessage.ts';
 import {
   buildOpenExamKeyboard,
   sendTelegramMessage,
@@ -7,23 +15,23 @@ import {
   type FetchFn,
 } from './telegramBot.ts';
 
-export const DEFAULT_TIMEZONE = 'Asia/Kolkata';
-
-export function normalizeTimezone(raw: unknown): string {
-  if (typeof raw !== 'string') return DEFAULT_TIMEZONE;
-  const trimmed = raw.trim();
-  if (!trimmed || trimmed.length > 64) return DEFAULT_TIMEZONE;
-  try {
-    new Intl.DateTimeFormat('en-US', { timeZone: trimmed });
-    return trimmed;
-  } catch {
-    return DEFAULT_TIMEZONE;
-  }
-}
+export { DEFAULT_TIMEZONE, formatExamEndTime, normalizeTimezone };
 
 export type LiveExamCandidate = Pick<
   ExamRow,
-  'id' | 'batch_id' | 'public_code' | 'title' | 'status' | 'starts_at' | 'ends_at' | 'duration_minutes' | 'created_at'
+  | 'id'
+  | 'batch_id'
+  | 'public_code'
+  | 'title'
+  | 'status'
+  | 'starts_at'
+  | 'ends_at'
+  | 'duration_minutes'
+  | 'positive_marks'
+  | 'negative_marks'
+  | 'delivery_mode'
+  | 'delivery_channel'
+  | 'created_at'
 > & {
   teacher_id?: string;
   teacher_timezone?: string | null;
@@ -49,33 +57,33 @@ export function isExamLiveForNotification(
   return true;
 }
 
-export function formatExamEndTime(endsAt: number, timeZone: string = DEFAULT_TIMEZONE): string {
-  const safeTz = normalizeTimezone(timeZone);
-  const formatted = new Intl.DateTimeFormat('en-IN', {
-    timeZone: safeTz,
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  }).format(new Date(endsAt));
-  if (safeTz === DEFAULT_TIMEZONE) return formatted;
-  const tzPart = new Intl.DateTimeFormat('en-US', {
-    timeZone: safeTz,
-    timeZoneName: 'short',
-  })
-    .formatToParts(new Date(endsAt))
-    .find((p) => p.type === 'timeZoneName')?.value;
-  return tzPart ? `${formatted} ${tzPart}` : `${formatted} (${safeTz})`;
-}
-
-export function buildExamLiveMessage(exam: LiveExamCandidate): string {
-  const lines = ['🔴 Exam is live!', '', exam.title];
-  if (exam.batch_name) lines.push(`Batch: ${exam.batch_name}`);
-  const end = effectiveEndsAt(exam);
-  if (end) lines.push(`Ends: ${formatExamEndTime(end, exam.teacher_timezone || DEFAULT_TIMEZONE)}`);
-  lines.push('', 'Tap below to start your exam. All the best!');
-  return lines.join('\n');
+/**
+ * Bot exam announcement: the standard exam sharing message, with the
+ * link matching the delivery channel (Telegram for telegram/both,
+ * student site for website only).
+ */
+export function buildExamLiveMessage(
+  exam: LiveExamCandidate,
+  shareUrl?: string
+): string {
+  const url =
+    shareUrl ||
+    buildExamShareUrl({
+      channel: resolveDeliveryChannel(exam),
+      publicCode: exam.public_code,
+      studentAppUrl: studentAppUrl({}),
+    });
+  return buildExamShareMessage(
+    {
+      title: exam.title,
+      duration_minutes: exam.duration_minutes ?? 30,
+      positive_marks: exam.positive_marks ?? 4,
+      negative_marks: exam.negative_marks ?? 1,
+      starts_at: exam.starts_at,
+    },
+    url,
+    exam.teacher_timezone || DEFAULT_TIMEZONE
+  );
 }
 
 export interface NotifyLiveExamsResult {
@@ -124,8 +132,20 @@ async function notifyOneExam(
     throw err;
   }
 
-  const keyboard = buildOpenExamKeyboard(studentAppUrl(env), exam.public_code);
-  const text = buildExamLiveMessage(exam);
+  const channel = resolveDeliveryChannel(exam);
+  const shareUrl = buildExamShareUrl({
+    channel,
+    publicCode: exam.public_code,
+    botUsername: env.BOT_USERNAME,
+    appShortName: env.APP_SHORT_NAME,
+    studentAppUrl: studentAppUrl(env),
+  });
+  // Website-only exams must not open inside Telegram; the message link
+  // points at the student site instead of a Mini App button.
+  const keyboard = channelAllowsTelegram(channel)
+    ? buildOpenExamKeyboard(studentAppUrl(env), exam.public_code)
+    : undefined;
+  const text = buildExamLiveMessage(exam, shareUrl);
   let sent = 0;
   let blocked = 0;
   let failed = 0;
@@ -188,7 +208,7 @@ export async function notifyLiveExams(
   const now = options.now ?? Date.now();
 
   const candidatesRes = await env.DB.prepare(
-    `SELECT e.id, e.teacher_id, e.batch_id, e.public_code, e.title, e.status, e.starts_at, e.ends_at, e.duration_minutes, e.created_at,
+    `SELECT e.id, e.teacher_id, e.batch_id, e.public_code, e.title, e.status, e.starts_at, e.ends_at, e.duration_minutes, e.positive_marks, e.negative_marks, e.delivery_mode, e.delivery_channel, e.created_at,
             e.live_notified_at, b.name AS batch_name
      FROM exams e
      LEFT JOIN batches b ON b.id = e.batch_id

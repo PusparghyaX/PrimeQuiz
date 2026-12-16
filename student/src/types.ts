@@ -1,5 +1,6 @@
 export type OptionKey = 'A' | 'B' | 'C' | 'D';
-export type DeliveryMode = 'website' | 'telegram';
+export type DeliveryChannel = 'telegram' | 'website' | 'both';
+export type DeliveryMode = DeliveryChannel;
 export type ExamStatus = 'live' | 'upcoming' | 'ended';
 export type EffectiveExamStatus = 'LIVE' | 'SCHEDULED' | 'ENDED';
 export type AttemptMode = 'ranked' | 'practice';
@@ -25,6 +26,16 @@ export interface TelegramUser {
   last_name?: string;
   username?: string;
   photo_url?: string;
+}
+
+/** Signed-in web student (Firebase email/password or Google). */
+export interface WebStudentUser {
+  uid: string;
+  email: string;
+  name: string;
+  picture: string | null;
+  emailVerified: boolean;
+  provider: string;
 }
 
 export interface BatchInfo {
@@ -58,12 +69,12 @@ export interface ExamMeta {
   title: string;
   subject: string;
   description: string;
-  instructions: string[];
   duration_minutes: number;
   question_count: number;
   marks_per_question: number;
   negative_marks: number;
   delivery_mode: DeliveryMode;
+  delivery_channel?: DeliveryChannel;
   require_roll_in_web: boolean;
   status: ExamStatus;
   effective_status?: EffectiveExamStatus;
@@ -282,14 +293,6 @@ export interface DirectLinkTarget {
   batchCode: string | null;
   attemptId: string | null;
   forceTelegramGate: boolean;
-}
-
-export interface FormulaItem {
-  id: string;
-  category: 'Physics' | 'Chemistry' | 'Mathematics' | 'Constants';
-  name: string;
-  expression: string;
-  notes: string;
 }
 
 export type PaletteStatus =

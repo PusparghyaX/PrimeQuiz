@@ -91,7 +91,13 @@ export interface AuthenticatedTeacher {
   email: string;
   emailVerified?: boolean;
   name: string;
+  /** Raw name claim from the ID token, when present (name falls back to
+   *  the email prefix, so sync must not treat that fallback as a real
+   *  provider name). */
+  profileName?: string;
   picture?: string;
+  /** Firebase sign_in_provider claim, for example 'password' or 'google.com'. */
+  signInProvider?: string;
   /** 'session' = legacy worker HS256 JWT, 'firebase' = Firebase Auth ID token */
   authSource?: 'session' | 'firebase';
   /** How the credential arrived: explicit Bearer header or session cookie. */
@@ -104,6 +110,20 @@ export interface AuthenticatedTeacher {
   expiresAt?: number;
 }
 
+export interface StudentAccountRow {
+  id: string;
+  firebase_uid: string;
+  email: string;
+  name: string;
+  picture_url: string | null;
+  provider: string;
+  created_at: number;
+  updated_at: number;
+  last_seen_at: number;
+}
+
+export type DeliveryChannel = 'telegram' | 'website' | 'both';
+/** Legacy mirror column value (both is stored as telegram there). */
 export type DeliveryMode = 'telegram' | 'website';
 export type ExamStatus = 'published' | 'scheduled' | 'closed' | 'draft';
 export type OptionLetter = 'A' | 'B' | 'C' | 'D';
@@ -117,6 +137,7 @@ export interface TeacherRow {
   password_hash?: string;
   token_version?: number;
   name: string;
+  photo_url?: string;
   institute_name: string;
   timezone?: string;
   created_at: number;
@@ -152,6 +173,7 @@ export interface ExamRow {
   title: string;
   description: string;
   delivery_mode: DeliveryMode;
+  delivery_channel?: DeliveryChannel;
   duration_minutes: number;
   positive_marks: number;
   negative_marks: number;

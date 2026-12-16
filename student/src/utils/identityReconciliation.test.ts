@@ -14,10 +14,12 @@ import {
   listScopedAttemptSnapshots,
   loadScopedAttemptSnapshot,
   markScopedAttemptSnapshotAwaitingAcknowledgement,
+  resolveStudentStorageIdentity,
   saveScopedAttemptSnapshot,
   syncActiveStudentIdentity,
 } from './studentStorage.ts';
 import type { AttemptResultRecord, LocalAttemptState } from '../types.ts';
+import { validateCandidateIdentity } from './examLogic.ts';
 
 function makeMemoryStorage() {
   const store = new Map<string, string>();
@@ -262,4 +264,41 @@ test('deadline policy warning is explicit and has no em dashes', () => {
     assert.equal(text.includes('\u2014'), false);
     assert.equal(text.includes('\u2013'), false);
   }
+});
+
+
+test('storage identity precedence: Telegram, then web account, then guest', () => {
+  assert.equal(resolveStudentStorageIdentity(123, 'web_abc', 'uid-1'), 'tg:123');
+  assert.equal(resolveStudentStorageIdentity(null, 'web_abc', 'uid-1'), 'fb:uid-1');
+  assert.equal(resolveStudentStorageIdentity(null, 'web_abc', null), 'web:web_abc');
+  assert.equal(resolveStudentStorageIdentity(null, null, '  uid-2  '), 'fb:uid-2');
+  assert.equal(resolveStudentStorageIdentity(null, null, null), '');
+  // Account and guest identities never share a storage scope.
+  assert.notEqual(
+    resolveStudentStorageIdentity(null, 'web_abc', 'uid-1'),
+    resolveStudentStorageIdentity(null, 'web_abc', null)
+  );
+});
+
+test('web account name validates without typing, roll rules still apply', () => {
+  assert.deepEqual(
+    validateCandidateIdentity({
+      name: '',
+      rollNumber: '',
+      requireRoll: false,
+      isTelegramAuthenticated: false,
+      hasAccountName: true,
+    }),
+    { valid: true, nameError: null, rollError: null }
+  );
+  const missingRoll = validateCandidateIdentity({
+    name: '',
+    rollNumber: '',
+    requireRoll: true,
+    isTelegramAuthenticated: false,
+    hasAccountName: true,
+  });
+  assert.equal(missingRoll.valid, false);
+  assert.equal(missingRoll.nameError, null);
+  assert.ok(missingRoll.rollError);
 });

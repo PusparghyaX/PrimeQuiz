@@ -1,6 +1,7 @@
 import type {
   AttemptMode,
   AttemptResultRecord,
+  DeliveryChannel,
   DeliveryMode,
   DirectLinkTarget,
   ExamMeta,
@@ -114,6 +115,27 @@ export function normalizeBatchCode(raw: string | null | undefined): string | nul
   return trimmed.length > 0 ? trimmed.toUpperCase() : null;
 }
 
+export function resolveDeliveryChannel(exam: {
+  delivery_mode?: unknown;
+  delivery_channel?: unknown;
+}): DeliveryChannel {
+  if (
+    exam.delivery_channel === 'telegram' ||
+    exam.delivery_channel === 'website' ||
+    exam.delivery_channel === 'both'
+  ) {
+    return exam.delivery_channel;
+  }
+  if (
+    exam.delivery_mode === 'telegram' ||
+    exam.delivery_mode === 'website' ||
+    exam.delivery_mode === 'both'
+  ) {
+    return exam.delivery_mode;
+  }
+  return 'both';
+}
+
 export function shouldBlockWithTelegramGate(params: {
   deliveryMode: DeliveryMode;
   hasTelegramInitData: boolean;
@@ -122,6 +144,35 @@ export function shouldBlockWithTelegramGate(params: {
   if (params.hasTelegramInitData) return false;
   if (params.forceTelegramGate) return true;
   return params.deliveryMode === 'telegram';
+}
+
+export function shouldBlockWithWebsiteGate(params: {
+  deliveryMode: DeliveryMode;
+  hasTelegramInitData: boolean;
+  forceWebsiteGate?: boolean;
+}): boolean {
+  if (!params.hasTelegramInitData) return false;
+  if (params.forceWebsiteGate) return true;
+  return params.deliveryMode === 'website';
+}
+
+/**
+ * Default Roll Number: the Telegram ID for Telegram students. Website
+ * students keep their saved roll (blank when none, so a required-roll
+ * exam still asks instead of inventing a number).
+ */
+export function defaultRollNumber(params: {
+  telegramUserId?: number | string | null;
+  savedRollNumber?: string | null;
+  savedAttemptRollNumber?: string | null;
+}): string {
+  const attemptRoll = (params.savedAttemptRollNumber || '').trim();
+  if (attemptRoll) return attemptRoll;
+  if (params.telegramUserId !== null && params.telegramUserId !== undefined) {
+    const id = String(params.telegramUserId).trim();
+    if (id) return id;
+  }
+  return (params.savedRollNumber || '').trim();
 }
 
 export function buildTelegramDirectLink(
@@ -264,15 +315,40 @@ export function resolveSubjectLabel(
   return 'Assessment';
 }
 
+/** en-IN renders lowercase am/pm; PrimeQuiz always shows AM/PM uppercase. */
+export function uppercaseMeridiem(text: string): string {
+  return text.replace(/\b(am|pm)\b/gi, (m) => m.toUpperCase());
+}
+
 export function formatWindowTimestamp(ts: number | null | undefined): string {
   if (!ts) return '';
-  return new Date(ts).toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
+  return uppercaseMeridiem(
+    new Date(ts).toLocaleString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+  );
+}
+
+/** Submitted date/time, e.g. "16 Dec, 05:30 PM" (year optional). */
+export function formatSubmittedDateTime(
+  ts: number | null | undefined,
+  includeYear = false
+): string {
+  if (!ts) return '';
+  return uppercaseMeridiem(
+    new Date(ts).toLocaleString('en-IN', {
+      month: 'short',
+      day: 'numeric',
+      ...(includeYear ? { year: 'numeric' as const } : {}),
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    })
+  );
 }
 
 /** Rank still waiting for the exam to complete (score already shown). */
@@ -282,17 +358,19 @@ export function isRankPending(
   return !record.isPractice && record.rankPublished === false;
 }
 
-/** Publish time in IST, e.g. "13 Dec, 6:30 pm IST". */
+/** Publish time, e.g. "13 Dec, 6:30 PM" (no timezone label). */
 export function formatRankPublishTime(ts: number | null | undefined): string {
   if (!ts) return '';
-  return `${new Date(ts).toLocaleString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  })} IST`;
+  return uppercaseMeridiem(
+    new Date(ts).toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+  );
 }
 
 export function formatStartsInCountdown(
@@ -586,6 +664,8 @@ export function validateCandidateIdentity(params: {
   rollNumber: string;
   requireRoll: boolean;
   isTelegramAuthenticated: boolean;
+  /** Signed-in web account: name comes from the account, roll rules stay. */
+  hasAccountName?: boolean;
 }): CandidateValidationResult {
   if (params.isTelegramAuthenticated) {
     return { valid: true, nameError: null, rollError: null };
@@ -593,7 +673,9 @@ export function validateCandidateIdentity(params: {
   const trimmedName = params.name.trim();
   const trimmedRoll = params.rollNumber.trim();
   const nameError =
-    trimmedName.length < 2 ? 'Enter your full name (at least 2 characters).' : null;
+    !params.hasAccountName && trimmedName.length < 2
+      ? 'Enter your full name (at least 2 characters).'
+      : null;
   const rollError =
     params.requireRoll && trimmedRoll.length === 0
       ? 'Roll number or student ID is required for this exam.'
@@ -677,8 +759,8 @@ export function mergeResumeAnswers(params: {
 }
 
 /**
- * Share link for an exam: Telegram-only exams must share the Telegram
- * direct link, not the website URL (which only shows the Telegram gate).
+ * Share link for an exam: Telegram and Both share the Telegram direct
+ * link; website only shares the student site link.
  */
 export function buildExamShareLink(params: {
   deliveryMode: DeliveryMode;
@@ -686,8 +768,9 @@ export function buildExamShareLink(params: {
   tgLink?: string | null;
   origin: string;
 }): string {
-  if (params.deliveryMode === 'telegram' && params.tgLink?.trim()) {
-    return params.tgLink.trim();
+  if (params.deliveryMode !== 'website') {
+    if (params.tgLink?.trim()) return params.tgLink.trim();
+    return buildTelegramDirectLink(params.publicCode, 'PrimeQuiz_Bot', 'app');
   }
   return `${params.origin.replace(/\/+$/, '')}/exam/${params.publicCode}`;
 }

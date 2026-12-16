@@ -1,6 +1,7 @@
-import type { Auth, User } from 'firebase/auth';
+import type { Auth, AuthCredential, User } from 'firebase/auth';
 
-// Firebase Auth handles all teacher authentication (email/password only).
+// Firebase Auth handles all teacher authentication (email/password and
+// Google). Both produce a Firebase ID token the Worker verifies.
 // The SDK is loaded dynamically so it stays out of the initial bundle until
 // auth state is actually needed. The config below is public client config
 // (safe to ship); env vars can override it per deployment.
@@ -102,9 +103,24 @@ async function requireAuth(): Promise<Auth> {
   return auth;
 }
 
-/** Plain-language message for a Firebase auth error code. */
-function friendlyAuthError(err: unknown, fallback: string): Error {
+export interface FirebaseAuthError extends Error {
+  code?: string;
+  email?: string;
+}
+
+/** Plain-language message for a Firebase auth error code. The code (and
+ *  the email Firebase reports, when any) stay attached so the Login screen
+ *  can react, for example by pre-filling the email for account linking. */
+function friendlyAuthError(err: unknown, fallback: string): FirebaseAuthError {
   const code = (err as { code?: string })?.code || '';
+  const error = friendlyAuthMessage(err, fallback, code) as FirebaseAuthError;
+  if (code) error.code = code;
+  const email = (err as { customData?: { email?: string } })?.customData?.email;
+  if (email) error.email = email;
+  return error;
+}
+
+function friendlyAuthMessage(err: unknown, fallback: string, code: string): Error {
   switch (code) {
     case 'auth/user-not-found':
       return new Error(NO_ACCOUNT_MESSAGE);
@@ -133,6 +149,19 @@ function friendlyAuthError(err: unknown, fallback: string): Error {
       return new Error('This reset link has expired. Please request a new one.');
     case 'auth/invalid-action-code':
       return new Error('This reset link is invalid or has already been used. Please request a new one.');
+    case 'auth/popup-closed-by-user':
+    case 'auth/cancelled-popup-request':
+      return new Error('Google sign-in was cancelled. Please try again.');
+    case 'auth/popup-blocked':
+      return new Error('Your browser blocked the Google sign-in popup. Please allow popups and try again.');
+    case 'auth/account-exists-with-different-credential':
+      return new Error(
+        'An account with this email already exists. Enter your password and sign in to link Google.'
+      );
+    case 'auth/operation-not-allowed':
+      return new Error('Google sign-in is not enabled yet. Please sign in with your email and password.');
+    case 'auth/unauthorized-domain':
+      return new Error('Google sign-in is not available on this domain yet. Please sign in with your email and password.');
     default:
       return new Error(err instanceof Error && err.message ? err.message : fallback);
   }
@@ -149,15 +178,67 @@ export async function getFirebaseIdToken(forceRefresh = false): Promise<string |
   }
 }
 
+// A Google credential that could not sign in because the email already
+// has a password account. Kept in memory only: the next password sign-in
+// for the same email links it, so Google works from then on.
+let pendingGoogleCredential: { email: string; credential: AuthCredential } | null = null;
+
+export async function signInWithGoogle(): Promise<User> {
+  const auth = await requireAuth();
+  const { GoogleAuthProvider, signInWithPopup } = await import('firebase/auth');
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: 'select_account' });
+  try {
+    const cred = await signInWithPopup(auth, provider);
+    pendingGoogleCredential = null;
+    return cred.user;
+  } catch (err) {
+    const code = (err as { code?: string })?.code || '';
+    if (code === 'auth/account-exists-with-different-credential') {
+      const credential = GoogleAuthProvider.credentialFromError(err);
+      const email = (err as { customData?: { email?: string } })?.customData?.email;
+      if (credential && email) {
+        pendingGoogleCredential = { email: email.toLowerCase(), credential };
+      }
+    }
+    throw friendlyAuthError(err, 'Google sign-in failed. Please try again.');
+  }
+}
+
 export async function signInWithEmail(email: string, password: string): Promise<User> {
   const auth = await requireAuth();
   const { signInWithEmailAndPassword } = await import('firebase/auth');
+  let user: User;
   try {
     const cred = await signInWithEmailAndPassword(auth, email, password);
-    return cred.user;
+    user = cred.user;
   } catch (err) {
     throw friendlyAuthError(err, 'Sign-in failed. Please try again.');
   }
+  // Link a pending Google credential for this same email (see above).
+  // Linking failure never fails the password sign-in itself.
+  const pending = pendingGoogleCredential;
+  if (pending && user.email && pending.email === user.email.toLowerCase()) {
+    pendingGoogleCredential = null;
+    try {
+      const { linkWithCredential, updateProfile } = await import('firebase/auth');
+      const linked = await linkWithCredential(user, pending.credential);
+      const googleProfile = linked.user.providerData.find(
+        (p) => p.providerId === 'google.com'
+      );
+      await updateProfile(linked.user, {
+        displayName: googleProfile?.displayName || linked.user.displayName,
+        photoURL: googleProfile?.photoURL || linked.user.photoURL,
+      }).catch(() => undefined);
+      // Fresh token so the Worker sync carries the Google name/picture
+      // claims and the now-verified email.
+      await linked.user.getIdToken(true).catch(() => undefined);
+      return linked.user;
+    } catch {
+      return user;
+    }
+  }
+  return user;
 }
 
 export async function registerWithEmail(
@@ -268,9 +349,13 @@ export function subscribeFirebaseAuth(cb: (user: User | null) => void): () => vo
       cb(null);
       return;
     }
-    const { onAuthStateChanged } = await import('firebase/auth');
+    // onIdTokenChanged also fires after Google account linking, profile
+    // updates and email-verification token refreshes, so the App-level
+    // sync can pick up the new name/picture/verified state. The App
+    // dedupes plain token refreshes itself.
+    const { onIdTokenChanged } = await import('firebase/auth');
     if (cancelled) return;
-    unsub = onAuthStateChanged(auth, (user) => cb(user));
+    unsub = onIdTokenChanged(auth, (user) => cb(user));
   });
   return () => {
     cancelled = true;

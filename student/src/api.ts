@@ -1,6 +1,7 @@
 import type {
   ActiveAttemptSession,
   AttemptMode,
+  DeliveryChannel,
   AttemptResultRecord,
   AutoSaveResult,
   BatchInfo,
@@ -22,6 +23,7 @@ import {
   buildTelegramDirectLink,
   formatWindowTimestamp,
   normalizeBatchCode,
+  resolveDeliveryChannel,
   resolveMediaUrl,
   resolveSubjectLabel,
   sanitizeAnswers,
@@ -59,6 +61,7 @@ import {
   writeScopedSavedIdentity,
   type StudentIdentityCapture,
 } from './utils/studentStorage';
+import { getFirebaseIdToken } from './firebase';
 
 export type { StudentIdentityCapture };
 
@@ -116,10 +119,58 @@ function peekStudentClientId(): string | null {
   return null;
 }
 
+const WEB_UID_STORAGE_KEY = 'qb_student_web_uid_v1';
+
+// Signed-in web student uid, set by the App auth subscription. Until it
+// first reports, a stored hint resolves the same identity synchronously
+// so cache-first rendering scopes to the right account. The hint alone
+// never authenticates: API calls carry the Firebase ID token, and the
+// Worker derives the account from that.
+let inMemoryWebUid: string | null | undefined;
+
+function peekWebStudentUid(): string | null {
+  if (inMemoryWebUid !== undefined) return inMemoryWebUid;
+  try {
+    const stored = localStorage.getItem(WEB_UID_STORAGE_KEY);
+    if (stored && /^[a-zA-Z0-9_-]{1,128}$/.test(stored)) return stored;
+  } catch {
+    // ignore storage errors
+  }
+  return null;
+}
+
+/**
+ * Record the signed-in web student (null on sign-out) and sync the
+ * active storage identity, purging the previous account's tokens and
+ * snapshots on a switch. Telegram identity still wins inside the
+ * Mini App, where this is never called.
+ */
+export function setWebStudentUid(uid: string | null): {
+  identity: string;
+  switched: boolean;
+} {
+  inMemoryWebUid = uid;
+  try {
+    if (uid) localStorage.setItem(WEB_UID_STORAGE_KEY, uid);
+    else localStorage.removeItem(WEB_UID_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+  return syncBrowserStudentIdentity();
+}
+
+export function getWebStudentUid(): string | null {
+  return peekWebStudentUid();
+}
+
 /** Current resolved storage identity without mutating storage. Empty string if unresolved. */
 export function getCurrentStudentStorageIdentity(): string {
   const tgUser = getTelegramContext().user;
-  return resolveStudentStorageIdentity(tgUser?.id ?? null, peekStudentClientId());
+  return resolveStudentStorageIdentity(
+    tgUser?.id ?? null,
+    peekStudentClientId(),
+    peekWebStudentUid()
+  );
 }
 
 /** Resolves and synchronizes active browser identity (purging prior-user caches on switch). */
@@ -132,9 +183,11 @@ export function syncBrowserStudentIdentity(): { identity: string; switched: bool
 /** Ensures a storage identity exists before writing user-owned data. */
 export function ensureStudentStorageIdentity(): string {
   const tgUser = getTelegramContext().user;
+  const webUid = tgUser?.id ? null : peekWebStudentUid();
   const identity = resolveStudentStorageIdentity(
     tgUser?.id ?? null,
-    tgUser?.id ? null : getOrCreateStudentClientId()
+    tgUser?.id || webUid ? null : getOrCreateStudentClientId(),
+    webUid
   );
   if (identity) {
     syncActiveStudentIdentity(identity);
@@ -275,13 +328,44 @@ export function getTelegramContext(): {
 function buildAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
-    'X-Student-Client-Id': getOrCreateStudentClientId(),
   };
   const { initData } = getTelegramContext();
   if (initData) {
     headers['X-Telegram-Init-Data'] = initData;
+    headers['X-Student-Client-Id'] = getOrCreateStudentClientId();
+  } else if (!peekWebStudentUid()) {
+    // Guest website identity. A signed-in web student sends the
+    // Firebase token instead (buildAuthHeadersAsync), and the Worker
+    // derives the stable account client id from it.
+    headers['X-Student-Client-Id'] = getOrCreateStudentClientId();
   }
   return headers;
+}
+
+/**
+ * Auth headers for Worker calls. Inside Telegram the init data is the
+ * identity and no web token is ever attached. On the web, a signed-in
+ * student attaches their Firebase ID token; if no token can be minted
+ * the call fails instead of silently going out as a guest, which would
+ * read and write the wrong identity. Attempt save/submit are exempt:
+ * the attempt session token in the body is their proof, so an exam in
+ * progress never breaks over a token refresh hiccup.
+ */
+async function buildAuthHeadersAsync(path: string): Promise<Record<string, string>> {
+  const headers = buildAuthHeaders();
+  const { initData } = getTelegramContext();
+  if (initData || !peekWebStudentUid()) return headers;
+  const token =
+    (await getFirebaseIdToken().catch(() => null)) ||
+    (await getFirebaseIdToken(true).catch(() => null));
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+    return headers;
+  }
+  if (/\/attempts\/[^/]+\/(save|submit)$/.test(path)) return headers;
+  throw new ApiError('Your session has expired. Please sign in again.', 401, {
+    code: 'STUDENT_AUTH_REQUIRED',
+  });
 }
 
 function apiUrl(path: string): string {
@@ -320,12 +404,13 @@ async function fetchWorkerJson<T>(
       ...init,
       signal: controller.signal,
       headers: {
-        ...buildAuthHeaders(),
+        ...(await buildAuthHeadersAsync(path)),
         ...((init?.headers as Record<string, string> | undefined) || {}),
       },
     });
     payload = (await res.json().catch(() => ({}))) as Record<string, unknown>;
   } catch (err) {
+    if (err instanceof ApiError) throw err;
     if (timedOut) {
       throw new ApiError(
         'Request timed out. Please check your connection and try again.',
@@ -472,7 +557,8 @@ interface WorkerExamPayload {
   public_code: string;
   title: string;
   description?: string;
-  delivery_mode: 'telegram' | 'website';
+  delivery_mode?: DeliveryChannel;
+  delivery_channel?: DeliveryChannel;
   duration_minutes: number;
   positive_marks: number;
   negative_marks: number;
@@ -567,29 +653,6 @@ function mapEffectiveToExamStatus(
   return 'live';
 }
 
-function buildDefaultInstructions(raw: WorkerExamPayload): string[] {
-  const pos = raw.positive_marks ?? 4;
-  const neg = raw.negative_marks ?? 0;
-  const rules: string[] = [
-    `Each question carries +${pos} mark${pos === 1 ? '' : 's'}${
-      neg > 0 ? ` with -${neg} negative marking for wrong answers.` : ' with no negative marking.'
-    }`,
-    `Total duration is ${raw.duration_minutes} minutes. Progress autosaves continuously to the server.`,
-  ];
-
-  if (raw.ends_at) {
-    rules.push(
-      `Scheduled open window closes at ${formatWindowTimestamp(raw.ends_at)}. Active ranked attempts auto-submit automatically when time ends.`
-    );
-  }
-  if (raw.allow_practice_after_close !== false) {
-    rules.push(
-      'After the scheduled window closes, any student can still take this exam in Practice Mode (unranked, not listed on the leaderboard).'
-    );
-  }
-  return rules;
-}
-
 function mapWorkerExamToMeta(
   raw: WorkerExamPayload,
   serverNow?: number,
@@ -616,15 +679,13 @@ function mapWorkerExamToMeta(
     public_code: raw.public_code,
     title: raw.title,
     subject: resolveSubjectLabel(raw.subject, raw.topic, batchName),
-    description:
-      raw.description?.trim() ||
-      `Timed MCQ assessment by ${teacherName}${instituteName ? ` · ${instituteName}` : ''}.`,
-    instructions: buildDefaultInstructions(raw),
+    description: raw.description?.trim() || '',
     duration_minutes: raw.duration_minutes,
     question_count: raw.question_count ?? 0,
     marks_per_question: raw.positive_marks,
     negative_marks: raw.negative_marks,
-    delivery_mode: raw.delivery_mode,
+    delivery_channel: resolveDeliveryChannel(raw),
+    delivery_mode: resolveDeliveryChannel(raw),
     require_roll_in_web: Boolean(raw.require_roll_in_web),
     status,
     effective_status: raw.effective_status,
@@ -821,6 +882,30 @@ export async function getBatchPreview(joinCode: string): Promise<BatchInfo> {
   return res.batch;
 }
 
+export interface StudentAccountProfile {
+  id: string;
+  email: string;
+  name: string;
+  picture: string | null;
+  provider: string;
+}
+
+/**
+ * Create or link the web student account on the Worker (by verified
+ * email) right after Firebase sign-in. Throws ApiError with code
+ * EMAIL_VERIFICATION_REQUIRED for an unverified email/password user.
+ */
+export async function syncStudentAccount(): Promise<StudentAccountProfile> {
+  const capture = captureAtStart();
+  const res = await fetchWorkerJson<{ account: StudentAccountProfile }>(
+    '/api/student/account',
+    { method: 'POST', body: JSON.stringify({}) },
+    capture
+  );
+  assertCaptureCurrent(capture);
+  return res.account;
+}
+
 export async function enrollInBatch(params: {
   joinCode: string;
   studentName: string;
@@ -848,7 +933,9 @@ export async function enrollInBatch(params: {
       body: JSON.stringify({
         studentName: params.studentName.trim(),
         studentRoll: params.studentRoll.trim(),
-        studentClientId: getOrCreateStudentClientId(),
+        ...(peekWebStudentUid() && !getTelegramContext().initData
+          ? {}
+          : { studentClientId: getOrCreateStudentClientId() }),
       }),
     },
     capture
@@ -952,7 +1039,7 @@ export async function listStudentBatches(): Promise<StudentFeed> {
   const tgCtx = getTelegramContext();
   // A website student who attempted an exam via direct link has a stored
   // client id but may have no batch memberships - still fetch their feed.
-  if (stored.length === 0 && !tgCtx.initData && !peekStudentClientId()) {
+  if (stored.length === 0 && !tgCtx.initData && !peekStudentClientId() && !peekWebStudentUid()) {
     return { batches: [], attemptedExams: [] };
   }
 
@@ -1093,7 +1180,9 @@ export async function startExamAttempt(params: {
       body: JSON.stringify({
         studentName: params.candidateName.trim(),
         studentRoll: params.rollNumber.trim(),
-        studentClientId: getOrCreateStudentClientId(),
+        ...(peekWebStudentUid() && !getTelegramContext().initData
+          ? {}
+          : { studentClientId: getOrCreateStudentClientId() }),
         ...(params.resumeSessionToken
           ? { resumeSessionToken: params.resumeSessionToken }
           : {}),
@@ -1110,8 +1199,18 @@ export async function startExamAttempt(params: {
       // The start payload carries no batch/teacher/subject fields; fall
       // back to the meta the student opened (never clobber payload fields
       // with undefined) so the live exam does not degrade to 'Assessment'.
+      delivery_channel:
+        params.metaHint?.delivery_channel ||
+        res.exam.delivery_channel ||
+        params.metaHint?.delivery_mode ||
+        res.exam.delivery_mode ||
+        'both',
       delivery_mode:
-        params.metaHint?.delivery_mode || res.exam.delivery_mode || 'website',
+        params.metaHint?.delivery_channel ||
+        res.exam.delivery_channel ||
+        params.metaHint?.delivery_mode ||
+        res.exam.delivery_mode ||
+        'both',
       // Server subject/topic win; the opened exam's label is only a
       // fallback when the start payload carries neither.
       subject:

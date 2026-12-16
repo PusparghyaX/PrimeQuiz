@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
-  BookMarked,
   Check,
   ChevronLeft,
   ChevronRight,
@@ -24,7 +23,6 @@ import {
   getQuestionPaletteStatus,
 } from '../../utils/examLogic';
 import { DiagramRenderer } from '../DiagramRenderer';
-import { FormulaSheetModal } from '../FormulaSheetModal';
 import { MathText } from '../MathText';
 import { Modal } from '../Modal';
 import { ScratchpadModal } from '../ScratchpadModal';
@@ -80,7 +78,6 @@ export function LiveExamScreen({
   syncError,
 }: LiveExamScreenProps) {
   const [paletteOpen, setPaletteOpen] = useState(false);
-  const [formulaOpen, setFormulaOpen] = useState(false);
   const [scratchpadOpen, setScratchpadOpen] = useState(false);
   // Count (not boolean): question + option diagrams can each open a lightbox.
   const [lightboxOpenCount, setLightboxOpenCount] = useState(0);
@@ -179,7 +176,6 @@ export function LiveExamScreen({
       // Never hijack browser/OS shortcuts (Ctrl+A must not select option A).
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (
-        formulaOpen ||
         scratchpadOpen ||
         paletteOpen ||
         lightboxOpenCount > 0 ||
@@ -212,7 +208,6 @@ export function LiveExamScreen({
   }, [
     currentIndex,
     currentQuestion,
-    formulaOpen,
     isPaused,
     lightboxOpenCount,
     onGoToIndex,
@@ -305,26 +300,21 @@ export function LiveExamScreen({
     </div>
   );
 
-  const defaultFormulaCategory =
-    session.exam.subject === 'Physics' ||
-    session.exam.subject === 'Chemistry' ||
-    session.exam.subject === 'Mathematics'
-      ? session.exam.subject
-      : 'All';
-
   return (
-    <div className="min-h-dvh bg-[#FAF9F6] flex flex-col">
-      {/* Compact Focused Exam Top Bar */}
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-[#FAF9F6] flex flex-col">
+      {/* Exam top bar: wraps to two rows on phones so the toolbar never
+          clips. Row 1: title, timer, Submit. Row 2: sync, pause,
+          scratchpad, palette. Single row on lg. */}
       <header className="sticky top-0 z-30 bg-white border-b border-stone-200">
-        <div className="max-w-5xl mx-auto px-3 sm:px-5 h-11 flex items-center justify-between gap-2">
-          <div className="min-w-0">
+        <div className="max-w-5xl mx-auto px-3 sm:px-5 py-2 lg:py-0 lg:h-11 flex flex-wrap lg:flex-nowrap items-center gap-x-2 gap-y-1.5">
+          <div className="order-1 flex-1 min-w-0">
             <div className="text-xs font-bold text-stone-900 truncate">{session.exam.title}</div>
-            <div className="text-[10.5px] text-stone-500 truncate flex items-center gap-1">
+            <div className="text-[10.5px] text-stone-500 truncate flex items-center gap-1 min-w-0">
               <span className="truncate">
                 {session.candidateName}
                 {session.rollNumber ? ` · ${session.rollNumber}` : ''}
               </span>
-              <span className="text-stone-300">·</span>
+              <span className="text-stone-300 shrink-0">·</span>
               {session.isPractice ? (
                 <span className="font-semibold text-teal-700 shrink-0">Practice</span>
               ) : (
@@ -338,12 +328,12 @@ export function LiveExamScreen({
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 shrink-0">
+          <div className="order-3 basis-full lg:basis-auto lg:order-2 flex items-center justify-end gap-1.5 min-w-0">
             {syncStatus !== undefined && (
               <span
                 role="status"
                 title={syncError || undefined}
-                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10.5px] font-semibold ${
+                className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10.5px] font-semibold shrink-0 ${
                   syncError || /error|fail/i.test(syncStatus)
                     ? 'bg-red-50 border-red-200 text-red-700'
                     : /offline/i.test(syncStatus)
@@ -353,7 +343,7 @@ export function LiveExamScreen({
               >
                 <span
                   aria-hidden="true"
-                  className={`w-1.5 h-1.5 rounded-full ${
+                  className={`w-1.5 h-1.5 rounded-full shrink-0 ${
                     syncError || /error|fail/i.test(syncStatus)
                       ? 'bg-red-500'
                       : /offline|saving|syncing|pending/i.test(syncStatus)
@@ -380,7 +370,50 @@ export function LiveExamScreen({
                 </span>
               </span>
             )}
-            {/* Timer */}
+
+            {session.isPractice && (
+              <button
+                type="button"
+                onClick={() => {
+                  onTogglePause();
+                }}
+                aria-label={isPaused ? 'Resume timer' : 'Pause timer'}
+                className="inline-flex items-center justify-center gap-1 min-h-8 min-w-8 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 shrink-0"
+              >
+                {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
+                <span className="hidden sm:inline">{isPaused ? 'Resume' : 'Pause'}</span>
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                setScratchpadOpen(true);
+              }}
+              aria-label="Open Scratchpad"
+              title="Rough Scratchpad"
+              className="inline-flex items-center justify-center gap-1 min-h-8 min-w-8 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 shrink-0"
+            >
+              <Pencil className="w-3.5 h-3.5 text-stone-600" />
+              <span className="hidden md:inline">Scratchpad</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setPaletteOpen(true);
+              }}
+              aria-label="Open Question Palette"
+              className="lg:hidden inline-flex items-center justify-center gap-1 min-h-8 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 shrink-0"
+            >
+              <LayoutGrid className="w-3.5 h-3.5" />
+              <span className="font-mono tabular-nums">
+                {summary.answered}/{summary.total}
+              </span>
+            </button>
+          </div>
+
+          <div className="order-2 lg:order-3 flex items-center gap-1.5 shrink-0">
             <div
               role="timer"
               aria-live="off"
@@ -399,60 +432,6 @@ export function LiveExamScreen({
               )}
               <span>{formatClock(remainingSeconds)}</span>
             </div>
-
-            {session.isPractice && (
-              <button
-                type="button"
-                onClick={() => {
-                  onTogglePause();
-                }}
-                aria-label={isPaused ? 'Resume timer' : 'Pause timer'}
-                className="inline-flex items-center justify-center gap-1 min-h-8 min-w-8 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
-              >
-                {isPaused ? <Play className="w-3.5 h-3.5" /> : <Pause className="w-3.5 h-3.5" />}
-                <span className="hidden sm:inline">{isPaused ? 'Resume' : 'Pause'}</span>
-              </button>
-            )}
-
-            <button
-              type="button"
-              onClick={() => {
-                setFormulaOpen(true);
-              }}
-              aria-label="Open Formula Sheet"
-              title="Formula Sheet"
-              className="inline-flex items-center justify-center gap-1 min-h-8 min-w-8 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
-            >
-              <BookMarked className="w-3.5 h-3.5 text-teal-700" />
-              <span className="hidden md:inline">Formulas</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setScratchpadOpen(true);
-              }}
-              aria-label="Open Scratchpad"
-              title="Rough Scratchpad"
-              className="inline-flex items-center justify-center gap-1 min-h-8 min-w-8 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
-            >
-              <Pencil className="w-3.5 h-3.5 text-stone-600" />
-              <span className="hidden md:inline">Scratchpad</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => {
-                setPaletteOpen(true);
-              }}
-              aria-label="Open Question Palette"
-              className="lg:hidden inline-flex items-center justify-center gap-1 min-h-8 px-2 py-1 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700"
-            >
-              <LayoutGrid className="w-3.5 h-3.5" />
-              <span className="font-mono tabular-nums">
-                {summary.answered}/{summary.total}
-              </span>
-            </button>
 
             <button
               type="button"
@@ -511,20 +490,20 @@ export function LiveExamScreen({
       ) : null}
 
       {/* Main Split Workspace */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-3 sm:px-5 py-3.5 pb-18 lg:pb-6">
-        <div className="grid grid-cols-1 lg:grid-cols-[1fr_250px] gap-4 items-start">
+      <main className="flex-1 max-w-5xl w-full min-w-0 mx-auto px-3 sm:px-5 py-3.5 pb-18 lg:pb-6">
+        <div className="grid grid-cols-[minmax(0,1fr)] lg:grid-cols-[minmax(0,1fr)_250px] gap-4 items-start">
           {/* Question Stage */}
-          <section className="exam-surface exam-no-select rounded-xl p-4 sm:p-5 space-y-4">
+          <section className="exam-surface exam-no-select rounded-xl p-4 sm:p-5 space-y-4 min-w-0 max-w-full">
             {/* Question Header */}
             <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-stone-100">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-bold font-mono text-teal-800 tabular-nums">
+              <div className="flex items-center gap-2 min-w-0 flex-1">
+                <span className="text-xs font-bold font-mono text-teal-800 tabular-nums shrink-0">
                   Q{currentIndex + 1} / {session.questions.length}
                 </span>
                 <span className="text-stone-300" aria-hidden="true">
                   ·
                 </span>
-                <span className="text-[11px] font-semibold text-stone-600">
+                <span className="text-[11px] font-semibold text-stone-600 truncate min-w-0">
                   {currentQuestion.subject_topic}
                 </span>
               </div>
@@ -545,7 +524,7 @@ export function LiveExamScreen({
             </div>
 
             {/* Question Text */}
-            <div className="text-sm sm:text-[15px] font-medium text-stone-900 leading-relaxed whitespace-pre-line">
+            <div className="text-sm sm:text-[15px] font-medium text-stone-900 leading-relaxed whitespace-pre-line break-words [overflow-wrap:anywhere] min-w-0 max-w-full">
               <MathText text={currentQuestion.question_text} />
             </div>
 
@@ -566,8 +545,8 @@ export function LiveExamScreen({
               aria-label={`Options for Question ${currentIndex + 1}`}
               className={
                 hasOptionDiagrams
-                  ? 'grid grid-cols-1 sm:grid-cols-2 gap-2 pt-0.5'
-                  : 'space-y-2 pt-0.5'
+                  ? 'grid grid-cols-[minmax(0,1fr)] sm:grid-cols-2 gap-2 pt-0.5 min-w-0'
+                  : 'space-y-2 pt-0.5 min-w-0'
               }
             >
               {OPTION_KEYS.map((key) => {
@@ -578,7 +557,7 @@ export function LiveExamScreen({
                 return (
                   <div
                     key={key}
-                    className={`rounded-lg border p-2.5 sm:p-3 transition-colors select-none ${
+                    className={`rounded-lg border p-2.5 sm:p-3 transition-colors select-none min-w-0 max-w-full ${
                       isSelected
                         ? 'border-teal-700 bg-teal-50/70 ring-1 ring-teal-700'
                         : 'border-stone-200 bg-white hover:border-stone-300 hover:bg-stone-50/70'
@@ -602,12 +581,12 @@ export function LiveExamScreen({
                       >
                         {isSelected ? <Check className="w-3.5 h-3.5" /> : key}
                       </span>
-                      <div className="flex-1 min-w-0 text-[13px] sm:text-sm font-medium text-stone-900 leading-snug whitespace-pre-line">
+                      <div className="flex-1 min-w-0 text-[13px] sm:text-sm font-medium text-stone-900 leading-snug whitespace-pre-line break-words [overflow-wrap:anywhere]">
                         <MathText text={optionText} />
                       </div>
                     </button>
                     {optionDiagram && (
-                      <div className="pl-8.5">
+                      <div className="pl-8.5 min-w-0 max-w-full">
                         <DiagramRenderer
                           src={optionDiagram}
                           alt={`Option ${key} diagram`}
@@ -693,7 +672,7 @@ export function LiveExamScreen({
           </section>
 
           {/* Desktop Persistent Question Palette Sidebar */}
-          <aside className="hidden lg:block exam-surface rounded-xl p-3.5 sticky top-14 space-y-3">
+          <aside className="hidden lg:block exam-surface rounded-xl p-3.5 sticky top-14 space-y-3 min-w-0">
             <div className="flex items-center justify-between">
               <h2 className="text-xs font-bold text-stone-900">Question Palette</h2>
               <span className="text-[11px] font-mono font-semibold text-stone-500 tabular-nums">
@@ -718,15 +697,15 @@ export function LiveExamScreen({
       </main>
 
       {/* Compact Mobile Bottom Navigation Bar */}
-      <footer className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-white border-t border-stone-200 px-3 py-2 safe-bottom-pad">
-        <div className="max-w-lg mx-auto flex items-center justify-between gap-2">
+      <footer className="lg:hidden fixed bottom-0 inset-x-0 z-20 w-full max-w-full bg-white border-t border-stone-200 px-3 py-2 safe-bottom-pad">
+        <div className="max-w-lg w-full min-w-0 mx-auto flex items-center justify-between gap-2">
           <button
             type="button"
             disabled={currentIndex === 0}
             onClick={() => {
               onGoToIndex(currentIndex - 1);
             }}
-            className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg border border-stone-200 bg-white text-xs font-semibold text-stone-700 disabled:opacity-40"
+            className="flex-1 min-w-0 inline-flex items-center justify-center gap-1 py-2 rounded-lg border border-stone-200 bg-white text-xs font-semibold text-stone-700 disabled:opacity-40"
           >
             <ChevronLeft className="w-3.5 h-3.5" />
             <span>Prev</span>
@@ -738,7 +717,7 @@ export function LiveExamScreen({
               onClick={() => {
                 onGoToIndex(currentIndex + 1);
               }}
-              className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
+              className="flex-1 min-w-0 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold"
             >
               <span>Next</span>
               <ChevronRight className="w-3.5 h-3.5" />
@@ -749,7 +728,7 @@ export function LiveExamScreen({
               onClick={() => {
                 onOpenReview();
               }}
-              className="flex-1 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+              className="flex-1 min-w-0 inline-flex items-center justify-center gap-1 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
             >
               <Send className="w-3.5 h-3.5" />
               <span>Review</span>
@@ -821,11 +800,6 @@ export function LiveExamScreen({
         </div>
       </Modal>
 
-      <FormulaSheetModal
-        open={formulaOpen}
-        onClose={() => setFormulaOpen(false)}
-        defaultCategory={defaultFormulaCategory}
-      />
 
       <ScratchpadModal open={scratchpadOpen} onClose={() => setScratchpadOpen(false)} questionId={session.questions[currentIndex]?.id} attemptId={session.attemptId} />
     </div>

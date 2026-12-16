@@ -238,8 +238,9 @@ test('Issue 23: formatDateTime respects configured timezone and defaults to Asia
   const ist = formatDateTime(sampleTs, 'Asia/Kolkata');
   const ny = formatDateTime(sampleTs, 'America/New_York');
   assert.notEqual(ist, ny);
-  assert.ok(/05:30\s*pm/i.test(ist), `Expected 5:30 pm IST, got: ${ist}`);
-  assert.ok(/08:00\s*am/i.test(ny), `Expected 8:00 am ET, got: ${ny}`);
+  assert.ok(/05:30 PM/.test(ist), `Expected 05:30 PM, got: ${ist}`);
+  assert.ok(!ist.includes('IST'), `No IST label expected, got: ${ist}`);
+  assert.ok(/08:00 AM/.test(ny), `Expected 08:00 AM, got: ${ny}`);
 });
 
 test('active attempts lock question editing like submissions do', () => {

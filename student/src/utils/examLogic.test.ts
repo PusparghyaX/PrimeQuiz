@@ -7,6 +7,11 @@ import {
   computeExamSummaryCounts,
   computeSavedAttemptRemainingSeconds,
   computeRemainingSecondsFromDeadline,
+  defaultRollNumber,
+  formatSubmittedDateTime,
+  formatWindowTimestamp,
+  resolveDeliveryChannel,
+  shouldBlockWithWebsiteGate,
   formatClock,
   formatDurationVerbose,
   findOwnLeaderboardRank,
@@ -200,6 +205,29 @@ test('shouldBlockWithTelegramGate strictly locks Telegram-mode exams outside Tel
     }),
     false
   );
+  // Both allows either channel.
+  assert.equal(
+    shouldBlockWithTelegramGate({ deliveryMode: 'both', hasTelegramInitData: false }),
+    false
+  );
+  assert.equal(
+    shouldBlockWithWebsiteGate({ deliveryMode: 'both', hasTelegramInitData: true }),
+    false
+  );
+  // Website only blocks Telegram, allows the website.
+  assert.equal(
+    shouldBlockWithWebsiteGate({ deliveryMode: 'website', hasTelegramInitData: true }),
+    true
+  );
+  assert.equal(
+    shouldBlockWithWebsiteGate({ deliveryMode: 'website', hasTelegramInitData: false }),
+    false
+  );
+  assert.equal(
+    resolveDeliveryChannel({ delivery_mode: 'telegram', delivery_channel: 'both' }),
+    'both'
+  );
+  assert.equal(resolveDeliveryChannel({}), 'both');
 });
 
 test('buildTelegramDirectLink and buildTelegramBatchLink format BotFather deep links cleanly', () => {
@@ -351,8 +379,11 @@ test('isRankPending: only unpublished ranked ranks are pending', () => {
   assert.equal(isRankPending({ rankPublished: true, isPractice: false }), false);
   assert.equal(isRankPending({ rankPublished: undefined, isPractice: false }), false);
   assert.equal(isRankPending({ rankPublished: false, isPractice: true }), false);
-  // 2026-12-13T13:00:00Z = 6:30 pm IST
-  assert.match(formatRankPublishTime(Date.UTC(2026, 11, 13, 13, 0)), /6:30 pm IST/);
+  // 2026-12-13T13:00:00Z = 6:30 PM in Asia/Kolkata, no timezone label.
+  assert.equal(formatRankPublishTime(Date.UTC(2026, 11, 13, 13, 0)), '13 Dec, 6:30 PM');
+  assert.match(formatWindowTimestamp(Date.UTC(2026, 11, 16, 12, 0)), /PM$/);
+  assert.doesNotMatch(formatWindowTimestamp(Date.UTC(2026, 11, 16, 12, 0)), /IST|\bpm\b/);
+  assert.match(formatSubmittedDateTime(Date.UTC(2026, 11, 16, 12, 0), true), /PM$/);
   assert.equal(formatRankPublishTime(null), '');
 });
 
@@ -525,7 +556,7 @@ test('buildExamShareLink shares Telegram link for telegram-only exams', () => {
     }),
     'https://primequiz-student.pages.dev/exam/PHY101'
   );
-  // Telegram exam without a tgLink falls back to the website URL.
+  // Telegram and Both without a tgLink still share the Telegram link.
   assert.equal(
     buildExamShareLink({
       deliveryMode: 'telegram',
@@ -533,8 +564,34 @@ test('buildExamShareLink shares Telegram link for telegram-only exams', () => {
       tgLink: null,
       origin: 'https://example.com',
     }),
-    'https://example.com/exam/PHY101'
+    'https://t.me/PrimeQuiz_Bot/app?startapp=exam_PHY101'
   );
+  assert.equal(
+    buildExamShareLink({
+      deliveryMode: 'both',
+      publicCode: 'PHY101',
+      tgLink: 'https://t.me/PrimeQuiz_Bot/app?startapp=exam_PHY101',
+      origin: 'https://primequiz-student.pages.dev',
+    }),
+    'https://t.me/PrimeQuiz_Bot/app?startapp=exam_PHY101'
+  );
+});
+
+test('defaultRollNumber defaults to Telegram ID, web falls back to saved roll', () => {
+  assert.equal(defaultRollNumber({ telegramUserId: 987654321 }), '987654321');
+  assert.equal(
+    defaultRollNumber({ telegramUserId: 987654321, savedRollNumber: 'OLD' }),
+    '987654321'
+  );
+  assert.equal(
+    defaultRollNumber({
+      telegramUserId: 987654321,
+      savedAttemptRollNumber: 'ATTEMPT-ROLL',
+    }),
+    'ATTEMPT-ROLL'
+  );
+  assert.equal(defaultRollNumber({ savedRollNumber: 'WEB-ROLL' }), 'WEB-ROLL');
+  assert.equal(defaultRollNumber({}), '');
 });
 
 test('computeSavedAttemptRemainingSeconds counts ranked down to deadline, practice stays saved', () => {

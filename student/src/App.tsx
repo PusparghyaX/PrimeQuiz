@@ -18,7 +18,9 @@ import {
   listStudentBatches,
   listStudentResults,
   refreshResultReview,
+  setWebStudentUid,
   startExamAttempt,
+  syncStudentAccount,
   submitExamAttempt,
   syncBrowserStudentIdentity,
   toggleBookmarkedQuestionId,
@@ -31,6 +33,8 @@ import { TabSkeleton, type SkeletonVariant } from './components/TabSkeleton';
 import { ConfirmModal } from './components/ConfirmModal';
 import { hasOpenModal } from './components/Modal';
 import { TelegramOnlyGate } from './components/TelegramOnlyGate';
+import { StudentLogin } from './components/StudentLogin';
+import { signOutFirebase, subscribeFirebaseAuth } from './firebase';
 
 const BatchEnrollModal = lazy(() =>
   import('./components/BatchEnrollModal').then((m) => ({ default: m.BatchEnrollModal }))
@@ -97,13 +101,16 @@ import type {
   LocalAttemptState,
   NavigationTab,
   TelegramUser,
+  WebStudentUser,
 } from './types';
 import {
   computeRemainingSecondsFromDeadline,
   needsReviewRefetch,
   parseDirectLinkTarget,
   resolveSelectedBatchId,
+  resolveDeliveryChannel,
   shouldBlockWithTelegramGate,
+  shouldBlockWithWebsiteGate,
   shouldRefetchFeeds,
 } from './utils/examLogic';
 import {
@@ -140,7 +147,15 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavigationTab>('home');
   const [telegramUser, setTelegramUser] = useState<TelegramUser | null>(null);
   const [hasTelegramInitData, setHasTelegramInitData] = useState(false);
+  // Web mode requires a verified Firebase student account. Inside
+  // Telegram the Mini App identity is used and Firebase never loads.
+  const [isTelegramMode] = useState(() => getTelegramContext().isInsideTelegram);
+  const [webUser, setWebUser] = useState<WebStudentUser | null>(null);
+  const [authChecked, setAuthChecked] = useState(isTelegramMode);
+  const authReady = isTelegramMode || Boolean(webUser?.emailVerified);
+  const syncedAccountUidRef = useRef<string | null>(null);
   const [forceTelegramGate, setForceTelegramGate] = useState(false);
+  const [forceWebsiteGate, setForceWebsiteGate] = useState(false);
 
   const [batches, setBatches] = useState<EnrolledBatchFeed[]>(initialFeedCache?.batches ?? []);
   const [selectedBatchId, setSelectedBatchId] = useState<string>('');
@@ -316,6 +331,99 @@ export default function App() {
     [refreshSavedAttempts]
   );
 
+  // Drop every trace of the previous account from screen state and
+  // invalidate its in-flight work. Used on Telegram account switches
+  // and web sign-in, sign-out and account switches alike.
+  const resetForIdentitySwitch = useCallback(
+    (refresh: boolean) => {
+      feedSeqRef.current += 1;
+      reconcileSeqRef.current += 1;
+      startSeqRef.current += 1;
+      submitSeqRef.current += 1;
+      submittingRef.current = false;
+      if (submitRetryRef.current.timer) {
+        window.clearTimeout(submitRetryRef.current.timer);
+      }
+      submitRetryRef.current = { attempts: 0, timer: null, capture: null };
+      reviewFetchInFlightRef.current.clear();
+      const freshFeed = getCachedStudentFeed();
+      setBatches(freshFeed?.batches ?? []);
+      setExams(freshFeed ? examsFromFeed(freshFeed) : []);
+      setResults(getCachedStudentResults());
+      setBookmarkedIds(getBookmarkedQuestionIds());
+      setSavedAttempts(listAllSavedAttempts());
+      setPendingReconcileCount(listPendingReconciliationAttempts().length);
+      setAwaitingAckAttempts(listAwaitingAcknowledgementAttempts());
+      setSelectedResultId(null);
+      setSelectedBatchId('');
+      setSelectedExam(null);
+      setExamNotFoundCode(null);
+      setActiveSession(null);
+      setRestoredState(null);
+      setLeaderboardExamCode(null);
+      setBatchModalOpen(false);
+      setPendingBatchCode(null);
+      setForceTelegramGate(false);
+        setForceWebsiteGate(false);
+      setLeaveAttemptConfirmOpen(false);
+      setStartError(null);
+      setSubmitError(null);
+      setFeedError(null);
+      setOpenExamError(null);
+      setReviewError(null);
+      setReviewLoadingId(null);
+      setIsStartingExam(false);
+      setIsSubmittingExam(false);
+      setReconcilingPending(false);
+      setFeedRefreshing(false);
+      setActiveTab('home');
+      setScreen('home');
+      if (refresh) void refreshPortalFeeds();
+    },
+    [refreshPortalFeeds]
+  );
+
+  // Web student auth. Never subscribed inside Telegram.
+  useEffect(() => {
+    if (isTelegramMode) return;
+    return subscribeFirebaseAuth((user) => {
+      setWebUser(user);
+      setAuthChecked(true);
+      if (!user) syncedAccountUidRef.current = null;
+      const { switched } = setWebStudentUid(user?.uid ?? null);
+      if (switched) {
+        resetForIdentitySwitch(Boolean(user?.emailVerified));
+      }
+    });
+  }, [isTelegramMode, resetForIdentitySwitch]);
+
+  // Create or link the Worker student account once per signed-in uid.
+  useEffect(() => {
+    if (isTelegramMode || !webUser?.emailVerified) return;
+    if (syncedAccountUidRef.current === webUser.uid) return;
+    syncedAccountUidRef.current = webUser.uid;
+    syncStudentAccount().catch((err) => {
+      if (err instanceof ApiError && err.code === 'EMAIL_VERIFICATION_REQUIRED') {
+        // Token claim and Worker disagree: back to the verification
+        // screen, where a token refresh resolves it.
+        syncedAccountUidRef.current = null;
+        setWebUser((prev) => (prev ? { ...prev, emailVerified: false } : prev));
+      }
+      // Other failures surface through the feed loads, which also
+      // create or link the account on the Worker.
+    });
+  }, [isTelegramMode, webUser]);
+
+  const handleWebSignOut = useCallback(() => {
+    void signOutFirebase();
+  }, []);
+
+  const handleWebVerified = useCallback((user: WebStudentUser) => {
+    setWebUser(user);
+    setAuthChecked(true);
+    setWebStudentUid(user.uid);
+  }, []);
+
   // Reconcile expired ranked attempts automatically when coming back online.
   useEffect(() => {
     const onOnline = () => {
@@ -402,8 +510,12 @@ export default function App() {
 
   const attemptSync = useAttemptSync(activeSession, restoredState, handleServerKickout);
 
-  // Initialize Telegram WebApp SDK + Direct Link Router (exams, batches, results)
+  // Initialize Telegram WebApp SDK + Direct Link Router (exams, batches, results).
+  // In web mode this waits for a verified student account, so no feed
+  // is ever loaded under a guest identity; signing out and back in
+  // reruns it for the new account.
   useEffect(() => {
+    if (!authReady) return;
     const tgWin = (window as unknown as TelegramWebAppWindow).Telegram?.WebApp;
     try {
       tgWin?.ready?.();
@@ -435,51 +547,7 @@ export default function App() {
       setHasTelegramInitData(Boolean(freshCtx.initData));
       const { switched } = syncBrowserStudentIdentity();
       if (switched) {
-        // Invalidate in-flight feed, reconciliation, start and submit
-        // work from the previous account, and drop its session and
-        // selections so nothing from that account stays on screen.
-        feedSeqRef.current += 1;
-        reconcileSeqRef.current += 1;
-        startSeqRef.current += 1;
-        submitSeqRef.current += 1;
-        submittingRef.current = false;
-        if (submitRetryRef.current.timer) {
-          window.clearTimeout(submitRetryRef.current.timer);
-        }
-        submitRetryRef.current = { attempts: 0, timer: null, capture: null };
-        reviewFetchInFlightRef.current.clear();
-        const freshFeed = getCachedStudentFeed();
-        setBatches(freshFeed?.batches ?? []);
-        setExams(freshFeed ? examsFromFeed(freshFeed) : []);
-        setResults(getCachedStudentResults());
-        setBookmarkedIds(getBookmarkedQuestionIds());
-        setSavedAttempts(listAllSavedAttempts());
-        setPendingReconcileCount(listPendingReconciliationAttempts().length);
-        setAwaitingAckAttempts(listAwaitingAcknowledgementAttempts());
-        setSelectedResultId(null);
-        setSelectedBatchId('');
-        setSelectedExam(null);
-        setExamNotFoundCode(null);
-        setActiveSession(null);
-        setRestoredState(null);
-        setLeaderboardExamCode(null);
-        setBatchModalOpen(false);
-        setPendingBatchCode(null);
-        setForceTelegramGate(false);
-        setLeaveAttemptConfirmOpen(false);
-        setStartError(null);
-        setSubmitError(null);
-        setFeedError(null);
-        setOpenExamError(null);
-        setReviewError(null);
-        setReviewLoadingId(null);
-        setIsStartingExam(false);
-        setIsSubmittingExam(false);
-        setReconcilingPending(false);
-        setFeedRefreshing(false);
-        setActiveTab('home');
-        setScreen('home');
-        void refreshPortalFeeds();
+        resetForIdentitySwitch(true);
       }
     };
     const onVisibility = () => {
@@ -620,7 +688,8 @@ export default function App() {
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('focus', refreshTelegramUser);
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [authReady]);
 
   const homeBasePath =
     typeof window !== 'undefined' && window.location.pathname.startsWith('/student')
@@ -631,6 +700,8 @@ export default function App() {
     (tab: NavigationTab) => {
       setActiveTab(tab);
       setForceTelegramGate(false);
+        setForceWebsiteGate(false);
+      setForceWebsiteGate(false);
       setExamNotFoundCode(null);
       setStartError(null);
       setScreen(tab);
@@ -652,6 +723,8 @@ export default function App() {
   const handleOpenExam = useCallback(async (publicCode: string) => {
     const capture = captureCurrentStudentIdentity();
     setForceTelegramGate(false);
+        setForceWebsiteGate(false);
+    setForceWebsiteGate(false);
     setStartError(null);
     setOpenExamError(null);
     try {
@@ -727,6 +800,8 @@ export default function App() {
         }
         if (err instanceof ApiError && err.code === 'TELEGRAM_ONLY') {
           setForceTelegramGate(true);
+        } else if (err instanceof ApiError && err.code === 'WEBSITE_ONLY') {
+          setForceWebsiteGate(true);
         } else {
           setStartError(
             err instanceof Error ? err.message : 'Unable to start this exam right now.'
@@ -782,6 +857,8 @@ export default function App() {
       }
       if (err instanceof ApiError && err.code === 'TELEGRAM_ONLY') {
         setForceTelegramGate(true);
+      } else if (err instanceof ApiError && err.code === 'WEBSITE_ONLY') {
+        setForceWebsiteGate(true);
       } else {
         setStartError(
           err instanceof Error ? err.message : 'Unable to resume this exam right now.'
@@ -1175,6 +1252,26 @@ export default function App() {
     await refreshPortalFeeds();
   }, [refreshPortalFeeds]);
 
+  if (!isTelegramMode && !authChecked) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <BootLoadingScreen status={bootStatus} />
+      </MotionConfig>
+    );
+  }
+
+  if (!isTelegramMode && !webUser?.emailVerified) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <StudentLogin
+          webUser={webUser}
+          onVerified={handleWebVerified}
+          onSignOut={handleWebSignOut}
+        />
+      </MotionConfig>
+    );
+  }
+
   if (booting) {
     return (
       <MotionConfig reducedMotion="user">
@@ -1207,22 +1304,31 @@ export default function App() {
     />
   );
 
-  // Direct-Link Telegram-Only Gate check
-  if (
-    screen === 'exam-details' &&
-    selectedExam &&
-    shouldBlockWithTelegramGate({
-      deliveryMode: selectedExam.delivery_mode,
-      hasTelegramInitData,
-      forceTelegramGate,
-    })
-  ) {
-    return (
-      <TelegramOnlyGate
-        exam={selectedExam}
-        onBackHome={() => handleSelectTab('home')}
-      />
-    );
+  // Direct-Link delivery gate: telegram-only exams block the website,
+  // website-only exams block the Telegram Mini App, both allows either.
+  if (screen === 'exam-details' && selectedExam) {
+    const deliveryMode = resolveDeliveryChannel(selectedExam);
+    if (
+      shouldBlockWithTelegramGate({ deliveryMode, hasTelegramInitData, forceTelegramGate })
+    ) {
+      return (
+        <TelegramOnlyGate
+          exam={selectedExam}
+          onBackHome={() => handleSelectTab('home')}
+        />
+      );
+    }
+    if (
+      shouldBlockWithWebsiteGate({ deliveryMode, hasTelegramInitData, forceWebsiteGate })
+    ) {
+      return (
+        <TelegramOnlyGate
+          exam={selectedExam}
+          variant="website"
+          onBackHome={() => handleSelectTab('home')}
+        />
+      );
+    }
   }
 
   // Focused Fullscreen Exam Flows (no bottom nav clutter)
@@ -1348,6 +1454,7 @@ export default function App() {
         key={selectedExam.public_code}
         exam={selectedExam}
         telegramUser={telegramUser}
+        webUser={isTelegramMode ? null : webUser}
         savedAttempt={matchingSaved}
         isStarting={isStartingExam}
         startError={startError}
@@ -1406,6 +1513,7 @@ export default function App() {
           activeTab={activeTab}
           onSelectTab={handleSelectTab}
           telegramUser={telegramUser}
+          webUser={isTelegramMode ? null : webUser}
         />
 
         {pendingReconcileCount > 0 && (
@@ -1504,6 +1612,7 @@ export default function App() {
               results={results}
               savedAttempts={savedAttempts}
               telegramUser={telegramUser}
+              webUser={isTelegramMode ? null : webUser}
               onOpenExam={handleOpenExam}
               onOpenJoinBatch={() => {
                 setPendingBatchCode(null);
@@ -1574,9 +1683,11 @@ export default function App() {
           {screen === 'profile' && (
             <ProfileScreen
               telegramUser={telegramUser}
+              webUser={isTelegramMode ? null : webUser}
               results={results}
               bookmarkedCount={bookmarkedIds.length}
               onClearLocalData={handleClearLocalData}
+              onSignOut={isTelegramMode ? undefined : handleWebSignOut}
             />
           )}
           </Suspense>
@@ -1588,6 +1699,7 @@ export default function App() {
           open={batchModalOpen}
           initialCode={pendingBatchCode}
           telegramUser={telegramUser}
+          webUser={isTelegramMode ? null : webUser}
           hasTelegramInitData={hasTelegramInitData}
           onEnrolled={handleBatchEnrolled}
           onClose={() => {

@@ -7,6 +7,7 @@
 
 @layer base {
   html {
+    overflow-x: clip;
     font-family: var(--font-sans);
     background-color: #faf9f6;
     color: #1c1917;
@@ -96,4 +97,29 @@ input, textarea, select, [contenteditable='true'] {
 }
 @media (prefers-reduced-motion: reduce) {
   .skeleton-bar { animation: none; }
+}
+
+/* KaTeX: a wide formula scrolls inside its own box instead of widening
+   the page. The MathML copy stays visually hidden (no ghost duplicate)
+   even before the KaTeX stylesheet chunk arrives. */
+.katex-display {
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25rem 0;
+}
+.katex {
+  max-width: 100%;
+}
+.katex .katex-mathml {
+  position: absolute;
+  clip: rect(1px, 1px, 1px, 1px);
+  padding: 0;
+  border: 0;
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+}
+img {
+  max-width: 100%;
 }

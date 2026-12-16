@@ -7,14 +7,20 @@ import { BrandLogo } from './Navigation';
 interface TelegramOnlyGateProps {
   exam: ExamMeta;
   onBackHome: () => void;
+  /** Which channel the exam requires: telegram (default) or website. */
+  variant?: 'telegram' | 'website';
 }
 
-export function TelegramOnlyGate({ exam, onBackHome }: TelegramOnlyGateProps) {
+export function TelegramOnlyGate({ exam, onBackHome, variant = 'telegram' }: TelegramOnlyGateProps) {
+  const isWebsite = variant === 'website';
   const telegramUrl = buildTelegramDirectLink(
     exam.public_code,
     APP_CONFIG.tgBotUsername,
     APP_CONFIG.tgAppName
   );
+  const openUrl = isWebsite
+    ? `${window.location.origin}/exam/${exam.public_code}`
+    : telegramUrl;
 
   return (
     <div className="min-h-dvh bg-[#FAF9F6] flex flex-col">
@@ -39,14 +45,15 @@ export function TelegramOnlyGate({ exam, onBackHome }: TelegramOnlyGateProps) {
           </div>
 
           <p className="text-[11px] font-semibold uppercase tracking-wider text-teal-800 mb-1">
-            Telegram Mini App Required
+            {isWebsite ? 'Website Required' : 'Telegram Mini App Required'}
           </p>
           <h1 className="text-base sm:text-lg font-bold text-stone-900 tracking-tight mb-1.5">
             {exam.title}
           </h1>
           <p className="text-xs text-stone-600 leading-relaxed mb-4">
-            This assessment is configured for verified Telegram identity delivery. Open the direct
-            link inside Telegram to start with automatic profile verification.
+            {isWebsite
+              ? 'This assessment is configured for website delivery only. Open the direct link in your browser to start.'
+              : 'This assessment is configured for verified Telegram identity delivery. Open the direct link inside Telegram to start with automatic profile verification.'}
           </p>
 
           <div className="rounded-lg bg-stone-50 border border-stone-200 p-3 text-left mb-4 space-y-1.5 text-[11px] text-stone-600">
@@ -62,22 +69,26 @@ export function TelegramOnlyGate({ exam, onBackHome }: TelegramOnlyGateProps) {
             </div>
             <div className="flex items-center gap-1.5 pt-1.5 border-t border-stone-200 text-stone-700">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-              <span>Your Telegram name and ID attach automatically inside the Mini App.</span>
+              <span>
+                {isWebsite
+                  ? 'Enter your name and roll number on the website to start.'
+                  : 'Your Telegram name and ID attach automatically inside the Mini App.'}
+              </span>
             </div>
           </div>
 
           <a
-            href={telegramUrl}
+            href={openUrl}
             target="_blank"
             rel="noopener noreferrer"
             className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs transition-colors"
           >
-            <span>Open in Telegram</span>
+            <span>{isWebsite ? 'Open on Website' : 'Open in Telegram'}</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
 
           <div className="mt-3 rounded-lg bg-stone-50 border border-stone-200 px-2.5 py-1.5 text-[10.5px] font-mono text-stone-600 overflow-x-auto whitespace-nowrap">
-            {telegramUrl}
+            {openUrl}
           </div>
         </div>
       </main>

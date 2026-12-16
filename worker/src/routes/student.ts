@@ -1,6 +1,11 @@
 import { Hono } from 'hono';
 import { sha256Hex, verifyTelegramInitData } from '../auth/telegram.ts';
 import {
+  isAccountClientId,
+  resolveStudentCaller,
+  type StudentCaller,
+} from '../auth/studentAccount.ts';
+import {
   canStudentStartExam,
   categorizeBatchExamForStudent,
   computeAttemptExpiresAt,
@@ -33,6 +38,12 @@ import {
 } from '../services/attemptSnapshot.ts';
 import { DEFAULT_TIMEZONE, normalizeTimezone } from '../services/examLiveNotify.ts';
 import { sendTelegramResultReceipt } from '../services/telegramNotify.ts';
+import {
+  channelAllowsTelegram,
+  channelAllowsWebsite,
+  resolveDeliveryChannel,
+} from '../services/delivery.ts';
+import { studentAppUrl } from '../services/telegramBot.ts';
 import type {
   AttemptMode,
   AttemptRow,
@@ -94,7 +105,29 @@ function sanitizeClientId(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
   const trimmed = raw.trim();
   if (!/^[a-zA-Z0-9_-]{12,80}$/.test(trimmed)) return null;
+  // Account client ids (fb_...) are only ever derived server-side from a
+  // verified Firebase token. A caller-supplied one proves nothing.
+  if (isAccountClientId(trimmed)) return null;
   return trimmed;
+}
+
+/**
+ * Caller identity for student routes: verified Telegram first, then a
+ * verified web student account, then guest. Returns a Response to send
+ * when a presented web token is invalid or its email is unverified.
+ */
+async function studentCaller(c: {
+  env: WorkerEnv;
+  req: { header: (name: string) => string | undefined };
+  json: (body: { error: string; code?: string }, status: 401 | 403 | 503) => Response;
+}): Promise<StudentCaller | Response> {
+  const result = await resolveStudentCaller({
+    env: c.env,
+    telegramInitData: c.req.header('x-telegram-init-data') || '',
+    authorization: c.req.header('authorization') || '',
+  });
+  if (!result.ok) return c.json(result.body, result.status);
+  return result.caller;
 }
 
 /** Enrollment as returned to a student: never another student's client
@@ -473,6 +506,40 @@ async function finalizeAttemptSubmission(params: {
   };
 }
 
+// Web student account: create or link by verified email and return the
+// profile. Called by the student site right after Firebase sign-in.
+// Telegram identity takes precedence, so inside the Mini App this
+// reports no web account instead of creating one.
+studentRoutes.post('/student/account', async (c) => {
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `student-account:ip:${clientIp(c)}`, limit: 240, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
+  const caller = await studentCaller(c);
+  if (caller instanceof Response) return caller;
+  if (!caller.account) {
+    return c.json(
+      {
+        error: caller.studentTgId
+          ? 'Telegram identity is active in the Mini App.'
+          : 'Sign in to continue.',
+        code: 'STUDENT_AUTH_REQUIRED',
+      },
+      401
+    );
+  }
+  const account = caller.account;
+  return c.json({
+    account: {
+      id: account.id,
+      email: account.email,
+      name: account.name,
+      picture: account.picture,
+      provider: account.provider,
+    },
+  });
+});
+
 // 1. Public Exam Metadata
 studentRoutes.get('/exam/:public_code/meta', async (c) => {
   const limited = await rateLimitResponse(c.env.DB, [
@@ -523,7 +590,8 @@ studentRoutes.get('/exam/:public_code/meta', async (c) => {
       public_code: exam.public_code,
       title: exam.title,
       description: exam.description,
-      delivery_mode: exam.delivery_mode,
+      delivery_channel: resolveDeliveryChannel(exam),
+      delivery_mode: resolveDeliveryChannel(exam),
       duration_minutes: exam.duration_minutes,
       positive_marks: exam.positive_marks,
       negative_marks: exam.negative_marks,
@@ -606,23 +674,39 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
   let studentName = '';
   let studentRoll = '';
   let studentUsername = '';
+  let isAccountStudent = false;
 
-  if (exam.delivery_mode === 'telegram') {
-    const initData = c.req.header('x-telegram-init-data') || '';
-    const botToken = c.env.BOT_TOKEN || '';
-    const verified = await verifyTelegramInitData(initData, botToken);
+  const deliveryChannel = resolveDeliveryChannel(exam);
+  const initData = c.req.header('x-telegram-init-data') || '';
+  const botToken = c.env.BOT_TOKEN || '';
+  const verified =
+    initData && botToken ? await verifyTelegramInitData(initData, botToken) : null;
+  const rawRollInput = body.studentRoll ?? body.roll_number;
+  const requestedRoll =
+    typeof rawRollInput === 'string' ? rawRollInput.trim().slice(0, 64) : '';
 
-    if (!verified) {
-      return c.json(
-        {
-          error: 'This exam is configured for Telegram Mini App delivery only.',
-          code: 'TELEGRAM_ONLY',
-          tgLink,
-        },
-        403
-      );
-    }
+  if (!channelAllowsWebsite(deliveryChannel) && !verified) {
+    return c.json(
+      {
+        error: 'This exam is configured for Telegram Mini App delivery only.',
+        code: 'TELEGRAM_ONLY',
+        tgLink,
+      },
+      403
+    );
+  }
+  if (!channelAllowsTelegram(deliveryChannel) && initData) {
+    return c.json(
+      {
+        error: 'This exam is configured for website delivery only.',
+        code: 'WEBSITE_ONLY',
+        webLink: `${studentAppUrl(c.env)}/exam/${exam.public_code}`,
+      },
+      403
+    );
+  }
 
+  if (verified) {
     studentType = 'telegram';
     studentTgId = String(verified.user.id);
     studentName = [verified.user.first_name, verified.user.last_name]
@@ -630,12 +714,26 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       .join(' ')
       .trim();
     studentUsername = verified.user.username || '';
+    // Default Roll Number is the Telegram ID when none was entered.
+    studentRoll = requestedRoll || studentTgId;
   } else {
     studentType = 'website';
     const rawName = body.studentName ?? body.name;
-    const rawRoll = body.studentRoll ?? body.roll_number;
     studentName = typeof rawName === 'string' ? rawName.trim().slice(0, 120) : '';
-    studentRoll = typeof rawRoll === 'string' ? rawRoll.trim().slice(0, 64) : '';
+    studentRoll = requestedRoll;
+
+    // A signed-in web student attempt belongs to their account: the
+    // stable account client id replaces the guest browser client id,
+    // and the account name replaces any typed name. Inside Telegram
+    // the caller resolves to the Telegram identity with no web
+    // account, so the Mini App flow below is unchanged.
+    const caller = await studentCaller(c);
+    if (caller instanceof Response) return caller;
+    if (caller.account) {
+      isAccountStudent = true;
+      studentClientId = caller.account.clientId;
+      studentName = caller.account.name.slice(0, 120) || studentName;
+    }
 
     if (!studentName) {
       return c.json({ error: 'studentName is required to start this exam.' }, 400);
@@ -644,15 +742,13 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       return c.json({ error: 'Roll number is required for this exam.' }, 400);
     }
 
-    const explicitClientId =
-      sanitizeClientId(c.req.header('x-student-client-id')) ||
-      sanitizeClientId(body.studentClientId);
-
-    if (explicitClientId) {
-      studentClientId = explicitClientId;
-    } else {
+    if (!studentClientId) {
+      const explicitClientId =
+        sanitizeClientId(c.req.header('x-student-client-id')) ||
+        sanitizeClientId(body.studentClientId);
       // Non-guessable per-session anonymous client id (never derived from name/roll).
-      studentClientId = `anon_${crypto.randomUUID().replace(/-/g, '')}`;
+      studentClientId =
+        explicitClientId || `anon_${crypto.randomUUID().replace(/-/g, '')}`;
     }
   }
 
@@ -687,8 +783,11 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     priorAttempts = priorRes.results;
   } else if (studentType === 'website' && studentClientId) {
     const normalizedRoll = normalizeRollPart(studentRoll);
-    if (!normalizedRoll) {
-      // Without a roll number, identity is scoped strictly to student_client_id.
+    if (!normalizedRoll || isAccountStudent) {
+      // Without a roll number, identity is scoped strictly to
+      // student_client_id. Account students are always scoped to their
+      // account client id, so a guest attempt with the same name and
+      // roll can neither block nor be claimed by the account.
       const priorRes = await c.env.DB.prepare(
         'SELECT * FROM attempts WHERE exam_id = ? AND student_client_id = ?'
       )
@@ -838,6 +937,8 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
             public_code: resumeExam.public_code,
             title: resumeExam.title,
             description: resumeExam.description,
+            delivery_channel: resolveDeliveryChannel(resumeExam),
+            delivery_mode: resolveDeliveryChannel(resumeExam),
             duration_minutes: resumeExam.duration_minutes,
             positive_marks: resumeExam.positive_marks,
             negative_marks: resumeExam.negative_marks,
@@ -1040,6 +1141,8 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
                   public_code: winnerExam.public_code,
                   title: winnerExam.title,
                   description: winnerExam.description,
+                  delivery_channel: resolveDeliveryChannel(winnerExam),
+                  delivery_mode: resolveDeliveryChannel(winnerExam),
                   duration_minutes: winnerExam.duration_minutes,
                   positive_marks: winnerExam.positive_marks,
                   negative_marks: winnerExam.negative_marks,
@@ -1105,6 +1208,8 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
         public_code: exam.public_code,
         title: exam.title,
         description: exam.description,
+        delivery_channel: resolveDeliveryChannel(exam),
+        delivery_mode: resolveDeliveryChannel(exam),
         duration_minutes: exam.duration_minutes,
         positive_marks: exam.positive_marks,
         negative_marks: exam.negative_marks,
@@ -1466,11 +1571,11 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
     });
   }
 
-  const initData = c.req.header('x-telegram-init-data') || '';
-  const botToken = c.env.BOT_TOKEN || '';
-  const verifiedTg = initData && botToken ? await verifyTelegramInitData(initData, botToken) : null;
-  const callerTgId = verifiedTg ? String(verifiedTg.user.id) : null;
-  const callerClientId = sanitizeClientId(c.req.header('x-student-client-id'));
+  const caller = await studentCaller(c);
+  if (caller instanceof Response) return caller;
+  const callerTgId = caller.studentTgId;
+  const callerClientId =
+    caller.account?.clientId ?? sanitizeClientId(c.req.header('x-student-client-id'));
 
   const attemptsRes = await c.env.DB.prepare(
     `SELECT id, student_tg_id, student_client_id, student_name, student_roll, student_type, attempt_mode, score, max_score, correct_count, wrong_count, skipped_count, time_taken_seconds, submitted_at
@@ -1588,7 +1693,8 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
     .bind(attemptId)
     .first<AttemptRow>();
 
-  // Owner proof: attempt session token or verified Telegram identity.
+  // Owner proof: attempt session token, verified Telegram identity, or
+  // the verified web student account that owns the attempt.
   // X-Student-Client-Id alone is intentionally NOT accepted to prevent
   // unauthorized access to answers/solutions if a client id or attempt id leaks.
   const token = (c.req.header('x-attempt-token') || '').trim();
@@ -1597,11 +1703,20 @@ studentRoutes.get('/attempts/:attemptId/review', async (c) => {
     isOwner = true;
   }
   if (attempt && !isOwner) {
-    const initData = c.req.header('x-telegram-init-data') || '';
-    const botToken = c.env.BOT_TOKEN || '';
-    const verified =
-      initData && botToken ? await verifyTelegramInitData(initData, botToken) : null;
-    if (verified && attempt.student_tg_id && String(verified.user.id) === attempt.student_tg_id) {
+    const caller = await studentCaller(c);
+    if (caller instanceof Response) return caller;
+    if (
+      caller.studentTgId &&
+      attempt.student_tg_id &&
+      caller.studentTgId === attempt.student_tg_id
+    ) {
+      isOwner = true;
+    }
+    if (
+      caller.account &&
+      attempt.student_client_id &&
+      caller.account.clientId === attempt.student_client_id
+    ) {
       isOwner = true;
     }
   }
@@ -1754,7 +1869,8 @@ async function formatStudentExamFeed(
         public_code: exam.public_code,
         title: exam.title,
         description: exam.description,
-        delivery_mode: exam.delivery_mode,
+        delivery_channel: resolveDeliveryChannel(exam),
+        delivery_mode: resolveDeliveryChannel(exam),
         duration_minutes: exam.duration_minutes,
         positive_marks: exam.positive_marks,
         negative_marks: exam.negative_marks,
@@ -2023,9 +2139,8 @@ studentRoutes.post('/batch/:join_code/enroll', async (c) => {
   if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
-  const initData = c.req.header('x-telegram-init-data') || '';
-  const botToken = c.env.BOT_TOKEN || '';
-  const verified = initData && botToken ? await verifyTelegramInitData(initData, botToken) : null;
+  const caller = await studentCaller(c);
+  if (caller instanceof Response) return caller;
 
   let studentType: 'telegram' | 'website' = 'website';
   let studentTgId: string | null = null;
@@ -2034,14 +2149,22 @@ studentRoutes.post('/batch/:join_code/enroll', async (c) => {
   let studentRoll = '';
   let studentUsername = '';
 
-  if (verified) {
+  if (caller.studentTgId) {
     studentType = 'telegram';
-    studentTgId = String(verified.user.id);
-    studentName = [verified.user.first_name, verified.user.last_name]
-      .filter(Boolean)
-      .join(' ')
-      .trim();
-    studentUsername = verified.user.username || '';
+    studentTgId = caller.studentTgId;
+    studentName = caller.telegramName;
+    studentUsername = caller.telegramUsername;
+    // Default Roll Number is the Telegram ID when none was entered.
+    studentRoll =
+      typeof body.studentRoll === 'string' && body.studentRoll.trim()
+        ? body.studentRoll.trim().slice(0, 64)
+        : studentTgId;
+  } else if (caller.account) {
+    // Signed-in web student: enrollment belongs to the account, under
+    // its stable client id and account name, on any device.
+    studentType = 'website';
+    studentClientId = caller.account.clientId;
+    studentName = caller.account.name.slice(0, 120);
     studentRoll = typeof body.studentRoll === 'string' ? body.studentRoll.trim().slice(0, 64) : '';
   } else {
     studentType = 'website';
@@ -2240,9 +2363,8 @@ studentRoutes.get('/student/batches', async (c) => {
   ]);
   if (limited) return limited;
 
-  const initData = c.req.header('x-telegram-init-data') || '';
-  const botToken = c.env.BOT_TOKEN || '';
-  const verified = initData && botToken ? await verifyTelegramInitData(initData, botToken) : null;
+  const caller = await studentCaller(c);
+  if (caller instanceof Response) return caller;
 
   const enrollmentIdsParam = (c.req.query('enrollmentIds') || '').trim();
   const enrollmentIdSet = new Set(
@@ -2276,11 +2398,20 @@ studentRoutes.get('/student/batches', async (c) => {
   }
 
   let matchedEnrollments: BatchEnrollmentRow[] = [];
-  if (verified) {
+  if (caller.studentTgId) {
     const res = await c.env.DB.prepare(
       'SELECT * FROM batch_enrollments WHERE student_tg_id = ? ORDER BY enrolled_at DESC'
     )
-      .bind(String(verified.user.id))
+      .bind(caller.studentTgId)
+      .all<BatchEnrollmentRow>();
+    matchedEnrollments = res.results;
+  } else if (caller.account) {
+    // Account enrollments come from the account itself, not from ids
+    // stored on this device, so a new device sees the same batches.
+    const res = await c.env.DB.prepare(
+      'SELECT * FROM batch_enrollments WHERE student_client_id = ? ORDER BY enrolled_at DESC'
+    )
+      .bind(caller.account.clientId)
       .all<BatchEnrollmentRow>();
     matchedEnrollments = res.results;
   } else if (enrollmentIdSet.size > 0) {
@@ -2397,12 +2528,13 @@ studentRoutes.get('/student/batches', async (c) => {
   for (const feed of out) {
     for (const exam of feed.exams) seenExamIds.add(exam.id);
   }
-  const callerClientId = sanitizeClientId(c.req.header('x-student-client-id'));
-  const attemptedExams = verified
+  const callerClientId =
+    caller.account?.clientId ?? sanitizeClientId(c.req.header('x-student-client-id'));
+  const attemptedExams = caller.studentTgId
     ? await buildAttemptedExamFeed(
         c.env.DB,
         c.env,
-        { studentTgId: String(verified.user.id) },
+        { studentTgId: caller.studentTgId },
         seenExamIds,
         now
       )
@@ -2428,8 +2560,9 @@ studentRoutes.get('/student/batches', async (c) => {
  * (score/correct/wrong/solutions) shows immediately after submission -
  * no matter whether the exam window has finished - and must not depend
  * on the client still holding a localStorage record. Identity: verified
- * Telegram initData (full, incl. solutions) or website client id
- * (scorecard only; solutions need stronger owner proof).
+ * Telegram initData or verified web student account (full, incl.
+ * solutions) or guest website client id (scorecard only; solutions
+ * need stronger owner proof).
  */
 studentRoutes.get('/student/results', async (c) => {
   const limited = await rateLimitResponse(c.env.DB, [
@@ -2437,19 +2570,20 @@ studentRoutes.get('/student/results', async (c) => {
   ]);
   if (limited) return limited;
 
-  const initData = c.req.header('x-telegram-init-data') || '';
-  const botToken = c.env.BOT_TOKEN || '';
-  const verified =
-    initData && botToken ? await verifyTelegramInitData(initData, botToken) : null;
-  const clientId = sanitizeClientId(c.req.header('x-student-client-id'));
-  if (!verified && !clientId) return c.json({ results: [] });
+  const caller = await studentCaller(c);
+  if (caller instanceof Response) return caller;
+  // Strong identity (Telegram or web account) gets solutions too.
+  const verified = Boolean(caller.studentTgId || caller.account);
+  const clientId =
+    caller.account?.clientId ?? sanitizeClientId(c.req.header('x-student-client-id'));
+  if (!caller.studentTgId && !clientId) return c.json({ results: [] });
 
-  const attemptsRes = verified
+  const attemptsRes = caller.studentTgId
     ? await c.env.DB.prepare(
         `SELECT * FROM attempts WHERE student_tg_id = ? AND status = 'submitted'
          ORDER BY submitted_at DESC LIMIT 100`
       )
-        .bind(String(verified.user.id))
+        .bind(caller.studentTgId)
         .all<AttemptRow>()
     : await c.env.DB.prepare(
         `SELECT * FROM attempts WHERE student_client_id = ? AND status = 'submitted'
@@ -2664,17 +2798,17 @@ studentRoutes.post('/student/results/validate', async (c) => {
     return c.json({ existingAttemptIds: [], attempts: [] });
   }
 
-  // Require identity-bound proof (verified Telegram user, matching website
-  // studentClientId, or matching attempt session token) so callers cannot
-  // probe existence or state of arbitrary attempt UUIDs (Issue 22).
-  const initData = c.req.header('x-telegram-init-data') || '';
-  const botToken = c.env.BOT_TOKEN || '';
-  const verified =
-    initData && botToken ? await verifyTelegramInitData(initData, botToken) : null;
-  const callerTgId = verified ? String(verified.user.id) : null;
+  // Require identity-bound proof (verified Telegram user, verified web
+  // student account, matching guest website studentClientId, or matching
+  // attempt session token) so callers cannot probe existence or state
+  // of arbitrary attempt UUIDs (Issue 22).
+  const caller = await studentCaller(c);
+  if (caller instanceof Response) return caller;
+  const callerTgId = caller.studentTgId;
   const callerClientId =
-    sanitizeClientId(c.req.header('x-student-client-id')) ||
-    sanitizeClientId(parsed.body.studentClientId);
+    caller.account?.clientId ??
+    (sanitizeClientId(c.req.header('x-student-client-id')) ||
+      sanitizeClientId(parsed.body.studentClientId));
 
   const rawTokens =
     parsed.body.attemptTokens && typeof parsed.body.attemptTokens === 'object'

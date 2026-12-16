@@ -1,7 +1,7 @@
 export const DEFAULT_TIMEZONE = 'Asia/Kolkata';
 
 export const COMMON_TIMEZONES: ReadonlyArray<{ value: string; label: string }> = [
-  { value: 'Asia/Kolkata', label: 'India (IST, UTC+5:30)' },
+  { value: 'Asia/Kolkata', label: 'India (UTC+5:30)' },
   { value: 'UTC', label: 'UTC (GMT+0)' },
   { value: 'Asia/Dhaka', label: 'Bangladesh (BST, UTC+6)' },
   { value: 'Asia/Dubai', label: 'UAE (GST, UTC+4)' },
@@ -24,35 +24,31 @@ export function normalizeTimezone(tz: string | null | undefined): string {
   }
 }
 
+/** en-IN renders lowercase am/pm; PrimeQuiz always shows AM/PM uppercase. */
+export function uppercaseMeridiem(text: string): string {
+  return text.replace(/\b(am|pm)\b/gi, (m) => m.toUpperCase());
+}
+
+/** e.g. "16 Dec 2026, 05:30 PM" (no timezone label). */
 export function formatDateTime(ms: number | null | undefined, timezone = DEFAULT_TIMEZONE): string {
   if (!ms) return '-';
   const tz = normalizeTimezone(timezone);
-  const formatted = new Intl.DateTimeFormat('en-IN', {
-    timeZone: tz,
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-    hour12: true,
-    timeZoneName: 'short',
-  }).format(new Date(ms));
-  return formatted;
-}
-
-export function formatIST(ms: number | null | undefined): string {
-  if (!ms) return '-';
-  return (
+  return uppercaseMeridiem(
     new Intl.DateTimeFormat('en-IN', {
-      timeZone: DEFAULT_TIMEZONE,
+      timeZone: tz,
       day: '2-digit',
       month: 'short',
       year: 'numeric',
       hour: '2-digit',
       minute: '2-digit',
       hour12: true,
-    }).format(new Date(ms)) + ' IST'
+    }).format(new Date(ms))
   );
+}
+
+/** Default-timezone date/time, e.g. "16 Dec 2026, 05:30 PM". */
+export function formatIST(ms: number | null | undefined): string {
+  return formatDateTime(ms, DEFAULT_TIMEZONE);
 }
 
 export function formatDuration(seconds: number): string {

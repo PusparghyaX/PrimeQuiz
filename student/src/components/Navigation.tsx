@@ -7,12 +7,13 @@ import {
   User,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { NavigationTab, TelegramUser } from '../types';
+import type { NavigationTab, TelegramUser, WebStudentUser } from '../types';
 
 interface NavigationProps {
   activeTab: NavigationTab;
   onSelectTab: (tab: NavigationTab) => void;
   telegramUser: TelegramUser | null;
+  webUser?: WebStudentUser | null;
 }
 
 const NAV_ITEMS: { id: NavigationTab; label: string; icon: typeof Home }[] = [
@@ -55,15 +56,21 @@ export function Navigation({
   activeTab,
   onSelectTab,
   telegramUser,
+  webUser = null,
 }: NavigationProps) {
+  // Telegram identity takes precedence inside the Mini App; on the web
+  // the signed-in account name and picture show here.
   const profileLabel = telegramUser
     ? [telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')
-    : 'Guest';
+    : webUser?.name || 'Guest';
   const avatarUrl = useMemo(() => {
-    if (!telegramUser?.photo_url) return null;
-    const sep = telegramUser.photo_url.includes('?') ? '&' : '?';
-    return `${telegramUser.photo_url}${sep}pq=${Math.floor(Date.now() / 60000)}`;
-  }, [telegramUser?.photo_url]);
+    if (telegramUser?.photo_url) {
+      const sep = telegramUser.photo_url.includes('?') ? '&' : '?';
+      return `${telegramUser.photo_url}${sep}pq=${Math.floor(Date.now() / 60000)}`;
+    }
+    if (!telegramUser && webUser?.picture) return webUser.picture;
+    return null;
+  }, [telegramUser, webUser?.picture]);
 
   const activeIndex = Math.max(
     0,

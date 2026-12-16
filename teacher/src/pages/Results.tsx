@@ -39,6 +39,7 @@ import {
   formatDisplayRank,
 } from '../lib/resultsFormat';
 import { formatDuration } from '../lib/time';
+import { deliveryChannelShortLabel, resolveDeliveryChannel } from '../lib/delivery';
 import { resolveEffectiveStatus } from '../lib/schedule';
 import { loadCachedExamResults, saveCachedExamResults } from '../lib/workspaceCache';
 import { btnD, btnS, card } from '../styles/ui';
@@ -459,12 +460,14 @@ export function ResultsPage({
                       </td>
                       <td className="py-3.5 px-3.5 text-[13.5px] text-[var(--ink-2)] hidden md:table-cell whitespace-nowrap">
                         <span className="inline-flex items-center gap-1.5">
-                          {exam.delivery_mode === 'telegram' ? (
+                          {resolveDeliveryChannel(exam) === 'telegram' ? (
                             <Send className="w-4 h-4 text-[var(--accent-text)]" />
-                          ) : (
+                          ) : resolveDeliveryChannel(exam) === 'website' ? (
                             <Globe className="w-4 h-4 text-[var(--emerald)]" />
+                          ) : (
+                            <Layers className="w-4 h-4 text-[var(--accent-text)]" />
                           )}
-                          {exam.delivery_mode === 'telegram' ? 'Telegram' : 'Website'}
+                          {deliveryChannelShortLabel(resolveDeliveryChannel(exam))}
                         </span>
                       </td>
                       <td className="py-3.5 px-3.5 text-right text-[14px] font-semibold text-[var(--ink)] tabular-nums whitespace-nowrap">

@@ -2,7 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Building2, ChevronRight, LogOut, Mail, Settings, ShieldCheck } from 'lucide-react';
 import type { TeacherProfile } from '../types';
-import { profileInitials } from '../lib/profile';
+import { TeacherAvatar } from './TeacherAvatar';
 import { type ThemeMode, useTheme } from '../lib/theme';
 import { AnimatedThemeIcon } from './ui/AnimatedIcons';
 
@@ -21,7 +21,6 @@ export function ProfileMenu({ teacher, onLogout }: ProfileMenuProps) {
   const [open, setOpen] = useState(false);
   const { mode, setMode } = useTheme();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
-  const initials = profileInitials(teacher.name, teacher.email);
   const activeIdx = Math.max(0, THEME_OPTIONS.findIndex((o) => o.id === mode));
   const institute =
     teacher.institute_name && !/^developer$/i.test(teacher.institute_name.trim())
@@ -50,13 +49,13 @@ export function ProfileMenu({ teacher, onLogout }: ProfileMenuProps) {
         aria-haspopup="dialog"
         aria-expanded={open}
         title={teacher.name}
-        className={`w-11 h-11 sm:w-10 sm:h-10 rounded-full bg-[var(--accent-fill)] text-white text-[13px] font-semibold tracking-wide flex items-center justify-center shrink-0 shadow-[var(--shadow-sm)] transition-all active:scale-[0.96] cursor-pointer ${
+        className={`w-11 h-11 sm:w-10 sm:h-10 rounded-full shrink-0 shadow-[var(--shadow-sm)] transition-all active:scale-[0.96] cursor-pointer ${
           open
             ? 'ring-4 ring-[var(--accent-tint)]'
             : 'ring-2 ring-[var(--accent-tint)] hover:ring-4'
         }`}
       >
-        {initials}
+        <TeacherAvatar teacher={teacher} className="w-full h-full text-[13px]" />
       </button>
 
       {open && (
@@ -78,12 +77,10 @@ export function ProfileMenu({ teacher, onLogout }: ProfileMenuProps) {
                 className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-[var(--accent-fill)]"
               />
               <div className="relative flex items-center gap-3">
-                <span
-                  aria-hidden="true"
-                  className="w-12 h-12 rounded-full bg-[var(--accent-fill)] text-white font-display font-bold text-[17px] tracking-[0.01em] flex items-center justify-center shrink-0 ring-4 ring-[var(--accent-tint)] shadow-[var(--shadow-sm)]"
-                >
-                  {initials}
-                </span>
+                <TeacherAvatar
+                  teacher={teacher}
+                  className="w-12 h-12 font-display font-bold text-[17px] tracking-[0.01em] ring-4 ring-[var(--accent-tint)] shadow-[var(--shadow-sm)]"
+                />
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-1.5">
                     <p className="font-display text-[16px] font-bold tracking-[-0.01em] leading-tight text-[var(--ink)] truncate">

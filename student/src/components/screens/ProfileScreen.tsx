@@ -9,17 +9,20 @@ import {
   Mail,
   ShieldCheck,
   Trash2,
+  LogOut,
   UserX,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ConfirmModal } from '../ConfirmModal';
-import type { AttemptResultRecord, TelegramUser } from '../../types';
+import type { AttemptResultRecord, TelegramUser, WebStudentUser } from '../../types';
 
 interface ProfileScreenProps {
   telegramUser: TelegramUser | null;
+  webUser?: WebStudentUser | null;
   results: AttemptResultRecord[];
   bookmarkedCount: number;
   onClearLocalData: () => void;
+  onSignOut?: () => void;
 }
 
 
@@ -40,9 +43,11 @@ function avatarInitial(name: string | null | undefined): string {
 
 export function ProfileScreen({
   telegramUser,
+  webUser = null,
   results,
   bookmarkedCount,
   onClearLocalData,
+  onSignOut,
 }: ProfileScreenProps) {
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -133,6 +138,46 @@ export function ProfileScreen({
                   : `Telegram ID: ${telegramUser.id}`}
               </p>
             </div>
+          </div>
+        ) : webUser ? (
+          <div className="flex items-center gap-3">
+            {webUser.picture ? (
+              <img
+                src={webUser.picture}
+                alt=""
+                referrerPolicy="no-referrer"
+                className="w-12 h-12 rounded-full object-cover shrink-0 ring-2 ring-teal-100"
+                onError={(e) => {
+                  e.currentTarget.style.display = 'none';
+                }}
+              />
+            ) : (
+              <div className="w-12 h-12 rounded-full bg-teal-700 text-white font-bold text-base flex items-center justify-center shrink-0">
+                {avatarInitial(webUser.name)}
+              </div>
+            )}
+            <div className="min-w-0 flex-1">
+              <div className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>
+                  {webUser.provider === 'google.com'
+                    ? 'Connected via Google'
+                    : 'Connected via Email'}
+                </span>
+              </div>
+              <h2 className="text-sm font-bold text-stone-900 truncate">{webUser.name}</h2>
+              <p className="text-[11px] font-mono text-stone-500 truncate">{webUser.email}</p>
+            </div>
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 whitespace-nowrap cursor-pointer shrink-0"
+              >
+                <LogOut className="w-3 h-3" />
+                <span>Sign out</span>
+              </button>
+            )}
           </div>
         ) : (
           <div className="flex items-start gap-3">

@@ -2,9 +2,11 @@ import { Hono } from 'hono';
 import { buildClearTeacherSessionCookie } from '../auth/session.ts';
 import {
   EmailVerificationRequiredError,
+  GOOGLE_SIGN_IN_PROVIDER,
   isDeletedTeacherBlocked,
   requireTeacherAuth,
   resolveLinkedTeacherId,
+  sanitizeTeacherPhotoUrl,
 } from '../auth/firebase.ts';
 import {
   isExamCompleted,
@@ -36,12 +38,18 @@ import {
 import { resolveAttemptExamGrading, resolveAttemptQuestions } from '../services/attemptSnapshot.ts';
 import { notifyPublishedRanks } from '../services/resultPublishNotify.ts';
 import { studentAppUrl } from '../services/telegramBot.ts';
+import {
+  legacyDeliveryMode,
+  requestedDeliveryChannel,
+  resolveDeliveryChannel,
+} from '../services/delivery.ts';
+import { formatDateTimeAmPm } from '../services/shareMessage.ts';
 import type {
   AttemptRow,
   AuthenticatedTeacher,
   BatchEnrollmentRow,
   BatchRow,
-  DeliveryMode,
+  DeliveryChannel,
   ExamRow,
   ExamStatus,
   OptionLetter,
@@ -338,13 +346,13 @@ async function ensureTeacherExists(
 ): Promise<TeacherRow> {
   if (auth.authSource !== 'firebase') {
     const existing = await db
-      .prepare('SELECT id, email, name, institute_name, timezone, created_at FROM teachers WHERE id = ?')
+      .prepare('SELECT id, email, name, photo_url, institute_name, timezone, created_at FROM teachers WHERE id = ?')
       .bind(auth.uid)
       .first<TeacherRow>();
     if (!existing) {
       throw new TeacherConflictError('Account not found - please sign in again');
     }
-    return { ...existing, timezone: normalizeTimezone(existing.timezone) };
+    return { ...existing, photo_url: existing.photo_url || '', timezone: normalizeTimezone(existing.timezone) };
   }
 
   const ownId = auth.firebaseUid || auth.uid;
@@ -358,12 +366,12 @@ async function ensureTeacherExists(
   const linkedId = await resolveLinkedTeacherId(db, auth);
   if (linkedId) {
     const existing = await db
-      .prepare('SELECT id, email, name, institute_name, timezone, created_at FROM teachers WHERE id = ?')
+      .prepare('SELECT id, email, name, photo_url, institute_name, timezone, created_at FROM teachers WHERE id = ?')
       .bind(linkedId)
       .first<TeacherRow>();
     if (existing) {
       auth.uid = existing.id;
-      return { ...existing, timezone: normalizeTimezone(existing.timezone) };
+      return { ...existing, photo_url: existing.photo_url || '', timezone: normalizeTimezone(existing.timezone) };
     }
   }
 
@@ -375,7 +383,7 @@ async function ensureTeacherExists(
 
   const byEmail = await db
     .prepare(
-      'SELECT id, email, name, institute_name, timezone, created_at FROM teachers WHERE lower(email) = ? ORDER BY created_at ASC LIMIT 1'
+      'SELECT id, email, name, photo_url, institute_name, timezone, created_at FROM teachers WHERE lower(email) = ? ORDER BY created_at ASC LIMIT 1'
     )
     .bind(auth.email)
     .first<TeacherRow>();
@@ -386,31 +394,32 @@ async function ensureTeacherExists(
       );
     }
     auth.uid = byEmail.id;
-    return { ...byEmail, timezone: normalizeTimezone(byEmail.timezone) };
+    return { ...byEmail, photo_url: byEmail.photo_url || '', timezone: normalizeTimezone(byEmail.timezone) };
   }
 
   const now = Date.now();
   const name = nameOverride || auth.name || 'Instructor';
+  const photoUrl = sanitizeTeacherPhotoUrl(auth.picture);
   try {
     await db
       .prepare(
-        'INSERT INTO teachers (id, email, name, institute_name, timezone, created_at, token_version) VALUES (?, ?, ?, ?, ?, ?, ?)'
+        'INSERT INTO teachers (id, email, name, photo_url, institute_name, timezone, created_at, token_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
       )
-      .bind(ownId, auth.email, name, '', DEFAULT_TIMEZONE, now, 0)
+      .bind(ownId, auth.email, name, photoUrl, '', DEFAULT_TIMEZONE, now, 0)
       .run();
   } catch (err) {
     if (isUniqueConstraintError(err)) {
       const raced = await db
-        .prepare('SELECT id, email, name, institute_name, timezone, created_at FROM teachers WHERE id = ?')
+        .prepare('SELECT id, email, name, photo_url, institute_name, timezone, created_at FROM teachers WHERE id = ?')
         .bind(auth.uid)
         .first<TeacherRow>();
       if (raced) {
         auth.uid = raced.id;
-        return { ...raced, timezone: normalizeTimezone(raced.timezone) };
+        return { ...raced, photo_url: raced.photo_url || '', timezone: normalizeTimezone(raced.timezone) };
       }
       const racedByEmail = await db
         .prepare(
-          'SELECT id, email, name, institute_name, timezone, created_at FROM teachers WHERE lower(email) = ?'
+          'SELECT id, email, name, photo_url, institute_name, timezone, created_at FROM teachers WHERE lower(email) = ?'
         )
         .bind(auth.email)
         .first<TeacherRow>();
@@ -421,7 +430,7 @@ async function ensureTeacherExists(
           );
         }
         auth.uid = racedByEmail.id;
-        return { ...racedByEmail, timezone: normalizeTimezone(racedByEmail.timezone) };
+        return { ...racedByEmail, photo_url: racedByEmail.photo_url || '', timezone: normalizeTimezone(racedByEmail.timezone) };
       }
       throw new TeacherConflictError('Could not create your teacher account. Please try again.');
     }
@@ -433,6 +442,7 @@ async function ensureTeacherExists(
     id: ownId,
     email: auth.email,
     name,
+    photo_url: photoUrl,
     institute_name: '',
     timezone: DEFAULT_TIMEZONE,
     created_at: now,
@@ -462,11 +472,16 @@ teacherRoutes.post('/sync-profile', async (c) => {
 
   const teacher = await ensureTeacherExists(c.env.DB, auth, body.name || auth.name);
 
-  // The D1 name (edited in Settings) is authoritative. An ordinary login
-  // sync must never overwrite a real saved name with whatever the client
-  // derived (Firebase displayName, or the email prefix when that is
-  // empty). Only a pending-registration name may replace it; an ordinary
-  // sync may merely fill a blank/placeholder name.
+  // The D1 name (edited in Settings) is authoritative for email/password
+  // sign-in. An ordinary login sync must never overwrite a real saved
+  // name with whatever the client derived (Firebase displayName, or the
+  // email prefix when that is empty). Only a pending-registration name
+  // may replace it; an ordinary sync may merely fill a blank/placeholder
+  // name. A Google sign-in is the exception: the Google account name and
+  // profile picture are stored and shown, so they update on each Google
+  // sync. The picture claim is also refreshed on other Firebase syncs
+  // when present (it appears right after Google is linked to a password
+  // account); a missing picture never clears the stored one.
   const incomingName =
     typeof body.name === 'string' && body.name.trim() ? body.name.trim().slice(0, 120) : '';
   const existingName = (teacher.name || '').trim();
@@ -477,6 +492,13 @@ teacherRoutes.post('/sync-profile', async (c) => {
     (emailPrefix !== '' && existingName.toLowerCase() === emailPrefix);
   const maySetName =
     incomingName !== '' && (body.name_source === 'registration' || existingIsPlaceholder);
+  const isGoogleSignIn =
+    auth.authSource === 'firebase' && auth.signInProvider === GOOGLE_SIGN_IN_PROVIDER;
+  const googleName = isGoogleSignIn ? (auth.profileName || '').trim().slice(0, 120) : '';
+  const tokenPhotoUrl =
+    auth.authSource === 'firebase' ? sanitizeTeacherPhotoUrl(auth.picture) : '';
+  const nextPhotoUrl = tokenPhotoUrl || teacher.photo_url || '';
+  const photoChanged = nextPhotoUrl !== (teacher.photo_url || '');
 
   const nextTz =
     typeof body.timezone === 'string' && body.timezone.trim()
@@ -498,27 +520,34 @@ teacherRoutes.post('/sync-profile', async (c) => {
     studentAppUrlConfigured: Boolean((c.env.STUDENT_APP_URL || '').trim()),
   };
 
-  if (maySetName || typeof body.institute_name === 'string' || tzChanged) {
-    const nextName = maySetName ? incomingName : teacher.name;
+  const googleNameChanged = googleName !== '' && googleName !== existingName;
+  if (googleNameChanged || maySetName || photoChanged || typeof body.institute_name === 'string' || tzChanged) {
+    const nextName = googleName || (maySetName ? incomingName : teacher.name);
     const nextInst =
       typeof body.institute_name === 'string'
         ? body.institute_name.trim().slice(0, 160)
         : teacher.institute_name;
 
     await c.env.DB.prepare(
-      'UPDATE teachers SET name = ?, institute_name = ?, timezone = ? WHERE id = ?'
+      'UPDATE teachers SET name = ?, photo_url = ?, institute_name = ?, timezone = ? WHERE id = ?'
     )
-      .bind(nextName, nextInst, nextTz, teacher.id)
+      .bind(nextName, nextPhotoUrl, nextInst, nextTz, teacher.id)
       .run();
 
     return c.json({
-      teacher: { ...teacher, name: nextName, institute_name: nextInst, timezone: nextTz },
+      teacher: {
+        ...teacher,
+        name: nextName,
+        photo_url: nextPhotoUrl,
+        institute_name: nextInst,
+        timezone: nextTz,
+      },
       ...profileConfig,
     });
   }
 
   return c.json({
-    teacher: { ...teacher, timezone: nextTz },
+    teacher: { ...teacher, photo_url: teacher.photo_url || '', timezone: nextTz },
     ...profileConfig,
   });
 });
@@ -564,13 +593,15 @@ teacherRoutes.put('/profile', async (c) => {
     .run();
 
   const updated = await c.env.DB.prepare(
-    'SELECT id, email, name, institute_name, timezone, created_at FROM teachers WHERE id = ?'
+    'SELECT id, email, name, photo_url, institute_name, timezone, created_at FROM teachers WHERE id = ?'
   )
     .bind(teacher.id)
     .first<TeacherRow>();
 
   return c.json({
-    teacher: updated ? { ...updated, timezone: normalizeTimezone(updated.timezone) } : updated,
+    teacher: updated
+      ? { ...updated, photo_url: updated.photo_url || '', timezone: normalizeTimezone(updated.timezone) }
+      : updated,
   });
 });
 
@@ -1099,7 +1130,7 @@ teacherRoutes.get('/exams', async (c) => {
       return true;
     })
     .map((exam) => ({
-      ...exam,
+      ...serializeExam(exam),
       batch_name: exam.batch_id ? batchMap.get(exam.batch_id) || null : null,
       question_count: qCountMap.get(exam.id) || 0,
       attempt_count: aCountMap.get(exam.id) || 0,
@@ -1111,11 +1142,22 @@ teacherRoutes.get('/exams', async (c) => {
   return c.json({ exams: filtered });
 });
 
+/**
+ * Exam JSON for teacher clients: delivery_channel is authoritative and
+ * delivery_mode mirrors it (including 'both') for older clients. The
+ * stored delivery_mode column stays telegram/website only.
+ */
+function serializeExam<T extends ExamRow>(exam: T) {
+  const channel = resolveDeliveryChannel(exam);
+  return { ...exam, delivery_channel: channel, delivery_mode: channel };
+}
+
 interface ExamPayload {
   title?: string;
   description?: string;
   batch_id?: string | null;
-  delivery_mode?: DeliveryMode;
+  delivery_channel?: DeliveryChannel;
+  delivery_mode?: DeliveryChannel;
   duration_minutes?: number;
   positive_marks?: number;
   negative_marks?: number;
@@ -1168,7 +1210,7 @@ teacherRoutes.post('/exams', async (c) => {
     return c.json({ error: 'Exam title is required' }, 400);
   }
 
-  const deliveryMode: DeliveryMode = body.delivery_mode === 'website' ? 'website' : 'telegram';
+  const deliveryChannel: DeliveryChannel = requestedDeliveryChannel(body) ?? 'both';
   const status: ExamStatus = normalizeExamStatusInput(body.status, 'published');
   const startsAt = validTimestampOrNull(body.starts_at);
   const endsAt = validTimestampOrNull(body.ends_at);
@@ -1213,7 +1255,8 @@ teacherRoutes.post('/exams', async (c) => {
     public_code: publicCode,
     title,
     description: typeof body.description === 'string' ? body.description.trim().slice(0, 1000) : '',
-    delivery_mode: deliveryMode,
+    delivery_mode: legacyDeliveryMode(deliveryChannel),
+    delivery_channel: deliveryChannel,
     duration_minutes: durationMinutes,
     positive_marks: positiveMarks,
     negative_marks: negativeMarks,
@@ -1234,11 +1277,11 @@ teacherRoutes.post('/exams', async (c) => {
     try {
       await c.env.DB.prepare(
         `INSERT INTO exams (
-      id, teacher_id, batch_id, public_code, title, description, delivery_mode,
+      id, teacher_id, batch_id, public_code, title, description, delivery_mode, delivery_channel,
       duration_minutes, positive_marks, negative_marks, starts_at, ends_at,
       allow_multiple_attempts, show_solutions_after, send_tg_receipt,
       require_roll_in_web, allow_practice_after_close, status, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
         .bind(
           exam.id,
@@ -1248,6 +1291,7 @@ teacherRoutes.post('/exams', async (c) => {
       exam.title,
       exam.description,
       exam.delivery_mode,
+      exam.delivery_channel,
       exam.duration_minutes,
       exam.positive_marks,
       exam.negative_marks,
@@ -1274,7 +1318,7 @@ teacherRoutes.post('/exams', async (c) => {
   return c.json(
     {
       exam: {
-        ...exam,
+        ...serializeExam(exam),
         question_count: 0,
         attempt_count: 0,
         practice_count: 0,
@@ -1310,7 +1354,7 @@ teacherRoutes.get('/exams/:id', async (c) => {
 
   return c.json({
     exam: {
-      ...exam,
+      ...serializeExam(exam),
       ...lockCounts,
       question_count: questions.results.length,
       tgLink: buildTelegramExamLink(c.env.BOT_USERNAME, c.env.APP_SHORT_NAME, exam.public_code),
@@ -1373,10 +1417,10 @@ teacherRoutes.put('/exams/:id', async (c) => {
       typeof body.description === 'string'
         ? body.description.trim().slice(0, 1000)
         : existing.description,
-    delivery_mode:
-      body.delivery_mode === 'website' || body.delivery_mode === 'telegram'
-        ? body.delivery_mode
-        : existing.delivery_mode,
+    delivery_channel: requestedDeliveryChannel(body) ?? resolveDeliveryChannel(existing),
+    delivery_mode: legacyDeliveryMode(
+      requestedDeliveryChannel(body) ?? resolveDeliveryChannel(existing)
+    ),
     duration_minutes: clampFinite(body.duration_minutes, existing.duration_minutes, 1, 360) ?? NaN,
     positive_marks: clampFinite(body.positive_marks, existing.positive_marks, 0.25, 100) ?? NaN,
     negative_marks: clampFinite(body.negative_marks, existing.negative_marks, 0, 100) ?? NaN,
@@ -1455,7 +1499,7 @@ teacherRoutes.put('/exams/:id', async (c) => {
     updated.negative_marks !== existing.negative_marks ||
     updated.duration_minutes !== existing.duration_minutes ||
     updated.batch_id !== existing.batch_id ||
-    updated.delivery_mode !== existing.delivery_mode ||
+    resolveDeliveryChannel(updated) !== resolveDeliveryChannel(existing) ||
     updated.allow_multiple_attempts !== existing.allow_multiple_attempts;
   if (gradingFieldChanged) {
     const submittedRes = await c.env.DB.prepare(
@@ -1514,7 +1558,7 @@ teacherRoutes.put('/exams/:id', async (c) => {
 
   await c.env.DB.prepare(
     `UPDATE exams SET
-      batch_id = ?, title = ?, description = ?, delivery_mode = ?,
+      batch_id = ?, title = ?, description = ?, delivery_mode = ?, delivery_channel = ?,
       duration_minutes = ?, positive_marks = ?, negative_marks = ?,
       starts_at = ?, ends_at = ?, allow_multiple_attempts = ?,
       show_solutions_after = ?, send_tg_receipt = ?, require_roll_in_web = ?,
@@ -1527,6 +1571,7 @@ teacherRoutes.put('/exams/:id', async (c) => {
       updated.title,
       updated.description,
       updated.delivery_mode,
+      updated.delivery_channel,
       updated.duration_minutes,
       updated.positive_marks,
       updated.negative_marks,
@@ -1555,7 +1600,7 @@ teacherRoutes.put('/exams/:id', async (c) => {
   }
   return c.json({
     exam: {
-      ...updated,
+      ...serializeExam(updated),
       tgLink: buildTelegramExamLink(c.env.BOT_USERNAME, c.env.APP_SHORT_NAME, updated.public_code),
     },
   });
@@ -2128,6 +2173,13 @@ teacherRoutes.get('/results/export', async (c) => {
     exportExamIds = examsRes.results.filter((e) => e.batch_id === batchId).map((e) => e.id);
   }
 
+  const exportTeacher = await c.env.DB.prepare(
+    'SELECT timezone FROM teachers WHERE id = ?'
+  )
+    .bind(auth.uid)
+    .first<{ timezone?: string | null }>()
+    .catch(() => null);
+  const exportTimezone = normalizeTimezone(exportTeacher?.timezone);
   const exportCap = examId || batchId ? 50000 : 10000;
   const fetchedExport = (
     await queryTeacherSummaryAttempts(
@@ -2205,7 +2257,7 @@ teacherRoutes.get('/results/export', async (c) => {
       a.skipped_count,
       a.time_taken_seconds,
       a.status,
-      a.submitted_at ? new Date(a.submitted_at).toISOString() : '',
+      a.submitted_at ? formatDateTimeAmPm(a.submitted_at, exportTimezone) : '',
     ];
     lines.push(row.map(escapeCsvCell).join(','));
   }
@@ -2309,7 +2361,7 @@ teacherRoutes.get('/exams/:id/analytics', async (c) => {
   const highestScore = total > 0 ? Math.max(...attempts.map((a) => a.score)) : 0;
 
   return c.json({
-    exam,
+    exam: serializeExam(exam),
     summary: {
       totalSubmissions: total,
       attemptsReturned: attempts.length,

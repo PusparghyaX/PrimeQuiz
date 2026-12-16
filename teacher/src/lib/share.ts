@@ -1,5 +1,6 @@
 import type { Exam } from '../types';
 import { formatDateTime, DEFAULT_TIMEZONE } from './time';
+import { resolveDeliveryChannel } from './delivery';
 
 export const DEFAULT_STUDENT_APP_ORIGIN = 'https://primequiz-student.pages.dev';
 
@@ -112,12 +113,14 @@ export function getStudentAppOrigin(
 }
 
 export function buildExamShareUrl(
-  exam: Pick<Exam, 'delivery_mode' | 'public_code' | 'tgLink'>,
+  exam: Pick<Exam, 'delivery_mode' | 'delivery_channel' | 'public_code' | 'tgLink'>,
   studentOrigin: string,
   botUsername: string,
   appShortName: string
 ): string {
-  if (exam.delivery_mode === 'telegram') {
+  // Telegram and Both share the Telegram link; website only shares the
+  // student site link.
+  if (resolveDeliveryChannel(exam) !== 'website') {
     if (exam.tgLink) return exam.tgLink;
     const bot = (botUsername || 'PrimeQuiz_Bot').replace(/^@/, '');
     const short = (appShortName || 'app').trim();
@@ -134,20 +137,29 @@ export function buildBatchWebUrl(joinCode: string, studentOrigin: string): strin
   return `${cleanOrigin}/?batch=${encodeURIComponent(joinCode)}`;
 }
 
+/**
+ * The one exam sharing message:
+ *   Biology NCERT Exam
+ *   Duration: 45 min
+ *   Marking: +4 / -1
+ *   Starts: 16 Dec 2026, 05:30 PM
+ *   Open: https://t.me/PrimeQuiz_Bot/app?startapp=exam_YUEZBKMN
+ * The Starts line is omitted only when the exam has no start time.
+ */
 export function buildExamShareMessage(
   exam: Pick<
     Exam,
-    'title' | 'public_code' | 'duration_minutes' | 'positive_marks' | 'negative_marks' | 'starts_at' | 'status' | 'delivery_mode'
+    'title' | 'public_code' | 'duration_minutes' | 'positive_marks' | 'negative_marks' | 'starts_at' | 'status' | 'delivery_mode' | 'delivery_channel'
   >,
   shareUrl: string,
   timezone = DEFAULT_TIMEZONE
 ): string {
   const lines = [
-    `PrimeQuiz Exam: ${exam.title}`,
-    `Code: ${exam.public_code}`,
-    `Duration: ${exam.duration_minutes} min · Marking: +${exam.positive_marks} / -${exam.negative_marks}`,
+    exam.title,
+    `Duration: ${exam.duration_minutes} min`,
+    `Marking: +${Number(exam.positive_marks)} / -${Number(exam.negative_marks)}`,
   ];
-  if (exam.status === 'scheduled' && exam.starts_at) {
+  if (exam.starts_at) {
     lines.push(`Starts: ${formatDateTime(exam.starts_at, timezone)}`);
   }
   lines.push(`Open: ${shareUrl}`);

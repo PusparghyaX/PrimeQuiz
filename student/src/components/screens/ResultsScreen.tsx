@@ -15,6 +15,7 @@ import { OFFLINE_UNSYNCED_WARNING } from '../../utils/reconciliation';
 import {
   formatDurationVerbose,
   formatRankPublishTime,
+  formatSubmittedDateTime,
   isRankPending,
 } from '../../utils/examLogic';
 
@@ -70,12 +71,7 @@ export function ResultsScreen({
   const rankPending = isRankPending(activeResult);
   const publishLabel = formatRankPublishTime(activeResult.rankPublishAt);
 
-  const submittedDate = new Date(activeResult.submittedAt).toLocaleString(undefined, {
-    month: 'short',
-    day: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
+  const submittedDate = formatSubmittedDateTime(activeResult.submittedAt);
 
   return (
     <div className="max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-4">
@@ -330,13 +326,7 @@ export function ResultsScreen({
             {results.map((item) => {
               const isSelected = item.attemptId === activeResult.attemptId;
               const itemUnranked = item.isPractice || !item.countsForLeaderboard;
-              const itemDate = new Date(item.submittedAt).toLocaleString(undefined, {
-                month: 'short',
-                day: 'numeric',
-                year: 'numeric',
-                hour: '2-digit',
-                minute: '2-digit',
-              });
+              const itemDate = formatSubmittedDateTime(item.submittedAt, true);
               const itemAttempted = item.correctCount + item.incorrectCount;
               return (
                 <button

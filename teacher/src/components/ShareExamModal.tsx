@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, ExternalLink, Globe, MessageCircle, Send, Share2 } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Globe, Layers, MessageCircle, Send, Share2 } from 'lucide-react';
 import { AnimatedCheckIcon } from './ui/AnimatedIcons';
 import { Sheet } from './ui/Sheet';
 import { CopyButton } from './ui/MicroInteractions';
@@ -13,6 +13,7 @@ import {
   triggerNativeShare,
 } from '../lib/share';
 import { toastError, toastSuccess } from '../lib/notify';
+import { deliveryChannelLabel, resolveDeliveryChannel } from '../lib/delivery';
 import { btnP, btnS } from '../styles/ui';
 import type { Exam } from '../types';
 
@@ -108,21 +109,23 @@ export function ShareExamModal({
     <Sheet
       title="Share exam"
       popup
-      subtitle={`${exam.delivery_mode === 'telegram' ? 'Telegram Mini App' : 'Website Link'} · #${exam.public_code}`}
+      subtitle={`${deliveryChannelLabel(resolveDeliveryChannel(exam))} · #${exam.public_code}`}
       icon={<Share2 className="w-4 h-4" />}
       onClose={onClose}
     >
       <div className="space-y-4">
         <div className="flex items-center gap-2 text-[13.5px]">
-          {exam.delivery_mode === 'telegram' ? (
+          {resolveDeliveryChannel(exam) === 'telegram' ? (
             <Send className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
-          ) : (
+          ) : resolveDeliveryChannel(exam) === 'website' ? (
             <Globe className="w-4 h-4 text-[var(--emerald)] shrink-0" />
+          ) : (
+            <Layers className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
           )}
           <span className="truncate font-semibold text-[var(--ink)]">{exam.title}</span>
         </div>
 
-        {exam.delivery_mode === 'website' && studentOriginStatus.isMisconfigured && (
+        {resolveDeliveryChannel(exam) === 'website' && studentOriginStatus.isMisconfigured && (
           <div className="rounded-[11px] border border-[var(--amber)]/35 bg-[var(--amber-tint)] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[var(--amber)] flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{studentOriginStatus.reason}</span>

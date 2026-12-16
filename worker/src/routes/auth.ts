@@ -150,6 +150,7 @@ authRoutes.post('/register', async (c) => {
         id,
         email,
         name,
+        photo_url: '',
         institute_name: instituteName,
         created_at: now,
       },
@@ -179,7 +180,7 @@ authRoutes.post('/login', async (c) => {
   if (limited) return limited;
 
   const teacher = await c.env.DB.prepare(
-    'SELECT id, email, password_hash, name, institute_name, created_at, token_version FROM teachers WHERE lower(email) = ?'
+    'SELECT id, email, password_hash, name, photo_url, institute_name, created_at, token_version FROM teachers WHERE lower(email) = ?'
   )
     .bind(email)
     .first<TeacherRow>();
@@ -207,6 +208,7 @@ authRoutes.post('/login', async (c) => {
       id: teacher.id,
       email: teacher.email,
       name: teacher.name,
+      photo_url: teacher.photo_url || '',
       institute_name: teacher.institute_name,
       created_at: teacher.created_at,
     },
@@ -218,7 +220,7 @@ authRoutes.post('/login', async (c) => {
 authRoutes.get('/me', requireTeacherAuth, async (c) => {
   const auth = c.get('teacher');
   const teacher = await c.env.DB.prepare(
-    'SELECT id, email, name, institute_name, created_at, token_version FROM teachers WHERE id = ?'
+    'SELECT id, email, name, photo_url, institute_name, created_at, token_version FROM teachers WHERE id = ?'
   )
     .bind(auth.uid)
     .first<TeacherRow>();
@@ -245,7 +247,7 @@ authRoutes.get('/me', requireTeacherAuth, async (c) => {
 
   const { token_version: _tv, ...publicTeacher } = teacher;
   return c.json({
-    teacher: publicTeacher,
+    teacher: { ...publicTeacher, photo_url: publicTeacher.photo_url || '' },
     botUsername: c.env.BOT_USERNAME || 'PrimeQuiz_Bot',
     appShortName: c.env.APP_SHORT_NAME || 'app',
   });

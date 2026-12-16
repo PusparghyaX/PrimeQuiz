@@ -55,6 +55,11 @@ import {
   resolveEffectiveStatus,
 } from '../lib/schedule';
 import {
+  deliveryChannelLabel,
+  deliveryChannelShortLabel,
+  resolveDeliveryChannel,
+} from '../lib/delivery';
+import {
   buildExamShareMessage,
   buildExamShareUrl,
   getStudentAppOrigin,
@@ -70,7 +75,7 @@ import {
 } from '../styles/ui';
 import type {
   Batch,
-  DeliveryMode,
+  DeliveryChannel,
   Exam,
   ExamStatus,
   OptionLetter,
@@ -109,7 +114,7 @@ interface ExamFormState {
   title: string;
   description: string;
   batch_id: string;
-  delivery_mode: DeliveryMode;
+  delivery_channel: DeliveryChannel;
   duration_minutes: number;
   positive_marks: number;
   negative_marks: number;
@@ -128,7 +133,7 @@ function emptyForm(defaultBatchId: string): ExamFormState {
     title: '',
     description: '',
     batch_id: defaultBatchId,
-    delivery_mode: 'telegram',
+    delivery_channel: 'both',
     duration_minutes: 30,
     positive_marks: 4,
     negative_marks: 1,
@@ -426,7 +431,7 @@ export function ExamsPage({
         title: data.exam.title,
         description: data.exam.description || '',
         batch_id: data.exam.batch_id || '',
-        delivery_mode: data.exam.delivery_mode,
+        delivery_channel: resolveDeliveryChannel(data.exam),
         duration_minutes: data.exam.duration_minutes,
         positive_marks: data.exam.positive_marks,
         negative_marks: data.exam.negative_marks,
@@ -1034,6 +1039,7 @@ export function ExamsPage({
     try {
       const payload = {
         ...form,
+        delivery_mode: form.delivery_channel,
         batch_id: form.batch_id || null,
         starts_at:
           form.status === 'scheduled'
@@ -1388,12 +1394,14 @@ export function ExamsPage({
                             </td>
                             <td className="py-3.5 px-3.5 text-[13.5px] text-[var(--ink-2)] whitespace-nowrap">
                               <span className="inline-flex items-center gap-1.5">
-                                {exam.delivery_mode === 'telegram' ? (
+                                {resolveDeliveryChannel(exam) === 'telegram' ? (
                                   <Send className="w-4 h-4 text-[var(--accent-text)]" />
-                                ) : (
+                                ) : resolveDeliveryChannel(exam) === 'website' ? (
                                   <Globe className="w-4 h-4 text-[var(--emerald)]" />
+                                ) : (
+                                  <Layers className="w-4 h-4 text-[var(--accent-text)]" />
                                 )}
-                                {exam.delivery_mode === 'telegram' ? 'Telegram' : 'Website'}
+                                {deliveryChannelShortLabel(resolveDeliveryChannel(exam))}
                               </span>
                             </td>
                             <td className="py-3.5 px-3.5 whitespace-nowrap">
@@ -1546,12 +1554,14 @@ export function ExamsPage({
                     <div className="flex items-center justify-between gap-2 pt-3 border-t border-[var(--border)]">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[13px] text-[var(--ink-2)] tabular-nums min-w-0">
                         <span className="inline-flex items-center gap-1 font-medium text-[var(--ink)]">
-                          {exam.delivery_mode === 'telegram' ? (
+                          {resolveDeliveryChannel(exam) === 'telegram' ? (
                             <Send className="w-3 h-3 text-[var(--accent-text)]" />
-                          ) : (
+                          ) : resolveDeliveryChannel(exam) === 'website' ? (
                             <Globe className="w-3 h-3 text-[var(--emerald)]" />
+                          ) : (
+                            <Layers className="w-3 h-3 text-[var(--accent-text)]" />
                           )}
-                          {exam.delivery_mode === 'telegram' ? 'Telegram' : 'Website'}
+                          {deliveryChannelShortLabel(resolveDeliveryChannel(exam))}
                         </span>
                         <span aria-hidden="true" className="opacity-35">·</span>
                         <span className="font-mono text-[12.5px]">#{exam.public_code}</span>
@@ -1877,45 +1887,60 @@ export function ExamsPage({
                         </button>
                       )}
 
-                      {/* Delivery Mode Selector */}
+                      {/* Delivery channel: Telegram / Website / Both in one row */}
                       <div>
                         <label className={wizLabel}>Student delivery channel</label>
-                        <div className="grid grid-cols-2 gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setForm({ ...form, delivery_mode: 'telegram' })}
-                            className={`rounded-[10px] p-2 text-left transition-all cursor-pointer ${
-                              form.delivery_mode === 'telegram'
-                                ? 'bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]'
-                                : 'bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] hover:bg-[var(--fill-secondary)]'
-                            }`}
-                          >
-                            <div className="flex items-center gap-1.5 text-[13.5px] font-semibold leading-tight text-[var(--label)]">
-                              <Send className="w-4 h-4 shrink-0 text-[var(--accent-text)]" />
-                              <span className="truncate">Telegram Mini App</span>
-                            </div>
-                            <p className="text-[12px] leading-tight text-[var(--label-2)] mt-0.5">
-                              Opens inside @{botUsername}
-                            </p>
-                          </button>
-
-                          <button
-                            type="button"
-                            onClick={() => setForm({ ...form, delivery_mode: 'website' })}
-                            className={`rounded-[10px] p-2 text-left transition-all cursor-pointer ${
-                              form.delivery_mode === 'website'
-                                ? 'bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]'
-                                : 'bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] hover:bg-[var(--fill-secondary)]'
-                            }`}
-                          >
-                            <div className="flex items-center gap-1.5 text-[13.5px] font-semibold leading-tight text-[var(--label)]">
-                              <Globe className="w-4 h-4 shrink-0 text-[#1d8338] dark:text-[#30d158]" />
-                              <span className="truncate">Website Link</span>
-                            </div>
-                            <p className="text-[12px] leading-tight text-[var(--label-2)] mt-0.5">
-                              Open in any browser
-                            </p>
-                          </button>
+                        <div className="grid grid-cols-3 gap-2">
+                          {(
+                            [
+                              {
+                                value: 'telegram',
+                                label: 'Telegram',
+                                sub: `@${botUsername}`,
+                                icon: (
+                                  <Send className="w-4 h-4 shrink-0 text-[var(--accent-text)]" />
+                                ),
+                              },
+                              {
+                                value: 'website',
+                                label: 'Website',
+                                sub: 'Any browser',
+                                icon: (
+                                  <Globe className="w-4 h-4 shrink-0 text-[#1d8338] dark:text-[#30d158]" />
+                                ),
+                              },
+                              {
+                                value: 'both',
+                                label: 'Both',
+                                sub: 'Either link',
+                                icon: (
+                                  <Layers className="w-4 h-4 shrink-0 text-[var(--accent-text)]" />
+                                ),
+                              },
+                            ] as const
+                          ).map((option) => (
+                            <button
+                              key={option.value}
+                              type="button"
+                              aria-pressed={form.delivery_channel === option.value}
+                              onClick={() =>
+                                setForm({ ...form, delivery_channel: option.value })
+                              }
+                              className={`rounded-[10px] p-2 text-left transition-all cursor-pointer min-w-0 ${
+                                form.delivery_channel === option.value
+                                  ? 'bg-[var(--accent-tint)] ring-2 ring-[var(--accent)]'
+                                  : 'bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] hover:bg-[var(--fill-secondary)]'
+                              }`}
+                            >
+                              <div className="flex items-center gap-1.5 text-[13.5px] font-semibold leading-tight text-[var(--label)]">
+                                {option.icon}
+                                <span className="truncate">{option.label}</span>
+                              </div>
+                              <p className="text-[12px] leading-tight text-[var(--label-2)] mt-0.5 truncate">
+                                {option.sub}
+                              </p>
+                            </button>
+                          ))}
                         </div>
                       </div>
 
@@ -1982,14 +2007,15 @@ export function ExamsPage({
                             setForm({ ...form, allow_practice_after_close: checked })
                           }
                         />
-                        {form.delivery_mode === 'telegram' ? (
+                        {form.delivery_channel !== 'website' && (
                           <BouncySwitch
                             className="px-3 py-2"
                             label={<>Send Telegram score receipt via @{botUsername}</>}
                             checked={form.send_tg_receipt}
                             onChange={(checked) => setForm({ ...form, send_tg_receipt: checked })}
                           />
-                        ) : (
+                        )}
+                        {form.delivery_channel !== 'telegram' && (
                           <BouncySwitch
                             className="px-3 py-2"
                             label="Require student Roll Number on website entry"
@@ -2681,7 +2707,7 @@ export function ExamsPage({
                       {form.title || '(Untitled)'}
                     </div>
                     <div className="text-[var(--label-2)] tabular-nums">
-                      {form.delivery_mode === 'telegram' ? 'Telegram Mini App' : 'Website Link'} ·{' '}
+                      {deliveryChannelLabel(form.delivery_channel)} ·{' '}
                       {form.duration_minutes} min · Marks +{form.positive_marks} / −{form.negative_marks}
                     </div>
                     <div className="pt-1 flex flex-wrap items-center gap-2 text-[var(--label)] tabular-nums">

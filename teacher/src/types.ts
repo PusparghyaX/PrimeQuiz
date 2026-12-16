@@ -1,4 +1,5 @@
-export type DeliveryMode = 'telegram' | 'website';
+export type DeliveryChannel = 'telegram' | 'website' | 'both';
+export type DeliveryMode = DeliveryChannel;
 export type ExamStatus = 'published' | 'scheduled' | 'closed' | 'draft';
 export type AttemptMode = 'ranked' | 'practice';
 export type OptionLetter = 'A' | 'B' | 'C' | 'D';
@@ -8,6 +9,7 @@ export interface TeacherProfile {
   id: string;
   email: string;
   name: string;
+  photo_url?: string;
   institute_name: string;
   timezone?: string;
   created_at: number;
@@ -46,6 +48,7 @@ export interface Exam {
   title: string;
   description: string;
   delivery_mode: DeliveryMode;
+  delivery_channel?: DeliveryChannel;
   duration_minutes: number;
   positive_marks: number;
   negative_marks: number;

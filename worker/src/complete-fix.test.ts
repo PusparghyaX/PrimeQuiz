@@ -799,8 +799,9 @@ test('Issue 23 & 25: notification timezone formatting, 401 on malformed Bearer, 
   const ist = formatExamEndTime(sampleMs, 'Asia/Kolkata');
   const ny = formatExamEndTime(sampleMs, 'America/New_York');
   assert.notEqual(ist, ny);
-  assert.ok(/5:30\s*pm/i.test(ist));
-  assert.ok(/8:00\s*am/i.test(ny));
+  assert.ok(/5:30 PM/.test(ist), ist);
+  assert.ok(!ist.includes('IST'), ist);
+  assert.ok(/8:00 AM/.test(ny), ny);
 
   // Malformed Bearer token must return 401, never 503
   const badAuthRes = await workerApp.fetch(

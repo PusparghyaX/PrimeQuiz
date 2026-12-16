@@ -393,11 +393,17 @@ export default function App() {
     }
 
     if (isFirebaseConfigured) {
-      // Sync each Firebase user once per sign-in; token refreshes for the
-      // same uid must not re-sync (it would overwrite profile edits made
-      // in Settings with the Firebase displayName).
-      let syncedUid: string | null = null;
-      let syncingUid: string | null = null;
+      // Sync each Firebase identity once per sign-in; plain token
+      // refreshes must not re-sync (it would overwrite profile edits made
+      // in Settings with the Firebase displayName). The key includes the
+      // linked providers, name, picture and verified state, so linking
+      // Google or verifying the email does re-sync once.
+      let syncedKey: string | null = null;
+      let syncingKey: string | null = null;
+      // Newest identity seen. Linking Google mid-sync starts a second
+      // sync with a fresher token; the older sync finishing last must
+      // not overwrite its result (or surface its now-stale error).
+      let latestSyncKey: string | null = null;
       const unsub = subscribeFirebaseAuth(async (fbUser) => {
         if (!active) return;
         // The password-reset page handles its own flow; a signed-in
@@ -407,7 +413,8 @@ export default function App() {
           return;
         }
         if (!fbUser) {
-          syncedUid = null;
+          syncedKey = null;
+          latestSyncKey = null;
           await hydrateExistingSession();
           return;
         }
@@ -423,11 +430,20 @@ export default function App() {
           setCachedTeacherSession(null);
           if (active) setTeacher(null);
         }
-        if (fbUser.uid === syncedUid || fbUser.uid === syncingUid) {
+        const syncKey = [
+          fbUser.uid,
+          fbUser.emailVerified ? 'verified' : 'unverified',
+          fbUser.displayName || '',
+          fbUser.photoURL || '',
+          fbUser.providerData.map((p) => p.providerId).sort().join(','),
+        ].join('|');
+        if (syncKey === syncedKey) {
           setBooting(false);
           return;
         }
-        syncingUid = fbUser.uid;
+        if (syncKey === syncingKey) return;
+        syncingKey = syncKey;
+        latestSyncKey = syncKey;
         const email = fbUser.email || '';
         const pending = email ? readPendingProfile(email) : null;
         try {
@@ -460,7 +476,8 @@ export default function App() {
               }),
             { onRetry: async () => void (await getFirebaseIdToken(true)) }
           );
-          syncedUid = fbUser.uid;
+          if (syncKey !== latestSyncKey) return;
+          syncedKey = syncKey;
           if (active) setAuthSyncError(null);
           if (email) clearPendingProfile(email);
           const nextBot = synced.botUsername || 'PrimeQuiz_Bot';
@@ -480,6 +497,7 @@ export default function App() {
             setStudentAppUrlConfigured(synced.studentAppUrlConfigured);
           }
         } catch (err) {
+          if (syncKey !== latestSyncKey) return;
           const status = (err as { status?: number })?.status;
           const code = (err as { code?: string })?.code;
           const message =
@@ -521,8 +539,8 @@ export default function App() {
             }
           }
         } finally {
-          if (syncingUid === fbUser.uid) syncingUid = null;
-          if (active) setBooting(false);
+          if (syncingKey === syncKey) syncingKey = null;
+          if (active && syncKey === latestSyncKey) setBooting(false);
         }
       });
       return () => {

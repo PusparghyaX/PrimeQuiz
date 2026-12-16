@@ -1,4 +1,4 @@
-import { DEFAULT_TIMEZONE, formatExamEndTime, normalizeTimezone } from './examLiveNotify.ts';
+import { formatExamEndTime, normalizeTimezone } from './shareMessage.ts';
 import { sendTelegramMessage } from './telegramBot.ts';
 
 function escapeHtml(text: string): string {
@@ -49,9 +49,7 @@ export async function sendTelegramResultReceipt(
 
   const tz = normalizeTimezone(payload.timeZone);
   const publishLabel = payload.rankPublishAt
-    ? tz === DEFAULT_TIMEZONE
-      ? `${formatExamEndTime(payload.rankPublishAt, tz)} IST`
-      : formatExamEndTime(payload.rankPublishAt, tz)
+    ? formatExamEndTime(payload.rankPublishAt, tz)
     : '';
 
   const lines = [

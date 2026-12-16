@@ -199,7 +199,7 @@ export function DiagramRenderer({
             draggable={false}
             onError={() => setFailed(true)}
             className={`object-contain select-none ${
-              variant === 'question' ? 'max-h-52 w-full' : 'max-h-28 w-full'
+              variant === 'question' ? 'max-h-52 w-full max-w-full' : 'max-h-28 w-full max-w-full'
             }`}
           />
 

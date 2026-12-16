@@ -101,6 +101,12 @@ function candidate(overrides: Partial<LiveExamCandidate> = {}): LiveExamCandidat
     public_code: 'ABC12345',
     title: 'Physics Test',
     status: 'published',
+    duration_minutes: 45,
+    positive_marks: 4,
+    negative_marks: 1,
+    delivery_mode: 'telegram',
+    delivery_channel: 'both',
+    created_at: NOW - 60_000,
     starts_at: NOW - 1000,
     ends_at: NOW + 3600_000,
     live_notified_at: null,
@@ -130,8 +136,17 @@ test('exam-live selection: only newly-live batch exams notify', () => {
     ),
     true
   );
-  assert.match(buildExamLiveMessage(candidate()), /Exam is live/);
-  assert.match(buildExamLiveMessage(candidate()), /Class 12/);
+  const liveMessage = buildExamLiveMessage(candidate());
+  assert.match(liveMessage, /^Physics Test\nDuration: 45 min\nMarking: \+4 \/ -1\nStarts: /);
+  assert.match(
+    liveMessage,
+    /Open: https:\/\/t\.me\/PrimeQuiz_Bot\/app\?startapp=exam_ABC12345$/
+  );
+  assert.doesNotMatch(liveMessage, /IST|\b(am|pm)\b/);
+  assert.match(
+    buildExamLiveMessage(candidate({ delivery_channel: 'website' })),
+    /Open: https:\/\/primequiz-student\.pages\.dev\/exam\/ABC12345$/
+  );
 });
 
 test('notifyLiveExams claims once, messages enrolled tg students, skips blocked', async () => {

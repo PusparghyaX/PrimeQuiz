@@ -1,4 +1,5 @@
 import type { Exam } from '../types';
+import { uppercaseMeridiem } from './time';
 
 export type EffectiveExamStatus = 'LIVE' | 'SCHEDULED' | 'DRAFT' | 'ENDED';
 
@@ -145,13 +146,15 @@ export function inferEndWindowPreset(
 
 export function formatScheduleCompact(ts: number | null | undefined): string {
   if (!ts) return 'Not set';
-  return new Date(ts).toLocaleString('en-IN', {
-    day: 'numeric',
-    month: 'short',
-    hour: 'numeric',
-    minute: '2-digit',
-    hour12: true,
-  });
+  return uppercaseMeridiem(
+    new Date(ts).toLocaleString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: true,
+    })
+  );
 }
 
 export function formatScheduleDateLabel(ts: number): string {

@@ -1,6 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { FIREBASE_JWKS_URL, resetFirebaseJwksCacheForTests, verifyTeacherToken } from './firebase.ts';
+import {
+  FIREBASE_JWKS_URL,
+  resetFirebaseJwksCacheForTests,
+  sanitizeTeacherPhotoUrl,
+  verifyTeacherToken,
+} from './firebase.ts';
 import type { WorkerEnv } from '../types.ts';
 
 const PROJECT_ID = 'primequiz-web';
@@ -243,4 +248,82 @@ test('middleware: malformed Bearer token returns 401, not 503', async () => {
   })) as Response;
   assert.equal(nextCalled, false);
   assert.equal(res.status, 401);
+});
+
+test('Google provider token counts as verified and carries name and picture', async () => {
+  const { pair, kid, jwk } = await makeKeys();
+  const token = await signToken(pair.privateKey, kid, {
+    email_verified: false,
+    name: 'Google Teacher',
+    picture: 'https://lh3.googleusercontent.com/a/photo=s96-c',
+    firebase: { sign_in_provider: 'google.com' },
+  });
+  const teacher = await verifyTeacherToken(token, env, mockFetch(jwk));
+  assert.equal(teacher.emailVerified, true);
+  assert.equal(teacher.signInProvider, 'google.com');
+  assert.equal(teacher.name, 'Google Teacher');
+  assert.equal(teacher.profileName, 'Google Teacher');
+  assert.equal(teacher.picture, 'https://lh3.googleusercontent.com/a/photo=s96-c');
+});
+
+test('password provider token keeps the email verification rule', async () => {
+  const { pair, kid, jwk } = await makeKeys();
+  const token = await signToken(pair.privateKey, kid, {
+    email_verified: false,
+    firebase: { sign_in_provider: 'password' },
+  });
+  const teacher = await verifyTeacherToken(token, env, mockFetch(jwk));
+  assert.equal(teacher.emailVerified, false);
+  assert.equal(teacher.signInProvider, 'password');
+});
+
+test('sanitizeTeacherPhotoUrl only keeps https Google profile pictures', () => {
+  assert.equal(
+    sanitizeTeacherPhotoUrl('https://lh3.googleusercontent.com/a/photo=s96-c'),
+    'https://lh3.googleusercontent.com/a/photo=s96-c'
+  );
+  assert.equal(sanitizeTeacherPhotoUrl('http://lh3.googleusercontent.com/a/photo'), '');
+  assert.equal(sanitizeTeacherPhotoUrl('https://example.com/photo.png'), '');
+  assert.equal(sanitizeTeacherPhotoUrl('https://googleusercontent.com.evil.example/photo'), '');
+  assert.equal(sanitizeTeacherPhotoUrl(''), '');
+  assert.equal(sanitizeTeacherPhotoUrl(undefined), '');
+});
+
+test('middleware: Google token links to the existing teacher row by email', async () => {
+  const { pair, kid, jwk } = await makeKeys();
+  const token = await signToken(pair.privateKey, kid, {
+    email_verified: false,
+    name: 'Google Teacher',
+    picture: 'https://lh3.googleusercontent.com/a/photo=s96-c',
+    firebase: { sign_in_provider: 'google.com' },
+  });
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = mockFetch(jwk);
+  try {
+    const db = {
+      prepare: (sql: string) => ({
+        bind: () => ({
+          first: async () =>
+            sql.includes('deleted_teachers') ? null : { id: 'tch_existing_teacher' },
+          run: async () => ({ results: [], success: true, meta: { changes: 1 } }),
+        }),
+      }),
+    };
+    const c = fakeContext(token, db);
+    let nextCalled = false;
+    await requireTeacherAuth(c as never, async () => {
+      nextCalled = true;
+    });
+    assert.equal(nextCalled, true);
+    const teacher = c.vars.get('teacher') as {
+      uid: string;
+      emailVerified: boolean;
+      signInProvider: string;
+    };
+    assert.equal(teacher.uid, 'tch_existing_teacher');
+    assert.equal(teacher.emailVerified, true);
+    assert.equal(teacher.signInProvider, 'google.com');
+  } finally {
+    globalThis.fetch = realFetch;
+  }
 });

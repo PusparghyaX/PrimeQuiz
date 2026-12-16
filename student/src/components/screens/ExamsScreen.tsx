@@ -11,7 +11,11 @@ import {
   Search,
 } from 'lucide-react';
 import type { EnrolledBatchFeed, ExamMeta, LocalAttemptState } from '../../types';
-import { buildExamShareLink, getExamAvailabilityState } from '../../utils/examLogic';
+import {
+  buildExamShareLink,
+  getExamAvailabilityState,
+  resolveDeliveryChannel,
+} from '../../utils/examLogic';
 
 interface ExamsScreenProps {
   exams: ExamMeta[];
@@ -98,10 +102,10 @@ export function ExamsScreen({
 
   const handleCopyLink = async (exam: ExamMeta) => {
     const publicCode = exam.public_code;
-    // Telegram-only exams share the Telegram direct link, not the
-    // website URL (which only shows the Telegram gate).
+    // Telegram and Both share the Telegram direct link; website only
+    // shares the student site link.
     const url = buildExamShareLink({
-      deliveryMode: exam.delivery_mode,
+      deliveryMode: resolveDeliveryChannel(exam),
       publicCode,
       tgLink: exam.tgLink,
       origin: window.location.origin,

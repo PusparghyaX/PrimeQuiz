@@ -20,6 +20,7 @@ import type {
   ExamMeta,
   LocalAttemptState,
   TelegramUser,
+  WebStudentUser,
 } from '../../types';
 import {
   computeSavedAttemptRemainingSeconds,
@@ -35,6 +36,7 @@ interface HomeScreenProps {
   results: AttemptResultRecord[];
   savedAttempts: LocalAttemptState[];
   telegramUser: TelegramUser | null;
+  webUser?: WebStudentUser | null;
   onOpenExam: (publicCode: string) => void;
   onOpenJoinBatch: () => void;
   onSelectBatchInExams: (batchId: string) => void;
@@ -49,6 +51,7 @@ export function HomeScreen({
   results,
   savedAttempts,
   telegramUser,
+  webUser = null,
   onOpenExam,
   onOpenJoinBatch,
   onSelectBatchInExams,
@@ -149,7 +152,7 @@ export function HomeScreen({
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1 max-w-lg">
-            {!telegramUser && (
+            {!telegramUser && !webUser && (
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500">
                 <span className="inline-flex items-center gap-1 text-stone-500">
                   <UserX className="w-3 h-3 text-stone-400" />
