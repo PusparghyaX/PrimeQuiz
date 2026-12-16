@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import { ThemeToggleButton } from '../components/ThemeToggle';
@@ -11,6 +11,27 @@ export function PublicInfoPage({ kind }: { kind: 'privacy' | 'terms' | 'contact'
       : kind === 'terms'
         ? 'Terms of Service'
         : 'Contact & Support';
+
+  useEffect(() => {
+    const descriptions = {
+      privacy: 'PrimeQuiz Privacy Policy. Your batches, exams, diagrams and results are private to your account.',
+      terms: 'PrimeQuiz Terms of Service for teachers creating and sharing online exams.',
+      contact: 'Contact PrimeQuiz support for help with your teacher account and exams.',
+    } as const;
+    document.title = `PrimeQuiz ${title}`;
+    let meta = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    if (!meta) {
+      meta = document.createElement('meta');
+      meta.name = 'description';
+      document.head.appendChild(meta);
+    }
+    const previous = meta.content;
+    meta.content = descriptions[kind];
+    return () => {
+      document.title = 'PrimeQuiz';
+      meta.content = previous;
+    };
+  }, [kind, title]);
 
   return (
     <div className="min-h-dvh bg-[var(--bg-grouped)]">
@@ -54,6 +75,11 @@ export function PublicInfoPage({ kind }: { kind: 'privacy' | 'terms' | 'contact'
               For help, contact @PrimeQuiz_Bot on Telegram.
             </p>
           )}
+          <nav className="flex flex-wrap gap-x-4 gap-y-1 pt-2 text-[13px] font-semibold text-[var(--accent-text)]">
+            <Link to="/privacy" className="hover:underline">Privacy Policy</Link>
+            <Link to="/terms" className="hover:underline">Terms of Service</Link>
+            <Link to="/contact" className="hover:underline">Contact and Support</Link>
+          </nav>
         </div>
       </div>
     </div>
