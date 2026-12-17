@@ -7,13 +7,14 @@ import {
   User,
 } from 'lucide-react';
 import { motion } from 'motion/react';
-import type { NavigationTab, TelegramUser, WebStudentUser } from '../types';
+import type { GuestStudentUser, NavigationTab, TelegramUser, WebStudentUser } from '../types';
 
 interface NavigationProps {
   activeTab: NavigationTab;
   onSelectTab: (tab: NavigationTab) => void;
   telegramUser: TelegramUser | null;
   webUser?: WebStudentUser | null;
+  guestUser?: GuestStudentUser | null;
 }
 
 const NAV_ITEMS: { id: NavigationTab; label: string; icon: typeof Home }[] = [
@@ -57,12 +58,14 @@ export function Navigation({
   onSelectTab,
   telegramUser,
   webUser = null,
+  guestUser = null,
 }: NavigationProps) {
   // Telegram identity takes precedence inside the Mini App; on the web
-  // the signed-in account name and picture show here.
+  // the signed-in account or guest name shows here.
+  const isGuest = !telegramUser && !webUser && Boolean(guestUser);
   const profileLabel = telegramUser
     ? [telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')
-    : webUser?.name || 'Guest';
+    : webUser?.name || guestUser?.name || 'Guest';
   const avatarUrl = useMemo(() => {
     if (telegramUser?.photo_url) {
       const sep = telegramUser.photo_url.includes('?') ? '&' : '?';
@@ -173,9 +176,9 @@ export function Navigation({
               type="button"
               onClick={() => onSelectTab('profile')}
               whileTap={{ scale: 0.96 }}
-              aria-label={`Profile: ${profileLabel}`}
+              aria-label={`Profile: ${profileLabel}${isGuest ? ', Guest' : ''}`}
               aria-current={activeTab === 'profile' ? 'page' : undefined}
-              className={`inline-flex items-center gap-1.5 px-2.5 py-1 min-h-10 min-w-10 rounded-full border transition-colors text-[11px] font-semibold whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1 min-h-11 min-w-11 rounded-full border transition-colors text-[11px] font-semibold whitespace-nowrap ${
                 activeTab === 'profile'
                   ? 'border-teal-200 bg-teal-50 text-teal-800'
                   : 'border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700'
@@ -194,7 +197,14 @@ export function Navigation({
               ) : (
                 <User className="w-3 h-3 shrink-0 opacity-80" />
               )}
-              <span className="max-w-[92px] truncate">{profileLabel}</span>
+              <span className={`${isGuest ? 'max-w-[64px]' : 'max-w-[92px]'} truncate`}>
+                {profileLabel}
+              </span>
+              {isGuest && (
+                <span className="rounded-full border border-stone-200 bg-stone-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-stone-600">
+                  Guest
+                </span>
+              )}
             </motion.button>
           </div>
         </div>

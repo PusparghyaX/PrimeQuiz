@@ -38,6 +38,12 @@ export interface WebStudentUser {
   provider: string;
 }
 
+/** Guest student on this device: a name plus the stable browser client id. */
+export interface GuestStudentUser {
+  name: string;
+  clientId: string;
+}
+
 export interface BatchInfo {
   id: string;
   name: string;

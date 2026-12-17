@@ -99,6 +99,49 @@ input, textarea, select, [contenteditable='true'] {
   .skeleton-bar { animation: none; }
 }
 
+/* Sign-in feedback: indeterminate progress, status entry, error shake.
+   Colours come from stone/teal utilities, so dark mode remaps apply. */
+.login-progress-bar {
+  animation: login-progress 0.9s ease-in-out infinite alternate;
+}
+@keyframes login-progress {
+  from { transform: translateX(-15%); }
+  to { transform: translateX(155%); }
+}
+.login-status-in {
+  animation: login-status-in 0.22s ease-out;
+}
+@keyframes login-status-in {
+  from { opacity: 0; transform: translateY(3px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.login-error-in {
+  animation: login-status-in 0.22s ease-out;
+}
+.login-shake {
+  animation: login-shake 0.4s ease-in-out;
+}
+@keyframes login-shake {
+  0%, 100% { transform: translateX(0); }
+  20% { transform: translateX(-6px); }
+  40% { transform: translateX(6px); }
+  60% { transform: translateX(-4px); }
+  80% { transform: translateX(4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-progress-bar {
+    animation: none;
+    width: 100%;
+    opacity: 0.65;
+  }
+  .login-status-in,
+  .login-error-in,
+  .login-shake,
+  .login-spinner {
+    animation: none;
+  }
+}
+
 /* KaTeX: a wide formula scrolls inside its own box instead of widening
    the page. The MathML copy stays visually hidden (no ghost duplicate)
    even before the KaTeX stylesheet chunk arrives. */

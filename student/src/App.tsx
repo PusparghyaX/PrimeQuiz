@@ -8,8 +8,10 @@ import {
   examsFromFeed,
   getBookmarkedQuestionIds,
   getCachedStudentFeed,
+  getActiveGuestStudent,
   getCachedStudentResults,
   getCurrentStudentStorageIdentity,
+  getStoredGuestStudent,
   getExamMeta,
   getTelegramContext,
   isCurrentStudentIdentityCapture,
@@ -19,6 +21,8 @@ import {
   listStudentResults,
   refreshResultReview,
   setWebStudentUid,
+  signInAsGuest,
+  signOutGuest,
   startExamAttempt,
   syncStudentAccount,
   submitExamAttempt,
@@ -97,6 +101,7 @@ import type {
   AttemptResultRecord,
   EnrolledBatchFeed,
   ExamMeta,
+  GuestStudentUser,
   KickoutReason,
   LocalAttemptState,
   NavigationTab,
@@ -147,13 +152,29 @@ export default function App() {
   const [activeTab, setActiveTab] = useState<NavigationTab>('home');
   const [telegramUser, setTelegramUser] = useState<TelegramUser | null>(null);
   const [hasTelegramInitData, setHasTelegramInitData] = useState(false);
-  // Web mode requires a verified Firebase student account. Inside
-  // Telegram the Mini App identity is used and Firebase never loads.
+  // Web mode requires a verified Firebase student account or an active
+  // guest session on this device. Inside Telegram the Mini App
+  // identity is used, Firebase never loads, and guest never applies.
   const [isTelegramMode] = useState(() => getTelegramContext().isInsideTelegram);
   const [webUser, setWebUser] = useState<WebStudentUser | null>(null);
+  const [guestUser, setGuestUser] = useState<GuestStudentUser | null>(() =>
+    getTelegramContext().isInsideTelegram ? null : getActiveGuestStudent()
+  );
   const [authChecked, setAuthChecked] = useState(isTelegramMode);
-  const authReady = isTelegramMode || Boolean(webUser?.emailVerified);
+  const authReady =
+    isTelegramMode || Boolean(webUser?.emailVerified) || Boolean(guestUser);
   const syncedAccountUidRef = useRef<string | null>(null);
+  // True once a web sign in lands on the portal, so the login to home
+  // handover fades/slides in instead of swapping instantly.
+  const [enteredFromLogin, setEnteredFromLogin] = useState(false);
+  const prevAuthReadyRef = useRef(authReady);
+  useEffect(() => {
+    if (authReady && !prevAuthReadyRef.current && !isTelegramMode) {
+      setEnteredFromLogin(true);
+      setBootStatus('Loading your exams...');
+    }
+    prevAuthReadyRef.current = authReady;
+  }, [authReady, isTelegramMode]);
   const [forceTelegramGate, setForceTelegramGate] = useState(false);
   const [forceWebsiteGate, setForceWebsiteGate] = useState(false);
 
@@ -336,6 +357,7 @@ export default function App() {
   // and web sign-in, sign-out and account switches alike.
   const resetForIdentitySwitch = useCallback(
     (refresh: boolean) => {
+      feedLoadedAtRef.current = null;
       feedSeqRef.current += 1;
       reconcileSeqRef.current += 1;
       startSeqRef.current += 1;
@@ -389,6 +411,13 @@ export default function App() {
     return subscribeFirebaseAuth((user) => {
       setWebUser(user);
       setAuthChecked(true);
+      if (user) {
+        // Real account takes over. The stored guest identity is kept,
+        // so the same guest can return after signing out, but the
+        // guest session itself ends here.
+        signOutGuest();
+        setGuestUser(null);
+      }
       if (!user) syncedAccountUidRef.current = null;
       const { switched } = setWebStudentUid(user?.uid ?? null);
       if (switched) {
@@ -419,10 +448,31 @@ export default function App() {
   }, []);
 
   const handleWebVerified = useCallback((user: WebStudentUser) => {
+    signOutGuest();
+    setGuestUser(null);
     setWebUser(user);
     setAuthChecked(true);
     setWebStudentUid(user.uid);
   }, []);
+
+  const handleGuestLogin = useCallback(
+    (name: string) => {
+      const { guest } = signInAsGuest(name);
+      setGuestUser(guest);
+      // Drop any previous identity state before the guest portal shows,
+      // then load this guest feed and results.
+      resetForIdentitySwitch(true);
+    },
+    [resetForIdentitySwitch]
+  );
+
+  // Guest sign out and switch to a real account both land on the login
+  // screen. The stored guest identity stays for a later return.
+  const handleGuestSignOut = useCallback(() => {
+    signOutGuest();
+    setGuestUser(null);
+    resetForIdentitySwitch(false);
+  }, [resetForIdentitySwitch]);
 
   // Reconcile expired ranked attempts automatically when coming back online.
   useEffect(() => {
@@ -511,9 +561,9 @@ export default function App() {
   const attemptSync = useAttemptSync(activeSession, restoredState, handleServerKickout);
 
   // Initialize Telegram WebApp SDK + Direct Link Router (exams, batches, results).
-  // In web mode this waits for a verified student account, so no feed
-  // is ever loaded under a guest identity; signing out and back in
-  // reruns it for the new account.
+  // In web mode this waits for a verified student account or an active
+  // guest session, so feeds only load under the signed-in identity;
+  // signing out and back in reruns it for the new identity.
   useEffect(() => {
     if (!authReady) return;
     const tgWin = (window as unknown as TelegramWebAppWindow).Telegram?.WebApp;
@@ -596,13 +646,14 @@ export default function App() {
         const studentFeed =
           batchesRes.status === 'fulfilled'
             ? batchesRes.value
-            : // Refresh failed: keep showing cached feed, never fake-empty.
-              (initialFeedCache ?? { batches: [], attemptedExams: [] });
+            : // Refresh failed: keep showing this identity cached feed,
+              // never fake-empty and never a previous identity cache.
+              (getCachedStudentFeed() ?? { batches: [], attemptedExams: [] });
         const batchFeeds = studentFeed.batches;
         const allResults =
           resultsRes.status === 'fulfilled'
             ? resultsRes.value
-            : initialResultsCache;
+            : getCachedStudentResults();
         const bootErrors: string[] = [];
         if (batchesRes.status === 'rejected') {
           bootErrors.push(
@@ -1249,25 +1300,42 @@ export default function App() {
     } catch {
       // scratchpad module unavailable - nothing to clear
     }
+    if (guestUser) {
+      // The reset cleared the guest identity and client id, so the
+      // guest session ends instead of recreating an anonymous one.
+      setGuestUser(null);
+      resetForIdentitySwitch(false);
+      return;
+    }
     await refreshPortalFeeds();
-  }, [refreshPortalFeeds]);
+  }, [guestUser, refreshPortalFeeds, resetForIdentitySwitch]);
 
   if (!isTelegramMode && !authChecked) {
     return (
       <MotionConfig reducedMotion="user">
-        <BootLoadingScreen status={bootStatus} />
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
+          <BootLoadingScreen status={bootStatus} />
+        </motion.div>
       </MotionConfig>
     );
   }
 
-  if (!isTelegramMode && !webUser?.emailVerified) {
+  if (!isTelegramMode && !webUser?.emailVerified && !guestUser) {
     return (
       <MotionConfig reducedMotion="user">
-        <StudentLogin
-          webUser={webUser}
-          onVerified={handleWebVerified}
-          onSignOut={handleWebSignOut}
-        />
+        <motion.div
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.25, ease: 'easeOut' }}
+        >
+          <StudentLogin
+            webUser={webUser}
+            initialGuestName={getStoredGuestStudent()?.name ?? ''}
+            onVerified={handleWebVerified}
+            onGuestLogin={handleGuestLogin}
+            onSignOut={handleWebSignOut}
+          />
+        </motion.div>
       </MotionConfig>
     );
   }
@@ -1275,7 +1343,9 @@ export default function App() {
   if (booting) {
     return (
       <MotionConfig reducedMotion="user">
-        <BootLoadingScreen status={bootStatus} />
+        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.2 }}>
+          <BootLoadingScreen status={bootStatus} />
+        </motion.div>
       </MotionConfig>
     );
   }
@@ -1455,6 +1525,7 @@ export default function App() {
         exam={selectedExam}
         telegramUser={telegramUser}
         webUser={isTelegramMode ? null : webUser}
+        guestUser={isTelegramMode ? null : guestUser}
         savedAttempt={matchingSaved}
         isStarting={isStartingExam}
         startError={startError}
@@ -1505,15 +1576,32 @@ export default function App() {
       )
   );
 
+  // First feed load after sign in (or an account switch) with nothing
+  // cached yet: skeleton instead of a flash of empty states.
+  const showFeedSkeleton =
+    feedRefreshing &&
+    feedLoadedAtRef.current === null &&
+    batches.length === 0 &&
+    exams.length === 0 &&
+    results.length === 0 &&
+    !feedError &&
+    (screen === 'home' || screen === 'exams' || screen === 'results' || screen === 'leaderboard');
+
   // Standard Portal Shell with Compact Top Bar & Mobile Bottom Dock
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-dvh bg-stone-50 flex flex-col">
+      <motion.div
+        initial={enteredFromLogin ? { opacity: 0, y: 10 } : false}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3, ease: 'easeOut' }}
+        className="min-h-dvh bg-stone-50 flex flex-col"
+      >
         <Navigation
           activeTab={activeTab}
           onSelectTab={handleSelectTab}
           telegramUser={telegramUser}
           webUser={isTelegramMode ? null : webUser}
+          guestUser={isTelegramMode ? null : guestUser}
         />
 
         {pendingReconcileCount > 0 && (
@@ -1605,7 +1693,8 @@ export default function App() {
             transition={{ duration: 0.18, ease: 'easeOut' }}
           >
           <Suspense fallback={<ScreenFallback variant={screen as SkeletonVariant} />}>
-          {screen === 'home' && (
+          {showFeedSkeleton && <ScreenFallback variant={screen as SkeletonVariant} />}
+          {screen === 'home' && !showFeedSkeleton && (
             <HomeScreen
               exams={exams}
               batches={batches}
@@ -1613,6 +1702,7 @@ export default function App() {
               savedAttempts={savedAttempts}
               telegramUser={telegramUser}
               webUser={isTelegramMode ? null : webUser}
+              guestUser={isTelegramMode ? null : guestUser}
               onOpenExam={handleOpenExam}
               onOpenJoinBatch={() => {
                 setPendingBatchCode(null);
@@ -1640,7 +1730,7 @@ export default function App() {
             />
           )}
 
-          {screen === 'exams' && (
+          {screen === 'exams' && !showFeedSkeleton && (
             <ExamsScreen
               exams={exams}
               batches={batches}
@@ -1655,7 +1745,7 @@ export default function App() {
             />
           )}
 
-          {screen === 'results' && (
+          {screen === 'results' && !showFeedSkeleton && (
             <ResultsScreen
               results={results}
               selectedAttemptId={selectedResultId}
@@ -1672,7 +1762,7 @@ export default function App() {
             />
           )}
 
-          {screen === 'leaderboard' && (
+          {screen === 'leaderboard' && !showFeedSkeleton && (
             <LeaderboardScreen
               exams={exams}
               results={results}
@@ -1684,10 +1774,18 @@ export default function App() {
             <ProfileScreen
               telegramUser={telegramUser}
               webUser={isTelegramMode ? null : webUser}
+              guestUser={isTelegramMode ? null : guestUser}
               results={results}
               bookmarkedCount={bookmarkedIds.length}
               onClearLocalData={handleClearLocalData}
-              onSignOut={isTelegramMode ? undefined : handleWebSignOut}
+              onSignOut={
+                isTelegramMode
+                  ? undefined
+                  : guestUser
+                    ? handleGuestSignOut
+                    : handleWebSignOut
+              }
+              onSwitchToAccount={guestUser ? handleGuestSignOut : undefined}
             />
           )}
           </Suspense>
@@ -1700,6 +1798,7 @@ export default function App() {
           initialCode={pendingBatchCode}
           telegramUser={telegramUser}
           webUser={isTelegramMode ? null : webUser}
+          guestUser={isTelegramMode ? null : guestUser}
           hasTelegramInitData={hasTelegramInitData}
           onEnrolled={handleBatchEnrolled}
           onClose={() => {
@@ -1709,7 +1808,7 @@ export default function App() {
         />
         </Suspense>
         {leaveAttemptConfirm}
-      </div>
+      </motion.div>
     </MotionConfig>
   );
 }

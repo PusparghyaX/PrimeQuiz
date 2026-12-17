@@ -10,6 +10,7 @@ import type {
   ExamMeta,
   ExamQuestion,
   ExamStatus,
+  GuestStudentUser,
   KickoutReason,
   LeaderboardEntry,
   LocalAttemptState,
@@ -43,17 +44,23 @@ import {
   acknowledgeScopedAttemptSnapshot,
   captureStudentIdentity as captureIdentity,
   clearAllScopedStudentStorage,
+  clearScopedStudentIdentityData,
   hasUnsyncedAttemptChanges,
   isStudentIdentityCaptureCurrent as isCaptureCurrent,
+  isValidStudentClientId,
   markScopedAttemptSnapshotAwaitingAcknowledgement,
   MAX_STORED_RESULTS,
+  normalizeGuestName,
+  readGuestIdentity,
   readScopedAttemptTokens,
   readScopedBatches,
   readScopedBookmarks,
   readScopedResults,
   readScopedSavedIdentity,
+  resolveGuestSignIn,
   resolveStudentStorageIdentity,
   syncActiveStudentIdentity,
+  writeGuestIdentity,
   writeScopedAttemptToken,
   writeScopedBatches,
   writeScopedBookmarks,
@@ -69,11 +76,19 @@ const CLIENT_ID_STORAGE_KEY = 'qb_student_client_id_v1';
 
 let inMemoryClientId: string | null = null;
 
+function generateStudentClientId(): string {
+  const rawUuid =
+    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID().replace(/-/g, '')
+      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
+  return `web_${rawUuid}`;
+}
+
 export function getOrCreateStudentClientId(): string {
   if (inMemoryClientId) return inMemoryClientId;
   try {
     const stored = localStorage.getItem(CLIENT_ID_STORAGE_KEY);
-    if (stored && /^[a-zA-Z0-9_-]{12,80}$/.test(stored)) {
+    if (isValidStudentClientId(stored)) {
       inMemoryClientId = stored;
       return stored;
     }
@@ -81,11 +96,7 @@ export function getOrCreateStudentClientId(): string {
     // ignore storage errors
   }
 
-  const rawUuid =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID().replace(/-/g, '')
-      : `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 14)}`;
-  const generated = `web_${rawUuid}`;
+  const generated = generateStudentClientId();
   inMemoryClientId = generated;
   try {
     localStorage.setItem(CLIENT_ID_STORAGE_KEY, generated);
@@ -112,7 +123,7 @@ function peekStudentClientId(): string | null {
   if (inMemoryClientId) return inMemoryClientId;
   try {
     const stored = localStorage.getItem(CLIENT_ID_STORAGE_KEY);
-    if (stored && /^[a-zA-Z0-9_-]{12,80}$/.test(stored)) return stored;
+    if (isValidStudentClientId(stored)) return stored;
   } catch {
     // ignore storage errors
   }
@@ -161,6 +172,77 @@ export function setWebStudentUid(uid: string | null): {
 
 export function getWebStudentUid(): string | null {
   return peekWebStudentUid();
+}
+
+/** Stored guest identity on this device, signed in or not (for prefill). */
+export function getStoredGuestStudent(): GuestStudentUser | null {
+  const guest = readGuestIdentity();
+  return guest ? { name: guest.name, clientId: guest.clientId } : null;
+}
+
+/** Guest student with an active session on this device, if any. */
+export function getActiveGuestStudent(): GuestStudentUser | null {
+  const guest = readGuestIdentity();
+  return guest?.active ? { name: guest.name, clientId: guest.clientId } : null;
+}
+
+/**
+ * Sign in as a guest with only a name. No account is created: the
+ * stable browser client id is the identity, sent to the Worker as
+ * x-student-client-id exactly like the existing guest flow. The same
+ * name restores the stored guest and their results on this device; a
+ * different name starts a fresh guest and clears the previous guest
+ * local data. A real account scope is never touched either way.
+ */
+export function signInAsGuest(name: string): {
+  guest: GuestStudentUser;
+  switched: boolean;
+} {
+  const cleanName = normalizeGuestName(name);
+  if (cleanName.length < 2) {
+    throw new Error('Please enter your full name.');
+  }
+  if (peekWebStudentUid()) {
+    throw new Error('Sign out of your account first to continue as guest.');
+  }
+  const { guest, replacedGuest } = resolveGuestSignIn({
+    name: cleanName,
+    existing: readGuestIdentity(),
+    existingClientId: peekStudentClientId(),
+    generateClientId: generateStudentClientId,
+  });
+  if (replacedGuest) {
+    clearScopedStudentIdentityData(
+      resolveStudentStorageIdentity(null, replacedGuest.clientId, null)
+    );
+  }
+  inMemoryClientId = guest.clientId;
+  try {
+    localStorage.setItem(CLIENT_ID_STORAGE_KEY, guest.clientId);
+  } catch {
+    // ignore storage errors
+  }
+  writeGuestIdentity(guest);
+  const identity = resolveStudentStorageIdentity(null, guest.clientId, null);
+  const { switched } = syncActiveStudentIdentity(identity);
+  // Prefill exam and batch forms with the guest name, keeping any roll
+  // already saved for this guest identity.
+  const saved = readScopedSavedIdentity(identity);
+  writeScopedSavedIdentity(identity, { name: guest.name, rollNumber: saved.rollNumber });
+  return { guest: { name: guest.name, clientId: guest.clientId }, switched };
+}
+
+/**
+ * End the guest session, keeping the stored identity so the same guest
+ * can return on this device with their batches and results. Also used
+ * when a real account signs in, so signing out of the account lands on
+ * the login screen instead of dropping back into the guest session.
+ */
+export function signOutGuest(): void {
+  const guest = readGuestIdentity();
+  if (guest?.active) {
+    writeGuestIdentity({ ...guest, active: false });
+  }
 }
 
 /** Current resolved storage identity without mutating storage. Empty string if unresolved. */

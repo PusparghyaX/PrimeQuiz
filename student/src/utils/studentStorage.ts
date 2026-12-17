@@ -1,5 +1,6 @@
 import type {
   AttemptResultRecord,
+  GuestStudentUser,
   LocalAttemptState,
   SavedStudentIdentity,
   StoredBatchMembership,
@@ -22,6 +23,7 @@ export const BATCHES_STORAGE_PREFIX = 'qb_student_batches_v2:';
 export const BOOKMARKS_STORAGE_PREFIX = 'qb_student_bookmarks_v3:';
 export const SAVED_IDENTITY_PREFIX = 'qb_student_identity_v2:';
 export const ATTEMPT_SNAPSHOT_PREFIX = 'qb_attempt_v3_';
+export const GUEST_IDENTITY_STORAGE_KEY = 'qb_student_guest_v1';
 const LEGACY_ATTEMPT_PREFIX = 'qb_attempt_v2_';
 
 const LEGACY_UNSCOPED_KEYS = [
@@ -65,6 +67,156 @@ export function resolveStudentStorageIdentity(
   const cleanClient = (clientId ?? '').trim();
   if (cleanClient) return `web:${cleanClient}`;
   return '';
+}
+
+/**
+ * A browser client id the Worker accepts as a guest identity. Account
+ * client ids (fb_...) are derived server-side from a verified Firebase
+ * token, so a stored or supplied one is never a valid guest id.
+ */
+export function isValidStudentClientId(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    /^[a-zA-Z0-9_-]{12,80}$/.test(value) &&
+    !value.toLowerCase().startsWith('fb_')
+  );
+}
+
+export function normalizeGuestName(name: string): string {
+  return name.trim().replace(/\s+/g, ' ').slice(0, 80);
+}
+
+export interface StoredGuestIdentity extends GuestStudentUser {
+  /** True while the guest session is signed in on this device. */
+  active: boolean;
+}
+
+/**
+ * The persisted guest identity for this browser, signed in or not. The
+ * record survives sign-out and real-account sessions so the same guest
+ * returning on this device keeps their client id, batches and results.
+ */
+export function readGuestIdentity(
+  storage: StorageLike | null = getDefaultBrowserStorage()
+): StoredGuestIdentity | null {
+  if (!storage) return null;
+  try {
+    const raw = storage.getItem(GUEST_IDENTITY_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as {
+      v?: number;
+      name?: unknown;
+      clientId?: unknown;
+      active?: unknown;
+    };
+    const name = typeof parsed?.name === 'string' ? normalizeGuestName(parsed.name) : '';
+    if (parsed?.v !== 1 || name.length < 2 || !isValidStudentClientId(parsed.clientId)) {
+      return null;
+    }
+    return { name, clientId: parsed.clientId, active: parsed.active === true };
+  } catch {
+    return null;
+  }
+}
+
+export function writeGuestIdentity(
+  guest: StoredGuestIdentity,
+  storage: StorageLike | null = getDefaultBrowserStorage()
+): void {
+  if (!storage) return;
+  try {
+    storage.setItem(
+      GUEST_IDENTITY_STORAGE_KEY,
+      JSON.stringify({
+        v: 1,
+        name: normalizeGuestName(guest.name),
+        clientId: guest.clientId,
+        active: guest.active,
+      })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
+export function clearGuestIdentity(
+  storage: StorageLike | null = getDefaultBrowserStorage()
+): void {
+  if (!storage) return;
+  try {
+    storage.removeItem(GUEST_IDENTITY_STORAGE_KEY);
+  } catch {
+    // ignore storage errors
+  }
+}
+
+/**
+ * Which client id a guest sign-in uses. The same name as the stored
+ * guest restores that identity and its results. A different name is a
+ * different guest on a shared device, so it gets a fresh client id and
+ * never sees the previous guest data. With no stored guest, an existing
+ * device client id is reused so earlier guest work on this browser
+ * stays attached.
+ */
+export function resolveGuestSignIn(params: {
+  name: string;
+  existing: StoredGuestIdentity | null;
+  existingClientId: string | null;
+  generateClientId: () => string;
+}): { guest: StoredGuestIdentity; replacedGuest: StoredGuestIdentity | null } {
+  const name = normalizeGuestName(params.name);
+  const existing = params.existing;
+  if (existing && existing.name.toLowerCase() === name.toLowerCase()) {
+    return { guest: { name, clientId: existing.clientId, active: true }, replacedGuest: null };
+  }
+  if (existing) {
+    return {
+      guest: { name, clientId: params.generateClientId(), active: true },
+      replacedGuest: existing,
+    };
+  }
+  const clientId = isValidStudentClientId(params.existingClientId)
+    ? params.existingClientId
+    : params.generateClientId();
+  return { guest: { name, clientId, active: true }, replacedGuest: null };
+}
+
+/**
+ * Remove every locally stored trace of one identity scope. Used when a
+ * different guest takes over a shared device; a real account scope is
+ * never cleared this way, so signing back in restores its local data.
+ */
+export function clearScopedStudentIdentityData(
+  identity: string,
+  storage: StorageLike | null = getDefaultBrowserStorage()
+): void {
+  if (!identity || !storage) return;
+  try {
+    const rawFeed = storage.getItem(STUDENT_FEED_CACHE_KEY);
+    if (rawFeed) {
+      try {
+        const parsed = JSON.parse(rawFeed) as { identity?: string };
+        if (parsed.identity === identity) clearStudentFeedCache(storage);
+      } catch {
+        clearStudentFeedCache(storage);
+      }
+    }
+    const snapshotPrefix = `${ATTEMPT_SNAPSHOT_PREFIX}${encodeURIComponent(identity)}::`;
+    for (const key of listStorageKeys(storage)) {
+      if (
+        key === `${RESULTS_STORAGE_PREFIX}${identity}` ||
+        key === `${ATTEMPT_TOKENS_PREFIX}${identity}` ||
+        key === `${BATCHES_STORAGE_PREFIX}${identity}` ||
+        key === `${BOOKMARKS_STORAGE_PREFIX}${identity}` ||
+        key === `${SAVED_IDENTITY_PREFIX}${identity}` ||
+        key.startsWith(snapshotPrefix)
+      ) {
+        storage.removeItem(key);
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
 }
 
 /**
@@ -628,6 +780,7 @@ export function clearAllScopedStudentStorage(
       storage.removeItem(key);
     }
     storage.removeItem(ACTIVE_IDENTITY_STORAGE_KEY);
+    storage.removeItem(GUEST_IDENTITY_STORAGE_KEY);
     for (const key of listStorageKeys(storage)) {
       if (
         key.startsWith(RESULTS_STORAGE_PREFIX) ||

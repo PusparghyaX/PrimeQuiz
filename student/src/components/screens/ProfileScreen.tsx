@@ -10,20 +10,29 @@ import {
   ShieldCheck,
   Trash2,
   LogOut,
+  User,
   UserX,
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ConfirmModal } from '../ConfirmModal';
 import { useTheme, type ThemeMode } from '../../utils/theme';
-import type { AttemptResultRecord, TelegramUser, WebStudentUser } from '../../types';
+import type {
+  AttemptResultRecord,
+  GuestStudentUser,
+  TelegramUser,
+  WebStudentUser,
+} from '../../types';
 
 interface ProfileScreenProps {
   telegramUser: TelegramUser | null;
   webUser?: WebStudentUser | null;
+  guestUser?: GuestStudentUser | null;
   results: AttemptResultRecord[];
   bookmarkedCount: number;
   onClearLocalData: () => void;
   onSignOut?: () => void;
+  /** Guest only: leave the guest session for the account sign in. */
+  onSwitchToAccount?: () => void;
 }
 
 
@@ -45,10 +54,12 @@ function avatarInitial(name: string | null | undefined): string {
 export function ProfileScreen({
   telegramUser,
   webUser = null,
+  guestUser = null,
   results,
   bookmarkedCount,
   onClearLocalData,
   onSignOut,
+  onSwitchToAccount,
 }: ProfileScreenProps) {
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
@@ -174,12 +185,48 @@ export function ProfileScreen({
               <button
                 type="button"
                 onClick={onSignOut}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 whitespace-nowrap cursor-pointer shrink-0"
+                className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 whitespace-nowrap cursor-pointer shrink-0"
               >
                 <LogOut className="w-3 h-3" />
                 <span>Sign out</span>
               </button>
             )}
+          </div>
+        ) : guestUser ? (
+          <div className="flex flex-wrap items-center gap-3">
+            <div className="w-12 h-12 rounded-full bg-stone-700 text-white font-bold text-base flex items-center justify-center shrink-0">
+              {avatarInitial(guestUser.name)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-stone-600">
+                <User className="w-3 h-3" />
+                <span>Guest</span>
+              </div>
+              <h2 className="mt-1 text-sm font-bold text-stone-900 truncate">
+                {guestUser.name}
+              </h2>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {onSwitchToAccount && (
+                <button
+                  type="button"
+                  onClick={onSwitchToAccount}
+                  className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-[11px] font-semibold text-white whitespace-nowrap cursor-pointer"
+                >
+                  <span>Sign in</span>
+                </button>
+              )}
+              {onSignOut && (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="inline-flex min-h-11 items-center gap-1 px-3 py-1.5 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-[11px] font-semibold text-stone-700 whitespace-nowrap cursor-pointer"
+                >
+                  <LogOut className="w-3 h-3" />
+                  <span>Sign out</span>
+                </button>
+              )}
+            </div>
           </div>
         ) : (
           <div className="flex items-start gap-3">

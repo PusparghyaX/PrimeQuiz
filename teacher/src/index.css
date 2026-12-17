@@ -554,6 +554,12 @@ html.dark {
   100% { background-position: -200% 0; }
 }
 
+@keyframes auth-progress {
+  0% { transform: translate3d(-110%, 0, 0); }
+  55% { transform: translate3d(90%, 0, 0); }
+  100% { transform: translate3d(280%, 0, 0); }
+}
+
 @keyframes shake-x {
   0%, 100% { transform: translate3d(0, 0, 0); }
   22% { transform: translate3d(-5px, 0, 0); }
@@ -588,9 +594,41 @@ html.dark {
   animation: pop-in 150ms var(--ease-studio) both;
 }
 
-.animate-fade-in,
-.animate-auth-in {
+.animate-fade-in {
   animation: fade-in 180ms ease both;
+}
+
+/* Sign-in card and the workspace it hands over to share the same gentle
+   rise, so the swap reads as one continuous move, not a jump cut. */
+.animate-auth-in {
+  animation: studio-enter 240ms var(--ease-studio) both;
+}
+
+.animate-workspace-in {
+  animation: studio-enter 280ms var(--ease-studio) both;
+}
+
+/* Indeterminate sign-in progress: a sliding segment that keeps moving
+   for the whole wait (verify, Google popup, workspace sync). The base
+   transform keeps a static partial bar under prefers-reduced-motion,
+   where the global rule below collapses the animation. */
+.auth-progress-track {
+  position: fixed;
+  inset: 0 0 auto 0;
+  height: 3px;
+  z-index: 60;
+  overflow: hidden;
+  background: var(--accent-tint);
+}
+
+.auth-progress-bar {
+  display: block;
+  height: 100%;
+  width: 40%;
+  border-radius: 9999px;
+  background: var(--accent);
+  transform: translate3d(0, 0, 0);
+  animation: auth-progress 1.15s ease-in-out infinite;
 }
 
 .animate-notif-in {

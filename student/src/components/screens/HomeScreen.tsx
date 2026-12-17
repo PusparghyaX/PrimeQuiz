@@ -18,6 +18,7 @@ import type {
   AttemptResultRecord,
   EnrolledBatchFeed,
   ExamMeta,
+  GuestStudentUser,
   LocalAttemptState,
   TelegramUser,
   WebStudentUser,
@@ -37,6 +38,7 @@ interface HomeScreenProps {
   savedAttempts: LocalAttemptState[];
   telegramUser: TelegramUser | null;
   webUser?: WebStudentUser | null;
+  guestUser?: GuestStudentUser | null;
   onOpenExam: (publicCode: string) => void;
   onOpenJoinBatch: () => void;
   onSelectBatchInExams: (batchId: string) => void;
@@ -52,6 +54,7 @@ export function HomeScreen({
   savedAttempts,
   telegramUser,
   webUser = null,
+  guestUser = null,
   onOpenExam,
   onOpenJoinBatch,
   onSelectBatchInExams,
@@ -154,10 +157,11 @@ export function HomeScreen({
           <div className="space-y-1 max-w-lg">
             {!telegramUser && !webUser && (
               <div className="flex items-center gap-1.5 text-[11px] font-semibold text-stone-500">
-                <span className="inline-flex items-center gap-1 text-stone-500">
+                <span className="inline-flex items-center gap-1 rounded-full border border-stone-200 bg-stone-100 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-stone-600">
                   <UserX className="w-3 h-3 text-stone-400" />
-                  <span>Web Student Mode</span>
+                  <span>{guestUser ? 'Guest' : 'Web Student Mode'}</span>
                 </span>
+                {guestUser && <span className="truncate">{guestUser.name}</span>}
               </div>
             )}
             <h1 className="text-lg sm:text-xl font-extrabold tracking-tight text-stone-900 leading-tight">

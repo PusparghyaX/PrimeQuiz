@@ -1,5 +1,5 @@
 import React, { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import {
   apiRequest,
   clearAllAuthSessions,
@@ -10,6 +10,7 @@ import {
 import { DashboardLayout } from './components/layout/DashboardLayout';
 import { Login, type AuthSyncError } from './components/Login';
 import { NotifyHost } from './components/NotifyHost';
+import { HomeSkeleton } from './components/ui/Skeletons';
 import {
   clearPendingProfile,
   getFirebaseIdToken,
@@ -30,6 +31,7 @@ import {
   loadSettingsPage,
   loadTelegramReviewPage,
   prefetchAllRoutesOnIdle,
+  prefetchRoute,
 } from './lib/preload';
 // Route-level code splitting: each page (and its heavy deps like KaTeX via
 // MathText) loads on demand; nav prefetches chunks so switches are instant.
@@ -228,6 +230,7 @@ function AuthenticatedWorkspace({
   }, [loadWorkspace]);
 
   const overviewForBatch = overviewBatchId === activeBatchId ? overview : null;
+  const location = useLocation();
 
   return (
     <DashboardLayout
@@ -251,7 +254,9 @@ function AuthenticatedWorkspace({
           </button>
         </div>
       ) : null}
-      <Suspense fallback={<PageFallback />}>
+      {/* Home gets its real skeleton immediately if its chunk is still
+          loading, so the sign-in handover is never a blank panel. */}
+      <Suspense fallback={location.pathname === '/' ? <HomeSkeleton /> : <PageFallback />}>
       <Routes>
         <Route
           path="/"
@@ -335,6 +340,10 @@ export default function App() {
   // on the Login screen (with retry / verification actions) instead of
   // leaving it busy forever or showing a previous teacher's workspace.
   const [authSyncError, setAuthSyncError] = useState<AuthSyncError | null>(null);
+  // Profile sync in flight after a Firebase sign-in (or a restored
+  // session). Login shows its loading state for this leg too, instead
+  // of sitting static while the workspace is fetched.
+  const [authSyncing, setAuthSyncing] = useState(false);
   const [syncRetryNonce, setSyncRetryNonce] = useState(0);
   const [teacher, setTeacher] = useState<TeacherProfile | null>(initialCache?.teacher ?? null);
   const [botUsername, setBotUsername] = useState(initialCache?.botUsername ?? 'PrimeQuiz_Bot');
@@ -414,11 +423,13 @@ export default function App() {
         // session must not yank the teacher into the workspace from there.
         if (window.location.pathname.startsWith('/auth-recovery')) {
           setBooting(false);
+          setAuthSyncing(false);
           return;
         }
         if (!fbUser) {
           syncedKey = null;
           latestSyncKey = null;
+          setAuthSyncing(false);
           await hydrateExistingSession();
           return;
         }
@@ -443,11 +454,16 @@ export default function App() {
         ].join('|');
         if (syncKey === syncedKey) {
           setBooting(false);
+          setAuthSyncing(false);
           return;
         }
         if (syncKey === syncingKey) return;
         syncingKey = syncKey;
         latestSyncKey = syncKey;
+        if (active) setAuthSyncing(true);
+        // Warm the dashboard chunk during the sync wait so the
+        // workspace (or its skeleton) paints the moment sync lands.
+        prefetchRoute('/');
         const email = fbUser.email || '';
         const pending = email ? readPendingProfile(email) : null;
         try {
@@ -544,7 +560,10 @@ export default function App() {
           }
         } finally {
           if (syncingKey === syncKey) syncingKey = null;
-          if (active && syncKey === latestSyncKey) setBooting(false);
+          if (active && syncKey === latestSyncKey) {
+            setBooting(false);
+            setAuthSyncing(false);
+          }
         }
       });
       return () => {
@@ -646,7 +665,7 @@ export default function App() {
                   <BootScreen />
                 </div>
               ) : teacher ? (
-                <div key="app" className={`animate-fade-in ${leaving ? 'auth-leaving' : 'auth-present'}`}>
+                <div key="app" className={`animate-workspace-in ${leaving ? 'auth-leaving' : 'auth-present'}`}>
                 <AuthenticatedWorkspace
                   key={teacher.id}
                   teacher={teacher}
@@ -662,6 +681,7 @@ export default function App() {
                 <div key="login" className="animate-auth-in">
                 <Login
                   syncError={authSyncError}
+                  syncing={authSyncing}
                   onRetrySync={() => {
                     setAuthSyncError(null);
                     setSyncRetryNonce((n) => n + 1);

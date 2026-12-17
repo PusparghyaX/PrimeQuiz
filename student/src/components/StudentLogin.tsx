@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowRight, Eye, EyeOff, Loader2, Lock, Mail, MailCheck, User } from 'lucide-react';
 import {
   refreshWebStudentUser,
@@ -14,7 +14,10 @@ import { BrandLogo } from './Navigation';
 interface StudentLoginProps {
   /** Signed-in but email-unverified student, when verification is pending. */
   webUser: WebStudentUser | null;
+  /** Name of the stored guest on this device, to prefill guest sign in. */
+  initialGuestName?: string;
   onVerified: (user: WebStudentUser) => void;
+  onGuestLogin: (name: string) => void;
   onSignOut: () => void;
 }
 
@@ -42,33 +45,83 @@ function GoogleMark() {
 }
 
 const inputClass =
-  'w-full min-h-11 pl-9 pr-11 py-2 rounded-lg border border-stone-300 bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:opacity-60';
+  'w-full min-h-11 pl-9 pr-11 py-2 rounded-lg border border-stone-300 bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:opacity-100';
+
+type BusyAction =
+  | 'email'
+  | 'google'
+  | 'register'
+  | 'forgot'
+  | 'verify-check'
+  | 'verify-send'
+  | 'guest';
+
+// Short stage labels shown while an action is in flight. Later stages
+// only appear if the wait actually lasts that long.
+const BUSY_STAGES: Record<BusyAction, string[]> = {
+  email: ['Signing in', 'Verifying account', 'Loading'],
+  google: ['Waiting for Google', 'Waiting for Google', 'Still waiting for Google'],
+  register: ['Creating account', 'Verifying account', 'Loading'],
+  forgot: ['Sending reset email', 'Sending reset email', 'Still sending'],
+  'verify-check': ['Checking verification', 'Verifying account', 'Loading'],
+  'verify-send': ['Sending verification email', 'Sending verification email', 'Still sending'],
+  guest: ['Signing in as guest', 'Loading', 'Loading'],
+};
 const labelClass = 'block text-[11px] font-semibold text-stone-700 mb-1';
 
-export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginProps) {
+export function StudentLogin({
+  webUser,
+  initialGuestName = '',
+  onVerified,
+  onGuestLogin,
+  onSignOut,
+}: StudentLoginProps) {
   const [tab, setTab] = useState<'login' | 'register'>('login');
+  const [guestMode, setGuestMode] = useState(false);
+  const [guestName, setGuestName] = useState(initialGuestName);
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
-  const [busy, setBusy] = useState(false);
+  const [busyAction, setBusyAction] = useState<BusyAction | null>(null);
+  const [stage, setStage] = useState(0);
+  const [shaking, setShaking] = useState(false);
+  const busy = busyAction !== null;
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [verificationSent, setVerificationSent] = useState(false);
 
   const needsVerification = Boolean(webUser && !webUser.emailVerified);
 
-  const run = async (action: () => Promise<void>) => {
+  // Advance the status stage while waiting, so a multi-second sign in
+  // keeps showing live feedback instead of looking stuck.
+  useEffect(() => {
+    if (!busyAction) return;
+    setStage(0);
+    const timers = [
+      window.setTimeout(() => setStage(1), 1300),
+      window.setTimeout(() => setStage(2), 3000),
+    ];
+    return () => timers.forEach((t) => window.clearTimeout(t));
+  }, [busyAction]);
+
+  const fail = (message: string) => {
+    setError(message);
+    setShaking(false);
+    window.requestAnimationFrame(() => setShaking(true));
+  };
+
+  const run = async (kind: BusyAction, action: () => Promise<void>) => {
     if (busy) return;
-    setBusy(true);
+    setBusyAction(kind);
     setError(null);
     try {
       await action();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
+      fail(err instanceof Error ? err.message : 'Something went wrong. Please try again.');
     } finally {
-      setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -76,25 +129,25 @@ export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginPro
     e.preventDefault();
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
-      setError('Please enter your email and password.');
+      fail('Please enter your email and password.');
       return;
     }
     if (tab === 'register') {
       if (name.trim().length < 2) {
-        setError('Please enter your full name.');
+        fail('Please enter your full name.');
         return;
       }
       if (password.length < 6) {
-        setError('Password must be at least 6 characters.');
+        fail('Password must be at least 6 characters.');
         return;
       }
       if (password !== confirmPassword) {
-        setError('Passwords do not match.');
+        fail('Passwords do not match.');
         return;
       }
     }
     setNotice(null);
-    void run(async () => {
+    void run(tab === 'register' ? 'register' : 'email', async () => {
       if (tab === 'register') {
         await registerWithEmail(name.trim(), cleanEmail, password);
         setVerificationSent(true);
@@ -106,25 +159,40 @@ export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginPro
 
   const handleGoogle = () => {
     setNotice(null);
-    void run(async () => {
+    void run('google', async () => {
       await signInWithGoogle();
+    });
+  };
+
+  const handleGuestSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const cleanName = guestName.trim().replace(/\s+/g, ' ');
+    if (cleanName.length < 2) {
+      fail('Please enter your full name.');
+      return;
+    }
+    setNotice(null);
+    void run('guest', async () => {
+      // Let the sign-in feedback paint before the portal takes over.
+      await new Promise((resolve) => window.setTimeout(resolve, 250));
+      onGuestLogin(cleanName);
     });
   };
 
   const handleForgot = () => {
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) {
-      setError('Enter your email first, then tap Forgot password.');
+      fail('Enter your email first, then tap Forgot password.');
       return;
     }
-    void run(async () => {
+    void run('forgot', async () => {
       await requestPasswordReset(cleanEmail);
       setNotice('Password reset email sent. Check your inbox.');
     });
   };
 
   const handleSendVerification = () => {
-    void run(async () => {
+    void run('verify-send', async () => {
       await sendVerificationEmail();
       setVerificationSent(true);
       setNotice('Verification email sent. Check your inbox.');
@@ -132,15 +200,42 @@ export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginPro
   };
 
   const handleCheckVerified = () => {
-    void run(async () => {
+    void run('verify-check', async () => {
       const fresh = await refreshWebStudentUser();
       if (fresh?.emailVerified) {
         onVerified(fresh);
         return;
       }
-      setError('Your email is not verified yet. Open the verification link in your inbox, then try again.');
+      fail('Your email is not verified yet. Open the verification link in your inbox, then try again.');
     });
   };
+
+  const progressBar = busy ? (
+    <div aria-hidden="true" className="absolute inset-x-0 top-0 h-[3px] overflow-hidden bg-teal-100">
+      <div className="login-progress-bar h-full w-2/5 rounded-full bg-teal-600" />
+    </div>
+  ) : null;
+
+  const statusLine = busyAction ? (
+    <p
+      role="status"
+      aria-live="polite"
+      className="login-status-in flex items-center justify-center gap-1.5 text-[11px] font-semibold text-teal-700"
+    >
+      <Loader2 aria-hidden="true" className="login-spinner h-3.5 w-3.5 animate-spin" />
+      <span>{BUSY_STAGES[busyAction][stage]}…</span>
+    </p>
+  ) : null;
+
+  const fieldDim = busy ? 'opacity-50' : '';
+  const primaryBtn = (active: boolean) =>
+    `w-full inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs transition-opacity cursor-pointer disabled:cursor-not-allowed ${
+      busy && !active ? 'disabled:opacity-50' : 'disabled:opacity-100'
+    }`;
+  const secondaryBtn = (active: boolean) =>
+    `w-full inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-stone-800 font-semibold text-xs transition-opacity cursor-pointer disabled:cursor-not-allowed ${
+      busy && !active ? 'disabled:opacity-50' : 'disabled:opacity-100'
+    }`;
 
   return (
     <div className="min-h-dvh bg-stone-50 flex flex-col">
@@ -151,7 +246,18 @@ export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginPro
       </header>
 
       <main className="flex-1 flex items-center justify-center p-3 sm:p-5">
-        <div className="w-full max-w-sm exam-surface-elevated rounded-xl p-5 sm:p-6">
+        <div
+          aria-busy={busy}
+          onAnimationEnd={(e) => {
+            if (e.target === e.currentTarget && e.animationName === 'login-shake') {
+              setShaking(false);
+            }
+          }}
+          className={`relative w-full max-w-sm overflow-hidden exam-surface-elevated rounded-xl p-5 sm:p-6 ${
+            shaking ? 'login-shake' : ''
+          }`}
+        >
+          {progressBar}
           {needsVerification && webUser ? (
             <div className="space-y-3.5">
               <div className="text-center space-y-2">
@@ -165,12 +271,12 @@ export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginPro
               </div>
 
               {error && (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-medium text-red-700">
+                <div role="alert" className="login-error-in rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-medium text-red-700">
                   {error}
                 </div>
               )}
               {notice && !error && (
-                <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-700">
+                <div role="status" className="login-status-in rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-700">
                   {notice}
                 </div>
               )}
@@ -179,38 +285,57 @@ export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginPro
                 type="button"
                 disabled={busy}
                 onClick={handleCheckVerified}
-                className="w-full inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-semibold text-xs transition-colors cursor-pointer"
+                className={primaryBtn(busyAction === 'verify-check')}
               >
-                {busy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : null}
-                <span>I have verified</span>
+                {busyAction === 'verify-check' ? (
+                  <Loader2 aria-hidden="true" className="login-spinner w-3.5 h-3.5 animate-spin" />
+                ) : null}
+                <span>{busyAction === 'verify-check' ? 'Checking…' : 'I have verified'}</span>
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={handleSendVerification}
-                className="w-full inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 disabled:opacity-60 text-stone-700 font-semibold text-xs transition-colors cursor-pointer"
+                className={secondaryBtn(busyAction === 'verify-send')}
               >
-                <span>{verificationSent ? 'Resend verification email' : 'Send verification email'}</span>
+                {busyAction === 'verify-send' ? (
+                  <Loader2 aria-hidden="true" className="login-spinner w-3.5 h-3.5 animate-spin" />
+                ) : null}
+                <span>
+                  {busyAction === 'verify-send'
+                    ? 'Sending…'
+                    : verificationSent
+                      ? 'Resend verification email'
+                      : 'Send verification email'}
+                </span>
               </button>
               <button
                 type="button"
                 disabled={busy}
                 onClick={onSignOut}
-                className="flex min-h-11 w-full items-center justify-center text-center text-[11px] font-semibold text-stone-500 hover:text-stone-900 cursor-pointer"
+                className="flex min-h-11 w-full items-center justify-center text-center text-[11px] font-semibold text-stone-500 hover:text-stone-900 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Sign out
               </button>
+              {statusLine}
             </div>
           ) : (
             <div className="space-y-3.5">
               <h1 className="text-base font-bold text-stone-900 tracking-tight text-center">
-                {tab === 'login' ? 'Student Sign In' : 'Create Account'}
+                {guestMode
+                  ? 'Guest Sign In'
+                  : tab === 'login'
+                    ? 'Student Sign In'
+                    : 'Create Account'}
               </h1>
+
+              {!guestMode && (
+                <>
 
               <div
                 role="tablist"
                 aria-label="Authentication"
-                className="grid grid-cols-2 gap-0.5 rounded-full bg-stone-100 border border-stone-200 p-0.5"
+                className={`grid grid-cols-2 gap-0.5 rounded-full bg-stone-100 border border-stone-200 p-0.5 transition-opacity duration-200 ${fieldDim}`}
               >
                 {(
                   [
@@ -223,12 +348,13 @@ export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginPro
                     type="button"
                     role="tab"
                     aria-selected={tab === id}
+                    disabled={busy}
                     onClick={() => {
                       setTab(id);
                       setError(null);
                       setNotice(null);
                     }}
-                    className={`h-11 rounded-full text-xs font-semibold transition-colors cursor-pointer ${
+                    className={`h-11 rounded-full text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed ${
                       tab === id
                         ? 'bg-white text-teal-800 shadow-xs ring-1 ring-stone-200'
                         : 'text-stone-600 hover:text-stone-900'
@@ -243,34 +369,41 @@ export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginPro
                 type="button"
                 disabled={busy}
                 onClick={handleGoogle}
-                className="w-full inline-flex items-center justify-center gap-2 min-h-11 px-4 py-2 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 disabled:opacity-60 text-stone-800 font-semibold text-xs transition-colors cursor-pointer"
+                className={secondaryBtn(busyAction === 'google')}
               >
-                <GoogleMark />
-                <span>Continue with Google</span>
+                {busyAction === 'google' ? (
+                  <Loader2 aria-hidden="true" className="login-spinner w-4 h-4 animate-spin text-teal-700" />
+                ) : (
+                  <GoogleMark />
+                )}
+                <span>{busyAction === 'google' ? 'Waiting for Google…' : 'Continue with Google'}</span>
               </button>
 
-              <div className="flex items-center gap-2" aria-hidden="true">
+              <div className={`flex items-center gap-2 transition-opacity duration-200 ${fieldDim}`} aria-hidden="true">
                 <span className="h-px flex-1 bg-stone-200" />
                 <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
                   or
                 </span>
                 <span className="h-px flex-1 bg-stone-200" />
               </div>
+                </>
+              )}
 
               {error && (
-                <div role="alert" className="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-medium text-red-700">
+                <div role="alert" className="login-error-in rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-[11px] font-medium text-red-700">
                   {error}
                 </div>
               )}
               {notice && !error && (
-                <div role="status" className="rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-700">
+                <div role="status" className="login-status-in rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2 text-[11px] font-medium text-emerald-700">
                   {notice}
                 </div>
               )}
 
-              <form onSubmit={handleSubmit} className="space-y-3">
+              {!guestMode && (
+              <form onSubmit={handleSubmit} aria-busy={busy} className="space-y-3">
                 {tab === 'register' && (
-                  <div>
+                  <div className={`transition-opacity duration-200 ${fieldDim}`}>
                     <label htmlFor="student-login-name" className={labelClass}>
                       Full Name
                     </label>
@@ -291,7 +424,7 @@ export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginPro
                   </div>
                 )}
 
-                <div>
+                <div className={`transition-opacity duration-200 ${fieldDim}`}>
                   <label htmlFor="student-login-email" className={labelClass}>
                     Email
                   </label>
@@ -311,7 +444,7 @@ export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginPro
                   </div>
                 </div>
 
-                <div>
+                <div className={`transition-opacity duration-200 ${busy && busyAction !== 'forgot' ? 'opacity-50' : ''}`}>
                   <div className="flex items-center justify-between mb-1">
                     <label htmlFor="student-login-password" className="text-[11px] font-semibold text-stone-700">
                       Password
@@ -321,9 +454,12 @@ export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginPro
                         type="button"
                         disabled={busy}
                         onClick={handleForgot}
-                        className="inline-flex min-h-11 items-center px-2 -mr-2 text-[11px] font-semibold text-teal-700 hover:text-teal-800 cursor-pointer"
+                        className="inline-flex min-h-11 items-center gap-1 px-2 -mr-2 text-[11px] font-semibold text-teal-700 hover:text-teal-800 cursor-pointer disabled:cursor-not-allowed"
                       >
-                        Forgot password?
+                        {busyAction === 'forgot' ? (
+                          <Loader2 aria-hidden="true" className="login-spinner w-3.5 h-3.5 animate-spin" />
+                        ) : null}
+                        {busyAction === 'forgot' ? 'Sending…' : 'Forgot password?'}
                       </button>
                     )}
                   </div>
@@ -342,9 +478,10 @@ export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginPro
                     />
                     <button
                       type="button"
+                      disabled={busy}
                       onClick={() => setShowPw((v) => !v)}
                       aria-label={showPw ? 'Hide password' : 'Show password'}
-                      className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-stone-400 hover:text-stone-700 cursor-pointer"
+                      className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center text-stone-400 hover:text-stone-700 cursor-pointer disabled:cursor-not-allowed"
                     >
                       {showPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     </button>
@@ -352,7 +489,7 @@ export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginPro
                 </div>
 
                 {tab === 'register' && (
-                  <div>
+                  <div className={`transition-opacity duration-200 ${fieldDim}`}>
                     <label htmlFor="student-login-confirm" className={labelClass}>
                       Confirm Password
                     </label>
@@ -376,16 +513,114 @@ export function StudentLogin({ webUser, onVerified, onSignOut }: StudentLoginPro
                 <button
                   type="submit"
                   disabled={busy}
-                  className="w-full inline-flex items-center justify-center gap-1.5 min-h-11 px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-semibold text-xs transition-colors cursor-pointer"
+                  className={primaryBtn(busyAction === 'email' || busyAction === 'register')}
                 >
-                  {busy ? (
-                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  {busyAction === 'email' || busyAction === 'register' ? (
+                    <Loader2 aria-hidden="true" className="login-spinner w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <ArrowRight className="w-3.5 h-3.5" />
                   )}
-                  <span>{tab === 'login' ? 'Sign in' : 'Create account'}</span>
+                  <span>
+                    {busyAction === 'email'
+                      ? 'Signing in…'
+                      : busyAction === 'register'
+                        ? 'Creating account…'
+                        : tab === 'login'
+                          ? 'Sign in'
+                          : 'Create account'}
+                  </span>
                 </button>
+                {statusLine}
               </form>
+              )}
+
+              {!guestMode && (
+                <>
+                  <div
+                    className={`flex items-center gap-2 transition-opacity duration-200 ${fieldDim}`}
+                    aria-hidden="true"
+                  >
+                    <span className="h-px flex-1 bg-stone-200" />
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-stone-400">
+                      or
+                    </span>
+                    <span className="h-px flex-1 bg-stone-200" />
+                  </div>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setGuestMode(true);
+                      setError(null);
+                      setNotice(null);
+                    }}
+                    className={secondaryBtn(false)}
+                  >
+                    <User className="w-3.5 h-3.5" />
+                    <span>Continue as Guest</span>
+                  </button>
+                </>
+              )}
+
+              {guestMode && (
+                <form
+                  onSubmit={handleGuestSubmit}
+                  aria-busy={busy}
+                  className="login-status-in space-y-3"
+                >
+                  <div className={`transition-opacity duration-200 ${fieldDim}`}>
+                    <label htmlFor="student-guest-name" className={labelClass}>
+                      Full Name
+                    </label>
+                    <div className="relative">
+                      <User className="w-3.5 h-3.5 text-stone-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                      <input
+                        id="student-guest-name"
+                        type="text"
+                        required
+                        autoFocus
+                        autoComplete="name"
+                        maxLength={80}
+                        placeholder="Full name"
+                        value={guestName}
+                        disabled={busy}
+                        onChange={(e) => setGuestName(e.target.value)}
+                        className={inputClass}
+                      />
+                    </div>
+                  </div>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className={primaryBtn(busyAction === 'guest')}
+                  >
+                    {busyAction === 'guest' ? (
+                      <Loader2
+                        aria-hidden="true"
+                        className="login-spinner w-3.5 h-3.5 animate-spin"
+                      />
+                    ) : (
+                      <ArrowRight className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {busyAction === 'guest' ? 'Signing in…' : 'Continue as Guest'}
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      setGuestMode(false);
+                      setError(null);
+                      setNotice(null);
+                    }}
+                    className="flex min-h-11 w-full items-center justify-center text-center text-[11px] font-semibold text-stone-500 hover:text-stone-900 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  >
+                    Back to sign in
+                  </button>
+                  {statusLine}
+                </form>
+              )}
             </div>
           )}
         </div>

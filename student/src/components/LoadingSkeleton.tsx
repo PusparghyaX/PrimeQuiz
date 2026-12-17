@@ -84,7 +84,12 @@ export function BootLoadingScreen({
           />
         )}
 
-
+        <div aria-hidden="true" className="mt-7 w-44">
+          <div className="h-[3px] overflow-hidden rounded-full bg-white/15">
+            <div className="login-progress-bar h-full w-2/5 rounded-full bg-teal-300" />
+          </div>
+          <p className="mt-3 text-xs font-medium text-teal-100/90">{status}</p>
+        </div>
       </div>
     </div>
   );

@@ -12,10 +12,17 @@ import {
   RotateCcw,
 } from 'lucide-react';
 import { getSavedStudentIdentity, saveStudentIdentity } from '../../api';
-import type { ExamMeta, LocalAttemptState, TelegramUser, WebStudentUser } from '../../types';
+import type {
+  ExamMeta,
+  GuestStudentUser,
+  LocalAttemptState,
+  TelegramUser,
+  WebStudentUser,
+} from '../../types';
 import {
   buildExamShareLink,
   computeSavedAttemptRemainingSeconds,
+  defaultRollNumber,
   formatClock,
   formatWindowTimestamp,
   getExamAvailabilityState,
@@ -42,6 +49,7 @@ interface ExamDetailsScreenProps {
   exam: ExamMeta;
   telegramUser: TelegramUser | null;
   webUser?: WebStudentUser | null;
+  guestUser?: GuestStudentUser | null;
   savedAttempt: LocalAttemptState | null;
   isStarting: boolean;
   startError?: string | null;
@@ -59,6 +67,7 @@ export function ExamDetailsScreen({
   exam,
   telegramUser,
   webUser = null,
+  guestUser = null,
   savedAttempt,
   isStarting,
   startError,
@@ -69,10 +78,15 @@ export function ExamDetailsScreen({
 }: ExamDetailsScreenProps) {
   const savedIdentity = getSavedStudentIdentity();
   const [candidateName, setCandidateName] = useState(
-    () => savedAttempt?.candidateName || webUser?.name || savedIdentity.name || ''
+    () =>
+      savedAttempt?.candidateName || webUser?.name || guestUser?.name || savedIdentity.name || ''
   );
-  const [rollNumber, setRollNumber] = useState(
-    () => savedAttempt?.rollNumber || savedIdentity.rollNumber || ''
+  const [rollNumber, setRollNumber] = useState(() =>
+    defaultRollNumber({
+      telegramUserId: telegramUser?.id,
+      savedRollNumber: savedIdentity.rollNumber,
+      savedAttemptRollNumber: savedAttempt?.rollNumber,
+    })
   );
   const [touched, setTouched] = useState(false);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -89,8 +103,16 @@ export function ExamDetailsScreen({
   // stale name/roll from the previous exam must not carry over silently.
   useEffect(() => {
     const identity = getSavedStudentIdentity();
-    setCandidateName(savedAttempt?.candidateName || webUser?.name || identity.name || '');
-    setRollNumber(savedAttempt?.rollNumber || identity.rollNumber || '');
+    setCandidateName(
+      savedAttempt?.candidateName || webUser?.name || guestUser?.name || identity.name || ''
+    );
+    setRollNumber(
+      defaultRollNumber({
+        telegramUserId: telegramUser?.id,
+        savedRollNumber: identity.rollNumber,
+        savedAttemptRollNumber: savedAttempt?.rollNumber,
+      })
+    );
     setTouched(false);
     setCopiedLink(false);
     setCopyFailed(false);
@@ -112,9 +134,16 @@ export function ExamDetailsScreen({
         rollNumber,
         requireRoll: exam.require_roll_in_web,
         isTelegramAuthenticated,
-        hasAccountName: Boolean(webUser),
+        hasAccountName: Boolean(webUser || guestUser),
       }),
-    [candidateName, rollNumber, exam.require_roll_in_web, isTelegramAuthenticated, webUser]
+    [
+      candidateName,
+      rollNumber,
+      exam.require_roll_in_web,
+      isTelegramAuthenticated,
+      webUser,
+      guestUser,
+    ]
   );
 
   const doStartExam = () => {
@@ -122,7 +151,9 @@ export function ExamDetailsScreen({
       ? [telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')
       : webUser
         ? webUser.name
-        : candidateName.trim();
+        : guestUser
+          ? guestUser.name
+          : candidateName.trim();
     const finalRoll = rollNumber.trim();
 
     if (!telegramUser) {
@@ -393,11 +424,11 @@ export function ExamDetailsScreen({
                 />
               </div>
               </div>
-            ) : webUser ? (
+            ) : webUser || guestUser ? (
               <div className="space-y-2.5">
                 <div className="rounded-lg bg-teal-50/70 border border-teal-200 p-3 flex items-center justify-between gap-2.5">
                   <div className="flex items-center gap-2.5 min-w-0">
-                    {webUser.picture ? (
+                    {webUser?.picture ? (
                       <img
                         src={webUser.picture}
                         alt=""
@@ -409,12 +440,22 @@ export function ExamDetailsScreen({
                       />
                     ) : (
                       <div className="w-8 h-8 rounded-full bg-teal-700 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                        {avatarInitial(webUser.name)}
+                        {avatarInitial(webUser?.name || guestUser?.name)}
                       </div>
                     )}
                     <div className="min-w-0">
-                      <div className="text-xs font-bold text-stone-900 truncate">{webUser.name}</div>
-                      <div className="text-[11px] text-stone-600 font-mono truncate">{webUser.email}</div>
+                      <div className="text-xs font-bold text-stone-900 truncate">
+                        {webUser?.name || guestUser?.name}
+                      </div>
+                      {webUser ? (
+                        <div className="text-[11px] text-stone-600 font-mono truncate">
+                          {webUser.email}
+                        </div>
+                      ) : (
+                        <span className="mt-0.5 inline-flex rounded-full border border-stone-200 bg-stone-100 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-stone-600">
+                          Guest
+                        </span>
+                      )}
                     </div>
                   </div>
                 </div>

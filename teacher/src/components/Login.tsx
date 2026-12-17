@@ -18,6 +18,7 @@ import {
   type FirebaseAuthError,
 } from '../firebase';
 import { toastInfo, toastSuccess } from '../lib/notify';
+import { prefetchRoute } from '../lib/preload';
 import { AsyncButton, useAsyncStatus, useShake } from './ui/MicroInteractions';
 import { inpBare, inpIconWrap } from '../styles/ui';
 import type { TeacherProfile } from '../types';
@@ -56,9 +57,14 @@ interface LoginProps {
   onAuthenticated: (teacher: TeacherProfile, botUsername?: string, appShortName?: string) => void;
   syncError?: AuthSyncError | null;
   onRetrySync?: () => void;
+  /** App-level profile sync in flight (also covers a restored session). */
+  syncing?: boolean;
 }
 
-export function Login({ syncError, onRetrySync }: LoginProps) {
+/** Which leg of sign-in is running, for the live status line. */
+type AuthPhase = 'idle' | 'verifying' | 'google' | 'workspace';
+
+export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
   const [tab, setTab] = useState<'login' | 'register'>('login');
   const [name, setName] = useState('');
   const [institute, setInstitute] = useState('');
@@ -68,6 +74,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
   const [showPw, setShowPw] = useState(false);
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const [phase, setPhase] = useState<AuthPhase>('idle');
   const [errorMsg, setErrorMsg] = useState('');
   const [needsVerification, setNeedsVerification] = useState(false);
   const [verificationSent, setVerificationSent] = useState(false);
@@ -75,10 +82,28 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
   const submit = useAsyncStatus();
   const { ref: formRef, shake } = useShake<HTMLFormElement>();
 
+  // One pending state for every leg: Firebase verify, the Google popup,
+  // and the App-level workspace sync after either succeeds. The form
+  // stays disabled and dimmed with moving progress until the workspace
+  // swaps in or an error re-enables it, so it never looks stuck.
+  const pending = busy || googleBusy || syncing;
+  const stage: AuthPhase = phase !== 'idle' ? phase : syncing ? 'workspace' : 'idle';
+  const statusText =
+    stage === 'verifying'
+      ? tab === 'register'
+        ? 'Creating account…'
+        : 'Verifying account…'
+      : stage === 'google'
+        ? 'Waiting for Google…'
+        : stage === 'workspace'
+          ? 'Loading workspace…'
+          : '';
+
   useEffect(() => {
     if (!syncError) return;
     setBusy(false);
     setGoogleBusy(false);
+    setPhase('idle');
     submit.setTransient('error');
     shake();
     setErrorMsg(syncError.message);
@@ -87,17 +112,21 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [syncError]);
 
+  // Only the Firebase leg gets a local timeout. The Google popup may
+  // legitimately wait on the teacher, and the workspace sync surfaces
+  // its own error through syncError when its retries run out.
   useEffect(() => {
-    if (!busy) return;
+    if (phase !== 'verifying') return;
     const timer = setTimeout(() => {
       setBusy(false);
+      setPhase('idle');
       submit.setTransient('error');
       shake();
       setErrorMsg('Sign-in is taking longer than usual. Please try again.');
     }, 30_000);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [busy]);
+  }, [phase]);
 
   const handleSendVerification = async () => {
     setSendingVerification(true);
@@ -117,11 +146,14 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
   const handleRetrySync = async () => {
     setErrorMsg('');
     setBusy(true);
+    setPhase(needsVerification ? 'verifying' : 'workspace');
     submit.setStatus('loading');
+    prefetchRoute('/');
     if (needsVerification) {
       const verified = await refreshEmailVerification().catch(() => false);
       if (!verified) {
         setBusy(false);
+        setPhase('idle');
         submit.setTransient('error');
         shake();
         setErrorMsg(
@@ -130,6 +162,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
         return;
       }
       setNeedsVerification(false);
+      setPhase('workspace');
     }
     onRetrySync?.();
   };
@@ -140,10 +173,13 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
     setNeedsVerification(false);
     setVerificationSent(false);
     setGoogleBusy(true);
+    setPhase('google');
+    prefetchRoute('/');
     try {
       await signInWithGoogle();
       // App-level sync takes over from here and swaps in the workspace;
       // keep the button busy until then (a sync failure resets it above).
+      setPhase('workspace');
     } catch (err) {
       const authErr = err as FirebaseAuthError;
       // Existing password account: pre-fill its email so the teacher only
@@ -155,6 +191,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
       setErrorMsg(err instanceof Error ? err.message : 'Google sign-in failed. Please try again.');
       shake();
       setGoogleBusy(false);
+      setPhase('idle');
     }
   };
 
@@ -190,7 +227,9 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
     }
 
     setBusy(true);
+    setPhase('verifying');
     submit.setStatus('loading');
+    prefetchRoute('/');
     setNeedsVerification(false);
     setVerificationSent(false);
     try {
@@ -199,19 +238,23 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
       } else {
         await signInWithEmail(cleanEmail, password);
       }
-      submit.setStatus('success');
+      // Firebase is done but the workspace sync is not: stay in the
+      // loading state with the next stage label instead of a static
+      // success check that reads as stuck for the remaining seconds.
+      setPhase('workspace');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Authentication failed';
       setErrorMsg(msg);
       submit.setTransient('error');
       shake();
       setBusy(false);
+      setPhase('idle');
     }
   };
 
   const submitDisabledReason = googleBusy
     ? 'Google sign-in is in progress.'
-    : busy
+    : pending
         ? null
         : !email.trim() || !password
           ? 'Enter your email and password to continue.'
@@ -224,7 +267,12 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                 : null;
 
   return (
-    <div className="min-h-dvh bg-[var(--canvas)] flex flex-col justify-between px-4 sm:px-6 py-5">
+    <div className="relative min-h-dvh bg-[var(--canvas)] flex flex-col justify-between px-4 sm:px-6 py-5">
+      {pending && (
+        <div className="auth-progress-track" role="progressbar" aria-label={statusText}>
+          <span className="auth-progress-bar" />
+        </div>
+      )}
       {/* Top Bar */}
       <header className="w-full max-w-[1120px] mx-auto flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
@@ -237,7 +285,10 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
       </header>
 
       {/* Centered Auth Card */}
-      <main className="w-full max-w-[400px] mx-auto my-auto py-8 animate-rise-in">
+      <main
+        className="w-full max-w-[400px] mx-auto my-auto py-8 animate-rise-in"
+        aria-busy={pending || undefined}
+      >
         <div className="studio-panel p-6 sm:p-7 space-y-5">
           <div className="text-center">
             <h1 className="font-[family-name:var(--font-display)] text-[24px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
@@ -252,7 +303,9 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
           <div
             role="tablist"
             aria-label="Authentication"
-            className="apple-segmented grid w-full grid-cols-2"
+            className={`apple-segmented grid w-full grid-cols-2 transition-opacity duration-200 ${
+              pending ? 'opacity-55' : ''
+            }`}
           >
             <span
               aria-hidden="true"
@@ -273,13 +326,16 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                 type="button"
                 role="tab"
                 aria-selected={tab === id}
+                disabled={pending}
                 onClick={() => {
                   setTab(id);
                   submit.setStatus('idle');
                   setErrorMsg('');
                   setNeedsVerification(false);
                 }}
-                className={`relative z-10 h-[55px] rounded-[6.5px] text-[13.5px] font-medium transition-colors duration-150 cursor-pointer ${
+                className={`relative z-10 h-[55px] rounded-[6.5px] text-[13.5px] font-medium transition-colors duration-150 ${
+                  pending ? 'cursor-default' : 'cursor-pointer'
+                } ${
                   tab === id ? 'text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -291,9 +347,11 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
           <div className="space-y-3.5">
             <button
               type="button"
-              disabled={busy || googleBusy}
+              disabled={pending}
               onClick={() => void handleGoogle()}
-              className="w-full h-[55px] inline-flex items-center justify-center gap-2.5 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink)] font-semibold text-[14.5px] shadow-[var(--shadow-sm)] transition-[background-color,transform] duration-150 active:scale-[0.985] disabled:opacity-60 cursor-pointer"
+              className={`w-full h-[55px] inline-flex items-center justify-center gap-2.5 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink)] font-semibold text-[14.5px] shadow-[var(--shadow-sm)] transition-[background-color,opacity,transform] duration-150 active:scale-[0.985] ${
+                googleBusy ? 'disabled:opacity-100 cursor-default' : 'disabled:opacity-55 cursor-pointer'
+              }`}
             >
               {googleBusy ? (
                 <span
@@ -303,7 +361,13 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
               ) : (
                 <GoogleMark />
               )}
-              <span>{googleBusy ? 'Connecting to Google…' : 'Continue with Google'}</span>
+              <span>
+                {googleBusy
+                  ? stage === 'workspace'
+                    ? 'Loading workspace…'
+                    : 'Waiting for Google…'
+                  : 'Continue with Google'}
+              </span>
             </button>
             <div className="flex items-center gap-3" aria-hidden="true">
               <span className="h-px flex-1 bg-[var(--border)]" />
@@ -312,7 +376,8 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
             </div>
           </div>
 
-          <form ref={formRef} onSubmit={handleSubmit} className="space-y-3.5">
+          <form ref={formRef} onSubmit={handleSubmit}>
+            <fieldset disabled={pending} className="space-y-3.5 min-w-0">
             {errorMsg && (
               <div className="rounded-[10px] bg-[var(--crimson-tint)] border border-[var(--crimson)]/25 px-4 py-3 text-[13.5px] font-medium text-[var(--crimson)] space-y-2">
                 <p className="leading-relaxed">{errorMsg}</p>
@@ -360,7 +425,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
 
             {tab === 'register' && (
               <>
-                <div>
+                <div className={`transition-opacity duration-200 ${pending ? 'opacity-55' : ''}`}>
                   <label
                     htmlFor="login-name"
                     className="block text-[13px] font-medium text-[var(--ink-2)] mb-1"
@@ -382,7 +447,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                   </div>
                 </div>
 
-                <div>
+                <div className={`transition-opacity duration-200 ${pending ? 'opacity-55' : ''}`}>
                   <label
                     htmlFor="login-institute"
                     className="block text-[13px] font-medium text-[var(--ink-2)] mb-1"
@@ -404,7 +469,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
               </>
             )}
 
-            <div>
+            <div className={`transition-opacity duration-200 ${pending ? 'opacity-55' : ''}`}>
               <label
                 htmlFor="login-email"
                 className="block text-[13px] font-medium text-[var(--ink-2)] mb-1"
@@ -426,7 +491,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
               </div>
             </div>
 
-            <div>
+            <div className={`transition-opacity duration-200 ${pending ? 'opacity-55' : ''}`}>
               <div className="flex items-center justify-between mb-1">
                 <label
                   htmlFor="login-password"
@@ -437,7 +502,14 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                 {tab === 'login' && (
                   <Link
                     to="/auth-recovery"
-                    className="inline-flex min-h-[55px] items-center px-2 -mr-2 text-[13px] font-medium text-[var(--accent-text)] hover:underline"
+                    aria-disabled={pending || undefined}
+                    tabIndex={pending ? -1 : undefined}
+                    onClick={(e) => {
+                      if (pending) e.preventDefault();
+                    }}
+                    className={`inline-flex min-h-[55px] items-center px-2 -mr-2 text-[13px] font-medium text-[var(--accent-text)] hover:underline ${
+                      pending ? 'pointer-events-none' : ''
+                    }`}
                   >
                     Forgot password?
                   </Link>
@@ -467,7 +539,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
             </div>
 
             {tab === 'register' && (
-              <div>
+              <div className={`transition-opacity duration-200 ${pending ? 'opacity-55' : ''}`}>
                 <label
                   htmlFor="login-confirm-password"
                   className="block text-[13px] font-medium text-[var(--ink-2)] mb-1"
@@ -500,35 +572,99 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
 
             <AsyncButton
               type="submit"
-              status={submit.status}
+              status={googleBusy ? submit.status : pending ? 'loading' : submit.status}
               disabledReason={submitDisabledReason}
               onDisabledTap={(reason) => {
                 toastInfo(reason);
                 shake();
               }}
-              loadingLabel={tab === 'login' ? 'Signing in…' : 'Creating account…'}
+              loadingLabel={
+                stage === 'workspace'
+                  ? 'Loading workspace…'
+                  : tab === 'login'
+                    ? 'Verifying account…'
+                    : 'Creating account…'
+              }
               successLabel={tab === 'login' ? 'Signed in' : 'Account created'}
               errorLabel={tab === 'login' ? 'Sign in' : 'Create account'}
-              className="w-full mt-1 h-[55px] inline-flex items-center justify-center gap-2 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white font-semibold text-[14.5px] shadow-[0_2px_6px_rgba(37,99,235,0.25)] transition-[background-color,transform] duration-150 active:scale-[0.985] cursor-pointer"
+              className={`w-full mt-1 h-[55px] inline-flex items-center justify-center gap-2 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white font-semibold text-[14.5px] shadow-[0_2px_6px_rgba(37,99,235,0.25)] transition-[background-color,transform] duration-150 active:scale-[0.985] ${
+                pending ? 'cursor-default' : 'cursor-pointer'
+              }`}
             >
               <span>{tab === 'login' ? 'Sign in' : 'Create account'}</span>
               <ArrowRight className="w-4 h-4" />
             </AsyncButton>
+
+            {/* Reserved-height live status: stage text cross-fades as
+                sign-in moves on, with no layout shift either way. */}
+            <div
+              className="flex h-5 items-center justify-center"
+              role="status"
+              aria-live="polite"
+            >
+              {pending && (
+                <p
+                  key={statusText}
+                  className="animate-fade-in inline-flex items-center gap-2 text-[13px] font-medium text-[var(--ink-2)]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-1.5 w-1.5 rounded-full bg-[var(--accent)] animate-pulse"
+                  />
+                  {statusText}
+                </p>
+              )}
+            </div>
+            </fieldset>
           </form>
         </div>
       </main>
 
       {/* Footer Links */}
-      <footer className="flex items-center justify-center gap-2.5 text-[13px] text-[var(--ink-3)]">
-        <Link to="/privacy" className="inline-flex min-h-[55px] items-center px-2 hover:text-[var(--ink)] transition-colors">
+      <footer
+        className={`flex items-center justify-center gap-2.5 text-[13px] text-[var(--ink-3)] transition-opacity duration-200 ${
+          pending ? 'opacity-55' : ''
+        }`}
+      >
+        <Link
+          to="/privacy"
+          aria-disabled={pending || undefined}
+          tabIndex={pending ? -1 : undefined}
+          onClick={(e) => {
+            if (pending) e.preventDefault();
+          }}
+          className={`inline-flex min-h-[55px] items-center px-2 hover:text-[var(--ink)] transition-colors ${
+            pending ? 'pointer-events-none' : ''
+          }`}
+        >
           Privacy
         </Link>
         <span aria-hidden="true">·</span>
-        <Link to="/terms" className="inline-flex min-h-[55px] items-center px-2 hover:text-[var(--ink)] transition-colors">
+        <Link
+          to="/terms"
+          aria-disabled={pending || undefined}
+          tabIndex={pending ? -1 : undefined}
+          onClick={(e) => {
+            if (pending) e.preventDefault();
+          }}
+          className={`inline-flex min-h-[55px] items-center px-2 hover:text-[var(--ink)] transition-colors ${
+            pending ? 'pointer-events-none' : ''
+          }`}
+        >
           Terms
         </Link>
         <span aria-hidden="true">·</span>
-        <Link to="/contact" className="inline-flex min-h-[55px] items-center px-2 hover:text-[var(--ink)] transition-colors">
+        <Link
+          to="/contact"
+          aria-disabled={pending || undefined}
+          tabIndex={pending ? -1 : undefined}
+          onClick={(e) => {
+            if (pending) e.preventDefault();
+          }}
+          className={`inline-flex min-h-[55px] items-center px-2 hover:text-[var(--ink)] transition-colors ${
+            pending ? 'pointer-events-none' : ''
+          }`}
+        >
           Contact
         </Link>
       </footer>
