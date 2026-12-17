@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Check, ChevronsUpDown, Layers, Plus } from 'lucide-react';
 import {
@@ -221,11 +222,18 @@ export function DashboardLayout({
         </div>
       </main>
 
-      {/* Floating GPU-Accelerated Liquid-Glass Pill Footer Navigation */}
-      <nav
-        aria-label="Primary navigation"
-        className="fixed bottom-4 left-1/2 z-30 rounded-full p-1.5 liquid-glass-pill w-[min(392px,calc(100%-1.5rem))]"
-      >
+      {/* Floating liquid-glass pill dock. Portaled to body, outside every
+          animated or transformed ancestor, so fixed positioning always
+          pins to the viewport bottom instead of the page bottom. */}
+      {createPortal(
+        <div
+          className="fixed inset-x-0 z-50 flex justify-center pointer-events-none px-3"
+          style={{ bottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+        >
+          <nav
+            aria-label="Primary navigation"
+            className="pointer-events-auto rounded-full p-1.5 liquid-glass-pill w-[min(392px,100%)]"
+          >
         <div className="relative grid grid-cols-4 items-center">
           {/* Smooth GPU-composited sliding active capsule */}
           <span
@@ -263,8 +271,11 @@ export function DashboardLayout({
               </Link>
             );
           })}
-        </div>
-      </nav>
+            </div>
+          </nav>
+        </div>,
+        document.body
+      )}
 
       <CommandPalette
         open={cmdOpen}
