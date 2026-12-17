@@ -1685,7 +1685,7 @@ export default function App() {
             </button>
           </div>
         )}
-        <main className="flex-1 pb-20 md:pb-8">
+        <main className="flex-1 pb-24 md:pb-8">
           <motion.div
             key={screen}
             initial={{ opacity: 0, y: 6 }}

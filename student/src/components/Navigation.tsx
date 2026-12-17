@@ -1,4 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   Award,
   BookOpen,
@@ -210,43 +211,52 @@ export function Navigation({
         </div>
       </header>
 
-      {/* Compact Mobile Bottom Dock */}
-      <div className="md:hidden fixed bottom-2 inset-x-2.5 z-30 flex justify-center pointer-events-none safe-bottom-pad">
-        <nav
-          aria-label="Mobile Navigation"
-          className="pointer-events-auto w-full max-w-sm rounded-full bg-white/95 backdrop-blur-md border border-stone-200/90 shadow-[0_10px_24px_-8px_rgba(28,25,23,0.16)] p-1"
+      {/* Compact Mobile Bottom Dock. Portaled to body so no animated
+          ancestor (transform/filter) can turn its fixed positioning
+          into page-bottom positioning or clip it. */}
+      {createPortal(
+        <div
+          className="md:hidden fixed inset-x-2.5 z-50 flex justify-center pointer-events-none"
+          style={{ bottom: 'max(0.5rem, env(safe-area-inset-bottom))' }}
         >
-          <div className="relative grid grid-cols-5">
-            <motion.div
-              aria-hidden="true"
-              initial={false}
-              animate={{ x: `${activeIndex * 100}%` }}
-              transition={PILL_SPRING}
-              className="absolute inset-y-0 left-0 w-1/5 rounded-full bg-teal-700 shadow-xs pointer-events-none will-change-transform"
-            />
+          <nav
+            aria-label="Mobile Navigation"
+            className="pointer-events-auto w-full max-w-sm rounded-full bg-white/95 backdrop-blur-md border border-stone-200/90 shadow-[0_10px_24px_-8px_rgba(28,25,23,0.16)] p-1"
+          >
+            <div className="relative grid grid-cols-5">
+              <motion.div
+                aria-hidden="true"
+                initial={false}
+                animate={{ x: `${activeIndex * 100}%` }}
+                transition={PILL_SPRING}
+                style={{ backgroundColor: '#0f766e' }}
+                className="absolute inset-y-0 left-0 w-1/5 rounded-full shadow-xs ring-1 ring-teal-800/40 pointer-events-none will-change-transform"
+              />
 
-            {NAV_ITEMS.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => onSelectTab(item.id)}
-                  aria-label={item.label}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-10 min-w-10 rounded-full transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
-                    isActive ? 'text-white' : 'text-stone-500 hover:text-stone-900'
-                  }`}
-                >
-                  <Icon className={`w-3.5 h-3.5 ${isActive ? 'stroke-[2.25]' : 'stroke-[1.8]'}`} />
-                  <span className="text-[9.5px] font-semibold leading-none">{item.label}</span>
-                </button>
-              );
-            })}
-          </div>
-        </nav>
-      </div>
+              {NAV_ITEMS.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => onSelectTab(item.id)}
+                    aria-label={item.label}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`relative z-10 flex flex-col items-center justify-center gap-0.5 py-1.5 min-h-10 min-w-10 rounded-full transition-colors duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-teal-600 ${
+                      isActive ? 'text-white' : 'text-stone-500 hover:text-stone-900'
+                    }`}
+                  >
+                    <Icon className={`w-3.5 h-3.5 ${isActive ? 'stroke-[2.25]' : 'stroke-[1.8]'}`} />
+                    <span className="text-[9.5px] font-semibold leading-none">{item.label}</span>
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+        </div>,
+        document.body
+      )}
     </>
   );
 }
