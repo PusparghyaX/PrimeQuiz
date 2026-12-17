@@ -123,3 +123,99 @@ input, textarea, select, [contenteditable='true'] {
 img {
   max-width: 100%;
 }
+
+/* Dark theme: deep warm stone with teal accent, matching the teacher
+   site. The student UI uses stone/teal utility classes throughout, so
+   remapping the palette variables under html.dark re-themes every
+   screen without touching component markup. */
+html.dark {
+  color-scheme: dark;
+  --color-stone-50: #0c0a09;
+  --color-stone-100: #26211e;
+  --color-stone-200: #2e2823;
+  --color-stone-300: #4a423b;
+  --color-stone-400: #a8a29e;
+  --color-stone-500: #b3aca4;
+  --color-stone-600: #c9c2bb;
+  --color-stone-700: #d8d2cb;
+  --color-stone-800: #e9e4dd;
+  --color-stone-900: #f5f0ea;
+  --color-stone-950: #ffffff;
+  --color-teal-50: #0b2e2a;
+  --color-teal-100: #0f3d37;
+  --color-teal-200: #155e55;
+  --color-amber-50: #2e2107;
+  --color-amber-100: #3d2c0a;
+  --color-amber-200: #5c430f;
+  --color-amber-300: #7a5a16;
+  --color-red-50: #33100f;
+  --color-red-100: #451614;
+  --color-red-200: #5f1d1a;
+  --color-red-300: #7f2721;
+  --color-emerald-50: #0a2a1e;
+  --color-emerald-100: #0e3828;
+  --color-emerald-200: #14532d;
+  --color-emerald-300: #166534;
+}
+html.dark,
+html.dark body {
+  background-color: #0c0a09;
+  color: #f5f0ea;
+}
+/* Cards and inputs are bg-white in light mode. */
+html.dark .bg-white {
+  background-color: #171412;
+}
+html.dark .bg-white\/95 {
+  background-color: rgba(23, 20, 18, 0.95);
+}
+/* Selected dark chips become light chips; keep their label readable. */
+html.dark .bg-stone-900.text-white,
+html.dark .bg-stone-800.text-white {
+  color: #1c1917;
+}
+/* Accent/status text needs a lighter step on dark surfaces. Buttons
+   keep bg-teal-700 with white text, which stays readable as is. */
+html.dark .text-teal-600,
+html.dark .text-teal-700,
+html.dark .text-teal-800,
+html.dark .text-teal-900 {
+  color: #5eead4;
+}
+html.dark .text-amber-600,
+html.dark .text-amber-700,
+html.dark .text-amber-800,
+html.dark .text-amber-900,
+html.dark .text-amber-950 {
+  color: #fcd34d;
+}
+html.dark .text-red-600,
+html.dark .text-red-700,
+html.dark .text-red-800 {
+  color: #fca5a5;
+}
+html.dark .text-emerald-600,
+html.dark .text-emerald-700,
+html.dark .text-emerald-800 {
+  color: #6ee7b7;
+}
+html.dark .exam-surface {
+  background-color: #171412;
+  border-color: #2e2823;
+  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.35);
+}
+html.dark .exam-surface-elevated {
+  background-color: #171412;
+  border-color: #3a332d;
+  box-shadow: 0 14px 34px -12px rgba(0, 0, 0, 0.55);
+}
+html.dark .skeleton-bar {
+  background: linear-gradient(100deg, #26211e 40%, #322c28 50%, #26211e 60%);
+  background-size: 200% 100%;
+}
+html.dark ::-webkit-scrollbar-thumb {
+  background: #44403c;
+}
+html.dark ::-webkit-scrollbar-thumb:hover {
+  background: #57534e;
+}

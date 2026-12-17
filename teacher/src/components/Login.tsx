@@ -279,7 +279,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                   setErrorMsg('');
                   setNeedsVerification(false);
                 }}
-                className={`relative z-10 h-9 rounded-[6.5px] text-[13.5px] font-medium transition-colors duration-150 cursor-pointer ${
+                className={`relative z-10 h-[55px] rounded-[6.5px] text-[13.5px] font-medium transition-colors duration-150 cursor-pointer ${
                   tab === id ? 'text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                 }`}
               >
@@ -293,7 +293,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
               type="button"
               disabled={busy || googleBusy}
               onClick={() => void handleGoogle()}
-              className="w-full h-[38px] inline-flex items-center justify-center gap-2.5 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink)] font-semibold text-[14.5px] shadow-[var(--shadow-sm)] transition-[background-color,transform] duration-150 active:scale-[0.985] disabled:opacity-60 cursor-pointer"
+              className="w-full h-[55px] inline-flex items-center justify-center gap-2.5 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink)] font-semibold text-[14.5px] shadow-[var(--shadow-sm)] transition-[background-color,transform] duration-150 active:scale-[0.985] disabled:opacity-60 cursor-pointer"
             >
               {googleBusy ? (
                 <span
@@ -322,7 +322,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                       type="button"
                       disabled={sendingVerification}
                       onClick={() => void handleSendVerification()}
-                      className="rounded-[7px] bg-[var(--accent-fill)] text-white font-medium text-[13px] px-3.5 py-2 disabled:opacity-50 cursor-pointer"
+                      className="rounded-[7px] bg-[var(--accent-fill)] text-white font-medium text-[13px] inline-flex min-h-[55px] items-center px-3.5 py-2 disabled:opacity-50 cursor-pointer"
                     >
                       {sendingVerification
                         ? 'Sending…'
@@ -334,7 +334,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                       type="button"
                       disabled={busy}
                       onClick={() => void handleRetrySync()}
-                      className="rounded-[7px] bg-[var(--accent-tint)] text-[var(--accent-text)] font-medium text-[13px] px-3.5 py-2 disabled:opacity-50 cursor-pointer"
+                      className="rounded-[7px] bg-[var(--accent-tint)] text-[var(--accent-text)] font-medium text-[13px] inline-flex min-h-[55px] items-center px-3.5 py-2 disabled:opacity-50 cursor-pointer"
                     >
                       I&apos;ve verified - continue
                     </button>
@@ -350,7 +350,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                     type="button"
                     disabled={busy}
                     onClick={() => void handleRetrySync()}
-                    className="rounded-[7px] bg-[var(--accent-fill)] text-white font-medium text-[13px] px-3.5 py-2 disabled:opacity-50 cursor-pointer"
+                    className="rounded-[7px] bg-[var(--accent-fill)] text-white font-medium text-[13px] inline-flex min-h-[55px] items-center px-3.5 py-2 disabled:opacity-50 cursor-pointer"
                   >
                     Try again
                   </button>
@@ -367,7 +367,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                   >
                     Full name
                   </label>
-                  <div className={inpIconWrap}>
+                  <div className={`${inpIconWrap} min-h-[55px]`}>
                     <User className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                     <input
                       id="login-name"
@@ -377,7 +377,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                       placeholder="Full name"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      className={inpBare}
+                      className={`${inpBare} h-full`}
                     />
                   </div>
                 </div>
@@ -389,7 +389,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                   >
                     Institute <span className="text-[var(--ink-3)] font-normal">(optional)</span>
                   </label>
-                  <div className={inpIconWrap}>
+                  <div className={`${inpIconWrap} min-h-[55px]`}>
                     <Building2 className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                     <input
                       id="login-institute"
@@ -397,7 +397,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                       placeholder="Institute name"
                       value={institute}
                       onChange={(e) => setInstitute(e.target.value)}
-                      className={inpBare}
+                      className={`${inpBare} h-full`}
                     />
                   </div>
                 </div>
@@ -411,7 +411,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
               >
                 Email
               </label>
-              <div className={inpIconWrap}>
+              <div className={`${inpIconWrap} min-h-[55px]`}>
                 <Mail className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                 <input
                   id="login-email"
@@ -421,7 +421,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                   placeholder="teacher@institute.edu"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  className={inpBare}
+                  className={`${inpBare} h-full`}
                 />
               </div>
             </div>
@@ -437,13 +437,13 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                 {tab === 'login' && (
                   <Link
                     to="/auth-recovery"
-                    className="text-[13px] font-medium text-[var(--accent-text)] hover:underline"
+                    className="inline-flex min-h-[55px] items-center px-2 -mr-2 text-[13px] font-medium text-[var(--accent-text)] hover:underline"
                   >
                     Forgot password?
                   </Link>
                 )}
               </div>
-              <div className={inpIconWrap}>
+              <div className={`${inpIconWrap} min-h-[55px]`}>
                 <Lock className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                 <input
                   id="login-password"
@@ -453,12 +453,12 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                   placeholder="••••••••"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className={inpBare}
+                  className={`${inpBare} h-full`}
                 />
                 <button
                   type="button"
                   onClick={() => setShowPw((s) => !s)}
-                  className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
+                  className="inline-flex h-[55px] w-[55px] shrink-0 items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] rounded-md transition-colors cursor-pointer"
                   aria-label={showPw ? 'Hide password' : 'Show password'}
                 >
                   {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -474,7 +474,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                 >
                   Confirm password
                 </label>
-                <div className={inpIconWrap}>
+                <div className={`${inpIconWrap} min-h-[55px]`}>
                   <Lock className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                   <input
                     id="login-confirm-password"
@@ -484,12 +484,12 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
                     placeholder="••••••••"
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
-                    className={inpBare}
+                    className={`${inpBare} h-full`}
                   />
                   <button
                     type="button"
                     onClick={() => setShowPw((s) => !s)}
-                    className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
+                    className="inline-flex h-[55px] w-[55px] shrink-0 items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] rounded-md transition-colors cursor-pointer"
                     aria-label={showPw ? 'Hide password' : 'Show password'}
                   >
                     {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -509,7 +509,7 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
               loadingLabel={tab === 'login' ? 'Signing in…' : 'Creating account…'}
               successLabel={tab === 'login' ? 'Signed in' : 'Account created'}
               errorLabel={tab === 'login' ? 'Sign in' : 'Create account'}
-              className="w-full mt-1 h-[38px] inline-flex items-center justify-center gap-2 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white font-semibold text-[14.5px] shadow-[0_2px_6px_rgba(37,99,235,0.25)] transition-[background-color,transform] duration-150 active:scale-[0.985] cursor-pointer"
+              className="w-full mt-1 h-[55px] inline-flex items-center justify-center gap-2 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white font-semibold text-[14.5px] shadow-[0_2px_6px_rgba(37,99,235,0.25)] transition-[background-color,transform] duration-150 active:scale-[0.985] cursor-pointer"
             >
               <span>{tab === 'login' ? 'Sign in' : 'Create account'}</span>
               <ArrowRight className="w-4 h-4" />
@@ -520,15 +520,15 @@ export function Login({ syncError, onRetrySync }: LoginProps) {
 
       {/* Footer Links */}
       <footer className="flex items-center justify-center gap-2.5 text-[13px] text-[var(--ink-3)]">
-        <Link to="/privacy" className="hover:text-[var(--ink)] transition-colors">
+        <Link to="/privacy" className="inline-flex min-h-[55px] items-center px-2 hover:text-[var(--ink)] transition-colors">
           Privacy
         </Link>
         <span aria-hidden="true">·</span>
-        <Link to="/terms" className="hover:text-[var(--ink)] transition-colors">
+        <Link to="/terms" className="inline-flex min-h-[55px] items-center px-2 hover:text-[var(--ink)] transition-colors">
           Terms
         </Link>
         <span aria-hidden="true">·</span>
-        <Link to="/contact" className="hover:text-[var(--ink)] transition-colors">
+        <Link to="/contact" className="inline-flex min-h-[55px] items-center px-2 hover:text-[var(--ink)] transition-colors">
           Contact
         </Link>
       </footer>

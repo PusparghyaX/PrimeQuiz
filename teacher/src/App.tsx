@@ -325,7 +325,11 @@ export default function App() {
   // The worker session cookie is HttpOnly, so its presence cannot be
   // checked here; without a cache we boot-probe the session instead.
   const initialCache = getCachedTeacherSession();
-  const [booting, setBooting] = useState(!initialCache);
+  // Show the login form immediately when there is no cached session;
+  // the session probe runs in the background and swaps to the
+  // workspace if it finds a live session. Blocking on the probe
+  // left slow networks staring at a splash for many seconds.
+  const [booting, setBooting] = useState(false);
   const [leaving, setLeaving] = useState(false);
   // Profile-sync failure after a successful Firebase sign-in. Surfaced
   // on the Login screen (with retry / verification actions) instead of

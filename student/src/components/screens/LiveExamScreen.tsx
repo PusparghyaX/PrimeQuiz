@@ -301,7 +301,7 @@ export function LiveExamScreen({
   );
 
   return (
-    <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-[#FAF9F6] flex flex-col">
+    <div className="min-h-dvh w-full max-w-full overflow-x-clip bg-stone-50 flex flex-col">
       {/* Exam top bar: wraps to two rows on phones so the toolbar never
           clips. Row 1: title, timer, Submit. Row 2: sync, pause,
           scratchpad, palette. Single row on lg. */}

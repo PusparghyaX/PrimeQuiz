@@ -188,7 +188,7 @@ export function ExamDetailsScreen({
   const canResumeSaved = Boolean(savedAttempt && availability.canStart);
 
   return (
-    <div className="min-h-dvh bg-[#FAF9F6] pb-8">
+    <div className="min-h-dvh bg-stone-50 pb-8">
       <header className="sticky top-0 z-20 bg-white border-b border-stone-200">
         <div className="max-w-3xl mx-auto px-3 sm:px-5 h-11 flex items-center justify-between gap-2">
           <div className="flex items-center gap-2 min-w-0">

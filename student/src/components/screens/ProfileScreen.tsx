@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { motion } from 'motion/react';
 import { ConfirmModal } from '../ConfirmModal';
+import { useTheme, type ThemeMode } from '../../utils/theme';
 import type { AttemptResultRecord, TelegramUser, WebStudentUser } from '../../types';
 
 interface ProfileScreenProps {
@@ -52,6 +53,7 @@ export function ProfileScreen({
   const [copiedEmail, setCopiedEmail] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
+  const { mode: themeMode, setMode: setThemeMode } = useTheme();
   const avatarUrl = useMemo(() => {
     if (!telegramUser?.photo_url) return null;
     const sep = telegramUser.photo_url.includes('?') ? '&' : '?';
@@ -243,6 +245,30 @@ export function ProfileScreen({
 
       {/* Preferences */}
       <section className="exam-surface rounded-xl divide-y divide-stone-100 overflow-hidden">
+        <div className="px-4 py-3 flex items-center justify-between gap-3">
+          <div className="text-xs font-bold text-stone-900">Appearance</div>
+          <div
+            className="grid grid-cols-3 gap-0.5 rounded-full bg-stone-100 border border-stone-200 p-0.5"
+            role="group"
+            aria-label="Appearance"
+          >
+            {(['system', 'light', 'dark'] as ThemeMode[]).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setThemeMode(mode)}
+                aria-pressed={themeMode === mode}
+                className={`min-h-11 rounded-full px-3 text-xs font-semibold capitalize transition-colors cursor-pointer ${
+                  themeMode === mode
+                    ? 'bg-stone-900 text-white shadow-sm'
+                    : 'text-stone-500 hover:text-stone-900'
+                }`}
+              >
+                {mode}
+              </button>
+            ))}
+          </div>
+        </div>
         <div className="px-4 py-3 flex items-center justify-between gap-3">
           <div>
             <div className="text-xs font-bold text-stone-900">Clear Local Exam History</div>

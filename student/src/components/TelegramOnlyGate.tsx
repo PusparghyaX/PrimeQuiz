@@ -23,7 +23,7 @@ export function TelegramOnlyGate({ exam, onBackHome, variant = 'telegram' }: Tel
     : telegramUrl;
 
   return (
-    <div className="min-h-dvh bg-[#FAF9F6] flex flex-col">
+    <div className="min-h-dvh bg-stone-50 flex flex-col">
       <header className="bg-white border-b border-stone-200">
         <div className="max-w-3xl mx-auto px-3 sm:px-5 h-11 flex items-center justify-between">
           <BrandLogo />

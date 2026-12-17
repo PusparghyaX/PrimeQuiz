@@ -66,7 +66,7 @@ export function AnswersScreen({
   };
 
   return (
-    <div className="min-h-dvh bg-[#FAF9F6] pb-10">
+    <div className="min-h-dvh bg-stone-50 pb-10">
       <header className="sticky top-0 z-20 bg-white border-b border-stone-200">
         <div className="max-w-3xl mx-auto px-3 sm:px-5 h-11 flex items-center justify-between gap-2">
           <button

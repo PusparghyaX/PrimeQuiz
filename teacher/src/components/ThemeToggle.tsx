@@ -20,7 +20,7 @@ export function ThemeToggleButton({ compact = false }: { compact?: boolean }) {
       onClick={cycle}
       aria-label={`Theme: ${current.label}. Click to cycle`}
       title={`Theme: ${current.label}`}
-      className="inline-flex items-center gap-1.5 h-10 sm:h-9 px-3 rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[13px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors cursor-pointer active:scale-[0.97]"
+      className="inline-flex items-center gap-1.5 h-[55px] px-3 rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[13px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors cursor-pointer active:scale-[0.97]"
     >
       <Icon className="w-4 h-4 shrink-0" />
       {!compact && <span>{current.label}</span>}
