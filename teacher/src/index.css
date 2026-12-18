@@ -753,8 +753,15 @@ html.dark {
   }
 }
 
-/* Student Aurora opening, copied for teacher boot. */
-.pq-boot{position:relative;min-height:100dvh;overflow:hidden;background:#03211c;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:center;user-select:none}
+/* The app runs at html zoom 0.8, so a plain 100dvh box only fills 80%
+   of the visual viewport height and leaves a band of body background
+   below it. Compensate so full-height containers fill the screen. */
+body, #root { min-height: calc(100dvh / 0.8); }
+.min-h-dvh { min-height: calc(100dvh / 0.8); }
+
+/* Student Aurora opening, copied for teacher boot. Fixed to the viewport
+   so it covers the screen only while loading. */
+.pq-boot{position:fixed;inset:0;z-index:999;overflow:hidden;background:#03211c;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:center;user-select:none}
 .pq-boot::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 80% 55% at 50% 38%,rgba(13,148,136,.35),transparent 70%)}
 .pq-boot-aurora{position:absolute;left:-20%;right:-20%;top:-18%;height:62dvh;opacity:.8;filter:blur(38px);background:linear-gradient(100deg,transparent 5%,rgba(13,148,136,.75) 28%,rgba(52,211,153,.85) 48%,rgba(15,118,110,.7) 68%,transparent 92%);border-radius:50%;transform:rotate(-6deg);animation:pq-aurora 7s ease-in-out infinite alternate}
 .pq-boot-aurora::after{content:"";position:absolute;inset:18% 8% -30%;background:linear-gradient(95deg,transparent,rgba(52,211,153,.55),rgba(13,148,136,.4),transparent);border-radius:50%;animation:pq-aurora2 9s ease-in-out infinite alternate}
