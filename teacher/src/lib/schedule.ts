@@ -1,5 +1,5 @@
 import type { Exam } from '../types';
-import { uppercaseMeridiem } from './time';
+import { DEFAULT_TIMEZONE, normalizeTimezone, uppercaseMeridiem } from './time';
 
 export type EffectiveExamStatus = 'LIVE' | 'SCHEDULED' | 'DRAFT' | 'ENDED';
 
@@ -67,13 +67,113 @@ export function liveStartsAt(
 }
 
 export function getDefaultScheduleStart(now: number = Date.now()): number {
-  // Round up to the next 15-minute mark at least 30 minutes from now
   const stepMs = 15 * 60 * 1000;
   const target = now + 30 * 60 * 1000;
   return Math.ceil(target / stepMs) * stepMs;
 }
 
-export function applySchedulePreset(preset: SchedulePreset, now: number = Date.now()): number {
+function getZonedNumericFields(ts: number, timezone: string): {
+  year: number;
+  month: number; // 0 - 11
+  day: number;
+  hour24: number;
+  minute: number;
+  second: number;
+} {
+  const tz = normalizeTimezone(timezone);
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: tz,
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+  }).formatToParts(new Date(ts));
+
+  const map: Record<string, number> = {};
+  for (const p of parts) {
+    if (p.type !== 'literal') map[p.type] = Number(p.value);
+  }
+  return {
+    year: map.year,
+    month: (map.month || 1) - 1,
+    day: map.day || 1,
+    hour24: (map.hour || 0) % 24,
+    minute: map.minute || 0,
+    second: map.second || 0,
+  };
+}
+
+function getTimezoneOffsetMs(utcMs: number, timezone: string): number {
+  const z = getZonedNumericFields(utcMs, timezone);
+  const zonedAsUtc = Date.UTC(z.year, z.month, z.day, z.hour24, z.minute, z.second, 0);
+  // Normalize sub-second remainder on utcMs for exact minute offset alignment
+  const utcWholeSec = Math.floor(utcMs / 1000) * 1000;
+  return zonedAsUtc - utcWholeSec;
+}
+
+export function splitEpochToZonedParts(
+  ts: number,
+  timezone: string = DEFAULT_TIMEZONE
+): LocalDateTimeParts {
+  const z = getZonedNumericFields(ts, timezone);
+  const meridiem: 'AM' | 'PM' = z.hour24 >= 12 ? 'PM' : 'AM';
+  const hour12 = z.hour24 % 12 === 0 ? 12 : z.hour24 % 12;
+  return {
+    year: z.year,
+    month: z.month,
+    day: z.day,
+    hour12,
+    minute: z.minute,
+    meridiem,
+  };
+}
+
+export function combineZonedPartsToEpoch(
+  parts: LocalDateTimeParts,
+  timezone: string = DEFAULT_TIMEZONE
+): number {
+  const tz = normalizeTimezone(timezone);
+  let h24 = parts.hour12 % 12;
+  if (parts.meridiem === 'PM') h24 += 12;
+  const maxDay = new Date(Date.UTC(parts.year, parts.month + 1, 0)).getUTCDate();
+  const safeDay = Math.max(1, Math.min(maxDay, parts.day));
+  const desiredUtcMs = Date.UTC(parts.year, parts.month, safeDay, h24, parts.minute, 0, 0);
+  // Two-pass resolution handles DST transitions accurately.
+  let epoch = desiredUtcMs - getTimezoneOffsetMs(desiredUtcMs, tz);
+  epoch = desiredUtcMs - getTimezoneOffsetMs(epoch, tz);
+  return epoch;
+}
+
+export function getZonedTodayParts(
+  timezone: string = DEFAULT_TIMEZONE,
+  now: number = Date.now()
+): { year: number; month: number; day: number } {
+  const z = getZonedNumericFields(now, timezone);
+  return { year: z.year, month: z.month, day: z.day };
+}
+
+export function formatTimezoneLabel(timezone: string = DEFAULT_TIMEZONE): string {
+  const tz = normalizeTimezone(timezone);
+  try {
+    const parts = new Intl.DateTimeFormat('en-US', {
+      timeZone: tz,
+      timeZoneName: 'short',
+    }).formatToParts(new Date());
+    const short = parts.find((p) => p.type === 'timeZoneName')?.value;
+    return short ? `${tz} (${short})` : tz;
+  } catch {
+    return tz;
+  }
+}
+
+export function applySchedulePreset(
+  preset: SchedulePreset,
+  now: number = Date.now(),
+  timezone?: string
+): number {
   const step5Min = 5 * 60 * 1000;
   if (preset === 'in_15m') {
     return Math.ceil((now + 15 * 60 * 1000) / step5Min) * step5Min;
@@ -81,6 +181,61 @@ export function applySchedulePreset(preset: SchedulePreset, now: number = Date.n
   if (preset === 'in_1h') {
     return Math.ceil((now + 60 * 60 * 1000) / step5Min) * step5Min;
   }
+  if (timezone) {
+    const today = getZonedTodayParts(timezone, now);
+    if (preset === 'tonight_8pm') {
+      const target = combineZonedPartsToEpoch(
+        {
+          year: today.year,
+          month: today.month,
+          day: today.day,
+          hour12: 8,
+          minute: 0,
+          meridiem: 'PM',
+        },
+        timezone
+      );
+      if (target > now + 5 * 60 * 1000) return target;
+      const next = new Date(Date.UTC(today.year, today.month, today.day + 1));
+      return combineZonedPartsToEpoch(
+        {
+          year: next.getUTCFullYear(),
+          month: next.getUTCMonth(),
+          day: next.getUTCDate(),
+          hour12: 8,
+          minute: 0,
+          meridiem: 'PM',
+        },
+        timezone
+      );
+    }
+    const next = new Date(Date.UTC(today.year, today.month, today.day + 1));
+    if (preset === 'tomorrow_9am') {
+      return combineZonedPartsToEpoch(
+        {
+          year: next.getUTCFullYear(),
+          month: next.getUTCMonth(),
+          day: next.getUTCDate(),
+          hour12: 9,
+          minute: 0,
+          meridiem: 'AM',
+        },
+        timezone
+      );
+    }
+    return combineZonedPartsToEpoch(
+      {
+        year: next.getUTCFullYear(),
+        month: next.getUTCMonth(),
+        day: next.getUTCDate(),
+        hour12: 6,
+        minute: 0,
+        meridiem: 'PM',
+      },
+      timezone
+    );
+  }
+
   const base = new Date(now);
   if (preset === 'tonight_8pm') {
     const d = new Date(base.getFullYear(), base.getMonth(), base.getDate(), 20, 0, 0, 0);
@@ -144,10 +299,14 @@ export function inferEndWindowPreset(
   return 'custom';
 }
 
-export function formatScheduleCompact(ts: number | null | undefined): string {
+export function formatScheduleCompact(
+  ts: number | null | undefined,
+  timezone?: string | null
+): string {
   if (!ts) return 'Not set';
   return uppercaseMeridiem(
     new Date(ts).toLocaleString('en-IN', {
+      timeZone: timezone ? normalizeTimezone(timezone) : undefined,
       day: 'numeric',
       month: 'short',
       hour: 'numeric',
@@ -157,8 +316,9 @@ export function formatScheduleCompact(ts: number | null | undefined): string {
   );
 }
 
-export function formatScheduleDateLabel(ts: number): string {
+export function formatScheduleDateLabel(ts: number, timezone?: string | null): string {
   return new Date(ts).toLocaleDateString('en-IN', {
+    timeZone: timezone ? normalizeTimezone(timezone) : undefined,
     weekday: 'short',
     day: 'numeric',
     month: 'short',
@@ -190,16 +350,16 @@ export interface CalendarCell {
 }
 
 export function buildCalendarMonthGrid(year: number, month: number): CalendarCell[] {
-  const firstDayOfWeek = new Date(year, month, 1).getDay(); // 0=Sun..6=Sat
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const prevMonthDate = new Date(year, month, 0);
-  const daysInPrevMonth = prevMonthDate.getDate();
-  const prevYear = prevMonthDate.getFullYear();
-  const prevMonth = prevMonthDate.getMonth();
+  const firstDayOfWeek = new Date(Date.UTC(year, month, 1)).getUTCDay(); // 0=Sun..6=Sat
+  const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+  const prevMonthDate = new Date(Date.UTC(year, month, 0));
+  const daysInPrevMonth = prevMonthDate.getUTCDate();
+  const prevYear = prevMonthDate.getUTCFullYear();
+  const prevMonth = prevMonthDate.getUTCMonth();
 
-  const nextMonthDate = new Date(year, month + 1, 1);
-  const nextYear = nextMonthDate.getFullYear();
-  const nextMonth = nextMonthDate.getMonth();
+  const nextMonthDate = new Date(Date.UTC(year, month + 1, 1));
+  const nextYear = nextMonthDate.getUTCFullYear();
+  const nextMonth = nextMonthDate.getUTCMonth();
 
   const cells: CalendarCell[] = [];
   for (let i = firstDayOfWeek - 1; i >= 0; i--) {

@@ -39,6 +39,7 @@ interface HomeScreenProps {
   telegramUser: TelegramUser | null;
   webUser?: WebStudentUser | null;
   guestUser?: GuestStudentUser | null;
+  isActive?: boolean;
   onOpenExam: (publicCode: string) => void;
   onOpenJoinBatch: () => void;
   onSelectBatchInExams: (batchId: string) => void;
@@ -55,6 +56,7 @@ export function HomeScreen({
   telegramUser,
   webUser = null,
   guestUser = null,
+  isActive = true,
   onOpenExam,
   onOpenJoinBatch,
   onSelectBatchInExams,
@@ -66,12 +68,30 @@ export function HomeScreen({
   const [codeError, setCodeError] = useState<string | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
-  // 1s tick so resume-banner remaining time (ranked, from expiresAt) and
-  // live/scheduled status stay current instead of going stale.
+  const hasUrgentClock =
+    savedAttempts.some((saved) => !saved.isPractice) ||
+    exams.some((exam) => {
+      const st = getExamAvailabilityState(exam, nowMs);
+      if (st.status === 'upcoming' && exam.starts_at) {
+        return exam.starts_at - nowMs <= 60 * 60_000;
+      }
+      if (st.status === 'live' && exam.ends_at) {
+        return exam.ends_at - nowMs <= 60 * 60_000;
+      }
+      return false;
+    });
+
+  // 1s tick only when active and a ranked resume timer or <=60m deadline is live;
+  // otherwise refresh every 15s so the portal stays cool without stale status.
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 1_000);
+    if (!isActive) return;
+    setNowMs(Date.now());
+    const id = window.setInterval(
+      () => setNowMs(Date.now()),
+      hasUrgentClock ? 1_000 : 15_000
+    );
     return () => window.clearInterval(id);
-  }, []);
+  }, [isActive, hasUrgentClock]);
 
   const liveExams = exams.filter((e) => getExamAvailabilityState(e, nowMs).status === 'live');
   const scheduledExams = exams
@@ -190,7 +210,8 @@ export function HomeScreen({
               </div>
               <button
                 type="submit"
-                className="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                disabled={!normalizeCode(codeInput)}
+                className="px-3 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-50 disabled:cursor-not-allowed text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
               >
                 Open
               </button>

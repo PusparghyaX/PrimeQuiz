@@ -40,3 +40,19 @@ export function computePassRate(percentages: number[], passThreshold = 40): numb
   const passed = valid.filter((p) => p >= passThreshold).length;
   return Math.round((passed / valid.length) * 100);
 }
+
+export function hydrateScoreBuckets(
+  distribution: Array<{ label: string; min: number; max: number; count: number }>
+): ScoreBucket[] {
+  const total = distribution.reduce((acc, b) => acc + Math.max(0, b.count), 0);
+  return BUCKET_DEFS.map((def, i) => {
+    const matched =
+      distribution.find((b) => b.label === def.label) ?? distribution[i];
+    const count = Math.max(0, matched?.count ?? 0);
+    return {
+      ...def,
+      count,
+      pct: total > 0 ? Math.round((count / total) * 100) : 0,
+    };
+  });
+}

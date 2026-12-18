@@ -16,7 +16,7 @@ import { telegramRoutes } from './routes/telegram.ts';
 import { notifyLiveExams } from './services/examLiveNotify.ts';
 import { processMediaCleanupOutbox } from './services/mediaCleanup.ts';
 import { pruneExpiredRateLimits } from './services/rateLimit.ts';
-import { notifyPublishedRanks } from './services/resultPublishNotify.ts';
+import { notifyPublishedRanks, finalizeAllExpiredRankedAttempts } from './services/resultPublishNotify.ts';
 import type { ExecutionContext, ScheduledEvent, WorkerEnv, WorkerVariables } from './types.ts';
 
 export const app = new Hono<{
@@ -111,7 +111,7 @@ app.onError((err, c) => {
 export default {
   fetch: (request: Request, env: WorkerEnv, ctx: ExecutionContext) =>
     app.fetch(request, env, ctx),
-  // Cron (every 5 min): exam-live alerts + rank-published alerts.
+  // Cron (every 5 min): exam-live alerts, unconditional expired-attempt finalization, rank-published alerts.
   scheduled: async (
     _event: ScheduledEvent,
     env: WorkerEnv,
@@ -123,14 +123,26 @@ export default {
       })
     );
     ctx.waitUntil(
-      notifyPublishedRanks(env).catch((err) => {
-        console.error('[PrimeQuiz Worker] Rank-published notification failed:', err);
-      })
+      finalizeAllExpiredRankedAttempts(env)
+        .catch((err) => {
+          console.error('[PrimeQuiz Worker] Expired-attempt finalization failed:', err);
+        })
+        .then(() =>
+          notifyPublishedRanks(env).catch((err) => {
+            console.error('[PrimeQuiz Worker] Rank-published notification failed:', err);
+          })
+        )
     );
     ctx.waitUntil(
       pruneExpiredRateLimits(env.DB).catch((err) => {
         console.error('[PrimeQuiz Worker] Rate limit prune failed:', err);
       })
+    );
+    ctx.waitUntil(
+      env.DB.prepare('DELETE FROM bot_processed_updates WHERE processed_at < ?')
+        .bind(Date.now() - 7 * 24 * 60 * 60 * 1000)
+        .run()
+        .catch(() => undefined)
     );
     ctx.waitUntil(
       processMediaCleanupOutbox(env).catch((err) => {

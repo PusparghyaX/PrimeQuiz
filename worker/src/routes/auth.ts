@@ -18,6 +18,7 @@ import {
 } from '../auth/session.ts';
 import { clientIp, isUniqueConstraintError, readJsonBody } from '../services/http.ts';
 import { rateLimitResponse } from '../services/rateLimit.ts';
+import { studentAppUrl } from '../services/telegramBot.ts';
 import type { TeacherRow, WorkerEnv, WorkerVariables } from '../types.ts';
 
 export const authRoutes = new Hono<{
@@ -156,6 +157,8 @@ authRoutes.post('/register', async (c) => {
       },
       botUsername: c.env.BOT_USERNAME || 'PrimeQuiz_Bot',
       appShortName: c.env.APP_SHORT_NAME || 'app',
+      studentAppUrl: studentAppUrl(c.env),
+      studentAppUrlConfigured: Boolean((c.env.STUDENT_APP_URL || '').trim()),
     },
     201
   );
@@ -214,6 +217,8 @@ authRoutes.post('/login', async (c) => {
     },
     botUsername: c.env.BOT_USERNAME || 'PrimeQuiz_Bot',
     appShortName: c.env.APP_SHORT_NAME || 'app',
+    studentAppUrl: studentAppUrl(c.env),
+    studentAppUrlConfigured: Boolean((c.env.STUDENT_APP_URL || '').trim()),
   });
 });
 
@@ -250,6 +255,8 @@ authRoutes.get('/me', requireTeacherAuth, async (c) => {
     teacher: { ...publicTeacher, photo_url: publicTeacher.photo_url || '' },
     botUsername: c.env.BOT_USERNAME || 'PrimeQuiz_Bot',
     appShortName: c.env.APP_SHORT_NAME || 'app',
+    studentAppUrl: studentAppUrl(c.env),
+    studentAppUrlConfigured: Boolean((c.env.STUDENT_APP_URL || '').trim()),
   });
 });
 

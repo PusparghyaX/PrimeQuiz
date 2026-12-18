@@ -186,7 +186,15 @@ export function buildBatchShareMessage(params: {
 }
 
 export function buildTelegramShareHref(url: string, text: string): string {
-  return `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`;
+  const cleanUrl = url.trim();
+  const lines = text.split('\n');
+  const filteredLines = lines.filter((line) => {
+    const trimmed = line.trim();
+    if (!trimmed) return true;
+    return trimmed !== `Open: ${cleanUrl}` && trimmed !== `Web: ${cleanUrl}` && trimmed !== cleanUrl;
+  });
+  const dedupedText = filteredLines.join('\n').trim();
+  return `https://t.me/share/url?url=${encodeURIComponent(cleanUrl)}&text=${encodeURIComponent(dedupedText)}`;
 }
 
 export function buildWhatsAppShareHref(text: string): string {

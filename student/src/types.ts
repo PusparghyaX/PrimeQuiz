@@ -89,6 +89,8 @@ export interface ExamMeta {
   ends_at?: number | null;
   created_at?: number | null;
   can_start?: boolean;
+  can_start_reason?: string | null;
+  require_account_in_web?: boolean;
   attempt_mode_on_start?: AttemptMode | null;
   allow_practice_after_close?: boolean;
   allow_practice_reattempt: boolean;

@@ -22,7 +22,7 @@ import {
   getStudentAppOrigin,
   triggerNativeShare,
 } from '../lib/share';
-import { formatIST } from '../lib/time';
+import { formatDateTime } from '../lib/time';
 import { btnP, btnS, inp } from '../styles/ui';
 import type { Batch, BatchEnrollment, Exam } from '../types';
 import { AnimatedCheckIcon } from './ui/AnimatedIcons';
@@ -35,6 +35,9 @@ interface BatchManageModalProps {
   exams: Exam[];
   botUsername: string;
   appShortName: string;
+  studentAppUrl?: string;
+  studentAppUrlConfigured?: boolean;
+  timezone?: string;
   onClose: () => void;
   onChanged: () => void;
 }
@@ -44,6 +47,9 @@ export function BatchManageModal({
   exams,
   botUsername,
   appShortName,
+  studentAppUrl,
+  studentAppUrlConfigured,
+  timezone,
   onClose,
   onChanged,
 }: BatchManageModalProps) {
@@ -91,9 +97,14 @@ export function BatchManageModal({
   }, [batchExams]);
 
   const webUrl = useMemo(() => {
-    const studentOrigin = getStudentAppOrigin(window.location.origin);
+    const studentOrigin = getStudentAppOrigin(
+      window.location.origin,
+      undefined,
+      studentAppUrl,
+      studentAppUrlConfigured
+    );
     return joinCode ? buildBatchWebUrl(joinCode, studentOrigin) : studentOrigin;
-  }, [joinCode]);
+  }, [joinCode, studentAppUrl, studentAppUrlConfigured]);
 
   const tgInviteLink = useMemo(() => {
     if (batch.tgInviteLink) return batch.tgInviteLink;
@@ -420,7 +431,7 @@ export function BatchManageModal({
                           {st.student_type === 'telegram' ? 'Telegram' : 'Website'}
                           {st.student_roll ? ` · Roll ${st.student_roll}` : ''}
                           {st.student_username ? ` · @${st.student_username}` : ''}
-                          {` · Joined ${formatIST(st.enrolled_at)}`}
+                          {` · Joined ${formatDateTime(st.enrolled_at, timezone)}`}
                         </div>
                       </div>
                       <button
@@ -464,7 +475,7 @@ export function BatchManageModal({
                           <div className="text-[13px] text-[var(--ink-2)] tabular-nums mt-0.5">
                             {ex.duration_minutes} min · {ex.question_count ?? 0} questions
                             {ex.ends_at
-                              ? ` · Auto-submits ${formatScheduleCompact(ex.ends_at)}`
+                              ? ` · Auto-submits ${formatScheduleCompact(ex.ends_at, timezone)}`
                               : ' · Ranked leaderboard'}
                           </div>
                         </div>
@@ -486,8 +497,8 @@ export function BatchManageModal({
                             {ex.title}
                           </div>
                           <div className="text-[13px] text-[var(--ink-2)] tabular-nums mt-0.5">
-                            Starts {formatScheduleCompact(ex.starts_at)}
-                            {ex.ends_at ? ` - ${formatScheduleCompact(ex.ends_at)}` : ''}
+                            Starts {formatScheduleCompact(ex.starts_at, timezone)}
+                            {ex.ends_at ? ` - ${formatScheduleCompact(ex.ends_at, timezone)}` : ''}
                           </div>
                         </div>
                       ))}

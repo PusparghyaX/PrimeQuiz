@@ -9,6 +9,7 @@ export type ScheduleLike = Pick<
 > & {
   duration_minutes?: number | null;
   created_at?: number | null;
+  updated_at?: number | null;
 };
 
 /**
@@ -144,8 +145,23 @@ export function canStudentStartExam(
     };
   }
 
-  // Before scheduled start time: locked until start
-  if (exam.status !== 'closed' && exam.starts_at && now < exam.starts_at) {
+  // An exam closed before its scheduled start never opened, so practice access must remain locked.
+  if (
+    exam.status === 'closed' &&
+    exam.starts_at &&
+    (now < exam.starts_at ||
+      (typeof exam.updated_at === 'number' && exam.updated_at > 0 && exam.updated_at < exam.starts_at))
+  ) {
+    return {
+      ok: false,
+      code: 'CLOSED',
+      message: 'This exam was closed before its scheduled start.',
+      starts_at: exam.starts_at,
+    };
+  }
+
+  // Before scheduled start time: locked until start even if closed early
+  if (exam.starts_at && now < exam.starts_at) {
     return {
       ok: false,
       code: 'NOT_STARTED',
@@ -208,6 +224,8 @@ export function categorizeBatchExamForStudent(
   can_start: boolean;
   attempt_mode_on_start: AttemptMode | null;
   allow_practice_after_close: boolean;
+  can_start_code: 'NOT_STARTED' | 'ENDED' | 'CLOSED' | null;
+  can_start_reason: string | null;
 } {
   const effective_status = resolveExamLifecycleStatus(exam, now);
   const allow_practice_after_close = isPracticeAfterCloseEnabled(exam);
@@ -226,5 +244,7 @@ export function categorizeBatchExamForStudent(
     can_start: gate.ok,
     attempt_mode_on_start: gate.ok ? gate.mode : null,
     allow_practice_after_close,
+    can_start_code: gate.ok ? null : gate.code,
+    can_start_reason: gate.ok ? null : gate.message,
   };
 }

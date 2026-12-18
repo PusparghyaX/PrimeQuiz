@@ -3,6 +3,14 @@ import type { OptionLetter, ParsedOcrQuestion, Question } from '../types';
 export const OPTION_LETTERS: OptionLetter[] = ['A', 'B', 'C', 'D'];
 
 const OPTION_FIELDS = ['option_a', 'option_b', 'option_c', 'option_d'] as const;
+const OPTION_DIAGRAM_FIELDS = [
+  'option_a_diagram_url',
+  'option_b_diagram_url',
+  'option_c_diagram_url',
+  'option_d_diagram_url',
+] as const;
+
+export type NumericIndexingMode = 'auto' | 'zero' | 'one';
 
 /**
  * True when an option still holds the old OCR/JSON placeholder text
@@ -15,11 +23,18 @@ export function isPlaceholderOption(letter: OptionLetter, text: string): boolean
 
 /** First problem that blocks publishing, or null when publishable. */
 export function publishBlocker(q: Question): string | null {
-  if (!q.question_text.trim()) return 'question text is missing';
-  for (const letter of OPTION_LETTERS) {
-    const text = q[`option_${letter.toLowerCase()}` as (typeof OPTION_FIELDS)[number]];
-    if (!text.trim()) return `option ${letter} is missing`;
-    if (isPlaceholderOption(letter, text)) return `option ${letter} is still a placeholder`;
+  const hasStemDiagram = Boolean(q.question_diagram_url?.trim());
+  if (!q.question_text.trim() && !hasStemDiagram) {
+    return 'question text or diagram is missing';
+  }
+  for (let i = 0; i < OPTION_LETTERS.length; i++) {
+    const letter = OPTION_LETTERS[i];
+    const text = q[OPTION_FIELDS[i]] || '';
+    const diag = q[OPTION_DIAGRAM_FIELDS[i]] || '';
+    if (!text.trim() && !String(diag).trim()) return `option ${letter} is missing`;
+    if (text.trim() && isPlaceholderOption(letter, text)) {
+      return `option ${letter} is still a placeholder`;
+    }
   }
   if (!OPTION_LETTERS.includes(q.correct_option as OptionLetter)) {
     return 'no correct answer selected';
@@ -30,10 +45,15 @@ export function publishBlocker(q: Question): string | null {
 function dedupeKey(q: Question): string {
   return [
     q.question_text,
+    q.question_diagram_url || '',
     q.option_a,
+    q.option_a_diagram_url || '',
     q.option_b,
+    q.option_b_diagram_url || '',
     q.option_c,
+    q.option_c_diagram_url || '',
     q.option_d,
+    q.option_d_diagram_url || '',
     q.correct_option,
   ]
     .map((s) => s.trim().toLowerCase().replace(/\s+/g, ' '))
@@ -89,6 +109,13 @@ export function mapOcrQuestion(
   };
 }
 
+export interface NumericAnswerPreviewItem {
+  questionNumber: number;
+  questionText: string;
+  rawValue: number;
+  mappedLetter: OptionLetter | '';
+}
+
 export interface JsonImportResult {
   questions: Question[];
   skipped: number;
@@ -99,6 +126,14 @@ export interface JsonImportResult {
   emptyOptions: number;
   /** Numeric answers were read as 1-4 (1-indexed) rather than 0-3. */
   oneIndexedAnswers: boolean;
+  /** Numeric answers were present but cannot disambiguate 0-3 vs 1-4 automatically. */
+  ambiguousIndexing: boolean;
+  /** Both 0 and 4 appeared in the same file, making numeric answers contradictory under auto mode. */
+  contradictoryIndexing: boolean;
+  /** True when the file contains numeric answer values (0..4). */
+  hasNumericAnswers: boolean;
+  /** First few numeric answer items for previewing how answers map. */
+  numericPreview: NumericAnswerPreviewItem[];
 }
 
 function numericAnswer(raw: unknown): number | null {
@@ -107,43 +142,71 @@ function numericAnswer(raw: unknown): number | null {
   return null;
 }
 
-export function parseJsonQuestions(list: unknown[]): JsonImportResult {
+export function parseJsonQuestions(
+  list: unknown[],
+  options: { numericMode?: NumericIndexingMode } = {}
+): JsonImportResult {
   const items = list.map((raw) =>
     raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
   );
-  // Numeric answers are ambiguous: documented format is 0-3, but many
-  // sources use 1-4. A 4 with no 0 anywhere means 1-indexed; both 0 and
-  // 4 present is contradictory, so those answers are left unselected.
   const numerics = items
     .map((item) => numericAnswer(item.correct_option ?? item.answer))
     .filter((n): n is number => n !== null);
   const hasZero = numerics.includes(0);
   const hasFour = numerics.includes(4);
-  const oneIndexedAnswers = hasFour && !hasZero;
-  const ambiguousNumerics = hasZero && hasFour;
+  const contradictoryNumerics = hasZero && hasFour;
+  const maxNumeric = numerics.length > 0 ? Math.max(...numerics) : -1;
+  const hasNumericAnswers = numerics.length > 0;
+
+  const mode: NumericIndexingMode = options.numericMode ?? 'auto';
+  const ambiguousIndexing =
+    hasNumericAnswers && (contradictoryNumerics || (maxNumeric <= 3 && !hasZero));
+
+  let oneIndexedAnswers = false;
+  if (mode === 'one') {
+    oneIndexedAnswers = true;
+  } else if (mode === 'zero') {
+    oneIndexedAnswers = false;
+  } else {
+    // Auto mode: treat as 1-indexed only when 4 appears without 0.
+    oneIndexedAnswers = hasFour && !hasZero;
+  }
 
   let skipped = 0;
   let missingAnswers = 0;
   let emptyOptions = 0;
   const questions: Question[] = [];
+  const numericPreview: NumericAnswerPreviewItem[] = [];
 
   const diagramUrl = (value: unknown): string | null =>
     typeof value === 'string' && value.trim() ? value.trim() : null;
 
   for (const item of items) {
     const questionText = String(item.question_text ?? item.question ?? '').trim();
-    if (!questionText) {
+    const stemDiagram = diagramUrl(
+      item.question_diagram_url ?? item.diagram_url ?? item.image_url
+    );
+    if (!questionText && !stemDiagram) {
       skipped += 1;
       continue;
     }
     const opts = Array.isArray(item.options) ? item.options : [];
+    const optionDiagrams = OPTION_DIAGRAM_FIELDS.map((diagField, i) => {
+      const rawOpt = item[OPTION_FIELDS[i]] ?? opts[i];
+      const nestedDiag =
+        rawOpt && typeof rawOpt === 'object'
+          ? diagramUrl((rawOpt as Record<string, unknown>).diagram_url)
+          : null;
+      return diagramUrl(item[diagField]) ?? nestedDiag;
+    });
+
     const optionTexts = OPTION_FIELDS.map((field, i) => {
       const rawOpt = item[field] ?? opts[i];
       const text =
         rawOpt && typeof rawOpt === 'object'
           ? String((rawOpt as Record<string, unknown>).text ?? '').trim()
           : String(rawOpt ?? '').trim();
-      if (!text) emptyOptions += 1;
+      if (!text && !optionDiagrams[i]) emptyOptions += 1;
       return text;
     });
 
@@ -151,12 +214,20 @@ export function parseJsonQuestions(list: unknown[]): JsonImportResult {
     let correct: OptionLetter | '' = '';
     const num = numericAnswer(rawAns);
     if (num !== null) {
-      if (ambiguousNumerics) {
+      if (mode === 'auto' && contradictoryNumerics) {
         correct = '';
       } else if (oneIndexedAnswers) {
         correct = num >= 1 && num <= 4 ? OPTION_LETTERS[num - 1] : '';
       } else {
         correct = num >= 0 && num <= 3 ? OPTION_LETTERS[num] : '';
+      }
+      if (numericPreview.length < 4) {
+        numericPreview.push({
+          questionNumber: questions.length + 1,
+          questionText: questionText || '[Diagram question]',
+          rawValue: num,
+          mappedLetter: correct,
+        });
       }
     } else if (typeof rawAns === 'string') {
       const cleaned = rawAns.trim().replace(/^\(|\)$/g, '').trim();
@@ -164,7 +235,6 @@ export function parseJsonQuestions(list: unknown[]): JsonImportResult {
       if (letterMatch) {
         correct = letterMatch[1].toUpperCase() as OptionLetter;
       } else {
-        // Answer given as the full option text.
         const idx = optionTexts.findIndex(
           (t) => t && t.toLowerCase() === cleaned.toLowerCase()
         );
@@ -176,21 +246,29 @@ export function parseJsonQuestions(list: unknown[]): JsonImportResult {
     questions.push({
       id: crypto.randomUUID(),
       question_text: questionText,
-      question_diagram_url: diagramUrl(
-        item.question_diagram_url ?? item.diagram_url ?? item.image_url
-      ),
+      question_diagram_url: stemDiagram,
       option_a: optionTexts[0],
-      option_a_diagram_url: diagramUrl(item.option_a_diagram_url),
+      option_a_diagram_url: optionDiagrams[0],
       option_b: optionTexts[1],
-      option_b_diagram_url: diagramUrl(item.option_b_diagram_url),
+      option_b_diagram_url: optionDiagrams[1],
       option_c: optionTexts[2],
-      option_c_diagram_url: diagramUrl(item.option_c_diagram_url),
+      option_c_diagram_url: optionDiagrams[2],
       option_d: optionTexts[3],
-      option_d_diagram_url: diagramUrl(item.option_d_diagram_url),
+      option_d_diagram_url: optionDiagrams[3],
       correct_option: correct,
       explanation: String(item.explanation ?? '').trim(),
     });
   }
 
-  return { questions, skipped, missingAnswers, emptyOptions, oneIndexedAnswers };
+  return {
+    questions,
+    skipped,
+    missingAnswers,
+    emptyOptions,
+    oneIndexedAnswers,
+    ambiguousIndexing,
+    contradictoryIndexing: contradictoryNumerics,
+    hasNumericAnswers,
+    numericPreview,
+  };
 }

@@ -5,7 +5,7 @@ import type { R2Bucket, R2ObjectBody, R2PutOptions, WorkerEnv } from '../types.t
 // otherwise use Tigris (S3-compatible, https://t3.storage.dev) so the
 // Worker can run on accounts where R2 is not enabled.
 export interface MediaStore {
-  put(key: string, bytes: ArrayBuffer, options?: R2PutOptions): Promise<void>;
+  put(key: string, bytes: ArrayBuffer | Uint8Array, options?: R2PutOptions): Promise<void>;
   get(key: string): Promise<R2ObjectBody | null>;
   delete(key: string): Promise<void>;
 }
@@ -39,7 +39,7 @@ class TigrisMediaStore implements MediaStore {
     return `${this.baseUrl}/${encoded}`;
   }
 
-  async put(key: string, bytes: ArrayBuffer, options?: R2PutOptions): Promise<void> {
+  async put(key: string, bytes: ArrayBuffer | Uint8Array, options?: R2PutOptions): Promise<void> {
     const headers: Record<string, string> = {};
     if (options?.httpMetadata?.contentType) {
       headers['Content-Type'] = options.httpMetadata.contentType;
@@ -50,7 +50,7 @@ class TigrisMediaStore implements MediaStore {
     const res = await this.client.fetch(this.objectUrl(key), {
       method: 'PUT',
       headers,
-      body: bytes,
+      body: bytes as BodyInit,
     });
     if (!res.ok) {
       throw new Error(`Tigris upload failed (${res.status})`);
@@ -65,15 +65,16 @@ class TigrisMediaStore implements MediaStore {
     if (!res.ok) {
       throw new Error(`Tigris download failed (${res.status})`);
     }
-    const data = await res.arrayBuffer();
+    const contentLength = Number(res.headers.get('content-length') || '0');
     return {
       key,
-      size: data.byteLength,
+      size: Number.isFinite(contentLength) ? contentLength : 0,
       httpMetadata: {
         contentType: res.headers.get('content-type') || undefined,
         cacheControl: res.headers.get('cache-control') || undefined,
       },
-      arrayBuffer: async () => data,
+      body: res.body,
+      arrayBuffer: async () => res.arrayBuffer(),
     };
   }
 

@@ -268,6 +268,9 @@ function AuthenticatedWorkspace({
               exams={exams}
               botUsername={botUsername}
               appShortName={appShortName}
+              studentAppUrl={studentAppUrl}
+              studentAppUrlConfigured={studentAppUrlConfigured}
+              timezone={teacher.timezone}
               activeBatchId={activeBatchId}
               onSelectBatch={setActiveBatchId}
               onRefresh={() => void loadWorkspace()}
@@ -278,6 +281,7 @@ function AuthenticatedWorkspace({
           path="/exams"
           element={
             <ExamsPage
+              teacherId={teacher.id}
               loading={loading}
               exams={exams}
               batches={batches}
@@ -373,6 +377,8 @@ export default function App() {
               teacher: TeacherProfile;
               botUsername?: string;
               appShortName?: string;
+              studentAppUrl?: string;
+              studentAppUrlConfigured?: boolean;
             }>('/api/auth/me'),
           { onRetry: async () => void (await getFirebaseIdToken(true)) }
         );
@@ -382,11 +388,15 @@ export default function App() {
           teacher: res.teacher,
           botUsername: nextBot,
           appShortName: nextShort,
+          studentAppUrl: res.studentAppUrl,
+          studentAppUrlConfigured: res.studentAppUrlConfigured,
         });
         if (active) {
           setTeacher(res.teacher);
           setBotUsername(nextBot);
           setAppShortName(nextShort);
+          setStudentAppUrl(res.studentAppUrl);
+          setStudentAppUrlConfigured(res.studentAppUrlConfigured);
         }
       } catch (err) {
         const status = (err as { status?: number })?.status;
@@ -687,15 +697,23 @@ export default function App() {
                     setSyncRetryNonce((n) => n + 1);
                   }}
                   onAuthenticated={(t, bot, shortName) => {
+                    const cachedAfterAuth = getCachedTeacherSession();
                     const nextBot = bot || botUsername;
                     const nextShort = shortName || appShortName;
+                    const nextStudentUrl = cachedAfterAuth?.studentAppUrl ?? studentAppUrl;
+                    const nextStudentConfigured =
+                      cachedAfterAuth?.studentAppUrlConfigured ?? studentAppUrlConfigured;
                     setTeacher(t);
                     setBotUsername(nextBot);
                     setAppShortName(nextShort);
+                    setStudentAppUrl(nextStudentUrl);
+                    setStudentAppUrlConfigured(nextStudentConfigured);
                     setCachedTeacherSession({
                       teacher: t,
                       botUsername: nextBot,
                       appShortName: nextShort,
+                      studentAppUrl: nextStudentUrl,
+                      studentAppUrlConfigured: nextStudentConfigured,
                     });
                   }}
                 />

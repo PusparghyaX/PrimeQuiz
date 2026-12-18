@@ -53,6 +53,7 @@ interface ExamDetailsScreenProps {
   savedAttempt: LocalAttemptState | null;
   isStarting: boolean;
   startError?: string | null;
+  pendingRankedBlockReason?: string | null;
   onStartExam: (params: {
     candidateName: string;
     rollNumber: string;
@@ -60,6 +61,7 @@ interface ExamDetailsScreenProps {
   }) => void;
   onResumeAttempt: () => void;
   onDiscardSavedAttempt: () => void;
+  onSwitchToAccount?: () => void;
   onBack: () => void;
 }
 
@@ -71,9 +73,11 @@ export function ExamDetailsScreen({
   savedAttempt,
   isStarting,
   startError,
+  pendingRankedBlockReason = null,
   onStartExam,
   onResumeAttempt,
   onDiscardSavedAttempt,
+  onSwitchToAccount,
   onBack,
 }: ExamDetailsScreenProps) {
   const savedIdentity = getSavedStudentIdentity();
@@ -94,10 +98,23 @@ export function ExamDetailsScreen({
   const [confirmKind, setConfirmKind] = useState<'discard' | 'fresh-start' | null>(null);
   const [nowMs, setNowMs] = useState(() => Date.now());
 
+  const initialAvail = getExamAvailabilityState(exam, nowMs);
+  const hasUrgentClock =
+    Boolean(savedAttempt && !savedAttempt.isPractice) ||
+    (initialAvail.status === 'upcoming' &&
+      typeof exam.starts_at === 'number' &&
+      exam.starts_at - nowMs <= 60 * 60_000) ||
+    (initialAvail.status === 'live' &&
+      typeof exam.ends_at === 'number' &&
+      exam.ends_at - nowMs <= 60 * 60_000);
+
   useEffect(() => {
-    const id = window.setInterval(() => setNowMs(Date.now()), 1000);
+    const id = window.setInterval(
+      () => setNowMs(Date.now()),
+      hasUrgentClock ? 1000 : 15_000
+    );
     return () => window.clearInterval(id);
-  }, []);
+  }, [hasUrgentClock]);
 
   // Resync identity when navigating to a different exam without unmounting:
   // stale name/roll from the previous exam must not carry over silently.
@@ -126,6 +143,21 @@ export function ExamDetailsScreen({
     () => getExamAvailabilityState(exam, nowMs),
     [exam, nowMs]
   );
+
+  const accountRequiredForRanked = Boolean(
+    exam.require_account_in_web &&
+      availability.canStart &&
+      availability.startMode === 'ranked' &&
+      !telegramUser &&
+      !webUser
+  );
+  const blockedByPendingRanked = Boolean(
+    pendingRankedBlockReason &&
+      availability.canStart &&
+      availability.startMode === 'ranked'
+  );
+  const effectiveCanStart =
+    availability.canStart && !accountRequiredForRanked && !blockedByPendingRanked;
 
   const validation = useMemo(
     () =>
@@ -176,7 +208,7 @@ export function ExamDetailsScreen({
 
   const handleSubmitStart = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!availability.canStart) return;
+    if (!effectiveCanStart) return;
     setTouched(true);
     if (!validation.valid) return;
     // Starting fresh while a saved attempt exists discards that progress.
@@ -388,6 +420,30 @@ export function ExamDetailsScreen({
             </div>
           )}
 
+          {accountRequiredForRanked && (
+            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 flex items-center justify-between gap-2 text-xs text-amber-900">
+              <span className="min-w-0">
+                Sign in with a verified student account to start this ranked exam.
+              </span>
+              {onSwitchToAccount && (
+                <button
+                  type="button"
+                  onClick={onSwitchToAccount}
+                  className="shrink-0 px-2.5 py-1 rounded-md bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-semibold cursor-pointer"
+                >
+                  Sign in
+                </button>
+              )}
+            </div>
+          )}
+
+          {blockedByPendingRanked && pendingRankedBlockReason && (
+            <div className="mb-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 flex items-start gap-2 text-xs text-amber-900">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-600" />
+              <span>{pendingRankedBlockReason}</span>
+            </div>
+          )}
+
           <form onSubmit={handleSubmitStart} className="space-y-3">
             {isTelegramAuthenticated && telegramUser ? (
               <div className="space-y-2.5">
@@ -419,7 +475,7 @@ export function ExamDetailsScreen({
                   value={rollNumber}
                   onChange={(e) => setRollNumber(e.target.value)}
                   placeholder="e.g. 2026-PHY-104"
-                  disabled={!availability.canStart}
+                  disabled={!effectiveCanStart}
                   className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs font-mono text-stone-900 placeholder:font-sans placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:bg-stone-50 disabled:text-stone-400"
                 />
               </div>
@@ -482,7 +538,7 @@ export function ExamDetailsScreen({
                     aria-describedby={
                       touched && validation.rollError ? 'candidate-roll-error' : undefined
                     }
-                    disabled={!availability.canStart}
+                    disabled={!effectiveCanStart}
                     className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs font-mono text-stone-900 placeholder:font-sans placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:bg-stone-50 disabled:text-stone-400"
                   />
                   {touched && validation.rollError && (
@@ -515,7 +571,7 @@ export function ExamDetailsScreen({
                       aria-describedby={
                         touched && validation.nameError ? 'candidate-name-error' : undefined
                       }
-                      disabled={!availability.canStart}
+                      disabled={!effectiveCanStart}
                       className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs text-stone-900 placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:bg-stone-50 disabled:text-stone-400"
                     />
                     {touched && validation.nameError && (
@@ -549,7 +605,7 @@ export function ExamDetailsScreen({
                       aria-describedby={
                         touched && validation.rollError ? 'candidate-roll-error' : undefined
                       }
-                      disabled={!availability.canStart}
+                      disabled={!effectiveCanStart}
                       className="w-full px-3 py-2 rounded-lg border border-stone-300 bg-white text-xs font-mono text-stone-900 placeholder:font-sans placeholder:text-stone-400 focus:outline-none focus:ring-2 focus:ring-teal-600 disabled:bg-stone-50 disabled:text-stone-400"
                     />
                     {touched && validation.rollError && (
@@ -565,9 +621,9 @@ export function ExamDetailsScreen({
 
             <button
               type="submit"
-              disabled={isStarting || !availability.canStart}
+              disabled={isStarting || !effectiveCanStart}
               className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg text-white text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed ${
-                !availability.canStart
+                !effectiveCanStart
                   ? 'bg-stone-300 text-stone-600'
                   : availability.startMode === 'practice'
                   ? 'bg-stone-800 hover:bg-stone-900 disabled:bg-stone-500'
@@ -583,6 +639,16 @@ export function ExamDetailsScreen({
                 <>
                   <Lock className="w-3.5 h-3.5" />
                   <span>Exam Closed</span>
+                </>
+              ) : accountRequiredForRanked ? (
+                <>
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Account Required</span>
+                </>
+              ) : blockedByPendingRanked ? (
+                <>
+                  <Lock className="w-3.5 h-3.5" />
+                  <span>Sync Pending</span>
                 </>
               ) : (
                 <>

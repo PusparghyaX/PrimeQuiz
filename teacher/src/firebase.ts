@@ -1,3 +1,4 @@
+import type { FirebaseError } from 'firebase/app';
 import type { Auth, AuthCredential, User } from 'firebase/auth';
 
 // Firebase Auth handles all teacher authentication (email/password and
@@ -195,7 +196,7 @@ export async function signInWithGoogle(): Promise<User> {
   } catch (err) {
     const code = (err as { code?: string })?.code || '';
     if (code === 'auth/account-exists-with-different-credential') {
-      const credential = GoogleAuthProvider.credentialFromError(err);
+      const credential = GoogleAuthProvider.credentialFromError(err as FirebaseError);
       const email = (err as { customData?: { email?: string } })?.customData?.email;
       if (credential && email) {
         pendingGoogleCredential = { email: email.toLowerCase(), credential };
@@ -390,4 +391,42 @@ export async function refreshEmailVerification(): Promise<boolean> {
   await user.reload().catch(() => undefined);
   await user.getIdToken(true).catch(() => undefined);
   return Boolean(user.emailVerified);
+}
+
+export async function getFirebasePasswordStatus(): Promise<{
+  hasFirebaseUser: boolean;
+  hasPasswordProvider: boolean;
+  isGoogleOnly: boolean;
+  providers: string[];
+}> {
+  const auth = await loadAuth();
+  if (!auth) {
+    return {
+      hasFirebaseUser: false,
+      hasPasswordProvider: false,
+      isGoogleOnly: false,
+      providers: [],
+    };
+  }
+  await auth.authStateReady();
+  const user = auth.currentUser;
+  if (!user) {
+    return {
+      hasFirebaseUser: false,
+      hasPasswordProvider: false,
+      isGoogleOnly: false,
+      providers: [],
+    };
+  }
+  const providers = (user.providerData || [])
+    .map((p) => p.providerId)
+    .filter((id): id is string => Boolean(id));
+  const hasPasswordProvider = providers.includes('password');
+  const isGoogleOnly = providers.includes('google.com') && !hasPasswordProvider;
+  return {
+    hasFirebaseUser: true,
+    hasPasswordProvider,
+    isGoogleOnly,
+    providers,
+  };
 }

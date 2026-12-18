@@ -33,7 +33,20 @@ export function buildOpenExamKeyboard(baseUrl: string, publicCode: string): Inli
   ];
 }
 
+export function buildOpenBatchKeyboard(baseUrl: string, joinCode: string): InlineKeyboard {
+  const base = baseUrl.replace(/\/+$/, '');
+  return [
+    [
+      {
+        text: 'Open Batch',
+        web_app: { url: `${base}/?batch=${encodeURIComponent(joinCode)}` },
+      },
+    ],
+  ];
+}
+
 export interface TelegramUpdate {
+  update_id?: number;
   message?: {
     message_id?: number;
     text?: string;
@@ -46,8 +59,7 @@ export interface TelegramUpdate {
 export interface BotReply {
   chatId: string;
   text: string;
-  /** Always removes the old reply keyboard so existing users lose it. */
-  replyMarkup: RemoveKeyboardMarkup;
+  replyMarkup: InlineKeyboard | RemoveKeyboardMarkup;
 }
 
 const WELCOME_TEXT = [
@@ -77,19 +89,67 @@ export function parseBotCommand(text: string | undefined | null): string | null 
   return /^\/[a-z0-9_]+$/.test(command) ? command : null;
 }
 
+export function parseStartDeepLink(text: string | undefined | null):
+  | { type: 'exam'; code: string }
+  | { type: 'batch'; code: string }
+  | null {
+  if (!text) return null;
+  const parts = text.trim().split(/\s+/);
+  if (parts.length < 2) return null;
+  const payload = parts[1].trim();
+  const examMatch = /^exam_([A-Za-z0-9]{4,16})$/.exec(payload);
+  if (examMatch) return { type: 'exam', code: examMatch[1].toUpperCase() };
+  const batchMatch = /^batch_([A-Za-z0-9]{4,16})$/.exec(payload);
+  if (batchMatch) return { type: 'batch', code: batchMatch[1].toUpperCase() };
+  return null;
+}
+
 /**
  * Builds the reply for an incoming Telegram update, or null when the update
- * needs no reply (e.g. no chat id, or a message from another bot).
+ * needs no reply (e.g. no chat id, a message from another bot, or chatter in
+ * group chats where only explicit bot commands should receive a response).
  */
-export function buildBotReply(update: TelegramUpdate): BotReply | null {
+export function buildBotReply(
+  update: TelegramUpdate,
+  env: Pick<WorkerEnv, 'STUDENT_APP_URL' | 'BOT_USERNAME'> = {}
+): BotReply | null {
   const message = update.message || update.edited_message;
   const chatId = message?.chat?.id;
   if (chatId === undefined || chatId === null || message?.from?.is_bot) return null;
 
+  const chatType = message?.chat?.type;
+  const isGroup = Boolean(chatType && chatType !== 'private');
+  const rawText = message?.text || '';
+  const command = parseBotCommand(rawText);
+
+  if (isGroup) {
+    if (!command) return null;
+    const firstToken = rawText.trim().split(/\s+/)[0] || '';
+    const mentionPart = firstToken.includes('@') ? firstToken.split('@')[1]?.toLowerCase() : '';
+    const expectedBot = (env.BOT_USERNAME || 'PrimeQuiz_Bot').replace(/^@/, '').toLowerCase();
+    if (mentionPart && mentionPart !== expectedBot) return null;
+    if (!mentionPart) return null;
+  }
+
   const replyMarkup = REMOVE_KEYBOARD;
-  const command = parseBotCommand(message?.text);
 
   if (command === '/start' || command === '/app' || command === '/home') {
+    const deepLink = parseStartDeepLink(rawText);
+    const appBase = studentAppUrl(env);
+    if (deepLink?.type === 'exam') {
+      return {
+        chatId: String(chatId),
+        text: `Exam ${deepLink.code} is ready in PrimeQuiz.\n\nTap "Open Exam" below to start.`,
+        replyMarkup: buildOpenExamKeyboard(appBase, deepLink.code),
+      };
+    }
+    if (deepLink?.type === 'batch') {
+      return {
+        chatId: String(chatId),
+        text: `Batch ${deepLink.code} is ready in PrimeQuiz.\n\nTap "Open Batch" below to open it.`,
+        replyMarkup: buildOpenBatchKeyboard(appBase, deepLink.code),
+      };
+    }
     return { chatId: String(chatId), text: WELCOME_TEXT, replyMarkup };
   }
   if (command === '/help') {
@@ -102,7 +162,6 @@ export function buildBotReply(update: TelegramUpdate): BotReply | null {
       replyMarkup,
     };
   }
-  // Plain text message: point the student at the app instead of staying silent.
   if (message?.text) {
     return { chatId: String(chatId), text: HELP_TEXT, replyMarkup };
   }
@@ -129,6 +188,7 @@ export async function sendTelegramMessage(params: {
   /** Injectable for tests; defaults to real timers. */
   sleep?: (ms: number) => Promise<void>;
   maxAttempts?: number;
+  timeoutMs?: number;
 }): Promise<SendMessageResult> {
   const { botToken, chatId, text, keyboard, parseMode } = params;
   if (!botToken || botToken.startsWith('REPLACE_WITH_')) {
@@ -138,6 +198,7 @@ export async function sendTelegramMessage(params: {
   const sleep =
     params.sleep || ((ms: number) => new Promise((resolve) => setTimeout(resolve, ms)));
   const maxAttempts = Math.max(1, Math.min(4, params.maxAttempts ?? 3));
+  const timeoutMs = params.timeoutMs ?? 10_000;
   const body = JSON.stringify({
     chat_id: chatId,
     text,
@@ -160,6 +221,7 @@ export async function sendTelegramMessage(params: {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body,
+        signal: AbortSignal.timeout(timeoutMs),
       });
       last = { ok: res.ok, status: res.status, blocked: res.status === 403 || res.status === 400 };
       if (res.ok || last.blocked) return last;

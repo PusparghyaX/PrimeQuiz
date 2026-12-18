@@ -28,10 +28,10 @@ import {
 } from '../components/ui/Charts';
 import { Badge, HomeSkeleton, SectionTitle } from '../components/ui/Primitives';
 import { Sheet } from '../components/ui/Sheet';
-import { computeScoreBuckets } from '../lib/analytics';
+import { computeScoreBuckets, hydrateScoreBuckets } from '../lib/analytics';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import { resolveEffectiveStatus } from '../lib/schedule';
-import { formatIST } from '../lib/time';
+import { formatDateTime } from '../lib/time';
 import { btnP, btnS, card, inp, labelReq, STATUS_STYLE } from '../styles/ui';
 import type {
   Batch,
@@ -47,6 +47,9 @@ interface HomePageProps {
   exams: Exam[];
   botUsername: string;
   appShortName: string;
+  studentAppUrl?: string;
+  studentAppUrlConfigured?: boolean;
+  timezone?: string;
   activeBatchId: string;
   onSelectBatch: (batchId: string) => void;
   onRefresh: () => void;
@@ -59,6 +62,9 @@ export function HomePage({
   exams,
   botUsername,
   appShortName,
+  studentAppUrl,
+  studentAppUrlConfigured,
+  timezone,
   activeBatchId,
   onSelectBatch,
   onRefresh,
@@ -149,10 +155,16 @@ export function HomePage({
   }, [exams, activeBatchId]);
 
   const scoreBuckets = useMemo(() => {
-    const attemptPcts = (overview?.recentAttempts || []).map((a) => a.percentage);
+    if (Array.isArray(metrics?.scoreDistribution) && metrics.scoreDistribution.length > 0) {
+      return hydrateScoreBuckets(metrics.scoreDistribution);
+    }
+    const rankedAttempts = (overview?.recentAttempts || []).filter(
+      (a) => a.attempt_mode !== 'practice'
+    );
+    const attemptPcts = rankedAttempts.map((a) => a.percentage);
     if (attemptPcts.length > 0) return computeScoreBuckets(attemptPcts);
     return computeScoreBuckets(students.map((s) => s.avgPct));
-  }, [overview?.recentAttempts, students]);
+  }, [metrics?.scoreDistribution, overview?.recentAttempts, students]);
 
   if (loading && !overview) {
     return <HomeSkeleton />;
@@ -162,9 +174,11 @@ export function HomePage({
   const liveCount = metrics?.publishedExams ?? 0;
   const avgPct = metrics?.avgPercentage ?? 0;
   const passRate =
-    students.length > 0
-      ? Math.round((students.filter((s) => s.avgPct >= 40).length / students.length) * 100)
-      : 0;
+    typeof metrics?.passRate === 'number'
+      ? metrics.passRate
+      : students.length > 0
+        ? Math.round((students.filter((s) => s.avgPct >= 40).length / students.length) * 100)
+        : 0;
 
   const kpis = [
     {
@@ -618,6 +632,9 @@ export function HomePage({
           exams={exams}
           botUsername={botUsername}
           appShortName={appShortName}
+          studentAppUrl={studentAppUrl}
+          studentAppUrlConfigured={studentAppUrlConfigured}
+          timezone={timezone}
           onClose={() => setManagingBatchId(null)}
           onChanged={onRefresh}
         />
@@ -643,7 +660,7 @@ export function HomePage({
                     {a.exam_title}
                   </p>
                   <p className="text-[12.5px] text-[var(--ink-3)] tabular-nums mt-0.5">
-                    {a.submitted_at ? formatIST(a.submitted_at) : 'In progress'}
+                    {a.submitted_at ? formatDateTime(a.submitted_at, timezone) : 'In progress'}
                   </p>
                 </div>
                 <div className="text-right shrink-0 font-mono tabular-nums">

@@ -1,6 +1,6 @@
 # PrimeQuiz Worker API (`worker/`)
 
-Serverless backend built on **Cloudflare Workers + Hono + D1 SQLite + Tigris Media (S3-compatible) + Gemini Vision OCR**. Powers both PrimeQuiz (`teacher/`) and the Student Exam App (`student/`) with zero VPS and zero bot webhooks.
+Serverless backend built on **Cloudflare Workers + Hono + D1 SQLite + Tigris Media (S3-compatible) + Gemini Vision OCR**. Powers both PrimeQuiz (`teacher/`) and the Student Exam App (`student/`), including serverless Telegram bot webhook handling (`allowed_updates: ['message', 'edited_message']`) with zero VPS.
 
 ---
 
@@ -97,7 +97,7 @@ Note your deployed Worker URL (e.g., `https://primequiz-api.<your-subdomain>.wor
 | `RESET_FROM_EMAIL` | Optional | `PrimeQuiz <noreply@primequiz.app>` | Verified Resend sender address for password reset emails. |
 | `FIREBASE_PROJECT_ID` | **Yes (for Firebase teacher auth)** | `<your-firebase-project-id>` | Firebase project ID used to verify teacher Firebase ID tokens. Must match `VITE_FIREBASE_PROJECT_ID` in `teacher/`. |
 
-> **Database Migrations:** Always run `npx wrangler d1 migrations apply primequiz-db --remote` before deploying a new Worker version (including `0008_revisions_snapshots_outbox_prefs.sql`, which adds question revisions, immutable attempt question snapshots, practice remaining-time persistence, media cleanup outbox, and teacher timezone preferences).
+> **Database Migrations:** Always run `npx wrangler d1 migrations apply primequiz-db --remote` before deploying a new Worker version (including `0008_revisions_snapshots_outbox_prefs.sql` through `0013_reliability_and_indexes.sql`, which add question revisions, immutable attempt question snapshots, practice remaining-time persistence, media cleanup outbox, teacher profile photos, student accounts, delivery channels, snapshot media refs, retryable notification deliveries, webhook update deduplication, and supporting indexes).
 
 ---
 

@@ -161,6 +161,7 @@ export interface BatchEnrollmentRow {
   student_client_id?: string | null;
   student_name: string;
   student_roll: string;
+  normalized_roll?: string;
   student_username: string;
   enrolled_at: number;
 }
@@ -183,10 +184,13 @@ export interface ExamRow {
   show_solutions_after: number;
   send_tg_receipt: number;
   require_roll_in_web: number;
+  require_account_in_web?: number;
   allow_practice_after_close?: number;
   status: ExamStatus;
   live_notified_at?: number | null;
+  live_notify_claim_until?: number | null;
   results_notified_at?: number | null;
+  results_notify_claim_until?: number | null;
   question_revision?: number;
   question_write_claim?: string | null;
   created_at: number;
@@ -222,6 +226,7 @@ export interface AttemptRow {
   student_client_id?: string | null;
   student_name: string;
   student_roll: string;
+  normalized_roll?: string;
   student_username: string;
   session_token_hash: string;
   status: AttemptStatus;
@@ -242,6 +247,8 @@ export interface AttemptRow {
   expires_at: number;
   submitted_at: number | null;
   time_taken_seconds: number;
+  persisted_rank?: number | null;
+  persisted_rank_total?: number | null;
 }
 
 export interface MediaCleanupOutboxRow {
@@ -251,6 +258,17 @@ export interface MediaCleanupOutboxRow {
   last_error: string | null;
   created_at: number;
   next_retry_at: number;
+}
+
+export interface NotificationDeliveryRow {
+  exam_id: string;
+  notification_type: 'exam_live' | 'rank_published';
+  student_tg_id: string;
+  status: 'sent' | 'blocked' | 'failed';
+  attempts: number;
+  next_retry_at: number;
+  last_error: string;
+  updated_at: number;
 }
 
 export type WorkerVariables = {

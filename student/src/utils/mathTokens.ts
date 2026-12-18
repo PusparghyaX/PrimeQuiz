@@ -12,11 +12,24 @@ export type MathToken =
 function isLikelyCurrency(content: string): boolean {
   const trimmed = content.trim();
   if (!/^\d/.test(trimmed)) return false;
-  // Bare amount: $5$, $1,000$, $5.50$
-  if (/^\d[\d,]*(\.\d+)?$/.test(trimmed)) return true;
-  // "$5 and $10" / "$5 or $10": amount, then a prose conjunction, and no
-  // LaTeX markers that would make it a formula.
-  if (/\s(and|or)\s/i.test(content) && !/[\\^_{}=<>]/.test(content)) return true;
+  // Bare amount: $5$, $1,000$, $5.50$, $5k$, $50 USD$
+  if (/^\d[\d,]*(?:\.\d+)?(?:\s*(?:k|m|b|lakh|lakhs|cr|crore|crores|million|billion|rs|usd|inr|eur))?$/i.test(trimmed)) {
+    return true;
+  }
+  // Range or separated amounts: "$5-$10", "$5 - $10", "$5, $10", "$5+$10"
+  if (/^\d[\d,]*(?:\.\d+)?\s*(?:[-+,;:/]\s*)+$/.test(trimmed)) {
+    return true;
+  }
+  // "$5 and $10", "$5 to $10", "$5 per $10" without LaTeX markers
+  if (
+    /^\d[\d,]*(?:\.\d+)?\s+(?:and|or|to|per|for|from|at|in|by|only|each|off|plus|minus|vs)\b/i.test(
+      trimmed
+    ) &&
+    !/[\\^_{}=<>]/.test(trimmed)
+  ) {
+    return true;
+  }
+  if (/\s(and|or|to|per)\s/i.test(content) && !/[\\^_{}=<>]/.test(content)) return true;
   // "$5, fee $10" / "$5 + $10": digit-led content ending in whitespace
   // right before the closing $ is prose between two amounts.
   if (/\s$/.test(content)) return true;

@@ -112,11 +112,11 @@ export function BatchEnrollModal({
     }
     setError(null);
     const saved = getSavedStudentIdentity();
-    setStudentName((prev) => saved.name || prev);
-    setStudentRoll((prev) =>
+    setStudentName(saved.name);
+    setStudentRoll(
       defaultRollNumber({
         telegramUserId: telegramUser?.id,
-        savedRollNumber: saved.rollNumber || prev,
+        savedRollNumber: saved.rollNumber,
       })
     );
 
@@ -148,7 +148,7 @@ export function BatchEnrollModal({
       setCodeInput('');
       setPreview(null);
     }
-  }, [open, initialCode]);
+  }, [open, initialCode, telegramUser?.id, webUser?.uid, guestUser?.clientId]);
 
   const handleLookup = async (e: React.FormEvent) => {
     e.preventDefault();

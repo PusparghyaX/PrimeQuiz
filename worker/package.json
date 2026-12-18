@@ -9,7 +9,7 @@
     "db:migrate:local": "wrangler d1 migrations apply primequiz-db --local",
     "db:migrate:remote": "wrangler d1 migrations apply primequiz-db --remote",
     "typecheck": "tsc --noEmit",
-    "test": "tsx --test src/services/schedule.test.ts src/services/telegramBot.test.ts src/services/scoring.test.ts src/auth/telegram.test.ts src/auth/firebase.test.ts src/routes/ocr.test.ts src/worker.test.ts src/audit-fixes.test.ts src/result-gating.test.ts src/attempted-feed.test.ts src/fix-worker.test.ts src/teacher-profile-sync.test.ts src/complete-fix.test.ts src/audit-recheck.test.ts src/teacher-cookie-auth.test.ts src/teacher-google-auth.test.ts src/student-account.test.ts src/delivery-channel.test.ts"
+    "test": "node -e \"const fs=require('node:fs'),path=require('node:path'),cp=require('node:child_process');const files=[];(function walk(d){for(const e of fs.readdirSync(d,{withFileTypes:true})){const p=path.join(d,e.name);if(e.isDirectory())walk(p);else if(e.name.endsWith('.test.ts'))files.push(p);}})('src');files.sort();const tsx=require.resolve('tsx/cli');cp.execFileSync(process.execPath,[tsx,'--test',...files],{stdio:'inherit'});\""
   },
   "dependencies": {
     "aws4fetch": "^1.0.20",

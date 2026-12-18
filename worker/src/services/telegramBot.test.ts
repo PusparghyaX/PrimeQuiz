@@ -91,6 +91,38 @@ test('/start and /help reply with welcome/help + remove_keyboard', () => {
   assert.equal(parseBotCommand('hello'), null);
   assert.equal(parseBotCommand('/start exam_ABC'), '/start');
   assert.equal(buildBotReply({ message: { text: '/start' } }), null);
+
+  const examDeep = buildBotReply({
+    message: { text: '/start exam_abc123', chat: { id: 42, type: 'private' }, from: { id: 42 } },
+  });
+  assert.ok(examDeep);
+  assert.match(examDeep.text, /Exam ABC123/);
+  assert.ok(Array.isArray(examDeep.replyMarkup));
+
+  const batchDeep = buildBotReply({
+    message: { text: '/start batch_xyz789', chat: { id: 42, type: 'private' }, from: { id: 42 } },
+  });
+  assert.ok(batchDeep);
+  assert.match(batchDeep.text, /Batch XYZ789/);
+  assert.ok(Array.isArray(batchDeep.replyMarkup));
+
+  assert.equal(
+    buildBotReply({
+      message: { text: 'hello group', chat: { id: -100, type: 'supergroup' }, from: { id: 42 } },
+    }),
+    null
+  );
+  assert.equal(
+    buildBotReply({
+      message: { text: '/help', chat: { id: -100, type: 'group' }, from: { id: 42 } },
+    }),
+    null
+  );
+  assert.ok(
+    buildBotReply({
+      edited_message: { text: '/help@PrimeQuiz_Bot', chat: { id: -100, type: 'group' }, from: { id: 42 } },
+    })
+  );
 });
 
 const NOW = 1_800_000_000_000;
@@ -154,12 +186,13 @@ test('notifyLiveExams claims once, messages enrolled tg students, skips blocked'
   let claimed = false;
   const db = {
     prepare(query: string) {
+      const sql = query.replace(/\s+/g, ' ').trim();
       return {
         bind() {
           return this;
         },
         async run() {
-          if (query.startsWith('UPDATE exams SET live_notified_at')) {
+          if (sql.startsWith('UPDATE exams SET live_notified_at')) {
             if (claimed) return { results: [], success: true, meta: { changes: 0 } };
             claimed = true;
             return { results: [], success: true, meta: { changes: 1 } };
@@ -167,7 +200,7 @@ test('notifyLiveExams claims once, messages enrolled tg students, skips blocked'
           return { results: [], success: true, meta: { changes: 0 } };
         },
         async all() {
-          if (query.includes('FROM exams e')) {
+          if (sql.includes('FROM exams e')) {
             return { results: claimed ? [] : [exam], success: true, meta: {} };
           }
           return {
@@ -248,12 +281,13 @@ test('notifyPublishedRanks claims once and messages submitted tg students', asyn
   let claimed = false;
   const db = {
     prepare(query: string) {
+      const sql = query.replace(/\s+/g, ' ').trim();
       return {
         bind() {
           return this;
         },
         async run() {
-          if (query.startsWith('UPDATE exams SET results_notified_at')) {
+          if (sql.startsWith('UPDATE exams SET results_notified_at')) {
             if (claimed) return { results: [], success: true, meta: { changes: 0 } };
             claimed = true;
             return { results: [], success: true, meta: { changes: 1 } };
@@ -261,7 +295,7 @@ test('notifyPublishedRanks claims once and messages submitted tg students', asyn
           return { results: [], success: true, meta: { changes: 0 } };
         },
         async all() {
-          if (query.includes('FROM exams e')) {
+          if (sql.includes('FROM exams e')) {
             return { results: claimed ? [] : [exam], success: true, meta: {} };
           }
           return {

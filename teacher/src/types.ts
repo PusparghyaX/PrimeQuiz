@@ -58,6 +58,7 @@ export interface Exam {
   show_solutions_after: number;
   send_tg_receipt: number;
   require_roll_in_web: number;
+  require_account_in_web?: number;
   allow_practice_after_close?: number;
   status: ExamStatus;
   created_at: number;
@@ -172,6 +173,11 @@ export interface OverviewResponse {
     totalSubmissions: number;
     totalStudents?: number;
     avgPercentage: number;
+    passRate?: number | null;
+    scoreDistribution?: Array<{ label: string; min: number; max: number; count: number }>;
+    rankedSubmissions?: number;
+    practiceSubmissions?: number;
+    activeInProgressCount?: number;
     telegramSubmissions: number;
     websiteSubmissions: number;
   };
@@ -186,6 +192,7 @@ export interface ResultsResponse {
   truncated?: boolean;
   returnedCount?: number;
   nextOffset?: number | null;
+  activeInProgressCount?: number;
 }
 
 export interface ExamAnalyticsResponse {

@@ -6,7 +6,9 @@ import {
   markNotificationsRead,
   unseenNotificationCount,
 } from '../lib/notifications';
+import { confirmNavigationIfGuarded } from '../lib/navigationGuard';
 import { formatRelativeTime } from '../lib/time';
+import { useEscapeLayer } from '../lib/useModalA11y';
 import type { AttemptSummary } from '../types';
 
 interface NotifPanelProps {
@@ -24,17 +26,10 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
     setReadIds(loadReadNotificationIds(teacherId));
   }, [teacherId]);
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false);
-        btnRef.current?.focus();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+  useEscapeLayer(open, () => {
+    setOpen(false);
+    btnRef.current?.focus();
+  });
 
   const unseenCount = unseenNotificationCount(attempts, readIds);
 
@@ -99,7 +94,9 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
                       onClick={() => {
                         setOpen(false);
                         setReadIds((prev) => markNotificationsRead(teacherId, prev, [a.id]));
-                        navigate(`/results?examId=${encodeURIComponent(a.exam_id)}`);
+                        void confirmNavigationIfGuarded().then((ok) => {
+                          if (ok) navigate(`/results?examId=${encodeURIComponent(a.exam_id)}`);
+                        });
                       }}
                       className={`relative w-full text-left px-4 py-3 apple-row flex items-start gap-2.5 cursor-pointer ${
                         unread ? 'bg-[var(--accent-tint)]' : ''

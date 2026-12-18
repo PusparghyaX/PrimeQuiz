@@ -49,29 +49,36 @@ export function validateDiagramUrlForTeacher(
         error: 'Diagram media URL belongs to another teacher account and cannot be attached to this exam.',
       };
     }
-    return { ok: true, value: trimmed.slice(0, 500) };
+    return { ok: true, value: trimmed.slice(0, 2000) };
   }
 
   if (trimmed.startsWith('https://')) {
-    return { ok: true, value: trimmed.slice(0, 500) };
+    return { ok: true, value: trimmed.slice(0, 2000) };
   }
 
   return { ok: true, value: null };
 }
 
+function buildKeyVariants(key: string): string[] {
+  const fullyEncoded = encodeURIComponent(key);
+  return [
+    ...new Set([
+      key,
+      fullyEncoded,
+      fullyEncoded.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase()),
+      key.split('/').map(encodeURIComponent).join('/'),
+    ]),
+  ];
+}
+
+function escapeLikePattern(value: string): string {
+  return value.replace(/([%_\\])/g, '\\$1');
+}
+
 /**
  * Returns the subset of candidate keys still referenced by ANY question
- * across ALL teachers, so deleting one teacher's exam or account can
- * never break another teacher's existing reference.
- *
- * Each candidate is checked with indexed point/range lookups on the
- * diagram-key expression indexes (migration 0009): one statement per
- * candidate key per diagram column, batched into a single round trip
- * per chunk. This replaces the old full scan that materialized every
- * diagram URL in the questions table in Worker memory. URL forms
- * covered: canonical relative paths, absolute URLs containing the
- * /api/media/ marker, percent-encoded keys, and trailing query or
- * fragment suffixes (matched as an indexed key-prefix range).
+ * OR ANY attempt snapshot across ALL teachers, so deleting or editing
+ * an exam can never break another exam or historical student solutions.
  */
 export async function findReferencedMediaKeys(
   db: WorkerEnv['DB'],
@@ -83,25 +90,13 @@ export async function findReferencedMediaKeys(
 
   const statements: Array<{ key: string; stmt: ReturnType<WorkerEnv['DB']['prepare']> }> = [];
   for (const key of candidates) {
-    const fullyEncoded = encodeURIComponent(key);
-    const variants = [
-      ...new Set([
-        key,
-        fullyEncoded,
-        // Percent-encoding hex digits may be stored lower-case.
-        fullyEncoded.replace(/%[0-9A-F]{2}/g, (m) => m.toLowerCase()),
-        key.split('/').map(encodeURIComponent).join('/'),
-      ]),
-    ];
+    const variants = buildKeyVariants(key);
     for (const col of DIAGRAM_URL_COLUMNS) {
       const expr = `substr(${col}, instr(${col}, '/api/media/') + 11)`;
       const inPlaceholders = variants.map(() => '?').join(', ');
       const rangeConds: string[] = [];
       const params: string[] = [...variants];
       for (const variant of variants) {
-        // Suffix ranges: strings starting with variant + '?' lie in
-        // [variant + '?', variant + '@'), and variant + '#' in
-        // [variant + '#', variant + '$'), so both stay index ranges.
         rangeConds.push(`(${expr} >= ? AND ${expr} < ?)`);
         params.push(`${variant}?`, `${variant}@`);
         rangeConds.push(`(${expr} >= ? AND ${expr} < ?)`);
@@ -129,6 +124,64 @@ export async function findReferencedMediaKeys(
       if ((res.results ?? []).length > 0) referenced.add(chunk[idx].key);
     });
   }
+
+  // Check normalized snapshot_media_refs table (migration 0013) for surviving attempt snapshots.
+  const unresolvedAfterQuestions = candidates.filter((k) => !referenced.has(k));
+  if (unresolvedAfterQuestions.length > 0) {
+    let hasSnapshotRefsTable = true;
+    const refStatements = unresolvedAfterQuestions.map((key) => ({
+      key,
+      stmt: db
+        .prepare('SELECT 1 AS found FROM snapshot_media_refs WHERE media_key = ? LIMIT 1')
+        .bind(key),
+    }));
+    try {
+      for (let i = 0; i < refStatements.length; i += STATEMENT_CHUNK) {
+        const chunk = refStatements.slice(i, i + STATEMENT_CHUNK);
+        const results = await db.batch(chunk.map((entry) => entry.stmt));
+        results.forEach((res, idx) => {
+          if ((res.results ?? []).length > 0) referenced.add(chunk[idx].key);
+        });
+      }
+    } catch {
+      // Gracefully fall back if migration 0013 is not applied yet.
+      hasSnapshotRefsTable = false;
+    }
+
+    // Legacy fallback: check any attempts that carry /api/media/ in question_snapshot_json
+    // and have not been indexed into snapshot_media_refs yet.
+    const stillUnresolved = unresolvedAfterQuestions.filter((k) => !referenced.has(k));
+    if (stillUnresolved.length > 0) {
+      const attemptStatements = stillUnresolved.map((key) => {
+        const variants = buildKeyVariants(key);
+        const likeClauses = variants.map(() => "a.question_snapshot_json LIKE ? ESCAPE '\\'").join(' OR ');
+        const params = variants.map((v) => `%/api/media/${escapeLikePattern(v)}%`);
+        const unindexedFilter = hasSnapshotRefsTable
+          ? 'AND NOT EXISTS (SELECT 1 FROM snapshot_media_refs s WHERE s.attempt_id = a.id)'
+          : '';
+        return {
+          key,
+          stmt: db
+            .prepare(
+              `SELECT 1 AS found FROM attempts a
+               WHERE instr(a.question_snapshot_json, '/api/media/') > 0
+                 ${unindexedFilter}
+                 AND (${likeClauses})
+               LIMIT 1`
+            )
+            .bind(...params),
+        };
+      });
+      for (let i = 0; i < attemptStatements.length; i += STATEMENT_CHUNK) {
+        const chunk = attemptStatements.slice(i, i + STATEMENT_CHUNK);
+        const results = await db.batch(chunk.map((entry) => entry.stmt));
+        results.forEach((res, idx) => {
+          if ((res.results ?? []).length > 0) referenced.add(chunk[idx].key);
+        });
+      }
+    }
+  }
+
   return referenced;
 }
 

@@ -11,6 +11,7 @@ const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TEACHER_DIST = path.resolve(ROOT_DIR, 'teacher/dist');
 const STUDENT_DIST = path.resolve(ROOT_DIR, 'student/dist');
 const PORT = Number(process.env.PORT) || 3000;
+const HOST = process.env.HOST || '127.0.0.1';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -52,6 +53,7 @@ function isStudentRoute(pathname: string): boolean {
     pathname === '/student' ||
     pathname.startsWith('/student/') ||
     pathname.startsWith('/exam/') ||
+    pathname.startsWith('/batch/') ||
     pathname.startsWith('/join/')
   );
 }
@@ -80,11 +82,11 @@ async function start() {
     .filter(Boolean)
     .join(',');
 
-  // Ephemeral dev-only session secret when SESSION_SECRET is unset locally.
+  // Ephemeral random per-run dev-only session secret when SESSION_SECRET is unset locally.
   const devSessionSecret =
     process.env.SESSION_SECRET && process.env.SESSION_SECRET.length >= 32
       ? process.env.SESSION_SECRET
-      : crypto.createHash('sha256').update(`primequiz-local-dev:${ROOT_DIR}`).digest('hex');
+      : crypto.randomBytes(32).toString('hex');
 
   const env: WorkerEnv = {
     DB: db,
@@ -96,6 +98,8 @@ async function start() {
     FIREBASE_PROJECT_ID: process.env.FIREBASE_PROJECT_ID || '',
     SESSION_SECRET: devSessionSecret,
     ALLOWED_ORIGINS: allowedOrigins,
+    STUDENT_APP_URL: process.env.STUDENT_APP_URL || '',
+    TEACHER_PORTAL_URL: process.env.TEACHER_PORTAL_URL || '',
   };
 
   // Run the Worker's scheduled cron every 60s in local preview so expired live exams
@@ -150,6 +154,7 @@ async function start() {
         isStudentRoute(pathname) ||
         referer.includes('/student') ||
         referer.includes('/exam/') ||
+        referer.includes('/batch/') ||
         referer.includes('/join/');
 
       const normalizedAssetPath = pathname.startsWith('/student/')
@@ -191,9 +196,9 @@ async function start() {
     }
   });
 
-  server.listen(PORT, '0.0.0.0', () => {
-    console.log(`[PrimeQuiz Dev] Preview server listening on http://0.0.0.0:${PORT}`);
-    console.log(`[PrimeQuiz Dev] PrimeQuiz: /  |  Student Portal: /student, /exam/:code  |  API: /api/*`);
+  server.listen(PORT, HOST, () => {
+    console.log(`[PrimeQuiz Dev] Preview server listening on http://${HOST}:${PORT}`);
+    console.log(`[PrimeQuiz Dev] PrimeQuiz: /  |  Student Portal: /student, /exam/:code, /batch/:code  |  API: /api/*`);
   });
 }
 

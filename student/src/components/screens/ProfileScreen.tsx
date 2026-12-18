@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import {
   Award,
   Bookmark,
@@ -65,11 +65,7 @@ export function ProfileScreen({
   const [copyFailed, setCopyFailed] = useState(false);
   const [resetConfirmOpen, setResetConfirmOpen] = useState(false);
   const { mode: themeMode, setMode: setThemeMode } = useTheme();
-  const avatarUrl = useMemo(() => {
-    if (!telegramUser?.photo_url) return null;
-    const sep = telegramUser.photo_url.includes('?') ? '&' : '?';
-    return `${telegramUser.photo_url}${sep}pq=${Math.floor(Date.now() / 60000)}`;
-  }, [telegramUser?.photo_url]);
+  const avatarUrl = telegramUser?.photo_url || null;
 
   // Best Score counts ranked attempts only - a practice 100% must not
   // masquerade as the official best.

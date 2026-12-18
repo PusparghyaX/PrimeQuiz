@@ -32,7 +32,7 @@ export function normalizeAnswersMap(
   allowedQuestionIds?: Set<string>
 ): Record<string, OptionLetter> {
   const out: Record<string, OptionLetter> = {};
-  if (!raw || typeof raw !== 'object') return out;
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return out;
   for (const [qId, val] of Object.entries(raw)) {
     if (allowedQuestionIds && !allowedQuestionIds.has(qId)) continue;
     if (typeof val === 'string') {
@@ -43,6 +43,44 @@ export function normalizeAnswersMap(
     }
   }
   return out;
+}
+
+export class CorruptAnswersJsonError extends Error {
+  constructor(message = 'Stored answers payload is invalid JSON') {
+    super(message);
+    this.name = 'CorruptAnswersJsonError';
+  }
+}
+
+export function parseAnswersJson(
+  raw: string | null | undefined,
+  opts: { strict?: boolean } = {}
+): Record<string, string> {
+  if (!raw || !raw.trim()) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      if (opts.strict) throw new CorruptAnswersJsonError();
+      return {};
+    }
+    const out: Record<string, string> = {};
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+      if (typeof v === 'string') out[k] = v;
+    }
+    return out;
+  } catch (err) {
+    if (err instanceof CorruptAnswersJsonError) throw err;
+    if (opts.strict) throw new CorruptAnswersJsonError();
+    return {};
+  }
+}
+
+export function normalizeIdentityPart(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+export function normalizeRollPart(raw: string): string {
+  return raw.trim().toLowerCase().replace(/\s+/g, '');
 }
 
 /**
@@ -142,22 +180,39 @@ export interface RankableAttempt {
   attempt_mode?: 'ranked' | 'practice';
 }
 
+export function compareRankedAttempts(a: RankableAttempt, b: RankableAttempt): number {
+  if (b.score !== a.score) return b.score - a.score;
+  if (a.time_taken_seconds !== b.time_taken_seconds) {
+    return a.time_taken_seconds - b.time_taken_seconds;
+  }
+  const sa = a.submitted_at ?? Number.MAX_SAFE_INTEGER;
+  const sb = b.submitted_at ?? Number.MAX_SAFE_INTEGER;
+  if (sa !== sb) return sa - sb;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
 export function rankSubmittedAttempts<T extends RankableAttempt>(
   attempts: T[]
 ): Array<T & { rank: number }> {
   const eligible = attempts.filter((a) => a.attempt_mode !== 'practice');
-  const sorted = [...eligible].sort((a, b) => {
-    if (b.score !== a.score) return b.score - a.score;
-    if (a.time_taken_seconds !== b.time_taken_seconds) {
-      return a.time_taken_seconds - b.time_taken_seconds;
-    }
-    return (a.submitted_at ?? Number.MAX_SAFE_INTEGER) - (b.submitted_at ?? Number.MAX_SAFE_INTEGER);
-  });
+  const sorted = [...eligible].sort(compareRankedAttempts);
 
-  return sorted.map((item, idx) => ({
-    ...item,
-    rank: idx + 1,
-  }));
+  let currentRank = 1;
+  return sorted.map((item, idx) => {
+    if (idx > 0) {
+      const prev = sorted[idx - 1];
+      const tied =
+        item.score === prev.score &&
+        item.time_taken_seconds === prev.time_taken_seconds &&
+        (item.submitted_at ?? Number.MAX_SAFE_INTEGER) ===
+          (prev.submitted_at ?? Number.MAX_SAFE_INTEGER);
+      if (!tied) currentRank = idx + 1;
+    }
+    return {
+      ...item,
+      rank: currentRank,
+    };
+  });
 }
 
 /**

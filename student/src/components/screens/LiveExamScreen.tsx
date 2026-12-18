@@ -83,7 +83,6 @@ export function LiveExamScreen({
   const [lightboxOpenCount, setLightboxOpenCount] = useState(0);
   const handleLightboxChange = (open: boolean) =>
     setLightboxOpenCount((c) => Math.max(0, c + (open ? 1 : -1)));
-  const [retryNonce, setRetryNonce] = useState(0);
 
   const currentQuestion = session.questions[currentIndex];
   const selectedOption = currentQuestion ? answers[currentQuestion.id] : undefined;
@@ -107,42 +106,9 @@ export function LiveExamScreen({
     autoSubmitFiredRef.current = false;
   }, [session.attemptId]);
 
-  // Latest submit callbacks in a ref so the backoff timer is not reset by
-  // parent re-renders handing us new function identities.
-  const submitCallbacksRef = useRef({ onAutoSubmit, onRetrySubmit });
-  submitCallbacksRef.current = { onAutoSubmit, onRetrySubmit };
-  const retryAttemptRef = useRef(0);
-
-  const fireSubmit = () => {
-    autoSubmitFiredRef.current = true;
-    const { onAutoSubmit: auto, onRetrySubmit: retry } = submitCallbacksRef.current;
-    (retry ?? auto)();
-  };
-
-  // A failed submit must not permanently latch auto-submit: clear the fired
-  // flag and retry with backoff (5s, 10s, 20s, then 20s) while time is out.
-  useEffect(() => {
-    if (!submitError) {
-      retryAttemptRef.current = 0;
-      return;
-    }
-    autoSubmitFiredRef.current = false;
-    if (session.isPractice || remainingSeconds > 0 || isSubmitting) return;
-    const delaysMs = [5_000, 10_000, 20_000];
-    const delay = delaysMs[Math.min(retryAttemptRef.current, delaysMs.length - 1)];
-    retryAttemptRef.current += 1;
-    const id = window.setTimeout(() => {
-      if (!autoSubmitFiredRef.current) fireSubmit();
-    }, delay);
-    return () => window.clearTimeout(id);
-    // fireSubmit reads refs only; retryNonce re-arms after a manual retry
-    // whose failure reuses the same error string.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [submitError, remainingSeconds, isSubmitting, retryNonce, session.isPractice]);
-
   const handleRetrySubmit = () => {
-    setRetryNonce((n) => n + 1);
-    fireSubmit();
+    autoSubmitFiredRef.current = true;
+    (onRetrySubmit ?? onAutoSubmit)();
   };
 
   // Countdown tick (hard cutoff auto-submit fires once at 0 for ranked exams only;
@@ -150,7 +116,7 @@ export function LiveExamScreen({
   useEffect(() => {
     if (isPaused && session.isPractice) return;
     if (remainingSeconds <= 0) {
-      if (!session.isPractice && !autoSubmitFiredRef.current) {
+      if (!session.isPractice && !autoSubmitFiredRef.current && !submitError) {
         autoSubmitFiredRef.current = true;
         onAutoSubmit();
       }
@@ -160,7 +126,7 @@ export function LiveExamScreen({
       onTickSecond();
     }, 1000);
     return () => window.clearInterval(id);
-  }, [isPaused, session.isPractice, remainingSeconds, onAutoSubmit, onTickSecond]);
+  }, [isPaused, session.isPractice, remainingSeconds, submitError, onAutoSubmit, onTickSecond]);
 
   // Accessible screen-reader time milestone announcements
   const timerMilestoneMessage =
@@ -458,10 +424,7 @@ export function LiveExamScreen({
           <div className="max-w-5xl mx-auto flex flex-wrap items-center justify-between gap-2">
             <p className="text-xs font-semibold text-red-800 flex items-center gap-1.5 min-w-0">
               <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
-              <span>
-                Submission failed: {submitError} Your answers are still saved on this
-                device - retrying automatically.
-              </span>
+              <span>{submitError}</span>
             </p>
             <button
               type="button"

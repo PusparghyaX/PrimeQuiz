@@ -1,6 +1,6 @@
 # PrimeQuiz
 
-PrimeQuiz is a three-service online assessment platform for teachers and students. It includes question-paper OCR scanning and diagram cropping, batch and exam scheduling, Telegram Mini App and website exam modes, offline-resilient attempt syncing, scratchpad and formula sheet tools, instant results with solutions, and live leaderboards.
+PrimeQuiz is a three-service online assessment platform for teachers and students. It includes question-paper OCR scanning and diagram cropping, batch and exam scheduling, Telegram Mini App and website exam modes, offline-resilient attempt syncing, a rough scratchpad, instant results with solutions, and live leaderboards.
 
 Introduction to PrimeQuiz:
 
@@ -22,7 +22,7 @@ https://github.com/user-attachments/assets/9d5b9049-6f82-49df-be31-8a9406671b0e
 | --- | --- | --- |
 | `worker/` | Secrets: `BOT_TOKEN`, `GEMINI_API_KEY`, `SESSION_SECRET`, `TIGRIS_ACCESS_KEY_ID`, `TIGRIS_SECRET_ACCESS_KEY` (or R2 `MEDIA_BUCKET`). Vars: `BOT_USERNAME`, `APP_SHORT_NAME`, `ALLOWED_ORIGINS`, `STUDENT_APP_URL`, `TEACHER_PORTAL_URL`, `FIREBASE_PROJECT_ID` | CORS permits exact `ALLOWED_ORIGINS` plus preview subdomains of `primequiz-teacher.pages.dev` and `primequiz-student.pages.dev` only. |
 | `teacher/` | `VITE_API_URL`, `VITE_STUDENT_APP_URL`, and `VITE_FIREBASE_*` (must match `FIREBASE_PROJECT_ID` in `worker/` for custom Firebase projects) | Set `VITE_STUDENT_APP_URL` on custom domains or preview builds so Website Mode share links open the student app. |
-| `student/` | `VITE_API_BASE_URL`, `VITE_TG_BOT_USERNAME`, `VITE_TG_APP_NAME` | Configure the Student Pages URL in `@BotFather` as the Telegram Mini App Web App URL. |
+| `student/` | `VITE_API_BASE_URL`, `VITE_TG_BOT_USERNAME`, `VITE_TG_APP_NAME`, optional `VITE_STUDENT_APP_URL`, `VITE_GSC_VERIFICATION` | Configure the Student Pages URL in `@BotFather` as the Telegram Mini App Web App URL. |
 
 ## First Deploy Order
 

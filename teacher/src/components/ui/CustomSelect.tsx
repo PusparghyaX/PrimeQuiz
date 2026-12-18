@@ -1,5 +1,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Check, ChevronsUpDown } from 'lucide-react';
+import { useEscapeLayer } from '../../lib/useModalA11y';
 
 export interface CustomSelectOption {
   value: string;
@@ -51,6 +52,11 @@ export function CustomSelect({
   );
   const selected = selectedIndex >= 0 ? options[selectedIndex] : null;
 
+  useEscapeLayer(open, () => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  });
+
   useEffect(() => {
     if (!open) return;
     setActiveIndex(selectedIndex >= 0 ? selectedIndex : 0);
@@ -66,18 +72,9 @@ export function CustomSelect({
         setOpen(false);
       }
     };
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
     document.addEventListener('mousedown', onPointerDown);
-    document.addEventListener('keydown', onKeyDown);
     return () => {
       document.removeEventListener('mousedown', onPointerDown);
-      document.removeEventListener('keydown', onKeyDown);
     };
   }, [open, selectedIndex]);
 

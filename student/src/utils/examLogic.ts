@@ -427,14 +427,26 @@ export function getExamAvailabilityState(
     | 'created_at'
     | 'allow_practice_after_close'
     | 'effective_status'
+    | 'can_start'
+    | 'can_start_reason'
   >,
   now: number = Date.now()
 ): ExamAvailabilityState {
   const practiceAllowed = exam.allow_practice_after_close !== false;
   const endsAt = effectiveEndsAt(exam);
 
-  // Check if scheduled exam hasn't started yet
-  if (exam.starts_at && now < exam.starts_at && exam.status !== 'ended') {
+  // Scheduled exam whose window hasn't opened yet: even if closed early,
+  // practice is never permitted before the scheduled start time.
+  if (exam.starts_at && now < exam.starts_at) {
+    if (exam.status === 'ended' || exam.effective_status === 'ENDED') {
+      return {
+        status: 'ended',
+        canStart: false,
+        startMode: null,
+        label: 'Closed',
+        detail: exam.can_start_reason || 'This exam was closed before its scheduled start.',
+      };
+    }
     return {
       status: 'upcoming',
       canStart: false,
@@ -449,6 +461,15 @@ export function getExamAvailabilityState(
   // Check if exam ended manually or window closed
   const windowExpired = Boolean(endsAt && now >= endsAt);
   if (exam.status === 'ended' || exam.effective_status === 'ENDED' || windowExpired) {
+    if (exam.can_start === false) {
+      return {
+        status: 'ended',
+        canStart: false,
+        startMode: null,
+        label: 'Closed',
+        detail: exam.can_start_reason || 'This exam has ended and practice mode is disabled.',
+      };
+    }
     if (practiceAllowed) {
       return {
         status: 'ended',
@@ -465,7 +486,17 @@ export function getExamAvailabilityState(
       canStart: false,
       startMode: null,
       label: 'Closed',
-      detail: 'This exam has ended and practice mode is disabled.',
+      detail: exam.can_start_reason || 'This exam has ended and practice mode is disabled.',
+    };
+  }
+
+  if (exam.can_start === false) {
+    return {
+      status: 'live',
+      canStart: false,
+      startMode: null,
+      label: 'Unavailable',
+      detail: exam.can_start_reason || 'This exam cannot be started right now.',
     };
   }
 

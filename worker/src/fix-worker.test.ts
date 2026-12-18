@@ -462,12 +462,42 @@ test('concurrent ranked starts create one attempt; reopen anchors ended exam; se
   assert.equal(titleRes.status, 200);
   assert.equal(row.starts_at, oldStart);
 
-  // Explicit status=published with cleared schedule reopens anchored at now.
-  const reopenRes = await workerApp.fetch(
+  // Saving metadata/schedule with status=published on an auto-ended exam without reopen: true must NOT reopen.
+  const preservedEndRes = await workerApp.fetch(
     req(`/api/teacher/exams/${exam.id}`, {
       method: 'PUT',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ status: 'published', starts_at: null, ends_at: null }),
+    }),
+    env
+  );
+  assert.equal(preservedEndRes.status, 200);
+  assert.equal(row.starts_at, oldStart);
+
+  // Explicit transition from closed -> published without reopen: true returns 409 REOPEN_REQUIRED.
+  row.status = 'closed';
+  const blockedReopenRes = await workerApp.fetch(
+    req(`/api/teacher/exams/${exam.id}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ status: 'published', starts_at: null, ends_at: null }),
+    }),
+    env
+  );
+  assert.equal(blockedReopenRes.status, 409);
+  assert.equal(row.status, 'closed');
+
+  // Explicit reopen: true reopens anchored at now and clears notification/rank state.
+  const reopenRes = await workerApp.fetch(
+    req(`/api/teacher/exams/${exam.id}`, {
+      method: 'PUT',
+      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        status: 'published',
+        starts_at: null,
+        ends_at: null,
+        reopen: true,
+      }),
     }),
     env
   );

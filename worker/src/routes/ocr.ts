@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { requireTeacherAuth } from '../auth/firebase.ts';
 import { readJsonBody } from '../services/http.ts';
-import { rateLimitResponse } from '../services/rateLimit.ts';
+import { rateLimitResponse, refundRateLimits } from '../services/rateLimit.ts';
 import { padNormalizedBox } from '../services/scoring.ts';
 import type { OptionLetter, WorkerEnv, WorkerVariables } from '../types.ts';
 
@@ -528,21 +528,28 @@ ocrRoutes.post('/parse-page', async (c) => {
     );
   }
 
-  const limited = await rateLimitResponse(c.env.DB, [
+  const ocrChecks = [
     { key: `ocr:day:${teacher.uid}`, limit: 200, windowSec: 86400 },
     { key: `ocr:hour:${teacher.uid}`, limit: 60, windowSec: 3600 },
     // Global caps protect the shared Gemini quota from many accounts.
     { key: 'ocr:global:day', limit: 2000, windowSec: 86400 },
     { key: 'ocr:global:hour', limit: 500, windowSec: 3600 },
-  ]);
+  ];
+  const quotaNow = Date.now();
+  const limited = await rateLimitResponse(c.env.DB, ocrChecks, quotaNow);
   if (limited) return limited;
 
-  // Cap upstream calls per request: at most 3 model attempts total.
+  const refundQuota = () => refundRateLimits(c.env.DB, ocrChecks, quotaNow);
+
+  // Cap upstream calls per request: at most 3 model attempts within a 24s total wall-clock budget.
   const models = buildModelCandidates(c.env.GEMINI_MODEL).slice(0, 3);
+  const deadline = Date.now() + 24_000;
   let lastErrorStatus = 502;
   let lastErrorText = 'Gemini Vision OCR request failed';
 
   for (const model of models) {
+    const remainingMs = deadline - Date.now();
+    if (remainingMs < 1500) break;
     const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(
       model
     )}:generateContent`;
@@ -557,7 +564,7 @@ ocrRoutes.post('/parse-page', async (c) => {
           'User-Agent': 'aistudio-build',
           'x-goog-api-key': apiKey,
         },
-        signal: AbortSignal.timeout(45_000),
+        signal: AbortSignal.timeout(Math.min(12_000, remainingMs)),
         body: JSON.stringify({
           contents: [
             {
@@ -592,6 +599,7 @@ ocrRoutes.post('/parse-page', async (c) => {
         lastErrorText = 'OCR service request failed';
         if (res.status === 429) {
           // Quota exhausted: retrying other models only multiplies spend.
+          await refundQuota();
           return c.json(
             { error: 'OCR quota exceeded. Please try again later.' },
             429
@@ -602,6 +610,7 @@ ocrRoutes.post('/parse-page', async (c) => {
         }
         // 400 (bad image/request) will fail on every model: do not
         // multiply upstream cost by retrying it elsewhere.
+        await refundQuota();
         return c.json({ error: 'Gemini Vision OCR failed. Please try again.' }, 502);
       }
 
@@ -647,6 +656,8 @@ ocrRoutes.post('/parse-page', async (c) => {
       continue;
     }
   }
+
+  await refundQuota();
 
   console.error(
     JSON.stringify({

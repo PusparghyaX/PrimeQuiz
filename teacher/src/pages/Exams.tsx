@@ -19,7 +19,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { apiRequest, resolveMediaUrl } from '../api';
+import { apiRequest, getCachedTeacherSession, resolveMediaUrl } from '../api';
 import { DiagramWorkbench } from '../components/DiagramWorkbench';
 import { MathText } from '../components/MathText';
 import { ShareExamModal } from '../components/ShareExamModal';
@@ -30,7 +30,13 @@ import { ExamEditSkeleton, ListRowsSkeleton } from '../components/ui/Skeletons';
 import { SchedulePicker } from '../components/ui/SchedulePicker';
 import { AsyncButton, BouncySwitch, useAsyncStatus } from '../components/ui/MicroInteractions';
 import { Sheet } from '../components/ui/Sheet';
+import {
+  clearExamWizardDraft,
+  loadExamWizardDraft,
+  saveExamWizardDraft,
+} from '../lib/examDraft';
 import { MAX_OCR_FILE_BYTES, prepareImageForOcr } from '../lib/image';
+import { registerNavigationGuard } from '../lib/navigationGuard';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import {
   findOcrMissingAnswerIndices,
@@ -46,6 +52,7 @@ import {
   parseJsonQuestions,
   partitionNewQuestions,
   publishBlocker,
+  type NumericIndexingMode,
 } from '../lib/questionImport';
 import {
   formatRelativeCountdown,
@@ -53,6 +60,7 @@ import {
   getDefaultScheduleStart,
   liveStartsAt,
   resolveEffectiveStatus,
+  type EffectiveExamStatus,
 } from '../lib/schedule';
 import {
   deliveryChannelLabel,
@@ -65,6 +73,8 @@ import {
   getStudentAppOrigin,
   triggerNativeShare,
 } from '../lib/share';
+import { useEscapeLayer } from '../lib/useModalA11y';
+import { renderCroppedDiagramWebp } from '../lib/whiteboardFilter';
 import {
   btnD,
   btnP,
@@ -76,6 +86,7 @@ import {
 import type {
   Batch,
   DeliveryChannel,
+  DiagramTarget,
   Exam,
   ExamStatus,
   OptionLetter,
@@ -84,6 +95,7 @@ import type {
 } from '../types';
 
 interface ExamsPageProps {
+  teacherId?: string;
   loading?: boolean;
   exams: Exam[];
   batches: Batch[];
@@ -124,6 +136,7 @@ interface ExamFormState {
   show_solutions_after: boolean;
   send_tg_receipt: boolean;
   require_roll_in_web: boolean;
+  require_account_in_web: boolean;
   allow_practice_after_close: boolean;
   status: ExamStatus;
 }
@@ -143,6 +156,7 @@ function emptyForm(defaultBatchId: string): ExamFormState {
     show_solutions_after: true,
     send_tg_receipt: true,
     require_roll_in_web: false,
+    require_account_in_web: false,
     allow_practice_after_close: true,
     status: 'published',
   };
@@ -233,6 +247,7 @@ function NumberField({
 }
 
 export function ExamsPage({
+  teacherId,
   loading = false,
   exams,
   batches,
@@ -244,6 +259,8 @@ export function ExamsPage({
   timezone,
   onRefresh,
 }: ExamsPageProps) {
+  const resolvedTeacherId =
+    teacherId || getCachedTeacherSession()?.teacher.id || 'default';
   const [searchParams, setSearchParams] = useSearchParams();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'LIVE' | 'SCHEDULED' | 'DRAFT' | 'ENDED'>('all');
@@ -253,6 +270,9 @@ export function ExamsPage({
   // Sheet wizard state (3-step flow: Info -> Questions -> Review)
   const [open, setOpen] = useState(false);
   const [editId, setEditId] = useState<string | null>(null);
+  const [loadedUpdatedAt, setLoadedUpdatedAt] = useState<number | null>(null);
+  const [initialEffectiveStatus, setInitialEffectiveStatus] =
+    useState<EffectiveExamStatus | null>(null);
   const [editingHasSubmissions, setEditingHasSubmissions] = useState(false);
   const [step, setStep] = useState<'info' | 'questions' | 'review'>('info');
   const [infoTab, setInfoTab] = useState<'details' | 'schedule'>('details');
@@ -261,11 +281,13 @@ export function ExamsPage({
   const [qMode, setQMode] = useState<'list' | 'ocr' | 'manual' | 'json'>('list');
   const [editQ, setEditQ] = useState<Question | null>(null);
   const [jsonText, setJsonText] = useState('');
+  const [jsonNumericMode, setJsonNumericMode] = useState<NumericIndexingMode>('auto');
 
   // OCR Multi-file Queue + Split-Pane Workbench
   const [ocrQueue, setOcrQueue] = useState<OcrQueueItem[]>([]);
   const [workbenchItem, setWorkbenchItem] = useState<OcrQueueItem | null>(null);
   const [dragOverOcr, setDragOverOcr] = useState(false);
+  const [addingOcrId, setAddingOcrId] = useState<string | null>(null);
 
   const [saving, setSaving] = useState(false);
   const [loadingExam, setLoadingExam] = useState(false);
@@ -273,7 +295,10 @@ export function ExamsPage({
   const [busyLabel, setBusyLabel] = useState('Saving…');
   const [uploadingImg, setUploadingImg] = useState(false);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [deletingExamId, setDeletingExamId] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const editLoadSeqRef = useRef(0);
+  const editAbortRef = useRef<AbortController | null>(null);
   // Snapshot of form+questions when the wizard opened, for dirty checking.
   const initialSnapshotRef = useRef<string>('');
   const initialQuestionsSnapshotRef = useRef<string>('[]');
@@ -295,14 +320,57 @@ export function ExamsPage({
     ocrAbortRef.current.clear();
   };
 
-  const startCreate = () => {
+  useEffect(() => {
+    return () => {
+      editAbortRef.current?.abort();
+    };
+  }, []);
+
+  const startCreate = async () => {
     cancelOcr();
     bumpEditorSession();
     const initialForm = emptyForm(activeBatchId);
+    const savedDraft = loadExamWizardDraft<ExamFormState>(resolvedTeacherId);
+    if (savedDraft && !savedDraft.editId) {
+      const restore = await confirmAsync(
+        `Restore your unsaved draft${savedDraft.form.title ? ` ("${savedDraft.form.title}")` : ''} with ${savedDraft.questions.length} question${savedDraft.questions.length === 1 ? '' : 's'}?`,
+        {
+          title: 'Unsaved exam draft found',
+          confirmText: 'Restore draft',
+          cancelText: 'Start fresh',
+        }
+      );
+      if (restore) {
+        const stepIds = ['info', 'questions', 'review'] as const;
+        initialSnapshotRef.current = JSON.stringify({ form: initialForm, qs: [] });
+        initialQuestionsSnapshotRef.current = JSON.stringify([]);
+        initialEditQRef.current = null;
+        setEditId(null);
+        setLoadedUpdatedAt(null);
+        setInitialEffectiveStatus(null);
+        setEditingHasSubmissions(false);
+        setForm({ ...initialForm, ...savedDraft.form });
+        setQs(savedDraft.questions);
+        setStep(stepIds[savedDraft.step] ?? 'info');
+        setInfoTab('details');
+        setQMode('list');
+        setEditQ(null);
+        setJsonText('');
+        setJsonNumericMode('auto');
+        setOcrQueue([]);
+        setWorkbenchItem(null);
+        setOpen(true);
+        return;
+      }
+      clearExamWizardDraft(resolvedTeacherId);
+    }
+
     initialSnapshotRef.current = JSON.stringify({ form: initialForm, qs: [] });
     initialQuestionsSnapshotRef.current = JSON.stringify([]);
     initialEditQRef.current = null;
     setEditId(null);
+    setLoadedUpdatedAt(null);
+    setInitialEffectiveStatus(null);
     setEditingHasSubmissions(false);
     setForm(initialForm);
     setQs([]);
@@ -311,6 +379,7 @@ export function ExamsPage({
     setQMode('list');
     setEditQ(null);
     setJsonText('');
+    setJsonNumericMode('auto');
     setOcrQueue([]);
     setWorkbenchItem(null);
     setOpen(true);
@@ -318,7 +387,7 @@ export function ExamsPage({
 
   useEffect(() => {
     if (searchParams.get('new') === '1') {
-      startCreate();
+      void startCreate();
       setSearchParams({}, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -356,6 +425,13 @@ export function ExamsPage({
       return;
     }
     const nextStatus: ExamStatus = effective === 'LIVE' ? 'closed' : 'published';
+    if (nextStatus === 'published' && effective === 'ENDED') {
+      const ok = await confirmAsync(
+        `Reopen "${exam.title}" for new attempts starting now?`,
+        { title: 'Reopen ended exam', confirmText: 'Reopen Live' }
+      );
+      if (!ok) return;
+    }
     setTogglingId(exam.id);
     try {
       if (nextStatus === 'published') {
@@ -379,11 +455,9 @@ export function ExamsPage({
         method: 'PUT',
         body: JSON.stringify(
           nextStatus === 'published'
-            ? // Explicit reopen from now: starts_at=null anchored the
-              // window to the old start/creation, so a duration-ended
-              // exam stayed ENDED.
-              {
+            ? {
                 status: 'published',
+                reopen: effective === 'ENDED',
                 starts_at: liveStartsAt(
                   exam.starts_at,
                   exam.ends_at,
@@ -404,19 +478,24 @@ export function ExamsPage({
   };
 
   const startEdit = async (exam: Exam, initialTab: 'details' | 'schedule' = 'details') => {
+    editAbortRef.current?.abort();
+    const controller = new AbortController();
+    editAbortRef.current = controller;
+    const seq = ++editLoadSeqRef.current;
     setLoadingExam(true);
     try {
       const data = await apiRequest<{ exam: Exam; questions: Question[] }>(
-        `/api/teacher/exams/${exam.id}`
+        `/api/teacher/exams/${exam.id}`,
+        { signal: controller.signal }
       );
+      if (seq !== editLoadSeqRef.current) return;
       cancelOcr();
       bumpEditorSession();
       const normalizedStatus: ExamStatus = data.exam.status;
       const loadedQuestions = data.questions || [];
       setEditId(data.exam.id);
-      // Lock on submitted, practice, or actively in-progress attempts.
-      // Merge the list row with the fresh detail counts so a stale list
-      // can never unlock an exam a student has just started.
+      setLoadedUpdatedAt(data.exam.updated_at ?? null);
+      setInitialEffectiveStatus(resolveEffectiveStatus(data.exam));
       setEditingHasSubmissions(
         isQuestionEditingLocked({
           attempt_count: Math.max(exam.attempt_count ?? 0, data.exam.attempt_count ?? 0),
@@ -444,6 +523,7 @@ export function ExamsPage({
         show_solutions_after: Boolean(data.exam.show_solutions_after),
         send_tg_receipt: Boolean(data.exam.send_tg_receipt),
         require_roll_in_web: Boolean(data.exam.require_roll_in_web),
+        require_account_in_web: Boolean(data.exam.require_account_in_web),
         allow_practice_after_close: data.exam.allow_practice_after_close !== 0,
         status: normalizedStatus,
       };
@@ -460,22 +540,30 @@ export function ExamsPage({
       setQMode('list');
       setEditQ(null);
       setJsonText('');
+      setJsonNumericMode('auto');
       setOcrQueue([]);
       setWorkbenchItem(null);
       setOpen(true);
     } catch (err) {
-      toastError(err instanceof Error ? err.message : 'Failed to load exam');
+      if (err instanceof DOMException && err.name === 'AbortError') return;
+      if (seq === editLoadSeqRef.current) {
+        toastError(err instanceof Error ? err.message : 'Failed to load exam');
+      }
     } finally {
-      setLoadingExam(false);
+      if (seq === editLoadSeqRef.current) {
+        setLoadingExam(false);
+      }
     }
   };
 
   const deleteExam = async (exam: Exam) => {
+    if (deletingExamId || saving) return;
     const ok = await confirmAsync(
       `Delete "${exam.title}" and all its questions & student attempts?`,
       { title: 'Delete exam', confirmText: 'Delete', danger: true }
     );
     if (!ok) return;
+    setDeletingExamId(exam.id);
     setBusyLabel('Deleting exam…');
     setSaving(true);
     try {
@@ -486,6 +574,7 @@ export function ExamsPage({
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Failed to delete exam');
     } finally {
+      setDeletingExamId(null);
       setSaving(false);
     }
   };
@@ -544,6 +633,11 @@ export function ExamsPage({
     });
   }, [exams, activeBatchId, statusFilter, deferredSearch]);
 
+  const activeBatchName = useMemo(
+    () => batches.find((b) => b.id === activeBatchId)?.name || '',
+    [batches, activeBatchId]
+  );
+
   const isDirty =
     open &&
     (JSON.stringify({ form, qs }) !== initialSnapshotRef.current ||
@@ -559,14 +653,53 @@ export function ExamsPage({
       );
       if (!ok) return;
     }
+    if (!editId) {
+      clearExamWizardDraft(resolvedTeacherId);
+    }
     cancelOcr();
     bumpEditorSession();
     initialEditQRef.current = null;
     setEditQ(null);
     setJsonText('');
+    setJsonNumericMode('auto');
     setWorkbenchItem(null);
     setOpen(false);
   };
+
+  // Layered Escape: closing DiagramWorkbench takes priority over closing the outer wizard Sheet.
+  useEscapeLayer(open && Boolean(workbenchItem), () => {
+    setWorkbenchItem(null);
+  });
+
+  // Protect sidebar/bottom-nav navigation while the wizard has unsaved work.
+  useEffect(() => {
+    if (!isDirty) return;
+    return registerNavigationGuard(async () => {
+      const ok = await confirmAsync(
+        'You have unsaved changes in this exam. Discard them and leave this page?',
+        { title: 'Discard unsaved changes?', confirmText: 'Discard & leave', danger: true }
+      );
+      if (ok && !editId) {
+        clearExamWizardDraft(resolvedTeacherId);
+      }
+      return ok;
+    });
+  }, [isDirty, editId, resolvedTeacherId]);
+
+  // Debounced wizard draft autosave for new exams.
+  useEffect(() => {
+    if (!open || editId || !isDirty) return;
+    const stepIdx = step === 'info' ? 0 : step === 'questions' ? 1 : 2;
+    const timer = window.setTimeout(() => {
+      saveExamWizardDraft(resolvedTeacherId, {
+        editId: null,
+        step: stepIdx,
+        form,
+        questions: qs,
+      });
+    }, 600);
+    return () => window.clearTimeout(timer);
+  }, [open, editId, isDirty, step, form, qs, resolvedTeacherId]);
 
   // Warn on tab close / reload while the wizard has unsaved work.
   useEffect(() => {
@@ -703,12 +836,12 @@ export function ExamsPage({
     );
   };
 
-  const addOcrDirectly = (item: OcrQueueItem) => {
+  const addOcrDirectly = async (item: OcrQueueItem) => {
     if (editingHasSubmissions) {
       toastError('Questions are locked because students have submitted or are currently attempting this exam');
       return;
     }
-    if (item.added) return;
+    if (item.added || addingOcrId === item.id) return;
     const extracted = item.extracted || [];
     if (extracted.length === 0) return;
     const missingAnswers = findOcrMissingAnswerIndices(extracted);
@@ -719,9 +852,88 @@ export function ExamsPage({
       }
       return;
     }
-    appendImportedQuestions(extracted.map((q) => mapOcrQuestion(q)));
-    markOcrItemAdded(item.id);
-    setQMode('list');
+
+    const hasDiagrams = extracted.some((q) => q.diagrams.length > 0);
+    if (!hasDiagrams || item.isPdf || !item.pageDataUrl) {
+      const notes =
+        item.isPdf && hasDiagrams
+          ? ['PDF diagrams cannot be auto-cropped; attach them via Edit if needed']
+          : [];
+      appendImportedQuestions(
+        extracted.map((q) => mapOcrQuestion(q)),
+        notes
+      );
+      markOcrItemAdded(item.id);
+      setQMode('list');
+      return;
+    }
+
+    // Check for duplicate diagram targets before uploading crops.
+    for (let i = 0; i < extracted.length; i++) {
+      const seen = new Set<DiagramTarget>();
+      for (const box of extracted[i].diagrams) {
+        if (seen.has(box.target)) {
+          toastError(
+            `Question ${i + 1} has multiple diagrams assigned to ${box.target}. Review & Crop before adding.`
+          );
+          setWorkbenchItem(item);
+          return;
+        }
+        seen.add(box.target);
+      }
+    }
+
+    setAddingOcrId(item.id);
+    try {
+      const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+        const el = new Image();
+        el.onload = () => resolve(el);
+        el.onerror = () => reject(new Error('Could not decode scanned page image'));
+        el.src = item.pageDataUrl!;
+      });
+
+      const urlsByQuestion: Array<Partial<Record<DiagramTarget, string>>> = extracted.map(
+        () => ({})
+      );
+      const tasks: Array<{ qIdx: number; target: DiagramTarget; box_2d: [number, number, number, number] }> = [];
+      extracted.forEach((q, qIdx) => {
+        q.diagrams.forEach((box) => {
+          tasks.push({ qIdx, target: box.target, box_2d: box.box_2d });
+        });
+      });
+
+      let cursor = 0;
+      const CONCURRENCY = Math.min(4, tasks.length);
+      await Promise.all(
+        Array.from({ length: CONCURRENCY }, async () => {
+          while (cursor < tasks.length) {
+            const t = tasks[cursor++];
+            const { dataUrl } = await renderCroppedDiagramWebp(img, t.box_2d, {
+              whiteboardFilter: true,
+              quality: 0.88,
+            });
+            const uploaded = await apiRequest<{ url: string }>('/api/teacher/media/upload', {
+              method: 'POST',
+              body: JSON.stringify({ dataUrl }),
+            });
+            urlsByQuestion[t.qIdx][t.target] = uploaded.url;
+          }
+        })
+      );
+
+      appendImportedQuestions(
+        extracted.map((q, idx) => mapOcrQuestion(q, urlsByQuestion[idx])),
+        tasks.length > 0
+          ? [`Uploaded ${tasks.length} cropped diagram${tasks.length === 1 ? '' : 's'}`]
+          : []
+      );
+      markOcrItemAdded(item.id);
+      setQMode('list');
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Failed to upload cropped diagrams');
+    } finally {
+      setAddingOcrId(null);
+    }
   };
 
   const handleOcrFiles = async (fileList: FileList | File[]) => {
@@ -822,15 +1034,18 @@ export function ExamsPage({
       return;
     }
     if (!editQ) return;
-    if (!editQ.question_text.trim()) {
-      toastError('Question text is required');
+    if (!editQ.question_text.trim() && !editQ.question_diagram_url?.trim()) {
+      toastError('Question text or a question diagram is required');
       return;
     }
-    const emptyOption = (['A', 'B', 'C', 'D'] as OptionLetter[]).find(
-      (L) => !editQ[`option_${L.toLowerCase()}` as 'option_a'].trim()
-    );
+    const emptyOption = (['A', 'B', 'C', 'D'] as OptionLetter[]).find((L) => {
+      const lower = L.toLowerCase();
+      const txt = editQ[`option_${lower}` as 'option_a'].trim();
+      const diag = editQ[`option_${lower}_diagram_url` as 'option_a_diagram_url'];
+      return !txt && !String(diag || '').trim();
+    });
     if (emptyOption) {
-      toastError(`Option ${emptyOption} is required`);
+      toastError(`Option ${emptyOption} text or diagram is required`);
       return;
     }
     const placeholderOption = (['A', 'B', 'C', 'D'] as OptionLetter[]).find(
@@ -912,6 +1127,19 @@ export function ExamsPage({
     }
   };
 
+  const jsonPreview = useMemo(() => {
+    const trimmed = jsonText.trim();
+    if (!trimmed) return null;
+    try {
+      const parsed = JSON.parse(trimmed);
+      const list = Array.isArray(parsed) ? parsed : parsed?.questions;
+      if (!Array.isArray(list) || list.length === 0) return null;
+      return parseJsonQuestions(list, { numericMode: jsonNumericMode });
+    } catch {
+      return null;
+    }
+  }, [jsonText, jsonNumericMode]);
+
   const handleImportJson = () => {
     if (editingHasSubmissions) {
       toastError('Questions are locked because students have submitted or are currently attempting this exam');
@@ -924,13 +1152,25 @@ export function ExamsPage({
         toastError('Paste a JSON array of questions');
         return;
       }
-      const result = parseJsonQuestions(list);
+      const result = parseJsonQuestions(list, { numericMode: jsonNumericMode });
       if (result.questions.length === 0) {
         toastError('No valid questions found in JSON');
         return;
       }
+      if (
+        result.hasNumericAnswers &&
+        jsonNumericMode === 'auto' &&
+        (result.ambiguousIndexing || result.contradictoryIndexing)
+      ) {
+        toastError(
+          result.contradictoryIndexing
+            ? 'JSON mixes 0 and 4 numeric answers. Choose 0-indexed or 1-indexed below before importing.'
+            : 'Numeric answers 1-3 are ambiguous. Choose 0-indexed (0=A..3=D) or 1-indexed (1=A..4=D) below before importing.'
+        );
+        return;
+      }
       const notes: string[] = [];
-      if (result.skipped > 0) notes.push(`${result.skipped} skipped (no question text)`);
+      if (result.skipped > 0) notes.push(`${result.skipped} skipped (no question text or diagram)`);
       if (result.oneIndexedAnswers) {
         notes.push('numeric answers read as 1-4 (1 = A)');
       }
@@ -944,6 +1184,7 @@ export function ExamsPage({
       }
       appendImportedQuestions(result.questions, notes);
       setJsonText('');
+      setJsonNumericMode('auto');
       setQMode('list');
     } catch {
       toastError('Invalid JSON format');
@@ -1031,6 +1272,18 @@ export function ExamsPage({
         return;
       }
     }
+    const isReopeningEnded =
+      Boolean(editId) &&
+      initialEffectiveStatus === 'ENDED' &&
+      form.status === 'published';
+    if (isReopeningEnded) {
+      const confirmed = await confirmAsync(
+        `Reopen "${form.title}" for new attempts starting now?`,
+        { title: 'Reopen ended exam', confirmText: 'Reopen Live' }
+      );
+      if (!confirmed) return;
+    }
+
     setBusyLabel(editId ? 'Saving exam…' : 'Creating exam…');
     setSaving(true);
     saveStatus.setStatus('loading');
@@ -1045,8 +1298,7 @@ export function ExamsPage({
           form.status === 'scheduled'
             ? form.starts_at
             : form.status === 'published'
-              ? // Reopen ended exams from now; keep a live window's start.
-                liveStartsAt(form.starts_at, form.ends_at, form.duration_minutes)
+              ? liveStartsAt(form.starts_at, form.ends_at, form.duration_minutes)
               : null,
         ends_at: form.status === 'scheduled' ? form.ends_at : null,
       };
@@ -1055,10 +1307,6 @@ export function ExamsPage({
 
       if (examId) {
         if (willSendQuestions) {
-          // Preflight the lock on fresh counts, then save questions
-          // before metadata. If a student started (or submitted) since
-          // the editor opened, the save stops here with nothing written
-          // instead of saving metadata and then failing on questions.
           const fresh = await apiRequest<{ exam: Exam }>(`/api/teacher/exams/${examId}`);
           if (isQuestionEditingLocked(fresh.exam)) {
             setEditingHasSubmissions(true);
@@ -1071,60 +1319,56 @@ export function ExamsPage({
             body: JSON.stringify({ questions: qs }),
           });
           questionsSavedThisAttempt = true;
-          // A retry after a metadata failure must not resend questions.
           initialQuestionsSnapshotRef.current = JSON.stringify(qs);
         }
         const res = await apiRequest<{ exam: Exam }>(`/api/teacher/exams/${examId}`, {
           method: 'PUT',
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            ...payload,
+            reopen: isReopeningEnded,
+            expected_updated_at: loadedUpdatedAt ?? undefined,
+          }),
         });
         savedExam = res.exam;
       } else {
         const res = await apiRequest<{ exam: Exam }>('/api/teacher/exams', {
           method: 'POST',
-          body: JSON.stringify(payload),
+          body: JSON.stringify({
+            ...payload,
+            questions: qs,
+          }),
         });
         savedExam = res.exam;
         examId = savedExam.id;
         createdThisAttempt = true;
-        // Record the new id immediately: if saving questions fails, a retry
-        // updates this exam instead of creating a duplicate.
+        questionsSavedThisAttempt = true;
         setEditId(savedExam.id);
       }
 
-      if (
-        createdThisAttempt &&
-        shouldSendQuestionsUpdate({
-          isNewExam: true,
-          hasSubmissions: false,
-          questionsChanged,
-        })
-      ) {
-        await apiRequest(`/api/teacher/exams/${examId}/questions`, {
-          method: 'PUT',
-          body: JSON.stringify({ questions: qs }),
-        });
-        questionsSavedThisAttempt = true;
-      }
-
+      clearExamWizardDraft(resolvedTeacherId);
       toastSuccess(createdThisAttempt ? 'Exam created' : 'Exam updated');
       saveStatus.setTransient('success');
       initialSnapshotRef.current = JSON.stringify({ form, qs });
       initialQuestionsSnapshotRef.current = JSON.stringify(qs);
       setJsonText('');
+      setJsonNumericMode('auto');
       cancelOcr();
       setOpen(false);
       setShareExam(savedExam);
       onRefresh();
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Failed to save exam';
+      const status = (err as { status?: number })?.status;
+      const msg =
+        status === 409
+          ? 'This exam was updated in another session or tab. Reload the exam and try again.'
+          : err instanceof Error
+            ? err.message
+            : 'Failed to save exam';
       saveStatus.setTransient('error');
       toastError(
-        createdThisAttempt && !questionsSavedThisAttempt
-          ? `${msg} - the exam was created; press Save again to retry saving questions.`
-          : questionsSavedThisAttempt && editId
-            ? `${msg} - questions were saved, but exam details were not; press Save again to retry the details.`
-            : msg
+        questionsSavedThisAttempt && editId && !createdThisAttempt
+          ? `${msg} - questions were saved, but exam details were not.`
+          : msg
       );
     } finally {
       setSaving(false);
@@ -1308,9 +1552,9 @@ export function ExamsPage({
                 <FileText className="w-5 h-5" />
               </div>
               <h2 className="font-display text-[18px] font-semibold text-[var(--ink)] tracking-[-0.02em]">
-                No exams yet
+                {activeBatchName ? `No exams in ${activeBatchName} yet` : 'No exams yet'}
               </h2>
-              <button type="button" onClick={startCreate} className={btnP}>
+              <button type="button" onClick={() => void startCreate()} className={btnP}>
                 <Plus className="w-4 h-4" /> New exam
               </button>
             </div>
@@ -1358,7 +1602,7 @@ export function ExamsPage({
                                   <span className="font-mono">#{exam.public_code}</span>
                                   {effectiveStatus === 'SCHEDULED' && exam.starts_at && (
                                     <span className="text-[var(--accent-text)] font-medium truncate">
-                                      · {formatScheduleCompact(exam.starts_at)}
+                                      · {formatScheduleCompact(exam.starts_at, timezone)}
                                       {scheduleCountdown ? ` (${scheduleCountdown})` : ''}
                                     </span>
                                   )}
@@ -1407,7 +1651,7 @@ export function ExamsPage({
                             <td className="py-3.5 px-3.5 whitespace-nowrap">
                               <button
                                 type="button"
-                                disabled={togglingId === exam.id}
+                                disabled={togglingId === exam.id || deletingExamId === exam.id || saving}
                                 onClick={() => void handleToggleStatus(exam)}
                                 title={
                                   effectiveStatus === 'SCHEDULED'
@@ -1416,7 +1660,7 @@ export function ExamsPage({
                                       ? 'Click to edit draft exam'
                                       : effectiveStatus === 'LIVE'
                                         ? 'Click to mark as Ended'
-                                        : 'Click to make Live'
+                                        : 'Click to reopen Live'
                                 }
                                 className="inline-flex items-center hover:opacity-75 transition-opacity cursor-pointer disabled:opacity-50"
                               >
@@ -1427,7 +1671,8 @@ export function ExamsPage({
                               <div className="inline-flex items-center gap-1">
                                 <button
                                   type="button"
-                                  className="h-10 sm:h-8 px-3 rounded-[7px] bg-[var(--accent-tint)] text-[var(--accent-text)] hover:brightness-95 inline-flex items-center gap-1 text-[13px] font-medium cursor-pointer transition-[filter]"
+                                  disabled={deletingExamId === exam.id}
+                                  className="h-10 sm:h-8 px-3 rounded-[7px] bg-[var(--accent-tint)] text-[var(--accent-text)] hover:brightness-95 inline-flex items-center gap-1 text-[13px] font-medium cursor-pointer transition-[filter] disabled:opacity-45"
                                   onClick={() => void handleCardShare(exam)}
                                   aria-label={`Share ${exam.title}`}
                                 >
@@ -1435,7 +1680,8 @@ export function ExamsPage({
                                 </button>
                                 <button
                                   type="button"
-                                  className="w-10 h-10 sm:w-8 sm:h-8 rounded-[7px] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer transition-colors"
+                                  disabled={deletingExamId === exam.id || saving}
+                                  className="w-10 h-10 sm:w-8 sm:h-8 rounded-[7px] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer transition-colors disabled:opacity-45"
                                   onClick={() => void startEdit(exam)}
                                   aria-label={`Edit ${exam.title}`}
                                   title="Edit exam"
@@ -1444,7 +1690,8 @@ export function ExamsPage({
                                 </button>
                                 <button
                                   type="button"
-                                  className="w-10 h-10 sm:w-8 sm:h-8 rounded-[7px] bg-[var(--surface-subtle)] hover:bg-[var(--crimson-tint)] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--crimson)] cursor-pointer transition-colors"
+                                  disabled={deletingExamId === exam.id || saving}
+                                  className="w-10 h-10 sm:w-8 sm:h-8 rounded-[7px] bg-[var(--surface-subtle)] hover:bg-[var(--crimson-tint)] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--crimson)] cursor-pointer transition-colors disabled:opacity-45"
                                   onClick={() => void deleteExam(exam)}
                                   aria-label={`Delete ${exam.title}`}
                                   title="Delete exam"
@@ -1520,7 +1767,7 @@ export function ExamsPage({
 
                         <button
                           type="button"
-                          disabled={togglingId === exam.id}
+                          disabled={togglingId === exam.id || deletingExamId === exam.id || saving}
                           onClick={() => void handleToggleStatus(exam)}
                           title={
                             effectiveStatus === 'SCHEDULED'
@@ -1529,7 +1776,7 @@ export function ExamsPage({
                                 ? 'Click to edit draft exam'
                                 : effectiveStatus === 'LIVE'
                                   ? 'Click to mark as Ended'
-                                  : 'Click to make Live'
+                                  : 'Click to reopen Live'
                           }
                           className="inline-flex items-center shrink-0 hover:opacity-75 transition-opacity cursor-pointer disabled:opacity-50"
                         >
@@ -1540,10 +1787,10 @@ export function ExamsPage({
                       {effectiveStatus === 'SCHEDULED' && exam.starts_at && (
                         <div className="inline-flex flex-wrap items-center gap-1.5 text-[12.5px] text-[var(--accent-text)] font-medium tabular-nums bg-[var(--accent-tint)] px-3 py-1 rounded-[7px]">
                           <Calendar className="w-3 h-3 shrink-0" />
-                          <span>Starts {formatScheduleCompact(exam.starts_at)}</span>
+                          <span>Starts {formatScheduleCompact(exam.starts_at, timezone)}</span>
                           {exam.ends_at && (
                             <span className="text-[var(--ink-2)]">
-                              · Closes {formatScheduleCompact(exam.ends_at)}
+                              · Closes {formatScheduleCompact(exam.ends_at, timezone)}
                             </span>
                           )}
                           {scheduleCountdown && <span>({scheduleCountdown})</span>}
@@ -1578,7 +1825,8 @@ export function ExamsPage({
                       <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
-                          className="h-10 sm:h-8 px-3 rounded-[7px] bg-[var(--accent-tint)] text-[var(--accent-text)] hover:brightness-95 inline-flex items-center justify-center gap-1 text-[13px] font-medium cursor-pointer transition-[filter]"
+                          disabled={deletingExamId === exam.id}
+                          className="h-10 sm:h-8 px-3 rounded-[7px] bg-[var(--accent-tint)] text-[var(--accent-text)] hover:brightness-95 inline-flex items-center justify-center gap-1 text-[13px] font-medium cursor-pointer transition-[filter] disabled:opacity-45"
                           onClick={() => void handleCardShare(exam)}
                           aria-label={`Share ${exam.title}`}
                         >
@@ -1586,7 +1834,8 @@ export function ExamsPage({
                         </button>
                         <button
                           type="button"
-                          className="w-10 h-10 sm:w-8 sm:h-8 rounded-[7px] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer transition-colors"
+                          disabled={deletingExamId === exam.id || saving}
+                          className="w-10 h-10 sm:w-8 sm:h-8 rounded-[7px] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer transition-colors disabled:opacity-45"
                           onClick={() => void startEdit(exam)}
                           aria-label={`Edit ${exam.title}`}
                           title="Edit exam"
@@ -1595,7 +1844,8 @@ export function ExamsPage({
                         </button>
                         <button
                           type="button"
-                          className="w-10 h-10 sm:w-8 sm:h-8 rounded-[7px] bg-[var(--surface-subtle)] hover:bg-[var(--crimson-tint)] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--crimson)] cursor-pointer transition-colors"
+                          disabled={deletingExamId === exam.id || saving}
+                          className="w-10 h-10 sm:w-8 sm:h-8 rounded-[7px] bg-[var(--surface-subtle)] hover:bg-[var(--crimson-tint)] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--crimson)] cursor-pointer transition-colors disabled:opacity-45"
                           onClick={() => void deleteExam(exam)}
                           aria-label={`Delete ${exam.title}`}
                           title="Delete exam"
@@ -1877,8 +2127,8 @@ export function ExamsPage({
                           <span className="inline-flex items-center gap-2 text-[var(--accent-text)] font-medium tabular-nums truncate">
                             <Calendar className="w-4 h-4 shrink-0" />
                             <span className="truncate">
-                              Scheduled: {formatScheduleCompact(form.starts_at)}
-                              {form.ends_at ? ` - ${formatScheduleCompact(form.ends_at)}` : ''}
+                              Scheduled: {formatScheduleCompact(form.starts_at, timezone)}
+                              {form.ends_at ? ` - ${formatScheduleCompact(form.ends_at, timezone)}` : ''}
                             </span>
                           </span>
                           <span className="text-[13px] font-semibold text-[var(--accent-text)] shrink-0">
@@ -2016,14 +2266,24 @@ export function ExamsPage({
                           />
                         )}
                         {form.delivery_channel !== 'telegram' && (
-                          <BouncySwitch
-                            className="px-3 py-2"
-                            label="Require student Roll Number on website entry"
-                            checked={form.require_roll_in_web}
-                            onChange={(checked) =>
-                              setForm({ ...form, require_roll_in_web: checked })
-                            }
-                          />
+                          <>
+                            <BouncySwitch
+                              className="px-3 py-2"
+                              label="Require student Roll Number on website entry"
+                              checked={form.require_roll_in_web}
+                              onChange={(checked) =>
+                                setForm({ ...form, require_roll_in_web: checked })
+                              }
+                            />
+                            <BouncySwitch
+                              className="px-3 py-2"
+                              label="Require signed-in student account on website"
+                              checked={form.require_account_in_web}
+                              onChange={(checked) =>
+                                setForm({ ...form, require_account_in_web: checked })
+                              }
+                            />
+                          </>
                         )}
                       </div>
                     </div>
@@ -2055,6 +2315,7 @@ export function ExamsPage({
                         endsAt={form.ends_at}
                         durationMinutes={form.duration_minutes}
                         allowPracticeAfterClose={form.allow_practice_after_close}
+                        timezone={timezone}
                         onChange={({ starts_at, ends_at }) =>
                           setForm((prev) => ({
                             ...prev,
@@ -2351,16 +2612,18 @@ export function ExamsPage({
                                             <>
                                               <button
                                                 type="button"
-                                                onClick={() => addOcrDirectly(item)}
-                                                className="px-3 min-h-8 rounded-full bg-[#28cd41] text-white font-medium text-[13px] hover:brightness-95 cursor-pointer"
+                                                disabled={addingOcrId === item.id}
+                                                onClick={() => void addOcrDirectly(item)}
+                                                className="px-3 min-h-8 rounded-full bg-[#28cd41] text-white font-medium text-[13px] hover:brightness-95 cursor-pointer disabled:opacity-60"
                                               >
-                                                Add all
+                                                {addingOcrId === item.id ? 'Uploading…' : 'Add all'}
                                               </button>
                                               {!item.isPdf && (
                                                 <button
                                                   type="button"
+                                                  disabled={addingOcrId === item.id}
                                                   onClick={() => setWorkbenchItem(item)}
-                                                  className="px-3 min-h-8 rounded-full bg-[var(--accent-fill)] text-white font-medium text-[13px] hover:brightness-105 cursor-pointer"
+                                                  className="px-3 min-h-8 rounded-full bg-[var(--accent-fill)] text-white font-medium text-[13px] hover:brightness-105 cursor-pointer disabled:opacity-60"
                                                 >
                                                   Review &amp; Crop
                                                 </button>
@@ -2388,6 +2651,13 @@ export function ExamsPage({
                                     </div>
                                   )}
                                 </div>
+                                {item.status === 'done' &&
+                                  item.isPdf &&
+                                  item.extracted?.some((q) => q.diagrams.length > 0) && (
+                                    <div className="rounded-[7px] border border-[#ff9500]/30 bg-[#ff9500]/10 px-2.5 py-1.5 text-[12px] text-[#b25000] dark:text-[#ff9f0a]">
+                                      Diagrams detected in this PDF cannot be auto-cropped. Attach diagram images manually via Edit after adding, or upload page screenshots instead.
+                                    </div>
+                                  )}
                                 {missingIndices.length > 0 && (
                                   <div className="rounded-[7px] border border-[#ff9500]/30 bg-[#ff9500]/10 px-2.5 py-2 text-[12px] text-[#b25000] dark:text-[#ff9f0a] space-y-1.5">
                                     <div>{formatMissingAnswerError(missingIndices)}</div>
@@ -2674,9 +2944,67 @@ export function ExamsPage({
                         className={inp + ' min-h-[140px] font-mono text-[13.5px] leading-5'}
                         disabled={editingHasSubmissions}
                         value={jsonText}
-                        onChange={(e) => setJsonText(e.target.value)}
+                        onChange={(e) => {
+                          setJsonText(e.target.value);
+                          setJsonNumericMode('auto');
+                        }}
                         placeholder='[{"question_text":"Find $2+2$","option_a":"3","option_b":"4","option_c":"5","option_d":"6","correct_option":"B"}]'
                       />
+                      {jsonPreview && jsonPreview.hasNumericAnswers && (
+                        <div
+                          className={`rounded-[10px] border p-3 text-[12.5px] space-y-2 ${
+                            jsonNumericMode === 'auto' &&
+                            (jsonPreview.ambiguousIndexing || jsonPreview.contradictoryIndexing)
+                              ? 'border-[#ff9500]/45 bg-[#ff9500]/10 text-[#9c4500] dark:text-[#ffb340]'
+                              : 'border-[var(--separator)] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] text-[var(--label-2)]'
+                          }`}
+                        >
+                          <div className="font-semibold text-[var(--label)]">
+                            {jsonPreview.contradictoryIndexing
+                              ? 'Conflicting numeric answer indexes (0 and 4 both appear)'
+                              : jsonPreview.ambiguousIndexing && jsonNumericMode === 'auto'
+                                ? 'Confirm numeric answer indexing before importing'
+                                : `Numeric answers mapped as ${jsonPreview.oneIndexedAnswers ? '1-indexed (1=A..4=D)' : '0-indexed (0=A..3=D)'}`}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => setJsonNumericMode('zero')}
+                              className={`px-2.5 py-1 rounded-[7px] text-[12px] font-medium border cursor-pointer transition-colors ${
+                                (jsonNumericMode === 'zero' || (jsonNumericMode === 'auto' && !jsonPreview.oneIndexedAnswers && !jsonPreview.ambiguousIndexing))
+                                  ? 'bg-[var(--accent-fill)] text-white border-transparent'
+                                  : 'bg-[var(--surface)] text-[var(--ink)] border-[var(--border)]'
+                              }`}
+                            >
+                              0-indexed (0=A, 1=B, 2=C, 3=D)
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setJsonNumericMode('one')}
+                              className={`px-2.5 py-1 rounded-[7px] text-[12px] font-medium border cursor-pointer transition-colors ${
+                                (jsonNumericMode === 'one' || (jsonNumericMode === 'auto' && jsonPreview.oneIndexedAnswers))
+                                  ? 'bg-[var(--accent-fill)] text-white border-transparent'
+                                  : 'bg-[var(--surface)] text-[var(--ink)] border-[var(--border)]'
+                              }`}
+                            >
+                              1-indexed (1=A, 2=B, 3=C, 4=D)
+                            </button>
+                          </div>
+                          {jsonPreview.numericPreview.length > 0 && (
+                            <div className="text-[12px] space-y-0.5 tabular-nums">
+                              {jsonPreview.numericPreview.map((item) => (
+                                <div key={item.questionNumber} className="truncate">
+                                  Q{item.questionNumber}: raw <code className="font-mono">{item.rawValue}</code> {'->'}{' '}
+                                  <strong className="text-[var(--label)]">
+                                    {item.mappedLetter || 'Unmapped'}
+                                  </strong>{' '}
+                                  <span className="opacity-75">({item.questionText.slice(0, 42)})</span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      )}
                       <div className="flex gap-2">
                         <button
                           type="button"
@@ -2723,10 +3051,11 @@ export function ExamsPage({
                       <div className="pt-0.5 flex flex-wrap items-center gap-1.5 text-[13px] font-medium text-[var(--accent-text)] tabular-nums">
                         <Calendar className="w-4 h-4 shrink-0" />
                         <span>
-                          Opens {formatScheduleCompact(form.starts_at)}
+                          Opens {formatScheduleCompact(form.starts_at, timezone)}
                           {` · Auto-submits ${formatScheduleCompact(
                             form.ends_at ??
-                              form.starts_at + Math.max(1, form.duration_minutes) * 60 * 1000
+                              form.starts_at + Math.max(1, form.duration_minutes) * 60 * 1000,
+                            timezone
                           )}`}
                         </span>
                       </div>

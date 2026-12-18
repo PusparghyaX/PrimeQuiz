@@ -1,3 +1,4 @@
+import { sha256Hex } from '../lib/encoding.ts';
 import type { WorkerEnv } from '../types.ts';
 
 // Fixed-window rate limiting backed by D1 (Workers are stateless across
@@ -7,10 +8,7 @@ import type { WorkerEnv } from '../types.ts';
 // before the migration cannot take auth down.
 
 async function hashKey(key: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(key));
-  return Array.from(new Uint8Array(digest))
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
+  return sha256Hex(key);
 }
 
 /** Longest window any caller uses (daily quotas). Cleanup must never
@@ -84,11 +82,18 @@ export async function pruneExpiredRateLimits(
 /** Returns a 429 Response when any of the given limits is exceeded, else null. */
 export async function rateLimitResponse(
   db: WorkerEnv['DB'],
-  checks: Array<{ key: string; limit: number; windowSec: number }>
+  checks: Array<{ key: string; limit: number; windowSec: number }>,
+  nowMs: number = Date.now()
 ): Promise<Response | null> {
+  const consumed: Array<{ key: string; windowSec: number }> = [];
   for (const check of checks) {
-    const result = await checkRateLimit(db, check.key, check.limit, check.windowSec);
+    const result = await checkRateLimit(db, check.key, check.limit, check.windowSec, nowMs);
     if (!result.allowed) {
+      // Refund any earlier checks that passed in the same guard so a blocked
+      // multi-bucket request doesn't burn the remaining buckets.
+      if (consumed.length > 0) {
+        await refundRateLimits(db, consumed, nowMs);
+      }
       return new Response(
         JSON.stringify({ error: 'Too many requests. Please try again later.' }),
         {
@@ -100,6 +105,30 @@ export async function rateLimitResponse(
         }
       );
     }
+    consumed.push({ key: check.key, windowSec: check.windowSec });
   }
   return null;
+}
+
+/** Decrements rate-limit counters for the active windows when upstream work fails. */
+export async function refundRateLimits(
+  db: WorkerEnv['DB'],
+  checks: Array<{ key: string; windowSec: number }>,
+  nowMs: number = Date.now()
+): Promise<void> {
+  for (const check of checks) {
+    const windowMs = check.windowSec * 1000;
+    const windowStart = Math.floor(nowMs / windowMs) * windowMs;
+    try {
+      const hashed = await hashKey(check.key);
+      await db
+        .prepare(
+          'UPDATE rate_limits SET count = count - 1 WHERE key = ? AND window_start = ? AND count > 0'
+        )
+        .bind(hashed, windowStart)
+        .run();
+    } catch {
+      // Non-fatal: do not throw during error-path cleanup.
+    }
+  }
 }

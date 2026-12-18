@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Pencil, Trash2, Undo2, X } from 'lucide-react';
+import { useTheme } from '../utils/theme';
 import { Modal } from './Modal';
 
 interface ScratchpadModalProps {
@@ -47,6 +48,11 @@ const PEN_COLORS = [
 ];
 
 export function ScratchpadModal({ open, onClose, questionId, attemptId }: ScratchpadModalProps) {
+  const { resolved } = useTheme();
+  const isDark = resolved === 'dark';
+  const isDarkRef = useRef(isDark);
+  isDarkRef.current = isDark;
+
   const storageKey = `${attemptId ?? 'global'}:${questionId ?? 'global'}`;
 
   // New attempt: previous attempt's strokes are gone, even for the same
@@ -81,6 +87,11 @@ export function ScratchpadModal({ open, onClose, questionId, attemptId }: Scratc
     return ctx;
   };
 
+  const resolveStrokeColor = (raw: string) => {
+    if (raw === '#0f172a' && isDarkRef.current) return '#f5f0ea';
+    return raw;
+  };
+
   const drawSegment = (
     ctx: CanvasRenderingContext2D,
     stroke: Stroke,
@@ -89,7 +100,7 @@ export function ScratchpadModal({ open, onClose, questionId, attemptId }: Scratc
   ) => {
     const { width, height } = cssSizeRef.current;
     ctx.beginPath();
-    ctx.strokeStyle = stroke.color;
+    ctx.strokeStyle = resolveStrokeColor(stroke.color);
     ctx.lineWidth = Math.max(0.5, stroke.width * width);
     ctx.lineCap = 'round';
     ctx.lineJoin = 'round';
@@ -99,18 +110,18 @@ export function ScratchpadModal({ open, onClose, questionId, attemptId }: Scratc
     ctx.stroke();
   };
 
-  /** Full repaint: only on open, resize, undo and clear. */
+  /** Full repaint: only on open, resize, theme change, undo and clear. */
   const redrawAll = () => {
     const ctx = getContext();
     if (!ctx) return;
     const { width, height } = cssSizeRef.current;
     if (width === 0 || height === 0) return;
 
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = isDarkRef.current ? '#171412' : '#ffffff';
     ctx.fillRect(0, 0, width, height);
 
     // Subtle engineering dot grid
-    ctx.fillStyle = '#e2e8f0';
+    ctx.fillStyle = isDarkRef.current ? '#3a332d' : '#e2e8f0';
     for (let x = 20; x < width; x += 24) {
       for (let y = 20; y < height; y += 24) {
         ctx.fillRect(x, y, 1.5, 1.5);
@@ -193,6 +204,12 @@ export function ScratchpadModal({ open, onClose, questionId, attemptId }: Scratc
     // redrawAll/cancelPendingFrame only touch refs.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, storageKey]);
+
+  useEffect(() => {
+    if (!open) return;
+    redrawAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, isDark]);
 
   const getNormalizedPoint = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
@@ -301,20 +318,24 @@ export function ScratchpadModal({ open, onClose, questionId, attemptId }: Scratc
         <div className="px-5 py-2.5 border-b border-stone-200 bg-stone-50 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <div className="flex items-center gap-1.5">
-              {PEN_COLORS.map((swatch) => (
-                <button
-                  key={swatch.value}
-                  type="button"
-                  onClick={() => setColor(swatch.value)}
-                  aria-label={swatch.label}
-                  className={`w-6 h-6 rounded-full border-2 transition-transform ${
-                    color === swatch.value
-                      ? 'border-teal-700 scale-110'
-                      : 'border-white ring-1 ring-stone-300'
-                  }`}
-                  style={{ backgroundColor: swatch.value }}
-                />
-              ))}
+              {PEN_COLORS.map((swatch) => {
+                const displayColor =
+                  swatch.value === '#0f172a' && isDark ? '#f5f0ea' : swatch.value;
+                return (
+                  <button
+                    key={swatch.value}
+                    type="button"
+                    onClick={() => setColor(swatch.value)}
+                    aria-label={swatch.label}
+                    className={`w-6 h-6 rounded-full border-2 transition-transform ${
+                      color === swatch.value
+                        ? 'border-teal-700 scale-110'
+                        : 'border-stone-200 ring-1 ring-stone-300'
+                    }`}
+                    style={{ backgroundColor: displayColor }}
+                  />
+                );
+              })}
             </div>
 
             <div className="h-5 w-px bg-stone-200" />

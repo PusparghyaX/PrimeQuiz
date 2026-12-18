@@ -19,7 +19,10 @@ type TableName =
   | 'rate_limits'
   | 'deleted_teachers'
   | 'student_accounts'
-  | 'media_cleanup_outbox';
+  | 'media_cleanup_outbox'
+  | 'snapshot_media_refs'
+  | 'notification_deliveries'
+  | 'bot_processed_updates';
 type RowRecord = Record<string, unknown>;
 
 interface StoredR2Entry {
@@ -167,8 +170,9 @@ function parseWhere(
   whereClause: string | undefined,
   params: unknown[],
   paramStartIdx: number,
-  tables?: Record<TableName, RowRecord[]>
-): { predicate: (row: RowRecord) => boolean; nextParamIdx: number } {
+  tables?: Record<TableName, RowRecord[]>,
+  defaultAliases?: { mainAlias: string | null; joinAlias: string | null }
+): { predicate: (row: RowRecord, joinRow?: RowRecord | null) => boolean; nextParamIdx: number } {
   if (!whereClause || !whereClause.trim()) {
     return { predicate: () => true, nextParamIdx: paramStartIdx };
   }
@@ -534,25 +538,99 @@ function parseWhere(
   }
 
   return {
-    predicate: (row) => truthy(evaluate(ast, [{ alias: null, row }])),
+    predicate: (row, joinRow) => {
+      const scopes: WhereScope[] = [
+        { alias: defaultAliases?.mainAlias ?? null, row },
+        ...(joinRow ? [{ alias: defaultAliases?.joinAlias ?? null, row: joinRow }] : []),
+      ];
+      return truthy(evaluate(ast, scopes));
+    },
     nextParamIdx: paramIdx,
   };
 }
 
-function applyOrderBy(rows: RowRecord[], orderClause: string | undefined): RowRecord[] {
+function splitTopLevelCommas(input: string): string[] {
+  const parts: string[] = [];
+  let depth = 0;
+  let inQuote = false;
+  let start = 0;
+  for (let i = 0; i < input.length; i += 1) {
+    const ch = input[i];
+    if (ch === "'") {
+      if (inQuote && input[i + 1] === "'") {
+        i += 1;
+      } else {
+        inQuote = !inQuote;
+      }
+      continue;
+    }
+    if (inQuote) continue;
+    if (ch === '(') depth += 1;
+    else if (ch === ')') depth = Math.max(0, depth - 1);
+    else if (ch === ',' && depth === 0) {
+      parts.push(input.slice(start, i).trim());
+      start = i + 1;
+    }
+  }
+  const tail = input.slice(start).trim();
+  if (tail) parts.push(tail);
+  return parts;
+}
+
+interface ScopedRow {
+  main: RowRecord;
+  join: RowRecord | null;
+  mainAlias: string | null;
+  joinAlias: string | null;
+}
+
+function readScopedColumn(sr: ScopedRow, rawRef: string): unknown {
+  const trimmed = rawRef.trim();
+  if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(trimmed)) return Number(trimmed);
+  const parts = trimmed.split('.');
+  if (parts.length === 2) {
+    const qualifier = parts[0].toLowerCase();
+    const col = parts[1];
+    if (sr.joinAlias && qualifier === sr.joinAlias) return sr.join ? (sr.join[col] ?? null) : null;
+    if (sr.mainAlias && qualifier === sr.mainAlias) return sr.main[col] ?? null;
+    if (col in sr.main) return sr.main[col];
+    if (sr.join && col in sr.join) return sr.join[col];
+    return undefined;
+  }
+  const col = parts[0];
+  if (col in sr.main) return sr.main[col];
+  if (sr.join && col in sr.join) return sr.join[col];
+  return undefined;
+}
+
+function evalOrderExpr(exprRaw: string, sr: ScopedRow): unknown {
+  const trimmed = exprRaw.trim();
+  const coalesceMatch = /^COALESCE\((.+)\)$/i.exec(trimmed);
+  if (coalesceMatch) {
+    for (const arg of splitTopLevelCommas(coalesceMatch[1])) {
+      if (/^[0-9]+$/.test(arg)) return Number(arg);
+      const val = readScopedColumn(sr, arg);
+      if (val !== null && val !== undefined) return val;
+    }
+    return null;
+  }
+  return readScopedColumn(sr, trimmed);
+}
+
+function applyOrderByScoped(rows: ScopedRow[], orderClause: string | undefined): ScopedRow[] {
   if (!orderClause || !orderClause.trim()) return rows;
-  const specs = orderClause
-    .split(',')
+  const specs = splitTopLevelCommas(orderClause)
     .map((part) => {
-      const m = /^([a-zA-Z0-9_]+)(?:\s+(ASC|DESC))?$/i.exec(part.trim());
-      return m ? { col: m[1], dir: (m[2] || 'ASC').toUpperCase() } : null;
+      const m = /^(.+?)\s+(ASC|DESC)$/i.exec(part.trim());
+      if (m) return { expr: m[1].trim(), dir: m[2].toUpperCase() };
+      return part.trim() ? { expr: part.trim(), dir: 'ASC' } : null;
     })
-    .filter(Boolean) as Array<{ col: string; dir: string }>;
+    .filter(Boolean) as Array<{ expr: string; dir: string }>;
 
   return [...rows].sort((a, b) => {
-    for (const { col, dir } of specs) {
-      const av = a[col];
-      const bv = b[col];
+    for (const { expr, dir } of specs) {
+      const av = evalOrderExpr(expr, a);
+      const bv = evalOrderExpr(expr, b);
       if (av === bv) continue;
       if (av === null || av === undefined) return dir === 'ASC' ? 1 : -1;
       if (bv === null || bv === undefined) return dir === 'ASC' ? -1 : 1;
@@ -578,6 +656,9 @@ export class LocalD1Database implements D1Database {
     deleted_teachers: [],
     student_accounts: [],
     media_cleanup_outbox: [],
+    snapshot_media_refs: [],
+    notification_deliveries: [],
+    bot_processed_updates: [],
   };
 
   private onChange?: () => void;
@@ -594,86 +675,151 @@ export class LocalD1Database implements D1Database {
       const sql = query.replace(/\s+/g, ' ').trim();
 
       const selectMatch =
-        /^SELECT\s+(.+?)\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+(?!WHERE\b|JOIN\b|GROUP\b|ORDER\b|LIMIT\b)(\w+))?(?:\s+JOIN\s+([a-zA-Z0-9_]+)(?:\s+(?!ON\b)(\w+))?\s+ON\s+([a-zA-Z0-9_.]+)\s*=\s*([a-zA-Z0-9_.]+))?(?:\s+WHERE\s+(.+?))?(?:\s+GROUP\s+BY\s+([a-zA-Z0-9_.]+))?(?:\s+ORDER\s+BY\s+(.+?))?(?:\s+LIMIT\s+(\d+|\?))?(?:\s+OFFSET\s+(\d+|\?))?$/i.exec(
+        /^SELECT\s+(DISTINCT\s+)?(.+?)\s+FROM\s+([a-zA-Z0-9_]+)(?:\s+(?!WHERE\b|(?:LEFT\s+|INNER\s+)?JOIN\b|GROUP\b|ORDER\b|LIMIT\b)(\w+))?(?:\s+(LEFT\s+|INNER\s+)?JOIN\s+([a-zA-Z0-9_]+)(?:\s+(?!ON\b)(\w+))?\s+ON\s+([a-zA-Z0-9_.]+)\s*=\s*([a-zA-Z0-9_.]+))?(?:\s+WHERE\s+(.+?))?(?:\s+GROUP\s+BY\s+([a-zA-Z0-9_.]+))?(?:\s+ORDER\s+BY\s+(.+?))?(?:\s+LIMIT\s+(\d+|\?))?(?:\s+OFFSET\s+(\d+|\?))?$/i.exec(
           sql
         );
       if (selectMatch) {
-        const [, colsRaw, tableNameRaw, aliasRaw, joinTableRaw, joinAliasRaw, joinLeft, joinRight, whereRaw, groupRaw, orderRaw, limitRaw, offsetRaw] =
+        const [, distinctRaw, colsRaw, tableNameRaw, aliasRaw, joinKindRaw, joinTableRaw, joinAliasRaw, joinLeft, joinRight, whereRaw, groupRaw, orderRaw, limitRaw, offsetRaw] =
           selectMatch;
         const table = db.tables[tableNameRaw as TableName];
         if (!table) throw new Error(`Unknown table: ${tableNameRaw}`);
 
-        let rows: RowRecord[] = table.map((r) => ({ ...r }));
+        const mainAlias = (aliasRaw || tableNameRaw).toLowerCase();
+        const joinAlias = joinTableRaw ? (joinAliasRaw || joinTableRaw).toLowerCase() : null;
+        const isLeftJoin = Boolean(joinKindRaw && /^LEFT\b/i.test(joinKindRaw.trim()));
+
+        let scopedRows: ScopedRow[] = table.map((r) => ({
+          main: { ...r },
+          join: null,
+          mainAlias,
+          joinAlias: null,
+        }));
         if (joinTableRaw) {
           const joinTable = db.tables[joinTableRaw as TableName];
           if (!joinTable) throw new Error(`Unknown table: ${joinTableRaw}`);
           const leftCol = (joinLeft || '').split('.').pop() as string;
           const rightCol = (joinRight || '').split('.').pop() as string;
-          const leftIsMain = (joinLeft || '').startsWith(`${aliasRaw || tableNameRaw}.`);
+          const leftIsMain = (joinLeft || '').toLowerCase().startsWith(`${mainAlias}.`);
           const mainCol = leftIsMain ? leftCol : rightCol;
           const joinCol = leftIsMain ? rightCol : leftCol;
-          const joined: RowRecord[] = [];
-          for (const row of rows) {
+          const joined: ScopedRow[] = [];
+          for (const sr of scopedRows) {
+            let matchedAny = false;
             for (const jr of joinTable) {
-              if (row[mainCol] === jr[joinCol]) {
-                // Main-table columns win on name collisions; join columns
-                // that only exist on the joined table are merged in.
-                joined.push({ ...jr, ...row });
+              if (sr.main[mainCol] === jr[joinCol]) {
+                matchedAny = true;
+                joined.push({
+                  main: sr.main,
+                  join: { ...jr },
+                  mainAlias,
+                  joinAlias,
+                });
               }
             }
+            if (!matchedAny && isLeftJoin) {
+              joined.push({
+                main: sr.main,
+                join: null,
+                mainAlias,
+                joinAlias,
+              });
+            }
           }
-          rows = joined;
+          scopedRows = joined;
         }
 
-        const { predicate, nextParamIdx } = parseWhere(whereRaw, boundParams, 0, db.tables);
-        let matched = applyOrderBy(rows.filter(predicate), orderRaw);
+        const { predicate, nextParamIdx } = parseWhere(whereRaw, boundParams, 0, db.tables, {
+          mainAlias,
+          joinAlias,
+        });
+        const matched = applyOrderByScoped(
+          scopedRows.filter((sr) => predicate(sr.main, sr.join)),
+          orderRaw
+        );
 
         const cols = colsRaw.trim();
+        const hasAggregateFn = /\b(?:COUNT|AVG|MAX|MIN|SUM)\s*\(/i.test(cols);
         let projected: RowRecord[];
-        if (groupRaw || /COUNT\(\*\)/i.test(cols)) {
-          const groupCol = groupRaw ? (groupRaw.split('.').pop() as string) : null;
-          const groups = new Map<unknown, RowRecord[]>();
-          for (const row of matched) {
-            const key = groupCol ? row[groupCol] : '__all__';
+        if (groupRaw || hasAggregateFn) {
+          const groupRef = groupRaw ? groupRaw.trim() : null;
+          const groupColName = groupRef ? (groupRef.split('.').pop() as string) : null;
+          const groups = new Map<unknown, ScopedRow[]>();
+          for (const sr of matched) {
+            const key = groupRef ? readScopedColumn(sr, groupRef) : '__all__';
             const list = groups.get(key) || [];
-            list.push(row);
+            list.push(sr);
             groups.set(key, list);
           }
           if (!groupRaw && groups.size === 0) groups.set('__all__', []);
           projected = [...groups.entries()].map(([key, list]) => {
             const out: RowRecord = {};
-            for (const colRaw of cols.split(',').map((c) => c.trim())) {
-              const countMatch = /^COUNT\(\*\)\s+AS\s+(\w+)$/i.exec(colRaw);
+            for (const colRaw of splitTopLevelCommas(cols)) {
+              const countMatch = /^COUNT\(\*\)(?:\s+AS\s+(\w+))?$/i.exec(colRaw);
               if (countMatch) {
-                out[countMatch[1]] = list.length;
+                out[countMatch[1] || 'count'] = list.length;
+                continue;
+              }
+              const aggMatch = /^(AVG|MAX|MIN|SUM)\(([a-zA-Z0-9_.]+)\)(?:\s+AS\s+(\w+))?$/i.exec(
+                colRaw
+              );
+              if (aggMatch) {
+                const fn = aggMatch[1].toUpperCase();
+                const colRef = aggMatch[2];
+                const outName = aggMatch[3] || `${fn.toLowerCase()}_${colRef.split('.').pop()}`;
+                const nums = list
+                  .map((sr) => readScopedColumn(sr, colRef))
+                  .filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
+                if (nums.length === 0) {
+                  out[outName] = null;
+                } else if (fn === 'AVG') {
+                  out[outName] = nums.reduce((acc, v) => acc + v, 0) / nums.length;
+                } else if (fn === 'SUM') {
+                  out[outName] = nums.reduce((acc, v) => acc + v, 0);
+                } else if (fn === 'MAX') {
+                  out[outName] = Math.max(...nums);
+                } else {
+                  out[outName] = Math.min(...nums);
+                }
                 continue;
               }
               const aliasMatch = /^([a-zA-Z0-9_.]+)\s+AS\s+(\w+)$/i.exec(colRaw);
               if (aliasMatch) {
                 const col = aliasMatch[1].split('.').pop() as string;
-                out[aliasMatch[2]] = groupCol === col ? key : list[0]?.[col];
+                out[aliasMatch[2]] =
+                  groupColName === col ? key : list[0] ? readScopedColumn(list[0], aliasMatch[1]) : undefined;
                 continue;
               }
               const col = colRaw.split('.').pop() as string;
-              out[col] = groupCol === col ? key : list[0]?.[col];
+              out[col] = groupColName === col ? key : list[0] ? readScopedColumn(list[0], colRaw) : undefined;
             }
             return out;
           });
         } else if (cols === '*') {
-          projected = matched;
+          projected = matched.map((sr) => (sr.join ? { ...sr.join, ...sr.main } : sr.main));
         } else {
-          projected = matched.map((r) => {
+          const specs = splitTopLevelCommas(cols);
+          projected = matched.map((sr) => {
             const out: RowRecord = {};
-            for (const colRaw of cols.split(',').map((c) => c.trim())) {
+            for (const colRaw of specs) {
               const aliasMatch = /^([a-zA-Z0-9_.]+)\s+AS\s+(\w+)$/i.exec(colRaw);
               if (aliasMatch) {
-                out[aliasMatch[2]] = r[aliasMatch[1].split('.').pop() as string];
+                out[aliasMatch[2]] = readScopedColumn(sr, aliasMatch[1]);
               } else {
                 const col = colRaw.split('.').pop() as string;
-                out[col] = r[col];
+                out[col] = readScopedColumn(sr, colRaw);
               }
             }
             return out;
+          });
+        }
+
+        if (distinctRaw) {
+          const seen = new Set<string>();
+          projected = projected.filter((r) => {
+            const key = JSON.stringify(r);
+            if (seen.has(key)) return false;
+            seen.add(key);
+            return true;
           });
         }
 
@@ -757,15 +903,28 @@ export class LocalD1Database implements D1Database {
           sql
         );
       if (insertMatch) {
-        const [, tableNameRaw, colsRaw, , conflictColsRaw, incrementCol, returningCol] =
+        const [, tableNameRaw, colsRaw, valuesRaw, conflictColsRaw, incrementCol, returningCol] =
           insertMatch;
         const orIgnoreRaw = /^INSERT\s+OR\s+IGNORE\b/i.test(sql);
         const table = db.tables[tableNameRaw as TableName];
         if (!table) throw new Error(`Unknown table: ${tableNameRaw}`);
         const cols = colsRaw.split(',').map((c) => c.trim());
+        const valTokens = splitTopLevelCommas(valuesRaw);
         const row: RowRecord = {};
+        let paramIdx = 0;
         cols.forEach((col, i) => {
-          row[col] = boundParams[i] ?? null;
+          const tok = (valTokens[i] ?? '?').trim();
+          if (tok === '?') {
+            row[col] = boundParams[paramIdx++] ?? null;
+          } else if (/^NULL$/i.test(tok)) {
+            row[col] = null;
+          } else if (tok.startsWith("'") && tok.endsWith("'")) {
+            row[col] = tok.slice(1, -1).replace(/''/g, "'");
+          } else if (/^-?[0-9]+(?:\.[0-9]+)?$/.test(tok)) {
+            row[col] = Number(tok);
+          } else {
+            row[col] = boundParams[paramIdx++] ?? null;
+          }
         });
         // Column defaults from migrations
         if (tableNameRaw === 'teachers' && row.token_version === undefined) {
@@ -842,6 +1001,11 @@ export class LocalD1Database implements D1Database {
           uniqueSets.push(['id'], ['firebase_uid'], ['email']);
         }
         if (tableNameRaw === 'media_cleanup_outbox') uniqueSets.push(['key']);
+        if (tableNameRaw === 'snapshot_media_refs') uniqueSets.push(['attempt_id', 'media_key']);
+        if (tableNameRaw === 'notification_deliveries') {
+          uniqueSets.push(['exam_id', 'notification_type', 'student_tg_id']);
+        }
+        if (tableNameRaw === 'bot_processed_updates') uniqueSets.push(['update_id']);
         for (const colsToCheck of uniqueSets) {
           if (uniqueViolation(colsToCheck)) {
             if (orIgnoreRaw) {
@@ -892,7 +1056,7 @@ export class LocalD1Database implements D1Database {
         const [, tableNameRaw, setRaw, whereRaw] = updateMatch;
         const table = db.tables[tableNameRaw as TableName];
         if (!table) throw new Error(`Unknown table: ${tableNameRaw}`);
-        const assignments = setRaw.split(',').map((s) => s.trim());
+        const assignments = splitTopLevelCommas(setRaw);
         let pIdx = 0;
         const updates: Array<{ col: string; val: unknown }> = [];
         for (const assign of assignments) {
@@ -905,6 +1069,16 @@ export class LocalD1Database implements D1Database {
           if (paramMatch) {
             updates.push({ col: paramMatch[1], val: boundParams[pIdx] ?? null });
             pIdx += 1;
+            continue;
+          }
+          const strMatch = /^([a-zA-Z0-9_]+)\s*=\s*'((?:''|[^'])*)'$/.exec(assign);
+          if (strMatch) {
+            updates.push({ col: strMatch[1], val: strMatch[2].replace(/''/g, "'") });
+            continue;
+          }
+          const numMatch = /^([a-zA-Z0-9_]+)\s*=\s*(-?[0-9]+(?:\.[0-9]+)?)$/.exec(assign);
+          if (numMatch) {
+            updates.push({ col: numMatch[1], val: Number(numMatch[2]) });
             continue;
           }
           const incrMatch = /^([a-zA-Z0-9_]+)\s*=\s*\1\s*\+\s*(\?|[0-9]+)$/.exec(assign);
@@ -1033,6 +1207,15 @@ export async function createLocalRuntime(persistPath?: string): Promise<{
               : [],
             media_cleanup_outbox: Array.isArray(parsed.tables.media_cleanup_outbox)
               ? parsed.tables.media_cleanup_outbox
+              : [],
+            snapshot_media_refs: Array.isArray(parsed.tables.snapshot_media_refs)
+              ? parsed.tables.snapshot_media_refs
+              : [],
+            notification_deliveries: Array.isArray(parsed.tables.notification_deliveries)
+              ? parsed.tables.notification_deliveries
+              : [],
+            bot_processed_updates: Array.isArray(parsed.tables.bot_processed_updates)
+              ? parsed.tables.bot_processed_updates
               : [],
           };
         }

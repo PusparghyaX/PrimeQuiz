@@ -18,14 +18,46 @@ function unlockScroll() {
   }
 }
 
-const modalStack: symbol[] = [];
+// Single LIFO Escape stack shared across modals, sheets, dropdowns, and calendars
+// so pressing Escape always closes the innermost open layer first.
+const escapeLayerStack: symbol[] = [];
 
 const FOCUSABLE =
   'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
 
 /**
- * Shared modal accessibility: Escape to close, initial focus, Tab focus
- * trap, focus restoration on close, and body scroll lock.
+ * Registers an overlay/popover/dropdown layer on the shared LIFO Escape stack
+ * without locking body scroll or trapping focus inside the whole document.
+ */
+export function useEscapeLayer(active: boolean, onEscape: () => void) {
+  const onEscapeRef = useRef(onEscape);
+  onEscapeRef.current = onEscape;
+
+  useEffect(() => {
+    if (!active) return;
+    const layerId = Symbol('escape-layer');
+    escapeLayerStack.push(layerId);
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      if (escapeLayerStack[escapeLayerStack.length - 1] !== layerId) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onEscapeRef.current();
+    };
+
+    document.addEventListener('keydown', onKeyDown, true);
+    return () => {
+      const idx = escapeLayerStack.indexOf(layerId);
+      if (idx >= 0) escapeLayerStack.splice(idx, 1);
+      document.removeEventListener('keydown', onKeyDown, true);
+    };
+  }, [active]);
+}
+
+/**
+ * Shared modal accessibility: Escape to close (innermost layer first),
+ * initial focus, Tab focus trap, focus restoration on close, and body scroll lock.
  */
 export function useModalA11y(
   open: boolean,
@@ -39,28 +71,24 @@ export function useModalA11y(
     if (!open) return;
     const container = containerRef.current;
     const stackId = Symbol('modal');
-    modalStack.push(stackId);
+    escapeLayerStack.push(stackId);
     const previouslyFocused = document.activeElement as HTMLElement | null;
     lockScroll();
 
-    // Initial focus: first focusable element, else the container itself.
     const focusables = () =>
       container
         ? Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE)).filter(
             (el) => el.offsetParent !== null || el === document.activeElement
           )
         : [];
-    // Never focus a text field on open: the on-screen keyboard must only
-    // appear after the user taps a field. Focus the dialog container so
-    // Escape/Tab still work without opening the keyboard.
+
     if (container) {
       container.tabIndex = -1;
       container.focus({ preventScroll: true });
     }
 
     const onKeyDown = (e: KeyboardEvent) => {
-      // Only the topmost modal reacts (e.g. confirm dialog over a sheet).
-      if (modalStack[modalStack.length - 1] !== stackId) return;
+      if (escapeLayerStack[escapeLayerStack.length - 1] !== stackId) return;
       if (e.key === 'Escape') {
         e.preventDefault();
         e.stopPropagation();
@@ -89,8 +117,8 @@ export function useModalA11y(
 
     document.addEventListener('keydown', onKeyDown, true);
     return () => {
-      const idx = modalStack.indexOf(stackId);
-      if (idx >= 0) modalStack.splice(idx, 1);
+      const idx = escapeLayerStack.indexOf(stackId);
+      if (idx >= 0) escapeLayerStack.splice(idx, 1);
       document.removeEventListener('keydown', onKeyDown, true);
       unlockScroll();
       if (previouslyFocused && document.contains(previouslyFocused)) {

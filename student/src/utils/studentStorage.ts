@@ -23,8 +23,10 @@ export const BATCHES_STORAGE_PREFIX = 'qb_student_batches_v2:';
 export const BOOKMARKS_STORAGE_PREFIX = 'qb_student_bookmarks_v3:';
 export const SAVED_IDENTITY_PREFIX = 'qb_student_identity_v2:';
 export const ATTEMPT_SNAPSHOT_PREFIX = 'qb_attempt_v3_';
+export const ATTEMPT_PENDING_PREFIX = 'qb_attempt_pending_v1_';
 export const GUEST_IDENTITY_STORAGE_KEY = 'qb_student_guest_v1';
 const LEGACY_ATTEMPT_PREFIX = 'qb_attempt_v2_';
+export const ATTEMPT_TOKEN_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 const LEGACY_UNSCOPED_KEYS = [
   'qb_student_results_v2',
@@ -202,6 +204,7 @@ export function clearScopedStudentIdentityData(
       }
     }
     const snapshotPrefix = `${ATTEMPT_SNAPSHOT_PREFIX}${encodeURIComponent(identity)}::`;
+    const pendingPrefix = `${ATTEMPT_PENDING_PREFIX}${encodeURIComponent(identity)}::`;
     for (const key of listStorageKeys(storage)) {
       if (
         key === `${RESULTS_STORAGE_PREFIX}${identity}` ||
@@ -209,7 +212,8 @@ export function clearScopedStudentIdentityData(
         key === `${BATCHES_STORAGE_PREFIX}${identity}` ||
         key === `${BOOKMARKS_STORAGE_PREFIX}${identity}` ||
         key === `${SAVED_IDENTITY_PREFIX}${identity}` ||
-        key.startsWith(snapshotPrefix)
+        key.startsWith(snapshotPrefix) ||
+        key.startsWith(pendingPrefix)
       ) {
         storage.removeItem(key);
       }
@@ -319,11 +323,14 @@ export function syncActiveStudentIdentity(
 
     // Remove legacy attempt snapshots and any other-identity tokens/snapshots.
     const encodedPrefix = `${ATTEMPT_SNAPSHOT_PREFIX}${encodeURIComponent(identity)}::`;
+    const encodedPendingPrefix = `${ATTEMPT_PENDING_PREFIX}${encodeURIComponent(identity)}::`;
     const ownTokenKey = `${ATTEMPT_TOKENS_PREFIX}${identity}`;
     for (const key of listStorageKeys(storage)) {
       if (key.startsWith(LEGACY_ATTEMPT_PREFIX)) {
         storage.removeItem(key);
       } else if (key.startsWith(ATTEMPT_SNAPSHOT_PREFIX) && !key.startsWith(encodedPrefix)) {
+        storage.removeItem(key);
+      } else if (key.startsWith(ATTEMPT_PENDING_PREFIX) && !key.startsWith(encodedPendingPrefix)) {
         storage.removeItem(key);
       } else if (key.startsWith(ATTEMPT_TOKENS_PREFIX) && key !== ownTokenKey) {
         storage.removeItem(key);
@@ -351,23 +358,68 @@ export function normalizeStoredResults(records: AttemptResultRecord[]): AttemptR
     });
 }
 
+interface StoredAttemptTokenRecord {
+  token: string;
+  expiresAt: number;
+}
+
+function readRawTokenRecords(
+  identity: string,
+  storage: StorageLike,
+  now: number
+): { records: Record<string, StoredAttemptTokenRecord>; pruned: boolean } {
+  const raw = storage.getItem(`${ATTEMPT_TOKENS_PREFIX}${identity}`);
+  if (!raw) return { records: {}, pruned: false };
+  const parsed = JSON.parse(raw) as {
+    v?: number;
+    identity?: string;
+    tokens?: Record<string, unknown>;
+  };
+  if (parsed?.v !== 1 || parsed.identity !== identity || !parsed.tokens) {
+    return { records: {}, pruned: false };
+  }
+  const records: Record<string, StoredAttemptTokenRecord> = {};
+  let pruned = false;
+  for (const [k, v] of Object.entries(parsed.tokens)) {
+    if (typeof v === 'string' && v.trim()) {
+      records[k] = { token: v, expiresAt: now + ATTEMPT_TOKEN_TTL_MS };
+      pruned = true;
+    } else if (
+      v &&
+      typeof v === 'object' &&
+      typeof (v as StoredAttemptTokenRecord).token === 'string' &&
+      (v as StoredAttemptTokenRecord).token.trim()
+    ) {
+      const exp = Number((v as StoredAttemptTokenRecord).expiresAt) || 0;
+      if (exp > now) {
+        records[k] = { token: (v as StoredAttemptTokenRecord).token, expiresAt: exp };
+      } else {
+        pruned = true;
+      }
+    } else {
+      pruned = true;
+    }
+  }
+  return { records, pruned };
+}
+
 export function readScopedAttemptTokens(
   identity: string,
-  storage: StorageLike | null = getDefaultBrowserStorage()
+  storage: StorageLike | null = getDefaultBrowserStorage(),
+  now: number = Date.now()
 ): Record<string, string> {
   if (!identity || !storage) return {};
   try {
-    const raw = storage.getItem(`${ATTEMPT_TOKENS_PREFIX}${identity}`);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw) as {
-      v?: number;
-      identity?: string;
-      tokens?: Record<string, unknown>;
-    };
-    if (parsed?.v !== 1 || parsed.identity !== identity || !parsed.tokens) return {};
+    const { records, pruned } = readRawTokenRecords(identity, storage, now);
+    if (pruned) {
+      storage.setItem(
+        `${ATTEMPT_TOKENS_PREFIX}${identity}`,
+        JSON.stringify({ v: 1, identity, tokens: records })
+      );
+    }
     const out: Record<string, string> = {};
-    for (const [k, v] of Object.entries(parsed.tokens)) {
-      if (typeof v === 'string' && v.trim()) out[k] = v;
+    for (const [k, rec] of Object.entries(records)) {
+      out[k] = rec.token;
     }
     return out;
   } catch {
@@ -379,15 +431,16 @@ export function writeScopedAttemptToken(
   identity: string,
   attemptId: string,
   token: string | undefined,
-  storage: StorageLike | null = getDefaultBrowserStorage()
+  storage: StorageLike | null = getDefaultBrowserStorage(),
+  now: number = Date.now()
 ): void {
   if (!identity || !attemptId || !token || !storage) return;
   try {
-    const current = readScopedAttemptTokens(identity, storage);
-    current[attemptId] = token;
+    const { records } = readRawTokenRecords(identity, storage, now);
+    records[attemptId] = { token, expiresAt: now + ATTEMPT_TOKEN_TTL_MS };
     // Cap to 60 most recent tokens to avoid unbounded growth.
-    const entries = Object.entries(current);
-    const trimmed = entries.length > 60 ? Object.fromEntries(entries.slice(-60)) : current;
+    const entries = Object.entries(records);
+    const trimmed = entries.length > 60 ? Object.fromEntries(entries.slice(-60)) : records;
     storage.setItem(
       `${ATTEMPT_TOKENS_PREFIX}${identity}`,
       JSON.stringify({ v: 1, identity, tokens: trimmed })
@@ -568,6 +621,14 @@ export function getScopedAttemptStorageKey(identity: string, examCode: string): 
   return `${ATTEMPT_SNAPSHOT_PREFIX}${encodeURIComponent(identity)}::${examCode.toLowerCase()}`;
 }
 
+export function getPendingAttemptStorageKey(
+  identity: string,
+  examCode: string,
+  attemptId: string
+): string {
+  return `${ATTEMPT_PENDING_PREFIX}${encodeURIComponent(identity)}::${examCode.toLowerCase()}::${encodeURIComponent(attemptId)}`;
+}
+
 export function isPracticeAttemptState(
   state: Pick<LocalAttemptState, 'isPractice' | 'attemptMode'>
 ): boolean {
@@ -601,6 +662,30 @@ export function saveScopedAttemptSnapshot(
   if (!identity || !storage) return false;
   try {
     const key = getScopedAttemptStorageKey(identity, snapshot.examCode);
+    const existingRaw = storage.getItem(key);
+    if (existingRaw) {
+      try {
+        const existing = JSON.parse(existingRaw) as LocalAttemptState;
+        if (
+          existing &&
+          existing.attemptId &&
+          existing.attemptId !== snapshot.attemptId &&
+          existing.ownerIdentity === identity &&
+          (hasUnsyncedAttemptChanges(existing) || isReconciliationAwaitingAcknowledgement(existing))
+        ) {
+          // Retire the previous pending/unacknowledged attempt into its own
+          // attemptId-keyed pending slot so a newer attempt never overwrites it.
+          const pendingKey = getPendingAttemptStorageKey(
+            identity,
+            existing.examCode || snapshot.examCode,
+            existing.attemptId
+          );
+          storage.setItem(pendingKey, JSON.stringify(existing));
+        }
+      } catch {
+        // ignore corrupt prior slot
+      }
+    }
     const payload: LocalAttemptState = { ...snapshot, ownerIdentity: identity };
     storage.setItem(key, JSON.stringify(payload));
     return true;
@@ -612,12 +697,29 @@ export function saveScopedAttemptSnapshot(
 export function clearScopedAttemptSnapshot(
   identity: string,
   examCode: string,
-  storage: StorageLike | null = getDefaultBrowserStorage()
+  storage: StorageLike | null = getDefaultBrowserStorage(),
+  attemptId?: string
 ): void {
   if (!storage) return;
   try {
     if (identity) {
-      storage.removeItem(getScopedAttemptStorageKey(identity, examCode));
+      const activeKey = getScopedAttemptStorageKey(identity, examCode);
+      if (attemptId) {
+        const raw = storage.getItem(activeKey);
+        if (raw) {
+          try {
+            const parsed = JSON.parse(raw) as LocalAttemptState;
+            if (parsed?.attemptId === attemptId) {
+              storage.removeItem(activeKey);
+            }
+          } catch {
+            // ignore
+          }
+        }
+        storage.removeItem(getPendingAttemptStorageKey(identity, examCode, attemptId));
+      } else {
+        storage.removeItem(activeKey);
+      }
     }
     storage.removeItem(`${LEGACY_ATTEMPT_PREFIX}${examCode.toLowerCase()}`);
   } catch {
@@ -641,18 +743,45 @@ export function markScopedAttemptSnapshotAwaitingAcknowledgement(
   outcome: NonNullable<LocalAttemptState['reconciliationOutcome']>,
   storage: StorageLike | null = getDefaultBrowserStorage()
 ): boolean {
-  if (!identity) return false;
+  if (!identity || !storage) return false;
   if (snapshot.ownerIdentity && snapshot.ownerIdentity !== identity) return false;
-  return saveScopedAttemptSnapshot(
-    identity,
-    {
-      ...snapshot,
-      reconciliationAwaitingAcknowledgement: true,
-      reconciliationOutcome: outcome,
-      reconciledAt: Date.now(),
-    },
-    storage
-  );
+  const updated: LocalAttemptState = {
+    ...snapshot,
+    ownerIdentity: identity,
+    reconciliationAwaitingAcknowledgement: true,
+    reconciliationOutcome: outcome,
+    reconciledAt: Date.now(),
+  };
+  try {
+    const activeKey = getScopedAttemptStorageKey(identity, snapshot.examCode);
+    const activeRaw = storage.getItem(activeKey);
+    let storedInActive = false;
+    if (activeRaw) {
+      try {
+        const parsed = JSON.parse(activeRaw) as LocalAttemptState;
+        if (parsed?.attemptId === snapshot.attemptId) {
+          storage.setItem(activeKey, JSON.stringify(updated));
+          storedInActive = true;
+        }
+      } catch {
+        // ignore
+      }
+    }
+    if (!storedInActive) {
+      storage.setItem(
+        getPendingAttemptStorageKey(identity, snapshot.examCode, snapshot.attemptId),
+        JSON.stringify(updated)
+      );
+    } else {
+      // Remove duplicate pending entry if it moved back into active or already exists.
+      storage.removeItem(
+        getPendingAttemptStorageKey(identity, snapshot.examCode, snapshot.attemptId)
+      );
+    }
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -665,13 +794,25 @@ export function acknowledgeScopedAttemptSnapshot(
   attemptId: string,
   storage: StorageLike | null = getDefaultBrowserStorage()
 ): boolean {
-  if (!identity || !attemptId) return false;
+  if (!identity || !attemptId || !storage) return false;
+  let removed = false;
+  const pendingKey = getPendingAttemptStorageKey(identity, examCode, attemptId);
+  try {
+    if (storage.getItem(pendingKey) !== null) {
+      storage.removeItem(pendingKey);
+      removed = true;
+    }
+  } catch {
+    // ignore
+  }
   const existing = loadScopedAttemptSnapshot(identity, examCode, storage, Date.now(), {
     includeExpiredPending: true,
   });
-  if (!existing || existing.attemptId !== attemptId) return false;
-  clearScopedAttemptSnapshot(identity, examCode, storage);
-  return true;
+  if (existing && existing.attemptId === attemptId) {
+    clearScopedAttemptSnapshot(identity, examCode, storage, attemptId);
+    removed = true;
+  }
+  return removed;
 }
 
 export function loadScopedAttemptSnapshot(
@@ -724,12 +865,20 @@ export function listScopedAttemptSnapshots(
   const active: LocalAttemptState[] = [];
   const pendingReconciliation: LocalAttemptState[] = [];
   const awaitingAcknowledgement: LocalAttemptState[] = [];
+  const seenAttemptIds = new Set<string>();
   if (!identity || !storage) {
     return { active, pendingReconciliation, awaitingAcknowledgement };
   }
   try {
-    const prefix = `${ATTEMPT_SNAPSHOT_PREFIX}${encodeURIComponent(identity)}::`;
-    const keys = listStorageKeys(storage).filter((k) => k.startsWith(prefix));
+    const encodedId = encodeURIComponent(identity);
+    const activePrefix = `${ATTEMPT_SNAPSHOT_PREFIX}${encodedId}::`;
+    const pendingPrefix = `${ATTEMPT_PENDING_PREFIX}${encodedId}::`;
+    const allKeys = listStorageKeys(storage);
+    // Scan pending keys first so acknowledged/retired state is preserved accurately.
+    const keys = [
+      ...allKeys.filter((k) => k.startsWith(pendingPrefix)),
+      ...allKeys.filter((k) => k.startsWith(activePrefix)),
+    ];
     for (const key of keys) {
       const raw = storage.getItem(key);
       if (!raw) continue;
@@ -741,12 +890,14 @@ export function listScopedAttemptSnapshots(
       }
       if (!parsed || !parsed.attemptId || !parsed.examCode) continue;
       if (parsed.ownerIdentity !== identity) continue;
+      if (seenAttemptIds.has(parsed.attemptId)) continue;
+      seenAttemptIds.add(parsed.attemptId);
 
       if (isReconciliationAwaitingAcknowledgement(parsed)) {
         awaitingAcknowledgement.push(parsed);
         continue;
       }
-      if (isExpiredRankedAttempt(parsed, now)) {
+      if (isExpiredRankedAttempt(parsed, now) || key.startsWith(pendingPrefix)) {
         if (hasUnsyncedAttemptChanges(parsed)) {
           pendingReconciliation.push(parsed);
         } else {
@@ -789,6 +940,7 @@ export function clearAllScopedStudentStorage(
         key.startsWith(BOOKMARKS_STORAGE_PREFIX) ||
         key.startsWith(SAVED_IDENTITY_PREFIX) ||
         key.startsWith(ATTEMPT_SNAPSHOT_PREFIX) ||
+        key.startsWith(ATTEMPT_PENDING_PREFIX) ||
         key.startsWith(LEGACY_ATTEMPT_PREFIX)
       ) {
         storage.removeItem(key);

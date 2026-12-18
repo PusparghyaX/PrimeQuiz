@@ -1,3 +1,11 @@
+import {
+  base64UrlDecodeBytes as rawBase64UrlDecodeBytes,
+  base64UrlEncodeBytes,
+  base64UrlEncodeJson,
+  bytesToHex,
+  hexToBytes,
+  timingSafeEqualBytes,
+} from '../lib/encoding.ts';
 import type { AuthenticatedTeacher, WorkerEnv } from '../types.ts';
 
 // Cloudflare Workers caps PBKDF2 iterations at 100,000 in crypto.subtle.
@@ -60,33 +68,6 @@ export function isMutatingMethod(method: string): boolean {
   return ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method.toUpperCase());
 }
 
-function bytesToHex(bytes: Uint8Array): string {
-  return Array.from(bytes)
-    .map((b) => b.toString(16).padStart(2, '0'))
-    .join('');
-}
-
-function hexToBytes(hex: string): Uint8Array {
-  const clean = hex.trim();
-  const out = new Uint8Array(clean.length / 2);
-  for (let i = 0; i < out.length; i += 1) {
-    out[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  }
-  return out;
-}
-
-function base64UrlEncodeBytes(bytes: Uint8Array): string {
-  let binary = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    binary += String.fromCharCode(bytes[i]);
-  }
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-
-function base64UrlEncodeJson(obj: unknown): string {
-  return base64UrlEncodeBytes(new TextEncoder().encode(JSON.stringify(obj)));
-}
-
 export class InvalidTokenError extends Error {
   constructor(message: string) {
     super(message);
@@ -95,27 +76,11 @@ export class InvalidTokenError extends Error {
 }
 
 function base64UrlDecodeBytes(input: string): Uint8Array {
-  try {
-    const padded = input.replace(/-/g, '+').replace(/_/g, '/');
-    const padLen = (4 - (padded.length % 4)) % 4;
-    const binary = atob(padded + '='.repeat(padLen));
-    const out = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      out[i] = binary.charCodeAt(i);
-    }
-    return out;
-  } catch {
+  const out = rawBase64UrlDecodeBytes(input);
+  if (!out) {
     throw new InvalidTokenError('Malformed authorization token');
   }
-}
-
-function timingSafeEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    diff |= a[i] ^ b[i];
-  }
-  return diff === 0;
+  return out;
 }
 
 const MIN_SESSION_SECRET_LENGTH = 32;
@@ -192,7 +157,7 @@ export async function verifyPassword(password: string, stored: string): Promise<
       expected.length * 8
     )
   );
-  return timingSafeEqual(derived, expected);
+  return timingSafeEqualBytes(derived, expected);
 }
 
 async function importHmacKey(secret: string): Promise<CryptoKey> {

@@ -483,8 +483,14 @@ test('recheck 3: media cleanup checks candidate keys with indexed lookups, no gl
   );
   assert.ok(sqlSeen.length > 0);
   for (const sql of sqlSeen) {
+    const isMediaInstrLookup =
+      sql.includes('instr(') && sql.includes("'/api/media/'") && sql.includes('LIMIT 1');
+    const isSnapshotRefIndexLookup =
+      sql.includes('FROM snapshot_media_refs') &&
+      sql.includes('WHERE media_key = ?') &&
+      sql.includes('LIMIT 1');
     assert.ok(
-      sql.includes("instr(") && sql.includes("'/api/media/'") && sql.includes('LIMIT 1'),
+      isMediaInstrLookup || isSnapshotRefIndexLookup,
       `reference check must be a candidate-key lookup, got: ${sql}`
     );
   }

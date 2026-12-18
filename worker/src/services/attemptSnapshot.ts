@@ -1,9 +1,21 @@
 import type { AttemptRow, ExamRow, QuestionRow } from '../types.ts';
+import { DIAGRAM_URL_COLUMNS, mediaKeyFromUrl } from './mediaCleanup.ts';
 
 export interface GradingSnapshot {
   positive_marks: number;
   negative_marks: number;
   duration_minutes: number;
+}
+
+export function extractSnapshotMediaKeys(questions: QuestionRow[]): string[] {
+  const keys = new Set<string>();
+  for (const q of questions) {
+    for (const col of DIAGRAM_URL_COLUMNS) {
+      const key = mediaKeyFromUrl(q[col]);
+      if (key) keys.add(key);
+    }
+  }
+  return [...keys];
 }
 
 export function serializeQuestionSnapshot(questions: QuestionRow[]): string {

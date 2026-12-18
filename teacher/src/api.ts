@@ -1,4 +1,4 @@
-import { changePassword, getFirebaseIdToken, signOutFirebase } from './firebase';
+import { changePassword, getFirebaseIdToken, getFirebasePasswordStatus, signOutFirebase } from './firebase';
 import type { TeacherProfile } from './types';
 import { clearTeacherDataCaches } from './lib/workspaceCache';
 import { clearLegacySessionToken, withCsrfHeader } from './lib/session';
@@ -221,11 +221,15 @@ export async function apiRegister(payload: {
   teacher: TeacherProfile;
   botUsername: string;
   appShortName: string;
+  studentAppUrl?: string;
+  studentAppUrlConfigured?: boolean;
 }> {
   const res = await apiRequest<{
     teacher: TeacherProfile;
     botUsername: string;
     appShortName: string;
+    studentAppUrl?: string;
+    studentAppUrlConfigured?: boolean;
   }>('/api/auth/register', {
     method: 'POST',
     body: JSON.stringify(payload),
@@ -235,6 +239,8 @@ export async function apiRegister(payload: {
     teacher: res.teacher,
     botUsername: res.botUsername,
     appShortName: res.appShortName,
+    studentAppUrl: res.studentAppUrl,
+    studentAppUrlConfigured: res.studentAppUrlConfigured,
   });
   return res;
 }
@@ -246,11 +252,15 @@ export async function apiLogin(payload: {
   teacher: TeacherProfile;
   botUsername: string;
   appShortName: string;
+  studentAppUrl?: string;
+  studentAppUrlConfigured?: boolean;
 }> {
   const res = await apiRequest<{
     teacher: TeacherProfile;
     botUsername: string;
     appShortName: string;
+    studentAppUrl?: string;
+    studentAppUrlConfigured?: boolean;
   }>('/api/auth/login', {
     method: 'POST',
     body: JSON.stringify(payload),
@@ -260,6 +270,8 @@ export async function apiLogin(payload: {
     teacher: res.teacher,
     botUsername: res.botUsername,
     appShortName: res.appShortName,
+    studentAppUrl: res.studentAppUrl,
+    studentAppUrlConfigured: res.studentAppUrlConfigured,
   });
   return res;
 }
@@ -282,6 +294,18 @@ export async function apiDownloadCsv(
       credentials: 'include',
       signal: controller.signal,
     });
+    if (res.status === 401) {
+      const fresh = await getFirebaseIdToken(true);
+      if (fresh && fresh !== token) {
+        const retryHeaders = new Headers(headers);
+        retryHeaders.set('Authorization', `Bearer ${fresh}`);
+        res = await fetch(`${API_BASE}${path}`, {
+          headers: retryHeaders,
+          credentials: 'include',
+          signal: controller.signal,
+        });
+      }
+    }
   } catch (err) {
     if (err instanceof DOMException && err.name === 'AbortError') {
       throw new Error('Export timed out. Please try again.');
@@ -356,6 +380,19 @@ export async function apiChangePassword(params: {
 }): Promise<void> {
   const email = getCachedTeacherSession()?.teacher.email;
   if (!email) throw new Error('Please sign in again to change your password.');
-  await changePassword(email, params.currentPassword, params.newPassword);
+  const status = await getFirebasePasswordStatus();
+  if (status.hasFirebaseUser) {
+    if (status.isGoogleOnly) {
+      throw new Error(
+        'This account signs in with Google. Use "Send password setup email" below to set a password.'
+      );
+    }
+    await changePassword(email, params.currentPassword, params.newPassword);
+    return;
+  }
+  await apiRequest<{ ok: boolean }>('/api/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify(params),
+  });
 }
 

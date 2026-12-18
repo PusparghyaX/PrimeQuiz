@@ -1,4 +1,5 @@
 import type { MiddlewareHandler } from 'hono';
+import { base64UrlDecodeBytes } from '../lib/encoding.ts';
 import type { AuthenticatedTeacher, WorkerEnv, WorkerVariables } from '../types.ts';
 import { isTeacherOrigin } from './origins.ts';
 import {
@@ -67,10 +68,29 @@ interface CachedJwks {
 
 const jwksCacheByUrl = new Map<string, CachedJwks>();
 const jwksInflightByUrl = new Map<string, Promise<CachedJwks>>();
+const teacherLinkCacheByDb = new WeakMap<
+  WorkerEnv['DB'],
+  Map<string, { id: string; expiresAt: number }>
+>();
+const TEACHER_LINK_CACHE_TTL_MS = 60 * 1000;
 /** Unknown-kid refetches are throttled: a flood of forged kids must not
  *  hammer Google's JWKS endpoint. A genuinely rotated key is picked up
  *  within this interval (or at cache expiry). */
 const JWKS_UNKNOWN_KID_REFETCH_MS = 5 * 60 * 1000;
+
+export function invalidateTeacherLinkCache(db: WorkerEnv['DB'], teacherId?: string): void {
+  const map = teacherLinkCacheByDb.get(db);
+  if (!map) return;
+  if (!teacherId) {
+    map.clear();
+    return;
+  }
+  for (const [k, v] of map.entries()) {
+    if (v.id === teacherId || k.startsWith(`${teacherId}:`)) {
+      map.delete(k);
+    }
+  }
+}
 
 /** Test hook: JWKS cache is module-global across tests. */
 export function resetFirebaseJwksCacheForTests(): void {
@@ -83,19 +103,11 @@ export function firebaseProjectId(env: WorkerEnv): string {
 }
 
 function base64UrlToUint8Array(input: string): Uint8Array {
-  try {
-    const padded = input.replace(/-/g, '+').replace(/_/g, '/');
-    const padLen = (4 - (padded.length % 4)) % 4;
-    const base64 = padded + '='.repeat(padLen);
-    const binary = atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return bytes;
-  } catch {
+  const out = base64UrlDecodeBytes(input);
+  if (!out) {
     throw new InvalidTokenError('Malformed authorization token');
   }
+  return out;
 }
 
 function decodeJwtPart<T>(part: string): T {
@@ -148,6 +160,9 @@ async function fetchFirebaseJwks(fetchFn: typeof fetch): Promise<CachedJwks> {
     for (const jwk of body.keys ?? []) {
       const key = await importJwk(jwk).catch(() => null);
       if (key && jwk.kid) map.set(jwk.kid, key);
+    }
+    if (map.size === 0) {
+      throw new AuthUnavailableError('Firebase JWKS returned no valid signing keys');
     }
     const now = Date.now();
     const entry: CachedJwks = { keys: map, expiresAt: now + ttlMs, fetchedAt: now };
@@ -371,12 +386,20 @@ export async function resolveLinkedTeacherId(
       'Please verify your email address before signing in to your teacher account.'
     );
   }
+  const ownId = teacher.firebaseUid || teacher.uid;
+  const cacheKey = `${ownId}:${teacher.email}`;
+  const now = Date.now();
+  const dbCache = teacherLinkCacheByDb.get(db);
+  const cached = dbCache?.get(cacheKey);
+  if (cached && cached.expiresAt > now) {
+    return cached.id;
+  }
+
   const existing = await db
     .prepare(TEACHER_LINK_SQL)
-    .bind(teacher.firebaseUid || teacher.uid, teacher.email)
+    .bind(ownId, teacher.email)
     .first<{ id: string }>();
   if (!existing) return null;
-  const ownId = teacher.firebaseUid || teacher.uid;
   if (existing.id !== ownId && teacher.authSource === 'firebase' && teacher.emailVerified) {
     // Verified mailbox owner wins over any pre-registered legacy password.
     await db
@@ -387,6 +410,13 @@ export async function resolveLinkedTeacherId(
       .run()
       .catch(() => undefined);
   }
+  let targetCache = dbCache;
+  if (!targetCache) {
+    targetCache = new Map();
+    teacherLinkCacheByDb.set(db, targetCache);
+  }
+  if (targetCache.size > 500) targetCache.clear();
+  targetCache.set(cacheKey, { id: existing.id, expiresAt: now + TEACHER_LINK_CACHE_TTL_MS });
   return existing.id;
 }
 

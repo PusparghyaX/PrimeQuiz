@@ -1,9 +1,11 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Building2, ChevronRight, LogOut, Mail, Settings, ShieldCheck } from 'lucide-react';
 import type { TeacherProfile } from '../types';
 import { TeacherAvatar } from './TeacherAvatar';
+import { confirmNavigationIfGuarded } from '../lib/navigationGuard';
 import { type ThemeMode, useTheme } from '../lib/theme';
+import { useEscapeLayer } from '../lib/useModalA11y';
 import { AnimatedThemeIcon } from './ui/AnimatedIcons';
 
 interface ProfileMenuProps {
@@ -18,6 +20,7 @@ const THEME_OPTIONS: { id: ThemeMode; label: string }[] = [
 ];
 
 export function ProfileMenu({ teacher, onLogout }: ProfileMenuProps) {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const { mode, setMode } = useTheme();
   const buttonRef = useRef<HTMLButtonElement | null>(null);
@@ -27,17 +30,10 @@ export function ProfileMenu({ teacher, onLogout }: ProfileMenuProps) {
       ? teacher.institute_name
       : 'Teacher account';
 
-  useEffect(() => {
-    if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
-        setOpen(false);
-        buttonRef.current?.focus();
-      }
-    };
-    document.addEventListener('keydown', onKey);
-    return () => document.removeEventListener('keydown', onKey);
-  }, [open]);
+  useEscapeLayer(open, () => {
+    setOpen(false);
+    buttonRef.current?.focus();
+  });
 
   return (
     <div className="relative">
@@ -151,7 +147,13 @@ export function ProfileMenu({ teacher, onLogout }: ProfileMenuProps) {
             <div className="p-1.5 space-y-0.5">
               <Link
                 to="/settings"
-                onClick={() => setOpen(false)}
+                onClick={(e) => {
+                  e.preventDefault();
+                  setOpen(false);
+                  void confirmNavigationIfGuarded().then((ok) => {
+                    if (ok) navigate('/settings');
+                  });
+                }}
                 className="group w-full flex items-center gap-2.5 h-11 px-2.5 rounded-[10px] text-[14px] font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] transition-colors"
               >
                 <span className="w-8 h-8 rounded-[8px] bg-[var(--surface-subtle)] border border-[var(--border-subtle)] text-[var(--ink-2)] flex items-center justify-center shrink-0">

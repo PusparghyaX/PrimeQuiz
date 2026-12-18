@@ -90,8 +90,10 @@ export function ResultsPage({
   const [copiedBoard, setCopiedBoard] = useState(false);
   const [resultsTruncated, setResultsTruncated] = useState(false);
   const [resultsNextOffset, setResultsNextOffset] = useState<number | null>(null);
+  const [activeInProgressCount, setActiveInProgressCount] = useState(0);
   const [loadingMore, setLoadingMore] = useState(false);
   const [exportingCsv, setExportingCsv] = useState(false);
+  const [deletingAttemptId, setDeletingAttemptId] = useState<string | null>(null);
 
   const visibleExams = useMemo(
     () => exams.filter((e) => !activeBatchId || e.batch_id === activeBatchId),
@@ -119,6 +121,21 @@ export function ResultsPage({
     if (paramId) setSelectedExamId(paramId);
   }, [searchParams]);
 
+  // Clear stale selection and ?examId URL param if the batch filter hides it
+  useEffect(() => {
+    if (workspaceLoading || exams.length === 0 || !selectedExamId) return;
+    if (!visibleExams.some((e) => e.id === selectedExamId)) {
+      setSelectedExamId('');
+      setLoadError('');
+      setLoadErrorExamId('');
+      if (searchParams.has('examId')) {
+        const next = new URLSearchParams(searchParams);
+        next.delete('examId');
+        setSearchParams(next, { replace: true });
+      }
+    }
+  }, [workspaceLoading, exams.length, visibleExams, selectedExamId, searchParams, setSearchParams]);
+
   const loadSeqRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
 
@@ -130,6 +147,7 @@ export function ResultsPage({
       setAnalytics(null);
       setResultsTruncated(false);
       setResultsNextOffset(null);
+      setActiveInProgressCount(0);
       setLoading(false);
       return;
     }
@@ -163,6 +181,9 @@ export function ResultsPage({
       setResultsNextOffset(
         typeof resData.nextOffset === 'number' ? resData.nextOffset : null
       );
+      setActiveInProgressCount(
+        typeof resData.activeInProgressCount === 'number' ? resData.activeInProgressCount : 0
+      );
       saveCachedExamResults(teacherId, examId, {
         results: rows,
         analytics: anaData,
@@ -186,11 +207,16 @@ export function ResultsPage({
 
   const loadMoreResults = async () => {
     if (!selectedExamId || resultsNextOffset === null || loadingMore) return;
+    const seq = loadSeqRef.current;
+    const examIdSnapshot = selectedExamId;
+    const signal = loadAbortRef.current?.signal;
     setLoadingMore(true);
     try {
       const resData = await apiRequest<ResultsResponse>(
-        `/api/teacher/results?examId=${encodeURIComponent(selectedExamId)}&offset=${resultsNextOffset}`
+        `/api/teacher/results?examId=${encodeURIComponent(examIdSnapshot)}&offset=${resultsNextOffset}`,
+        { signal }
       );
+      if (seq !== loadSeqRef.current) return;
       const more = resData.results || [];
       setResults((prev) => {
         const seen = new Set(prev.map((item) => item.id));
@@ -205,9 +231,11 @@ export function ResultsPage({
         typeof resData.nextOffset === 'number' ? resData.nextOffset : null
       );
     } catch (err) {
+      if (seq !== loadSeqRef.current) return;
+      if (err instanceof DOMException && err.name === 'AbortError') return;
       toastError(err instanceof Error ? err.message : 'Failed to load more results');
     } finally {
-      setLoadingMore(false);
+      if (seq === loadSeqRef.current) setLoadingMore(false);
     }
   };
 
@@ -278,11 +306,13 @@ export function ResultsPage({
   };
 
   const deleteAttempt = async (attempt: AttemptSummary) => {
+    if (deletingAttemptId) return;
     const ok = await confirmAsync(
       `Remove ${attempt.student_name}'s attempt so they can retake this exam?`,
       { title: 'Remove attempt', confirmText: 'Remove', danger: true }
     );
     if (!ok) return;
+    setDeletingAttemptId(attempt.id);
     try {
       await apiRequest(`/api/teacher/attempts/${attempt.id}`, { method: 'DELETE' });
       toastSuccess('Attempt removed');
@@ -291,6 +321,8 @@ export function ResultsPage({
       onRefresh();
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Failed to delete attempt');
+    } finally {
+      setDeletingAttemptId(null);
     }
   };
 
@@ -309,19 +341,23 @@ export function ResultsPage({
 
   const exportCsv = async () => {
     if (!selectedExam || filteredResults.length === 0 || exportingCsv) return;
-    if (resultsTruncated && channelFilter === 'all' && modeFilter === 'all') {
+    if (resultsTruncated || resultsNextOffset !== null) {
       setExportingCsv(true);
       try {
+        const params = new URLSearchParams({ examId: selectedExam.id });
+        if (channelFilter !== 'all') params.set('studentType', channelFilter);
+        if (modeFilter !== 'all') params.set('attemptMode', modeFilter);
         const meta = await apiDownloadCsv(
-          `/api/teacher/results/export?examId=${encodeURIComponent(selectedExam.id)}`,
+          `/api/teacher/results/export?${params.toString()}`,
           `${selectedExam.public_code}-results.csv`
         );
+        const countLabel = meta.returnedCount ?? results.length;
         if (meta.truncated) {
           toastInfo(
-            `Exported the first ${meta.returnedCount ?? results.length} rows (server export cap reached).`
+            `Exported the first ${countLabel} matching rows (server export cap reached).`
           );
         } else {
-          toastSuccess('Full CSV exported');
+          toastSuccess(`Exported ${countLabel} rows to CSV`);
         }
       } catch (err) {
         toastError(err instanceof Error ? err.message : 'Failed to export CSV');
@@ -341,13 +377,7 @@ export function ResultsPage({
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    if (resultsTruncated) {
-      toastInfo(
-        `Exported ${filteredResults.length} loaded rows. Load more rows or switch to All to export the complete dataset.`
-      );
-    } else {
-      toastSuccess('CSV exported');
-    }
+    toastSuccess(`Exported ${filteredResults.length} rows to CSV`);
   };
 
   // VIEW 1: Exam Index Table
@@ -399,7 +429,7 @@ export function ResultsPage({
               <Trophy className="w-5 h-5" />
             </div>
             <h2 className="font-display text-[18px] font-semibold text-[var(--ink)] tracking-[-0.02em]">
-              No exam results yet
+              {activeBatchId ? 'No exams in this batch yet' : 'No exam results yet'}
             </h2>
           </div>
         ) : filteredExams.length === 0 ? (
@@ -523,6 +553,8 @@ export function ResultsPage({
           type="button"
           onClick={() => {
             setSelectedExamId('');
+            setLoadError('');
+            setLoadErrorExamId('');
             setSearchParams({}, { replace: true });
           }}
           className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent-text)] hover:underline mb-1 cursor-pointer"
@@ -571,6 +603,9 @@ export function ResultsPage({
         <p className="text-[13.5px] text-[var(--ink-2)] mt-0.5 tabular-nums">
           <span className="font-mono">#{selectedExam.public_code}</span> · {filteredResults.length} attempt
           {filteredResults.length === 1 ? '' : 's'}
+          {!resultsStale && activeInProgressCount > 0
+            ? ` · ${activeInProgressCount} in progress`
+            : ''}
           {!resultsStale && analytics && analytics.summary.totalSubmissions > 0
             ? ` · Avg ${analytics.summary.avgScore} · Highest ${analytics.summary.highestScore}`
             : ''}
@@ -921,10 +956,12 @@ export function ResultsPage({
           footer={
             <button
               type="button"
+              disabled={deletingAttemptId === detailAttempt.id}
               onClick={() => void deleteAttempt(detailAttempt)}
-              className={btnD + ' w-full justify-center'}
+              className={btnD + ' w-full justify-center disabled:opacity-50'}
             >
-              <Trash2 className="w-4 h-4" /> Remove attempt
+              <Trash2 className="w-4 h-4" />
+              {deletingAttemptId === detailAttempt.id ? 'Removing…' : 'Remove attempt'}
             </button>
           }
         >

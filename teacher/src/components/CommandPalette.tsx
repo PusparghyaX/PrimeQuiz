@@ -14,7 +14,9 @@ import {
   Sun,
   X,
 } from 'lucide-react';
+import { confirmNavigationIfGuarded } from '../lib/navigationGuard';
 import { useTheme } from '../lib/theme';
+import { useEscapeLayer } from '../lib/useModalA11y';
 import type { Batch, Exam } from '../types';
 
 interface CommandItem {
@@ -48,6 +50,8 @@ export function CommandPalette({
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const inputRef = useRef<HTMLInputElement | null>(null);
+
+  useEscapeLayer(open, onClose);
 
   useEffect(() => {
     if (open) {
@@ -136,25 +140,26 @@ export function CommandPalette({
       });
     }
 
-    for (const ex of exams.slice(0, 12)) {
-      list.push({
-        id: `exam-${ex.id}`,
-        group: 'Exams',
-        label: ex.title,
-        meta: `#${ex.public_code} · ${ex.question_count ?? 0} Qs`,
-        icon: <FileText className="w-4 h-4" />,
-        run: () => navigate(`/results?examId=${encodeURIComponent(ex.id)}`),
-      });
+    const q = query.trim().toLowerCase();
+    const examItems: CommandItem[] = exams.map((ex) => ({
+      id: `exam-${ex.id}`,
+      group: 'Exams',
+      label: ex.title,
+      meta: `#${ex.public_code} · ${ex.question_count ?? 0} Qs`,
+      icon: <FileText className="w-4 h-4" />,
+      run: () => navigate(`/results?examId=${encodeURIComponent(ex.id)}`),
+    }));
+
+    if (!q) {
+      return [...list, ...examItems.slice(0, 12)];
     }
 
-    const q = query.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(
-      (item) =>
-        item.label.toLowerCase().includes(q) ||
-        (item.meta && item.meta.toLowerCase().includes(q)) ||
-        item.group.toLowerCase().includes(q)
-    );
+    const filterFn = (item: CommandItem) =>
+      item.label.toLowerCase().includes(q) ||
+      (item.meta && item.meta.toLowerCase().includes(q)) ||
+      item.group.toLowerCase().includes(q);
+
+    return [...list.filter(filterFn), ...examItems.filter(filterFn).slice(0, 24)];
   }, [activeBatchId, batches, exams, navigate, onSelectBatch, query, resolved, setMode]);
 
   useEffect(() => {
@@ -166,6 +171,12 @@ export function CommandPalette({
   const execute = (item?: CommandItem) => {
     if (!item) return;
     onClose();
+    if (item.group === 'Navigation' || item.group === 'Exams' || item.id === 'act-new-exam') {
+      void confirmNavigationIfGuarded().then((ok) => {
+        if (ok) item.run();
+      });
+      return;
+    }
     item.run();
   };
 

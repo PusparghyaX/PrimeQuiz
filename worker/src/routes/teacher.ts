@@ -3,6 +3,7 @@ import { buildClearTeacherSessionCookie } from '../auth/session.ts';
 import {
   EmailVerificationRequiredError,
   GOOGLE_SIGN_IN_PROVIDER,
+  invalidateTeacherLinkCache,
   isDeletedTeacherBlocked,
   requireTeacherAuth,
   resolveLinkedTeacherId,
@@ -19,8 +20,11 @@ import {
   buildTelegramBatchLink,
   buildTelegramExamLink,
   calculateExamScore,
+  CorruptAnswersJsonError,
   escapeCsvCell,
   generatePublicCode,
+  normalizeRollPart,
+  parseAnswersJson,
   rankSubmittedAttempts,
 } from '../services/scoring.ts';
 import { chunkArray, isUniqueConstraintError, readJsonBody } from '../services/http.ts';
@@ -35,7 +39,11 @@ import {
   mediaKeyFromUrl,
   validateDiagramUrlForTeacher,
 } from '../services/mediaCleanup.ts';
-import { resolveAttemptExamGrading, resolveAttemptQuestions } from '../services/attemptSnapshot.ts';
+import {
+  extractSnapshotMediaKeys,
+  resolveAttemptExamGrading,
+  resolveAttemptQuestions,
+} from '../services/attemptSnapshot.ts';
 import { notifyPublishedRanks } from '../services/resultPublishNotify.ts';
 import { studentAppUrl } from '../services/telegramBot.ts';
 import {
@@ -174,7 +182,7 @@ async function collectExamMediaKeys(
   db: WorkerEnv['DB'],
   examIds: string[]
 ): Promise<string[]> {
-  const keys: string[] = [];
+  const keys = new Set<string>();
   for (const chunk of chunkArray(examIds)) {
     const placeholders = chunk.map(() => '?').join(', ');
     const rows = await db
@@ -186,55 +194,88 @@ async function collectExamMediaKeys(
     for (const row of rows.results ?? []) {
       for (const col of DIAGRAM_URL_COLUMNS) {
         const key = mediaKeyFromUrl(row[col]);
-        if (key) keys.push(key);
+        if (key) keys.add(key);
+      }
+    }
+    try {
+      const refRows = await db
+        .prepare(`SELECT media_key FROM snapshot_media_refs WHERE exam_id IN (${placeholders})`)
+        .bind(...chunk)
+        .all<{ media_key: string }>();
+      for (const ref of refRows.results ?? []) {
+        if (ref.media_key) keys.add(ref.media_key);
+      }
+    } catch {
+      // Pre-0013 schema / mock
+    }
+    const snapRows = await db
+      .prepare(
+        `SELECT question_snapshot_json FROM attempts WHERE exam_id IN (${placeholders}) AND question_snapshot_json IS NOT NULL`
+      )
+      .bind(...chunk)
+      .all<{ question_snapshot_json: string | null }>();
+    for (const snap of snapRows.results ?? []) {
+      if (!snap.question_snapshot_json) continue;
+      try {
+        const parsed = JSON.parse(snap.question_snapshot_json) as unknown;
+        if (Array.isArray(parsed)) {
+          for (const key of extractSnapshotMediaKeys(parsed as QuestionRow[])) {
+            keys.add(key);
+          }
+        }
+      } catch {
+        // Ignore corrupt JSON
       }
     }
   }
-  return keys;
+  return [...keys];
 }
 
-const ATTEMPT_SUMMARY_COLS = `id, exam_id, teacher_id, student_type, student_tg_id, student_name,
-  student_roll, student_username, status, attempt_mode, auto_submitted, score, max_score,
-  correct_count, wrong_count, skipped_count, started_at, expires_at, submitted_at, time_taken_seconds`;
+const ATTEMPT_SUMMARY_COLS = `a.id, a.exam_id, a.teacher_id, a.student_type, a.student_tg_id, a.student_client_id, a.student_name,
+  a.student_roll, a.student_username, a.status, a.attempt_mode, a.auto_submitted, a.score, a.max_score,
+  a.correct_count, a.wrong_count, a.skipped_count, a.started_at, a.expires_at, a.submitted_at, a.time_taken_seconds,
+  a.persisted_rank, a.persisted_rank_total`;
 
 const SUMMARY_PAGE_SIZE = 2000;
+
+interface AttemptQueryFilter {
+  examId?: string;
+  batchId?: string;
+  studentType?: string;
+  attemptMode?: string;
+  includeInProgress?: boolean;
+}
 
 async function queryTeacherSummaryAttempts(
   db: WorkerEnv['DB'],
   teacherId: string,
-  targetExamIds: string[] | null,
+  filter: AttemptQueryFilter,
   orderBySql: string,
   maxRows: number,
   startOffset = 0
 ): Promise<AttemptRow[]> {
-  if (targetExamIds !== null) {
-    if (targetExamIds.length === 0) return [];
-    const collected: AttemptRow[] = [];
-    for (const chunk of chunkArray(targetExamIds)) {
-      const placeholders = chunk.map(() => '?').join(', ');
-      let offset = targetExamIds.length === 1 ? Math.max(0, startOffset) : 0;
-      const remainingCap = maxRows - collected.length;
-      if (remainingCap <= 0) break;
-      let chunkCollected = 0;
-      while (chunkCollected < remainingCap) {
-        const pageLimit = Math.min(SUMMARY_PAGE_SIZE, remainingCap - chunkCollected);
-        const res = await db
-          .prepare(
-            `SELECT ${ATTEMPT_SUMMARY_COLS} FROM attempts
-             WHERE teacher_id = ? AND exam_id IN (${placeholders})
-             ORDER BY ${orderBySql}
-             LIMIT ? OFFSET ?`
-          )
-          .bind(teacherId, ...chunk, pageLimit, offset)
-          .all<AttemptRow>();
-        const batch = res.results ?? [];
-        collected.push(...batch);
-        chunkCollected += batch.length;
-        offset += batch.length;
-        if (batch.length < pageLimit) break;
-      }
-    }
-    return collected;
+  const joinSql = !filter.examId && filter.batchId ? 'JOIN exams e ON e.id = a.exam_id' : '';
+  const whereParts: string[] = ['a.teacher_id = ?'];
+  const binds: unknown[] = [teacherId];
+
+  if (!filter.includeInProgress) {
+    whereParts.push("a.status = 'submitted'");
+  }
+  if (filter.examId) {
+    whereParts.push('a.exam_id = ?');
+    binds.push(filter.examId);
+  } else if (filter.batchId) {
+    whereParts.push('e.batch_id = ?');
+    binds.push(filter.batchId);
+  }
+  if (filter.studentType === 'telegram' || filter.studentType === 'website') {
+    whereParts.push('a.student_type = ?');
+    binds.push(filter.studentType);
+  }
+  if (filter.attemptMode === 'ranked') {
+    whereParts.push("COALESCE(a.attempt_mode, 'ranked') != 'practice'");
+  } else if (filter.attemptMode === 'practice') {
+    whereParts.push("a.attempt_mode = 'practice'");
   }
 
   const collected: AttemptRow[] = [];
@@ -243,12 +284,13 @@ async function queryTeacherSummaryAttempts(
     const pageLimit = Math.min(SUMMARY_PAGE_SIZE, maxRows - collected.length);
     const res = await db
       .prepare(
-        `SELECT ${ATTEMPT_SUMMARY_COLS} FROM attempts
-         WHERE teacher_id = ?
+        `SELECT ${ATTEMPT_SUMMARY_COLS} FROM attempts a
+         ${joinSql}
+         WHERE ${whereParts.join(' AND ')}
          ORDER BY ${orderBySql}
          LIMIT ? OFFSET ?`
       )
-      .bind(teacherId, pageLimit, offset)
+      .bind(...binds, pageLimit, offset)
       .all<AttemptRow>();
     const batch = res.results ?? [];
     collected.push(...batch);
@@ -267,20 +309,58 @@ type RankableSummary = Pick<
  * Global ranks for the given exams, computed over the COMPLETE
  * submitted ranked-attempt set of each exam (lightweight columns,
  * chunked pagination with no row cap) before any page slicing.
- * Ranks therefore stay correct across offset pages and beyond the
- * results response cap, instead of ranking only the fetched subset.
+ * Reuses persisted_rank when every ranked attempt of a finished exam is
+ * already cached; otherwise ranks deterministically with tiebreaker id ASC.
  */
 async function computeGlobalRankLookup(
   db: WorkerEnv['DB'],
   teacherId: string,
-  examIds: string[]
+  examIds: string[],
+  prefetchedRows?: AttemptRow[]
 ): Promise<Map<string, number>> {
   const rankLookup = new Map<string, number>();
   const uniqueExamIds = [...new Set(examIds)];
   if (uniqueExamIds.length === 0) return rankLookup;
 
+  const missingRankExamIds: string[] = [];
+  if (prefetchedRows && prefetchedRows.length > 0) {
+    const examIdsWithUnpersisted = new Set<string>();
+    for (const chunk of chunkArray(uniqueExamIds)) {
+      const placeholders = chunk.map(() => '?').join(', ');
+      const res = await db
+        .prepare(
+          `SELECT exam_id FROM attempts
+           WHERE teacher_id = ? AND status = 'submitted'
+             AND COALESCE(attempt_mode, 'ranked') != 'practice'
+             AND persisted_rank IS NULL
+             AND exam_id IN (${placeholders})`
+        )
+        .bind(teacherId, ...chunk)
+        .all<{ exam_id: string }>();
+      for (const r of res.results ?? []) examIdsWithUnpersisted.add(r.exam_id);
+    }
+    for (const eid of uniqueExamIds) {
+      if (examIdsWithUnpersisted.has(eid)) {
+        missingRankExamIds.push(eid);
+      } else {
+        let sawAnyForExam = false;
+        for (const r of prefetchedRows) {
+          if (r.exam_id === eid && r.attempt_mode !== 'practice' && typeof r.persisted_rank === 'number') {
+            rankLookup.set(r.id, r.persisted_rank);
+            sawAnyForExam = true;
+          }
+        }
+        if (!sawAnyForExam) missingRankExamIds.push(eid);
+      }
+    }
+  } else {
+    missingRankExamIds.push(...uniqueExamIds);
+  }
+
+  if (missingRankExamIds.length === 0) return rankLookup;
+
   const byExam = new Map<string, RankableSummary[]>();
-  for (const chunk of chunkArray(uniqueExamIds)) {
+  for (const chunk of chunkArray(missingRankExamIds)) {
     const placeholders = chunk.map(() => '?').join(', ');
     let offset = 0;
     for (;;) {
@@ -321,6 +401,9 @@ function publicAttempt<T extends AttemptRow>(a: T) {
     student_client_id: _clientId,
     question_snapshot_json: _qSnap,
     grading_snapshot_json: _gSnap,
+    persisted_rank: _pRank,
+    persisted_rank_total: _pTotal,
+    normalized_roll: _nRoll,
     ...rest
   } = a;
   return rest;
@@ -452,6 +535,9 @@ async function ensureTeacherExists(
 teacherRoutes.onError((err, c) => {
   if (err instanceof TeacherConflictError) {
     return c.json({ error: err.message }, 409);
+  }
+  if (err instanceof CorruptAnswersJsonError) {
+    return c.json({ error: err.message, code: 'CORRUPT_ANSWERS_JSON' }, 422);
   }
   throw err;
 });
@@ -628,45 +714,93 @@ teacherRoutes.get('/overview', async (c) => {
         .all<ExamRow>();
 
   const examMap = new Map(examsRes.results.map((e) => [e.id, e]));
-  const fetchedAttempts = await queryTeacherSummaryAttempts(
-    c.env.DB,
-    auth.uid,
-    batchId ? examsRes.results.map((e) => e.id) : null,
-    'started_at DESC',
-    5001
-  );
-  fetchedAttempts.sort((a, b) => (b.started_at || 0) - (a.started_at || 0));
+  const [fetchedAttempts, activeCountRes] = await Promise.all([
+    queryTeacherSummaryAttempts(
+      c.env.DB,
+      auth.uid,
+      { batchId: batchId || undefined },
+      'COALESCE(a.submitted_at, a.started_at) DESC, a.id ASC',
+      5001
+    ),
+    batchId
+      ? c.env.DB
+          .prepare(
+            `SELECT COUNT(*) AS n FROM attempts a
+             JOIN exams e ON e.id = a.exam_id
+             WHERE a.teacher_id = ? AND e.batch_id = ? AND a.status = 'in_progress'`
+          )
+          .bind(auth.uid, batchId)
+          .first<{ n: number }>()
+      : c.env.DB
+          .prepare("SELECT COUNT(*) AS n FROM attempts WHERE teacher_id = ? AND status = 'in_progress'")
+          .bind(auth.uid)
+          .first<{ n: number }>(),
+  ]);
   const attemptsTruncated = fetchedAttempts.length > 5000;
-  const filteredAttempts = fetchedAttempts.slice(0, 5000);
+  const submitted = fetchedAttempts.slice(0, 5000);
   if (attemptsTruncated) {
     console.warn(
       JSON.stringify({
         event: 'teacher_overview_truncated',
         teacherId: auth.uid,
         batchId: batchId || null,
-        returnedCount: filteredAttempts.length,
+        returnedCount: submitted.length,
       })
     );
   }
 
-  const submitted = filteredAttempts.filter((a) => a.status === 'submitted');
   const rankedSubmitted = submitted.filter((a) => a.attempt_mode !== 'practice');
+  const practiceSubmitted = submitted.filter((a) => a.attempt_mode === 'practice');
+  const performanceBuckets = { high: 0, mid: 0, low: 0 };
+  const scoreDistributionCounts = [0, 0, 0, 0, 0];
+  let pctSumTotal = 0;
+  let passedRankedCount = 0;
+  for (const a of rankedSubmitted) {
+    const rawPct = a.max_score > 0 ? Math.max(0, (a.score / a.max_score) * 100) : 0;
+    const pct = Math.min(100, rawPct);
+    pctSumTotal += rawPct;
+    if (rawPct >= 80) performanceBuckets.high += 1;
+    else if (rawPct >= 50) performanceBuckets.mid += 1;
+    else performanceBuckets.low += 1;
+    if (pct < 40) scoreDistributionCounts[0] += 1;
+    else if (pct < 60) scoreDistributionCounts[1] += 1;
+    else if (pct < 75) scoreDistributionCounts[2] += 1;
+    else if (pct < 90) scoreDistributionCounts[3] += 1;
+    else scoreDistributionCounts[4] += 1;
+    if (rawPct >= 40) passedRankedCount += 1;
+  }
+
+  const rankedTotal = rankedSubmitted.length;
+  const bandDefs = [
+    { label: '<40', range: '0-39%', min: 0, max: 40, tone: 'rose' as const },
+    { label: '40-59', range: '40-59%', min: 40, max: 60, tone: 'amber' as const },
+    { label: '60-74', range: '60-74%', min: 60, max: 75, tone: 'sky' as const },
+    { label: '75-89', range: '75-89%', min: 75, max: 90, tone: 'blue' as const },
+    { label: '90+', range: '90-100%', min: 90, max: 100, tone: 'emerald' as const },
+  ];
+  const scoreDistribution = bandDefs.map((def, i) => ({
+    label: def.label,
+    range: def.range,
+    min: def.min,
+    max: def.max,
+    count: scoreDistributionCounts[i],
+    pct: rankedTotal > 0 ? Math.round((scoreDistributionCounts[i] / rankedTotal) * 100) : 0,
+    tone: def.tone,
+  }));
+
   const avgPct =
-    rankedSubmitted.length > 0
-      ? Math.round(
-          (rankedSubmitted.reduce(
-            (acc, a) => acc + (a.max_score > 0 ? Math.max(0, (a.score / a.max_score) * 100) : 0),
-            0
-          ) /
-            rankedSubmitted.length) *
-            10
-        ) / 10
+    rankedTotal > 0
+      ? Math.round((pctSumTotal / rankedTotal) * 10) / 10
       : 0;
+  const passRate =
+    rankedTotal > 0
+      ? Math.round((passedRankedCount / rankedTotal) * 100)
+      : null;
 
-  const telegramCount = submitted.filter((a) => a.student_type === 'telegram').length;
-  const websiteCount = submitted.filter((a) => a.student_type === 'website').length;
+  const telegramCount = rankedSubmitted.filter((a) => a.student_type === 'telegram').length;
+  const websiteCount = rankedSubmitted.filter((a) => a.student_type === 'website').length;
 
-  const recentAttempts = submitted.slice(0, 12).map((a) => {
+  const recentAttempts = rankedSubmitted.slice(0, 12).map((a) => {
     const exam = examMap.get(a.exam_id);
     return {
       ...publicAttempt(a),
@@ -677,7 +811,8 @@ teacherRoutes.get('/overview', async (c) => {
     };
   });
 
-  // Group submitted attempts by student for the Home "Students · by performance" ranked list
+  // Group submitted ranked attempts by stable student identity
+  // (tg id, client/account id, falling back to normalized roll/name for legacy rows)
   const studentMap = new Map<
     string,
     {
@@ -701,13 +836,14 @@ teacherRoutes.get('/overview', async (c) => {
     }
   >();
 
-  for (const a of submitted) {
-    if (a.attempt_mode === 'practice') continue;
+  for (const a of rankedSubmitted) {
     const exam = examMap.get(a.exam_id);
     const key =
       a.student_type === 'telegram' && a.student_tg_id
         ? `tg:${a.student_tg_id}`
-        : `web:${(a.student_roll || a.student_name).trim().toLowerCase()}`;
+        : a.student_client_id
+          ? `cid:${a.student_client_id}`
+          : `web:${(normalizeRollPart(a.student_roll || '') || a.student_name.trim().toLowerCase())}`;
     const pct =
       a.max_score > 0 ? Math.max(0, Math.round((a.score / a.max_score) * 1000) / 10) : 0;
 
@@ -761,11 +897,17 @@ teacherRoutes.get('/overview', async (c) => {
         (e) => resolveExamLifecycleStatus(e, nowMs) === 'SCHEDULED'
       ).length,
       draftExams: examsRes.results.filter((e) => e.status === 'draft').length,
-      totalSubmissions: submitted.length,
+      totalSubmissions: rankedSubmitted.length,
+      rankedSubmissions: rankedSubmitted.length,
+      practiceSubmissions: practiceSubmitted.length,
+      activeInProgressCount: activeCountRes?.n ?? 0,
       attemptsTruncated,
-      attemptsReturned: filteredAttempts.length,
+      attemptsReturned: submitted.length,
       totalStudents: students.length,
       avgPercentage: avgPct,
+      passRate,
+      performanceBuckets,
+      scoreDistribution,
       telegramSubmissions: telegramCount,
       websiteSubmissions: websiteCount,
     },
@@ -1008,6 +1150,7 @@ teacherRoutes.post('/batches/:id/students', async (c) => {
   const rawType = body.studentType ?? body.student_type;
   const studentType = rawType === 'telegram' || studentUsername ? 'telegram' : 'website';
 
+  const normalizedRoll = normalizeRollPart(studentRoll);
   const enrollment: BatchEnrollmentRow = {
     id: crypto.randomUUID(),
     batch_id: id,
@@ -1016,28 +1159,51 @@ teacherRoutes.post('/batches/:id/students', async (c) => {
     student_tg_id: null,
     student_name: studentName,
     student_roll: studentRoll,
+    normalized_roll: normalizedRoll,
     student_username: studentUsername,
     enrolled_at: Date.now(),
   };
 
-  await c.env.DB.prepare(
-    `INSERT INTO batch_enrollments (
-      id, batch_id, teacher_id, student_type, student_tg_id,
-      student_name, student_roll, student_username, enrolled_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  )
-    .bind(
-      enrollment.id,
-      enrollment.batch_id,
-      enrollment.teacher_id,
-      enrollment.student_type,
-      enrollment.student_tg_id,
-      enrollment.student_name,
-      enrollment.student_roll,
-      enrollment.student_username,
-      enrollment.enrolled_at
+  try {
+    await c.env.DB.prepare(
+      `INSERT INTO batch_enrollments (
+        id, batch_id, teacher_id, student_type, student_tg_id,
+        student_name, student_roll, normalized_roll, student_username, enrolled_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run();
+      .bind(
+        enrollment.id,
+        enrollment.batch_id,
+        enrollment.teacher_id,
+        enrollment.student_type,
+        enrollment.student_tg_id,
+        enrollment.student_name,
+        enrollment.student_roll,
+        normalizedRoll,
+        enrollment.student_username,
+        enrollment.enrolled_at
+      )
+      .run();
+  } catch {
+    await c.env.DB.prepare(
+      `INSERT INTO batch_enrollments (
+        id, batch_id, teacher_id, student_type, student_tg_id,
+        student_name, student_roll, student_username, enrolled_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+      .bind(
+        enrollment.id,
+        enrollment.batch_id,
+        enrollment.teacher_id,
+        enrollment.student_type,
+        enrollment.student_tg_id,
+        enrollment.student_name,
+        enrollment.student_roll,
+        enrollment.student_username,
+        enrollment.enrolled_at
+      )
+      .run();
+  }
 
   return c.json({ enrollment: { ...enrollment, student_client_id: null } }, 201);
 });
@@ -1152,6 +1318,111 @@ function serializeExam<T extends ExamRow>(exam: T) {
   return { ...exam, delivery_channel: channel, delivery_mode: channel };
 }
 
+interface QuestionInput {
+  id?: string;
+  question_text: string;
+  question_diagram_url?: string | null;
+  option_a: string;
+  option_a_diagram_url?: string | null;
+  option_b: string;
+  option_b_diagram_url?: string | null;
+  option_c: string;
+  option_c_diagram_url?: string | null;
+  option_d: string;
+  option_d_diagram_url?: string | null;
+  correct_option: OptionLetter;
+  explanation?: string;
+  marks_override?: number | null;
+  negative_override?: number | null;
+}
+
+function validateAndNormalizeQuestions(
+  rawQuestions: QuestionInput[],
+  examId: string,
+  teacherUid: string
+): { ok: true; questions: QuestionRow[] } | { ok: false; status: 400 | 403; error: string } {
+  if (rawQuestions.length > 200) {
+    return { ok: false, status: 400, error: 'An exam can have at most 200 questions' };
+  }
+  const normalized: QuestionRow[] = [];
+  const seenIds = new Set<string>();
+  for (let idx = 0; idx < rawQuestions.length; idx += 1) {
+    const q = rawQuestions[idx];
+    const qText = typeof q.question_text === 'string' ? q.question_text.trim().slice(0, 10000) : '';
+    const optA = typeof q.option_a === 'string' ? q.option_a.trim().slice(0, 2000) : '';
+    const optB = typeof q.option_b === 'string' ? q.option_b.trim().slice(0, 2000) : '';
+    const optC = typeof q.option_c === 'string' ? q.option_c.trim().slice(0, 2000) : '';
+    const optD = typeof q.option_d === 'string' ? q.option_d.trim().slice(0, 2000) : '';
+    const correct = String(q.correct_option ?? '').trim().toUpperCase();
+
+    const diagramFields = [
+      ['question_diagram_url', q.question_diagram_url],
+      ['option_a_diagram_url', q.option_a_diagram_url],
+      ['option_b_diagram_url', q.option_b_diagram_url],
+      ['option_c_diagram_url', q.option_c_diagram_url],
+      ['option_d_diagram_url', q.option_d_diagram_url],
+    ] as const;
+    const validatedDiagrams: Record<string, string | null> = {};
+    for (const [field, rawUrl] of diagramFields) {
+      const checked = validateDiagramUrlForTeacher(rawUrl, teacherUid);
+      if (!checked.ok) {
+        return { ok: false, status: 403, error: `Question ${idx + 1}: ${checked.error}` };
+      }
+      validatedDiagrams[field] = checked.value;
+    }
+
+    if (!qText && !validatedDiagrams.question_diagram_url) {
+      return {
+        ok: false,
+        status: 400,
+        error: `Question ${idx + 1} needs question text or a diagram`,
+      };
+    }
+    if (!['A', 'B', 'C', 'D'].includes(correct)) {
+      return {
+        ok: false,
+        status: 400,
+        error: `Question ${idx + 1} is missing a valid correct_option (A-D)`,
+      };
+    }
+
+    let qid =
+      typeof q.id === 'string' && q.id.length > 0 && q.id.length <= 64
+        ? q.id
+        : crypto.randomUUID();
+    if (seenIds.has(qid)) qid = crypto.randomUUID();
+    seenIds.add(qid);
+
+    normalized.push({
+      id: qid,
+      exam_id: examId,
+      order_index: idx + 1,
+      question_text: qText,
+      question_diagram_url: validatedDiagrams.question_diagram_url,
+      option_a: optA || (validatedDiagrams.option_a_diagram_url ? '' : 'Option A'),
+      option_a_diagram_url: validatedDiagrams.option_a_diagram_url,
+      option_b: optB || (validatedDiagrams.option_b_diagram_url ? '' : 'Option B'),
+      option_b_diagram_url: validatedDiagrams.option_b_diagram_url,
+      option_c: optC || (validatedDiagrams.option_c_diagram_url ? '' : 'Option C'),
+      option_c_diagram_url: validatedDiagrams.option_c_diagram_url,
+      option_d: optD || (validatedDiagrams.option_d_diagram_url ? '' : 'Option D'),
+      option_d_diagram_url: validatedDiagrams.option_d_diagram_url,
+      correct_option: correct as OptionLetter,
+      explanation:
+        typeof q.explanation === 'string' ? q.explanation.trim().slice(0, 10000) : '',
+      marks_override:
+        typeof q.marks_override === 'number' && Number.isFinite(q.marks_override)
+          ? Math.max(0, Math.min(100, q.marks_override))
+          : null,
+      negative_override:
+        typeof q.negative_override === 'number' && Number.isFinite(q.negative_override)
+          ? Math.max(0, Math.min(100, q.negative_override))
+          : null,
+    });
+  }
+  return { ok: true, questions: normalized };
+}
+
 interface ExamPayload {
   title?: string;
   description?: string;
@@ -1167,10 +1438,15 @@ interface ExamPayload {
   show_solutions_after?: boolean | number;
   send_tg_receipt?: boolean | number;
   require_roll_in_web?: boolean | number;
+  require_account_in_web?: boolean | number;
   allow_practice_after_close?: boolean | number;
   status?: ExamStatus;
   /** Explicit reopen intent for an ended exam: re-anchor the window at now. */
   reopen?: boolean;
+  /** Optimistic concurrency guard: must match existing.updated_at when supplied. */
+  expected_updated_at?: number;
+  /** Optional inline questions for atomic single-request exam + question creation. */
+  questions?: QuestionInput[];
 }
 
 function toFlag(val: boolean | number | undefined, fallback: number): number {
@@ -1201,7 +1477,7 @@ function validTimestampOrNull(val: unknown): number | null | undefined {
 teacherRoutes.post('/exams', async (c) => {
   const auth = c.get('teacher');
   await ensureTeacherExists(c.env.DB, auth);
-  const parsed = await readJsonBody<ExamPayload>(c);
+  const parsed = await readJsonBody<ExamPayload>(c, { maxBytes: 8 * 1024 * 1024 });
   if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
@@ -1231,6 +1507,25 @@ teacherRoutes.post('/exams', async (c) => {
     return c.json({ error: 'duration_minutes and marks must be valid numbers' }, 400);
   }
 
+  const id = crypto.randomUUID();
+  let inlineQuestions: QuestionRow[] = [];
+  if (body.questions !== undefined) {
+    if (!Array.isArray(body.questions)) {
+      return c.json({ error: 'questions must be an array' }, 400);
+    }
+    if ((status === 'published' || status === 'scheduled') && body.questions.length === 0) {
+      return c.json(
+        { error: 'Add at least one question before publishing or scheduling this exam.' },
+        400
+      );
+    }
+    const qCheck = validateAndNormalizeQuestions(body.questions, id, auth.uid);
+    if (!qCheck.ok) {
+      return c.json({ error: qCheck.error }, qCheck.status);
+    }
+    inlineQuestions = qCheck.questions;
+  }
+
   let batchId: string | null = null;
   if (body.batch_id) {
     const batch = await c.env.DB.prepare(
@@ -1244,7 +1539,6 @@ teacherRoutes.post('/exams', async (c) => {
     batchId = batch.id;
   }
 
-  const id = crypto.randomUUID();
   let publicCode = generatePublicCode(8);
   const now = Date.now();
 
@@ -1266,6 +1560,7 @@ teacherRoutes.post('/exams', async (c) => {
     show_solutions_after: toFlag(body.show_solutions_after, 1),
     send_tg_receipt: toFlag(body.send_tg_receipt, 1),
     require_roll_in_web: toFlag(body.require_roll_in_web, 0),
+    require_account_in_web: toFlag(body.require_account_in_web, 0),
     allow_practice_after_close: toFlag(body.allow_practice_after_close, 1),
     status,
     created_at: now,
@@ -1275,38 +1570,71 @@ teacherRoutes.post('/exams', async (c) => {
   for (let attempt = 0; ; attempt += 1) {
     exam.public_code = publicCode;
     try {
-      await c.env.DB.prepare(
-        `INSERT INTO exams (
-      id, teacher_id, batch_id, public_code, title, description, delivery_mode, delivery_channel,
-      duration_minutes, positive_marks, negative_marks, starts_at, ends_at,
-      allow_multiple_attempts, show_solutions_after, send_tg_receipt,
-      require_roll_in_web, allow_practice_after_close, status, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-        .bind(
+      const insertExamWithAccount = () =>
+        c.env.DB.prepare(
+          `INSERT INTO exams (
+            id, teacher_id, batch_id, public_code, title, description, delivery_mode, delivery_channel,
+            duration_minutes, positive_marks, negative_marks, starts_at, ends_at,
+            allow_multiple_attempts, show_solutions_after, send_tg_receipt,
+            require_roll_in_web, require_account_in_web, allow_practice_after_close, status, created_at, updated_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(
           exam.id,
           exam.teacher_id,
           exam.batch_id,
           exam.public_code,
-      exam.title,
-      exam.description,
-      exam.delivery_mode,
-      exam.delivery_channel,
-      exam.duration_minutes,
-      exam.positive_marks,
-      exam.negative_marks,
-      exam.starts_at,
-      exam.ends_at,
-      exam.allow_multiple_attempts,
-      exam.show_solutions_after,
-      exam.send_tg_receipt,
-      exam.require_roll_in_web,
+          exam.title,
+          exam.description,
+          exam.delivery_mode,
+          exam.delivery_channel,
+          exam.duration_minutes,
+          exam.positive_marks,
+          exam.negative_marks,
+          exam.starts_at,
+          exam.ends_at,
+          exam.allow_multiple_attempts,
+          exam.show_solutions_after,
+          exam.send_tg_receipt,
+          exam.require_roll_in_web,
+          exam.require_account_in_web ?? 0,
           exam.allow_practice_after_close,
           exam.status,
           exam.created_at,
           exam.updated_at
+        );
+      const insertQuestionStmts = inlineQuestions.map((q) =>
+        c.env.DB.prepare(
+          `INSERT INTO questions (
+            id, exam_id, order_index, question_text, question_diagram_url,
+            option_a, option_a_diagram_url, option_b, option_b_diagram_url,
+            option_c, option_c_diagram_url, option_d, option_d_diagram_url,
+            correct_option, explanation, marks_override, negative_override
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(
+          q.id,
+          q.exam_id,
+          q.order_index,
+          q.question_text,
+          q.question_diagram_url,
+          q.option_a,
+          q.option_a_diagram_url,
+          q.option_b,
+          q.option_b_diagram_url,
+          q.option_c,
+          q.option_c_diagram_url,
+          q.option_d,
+          q.option_d_diagram_url,
+          q.correct_option,
+          q.explanation,
+          q.marks_override,
+          q.negative_override
         )
-        .run();
+      );
+      if (inlineQuestions.length > 0) {
+        await c.env.DB.batch([insertExamWithAccount(), ...insertQuestionStmts]);
+      } else {
+        await insertExamWithAccount().run();
+      }
       break;
     } catch (err) {
       if (!isUniqueConstraintError(err) || attempt >= 4) throw err;
@@ -1314,17 +1642,20 @@ teacherRoutes.post('/exams', async (c) => {
     }
   }
 
-  notifyIfExamLive(c, exam.id);
+  if (inlineQuestions.length > 0) {
+    notifyIfExamLive(c, exam.id);
+  }
   return c.json(
     {
       exam: {
         ...serializeExam(exam),
-        question_count: 0,
+        question_count: inlineQuestions.length,
         attempt_count: 0,
         practice_count: 0,
         active_attempt_count: 0,
         tgLink: buildTelegramExamLink(c.env.BOT_USERNAME, c.env.APP_SHORT_NAME, exam.public_code),
       },
+      ...(inlineQuestions.length > 0 ? { questions: inlineQuestions } : {}),
     },
     201
   );
@@ -1379,6 +1710,19 @@ teacherRoutes.put('/exams/:id', async (c) => {
   if (!existing) {
     return c.json({ error: 'Exam not found' }, 404);
   }
+  if (
+    typeof body.expected_updated_at === 'number' &&
+    Number.isFinite(body.expected_updated_at) &&
+    existing.updated_at !== body.expected_updated_at
+  ) {
+    return c.json(
+      {
+        error: 'This exam was modified in another session. Please reload and try again.',
+        code: 'EXAM_CONFLICT',
+      },
+      409
+    );
+  }
 
   let batchId: string | null = existing.batch_id;
   if (body.batch_id !== undefined) {
@@ -1430,6 +1774,10 @@ teacherRoutes.put('/exams/:id', async (c) => {
     show_solutions_after: toFlag(body.show_solutions_after, existing.show_solutions_after),
     send_tg_receipt: toFlag(body.send_tg_receipt, existing.send_tg_receipt),
     require_roll_in_web: toFlag(body.require_roll_in_web, existing.require_roll_in_web),
+    require_account_in_web: toFlag(
+      body.require_account_in_web,
+      existing.require_account_in_web ? 1 : 0
+    ),
     allow_practice_after_close: toFlag(
       body.allow_practice_after_close,
       isPracticeAfterCloseEnabled(existing) ? 1 : 0
@@ -1454,35 +1802,49 @@ teacherRoutes.put('/exams/:id', async (c) => {
   const wasCompleted = isExamCompleted(existing, nowMs);
   let reopened = false;
 
-  // Reopen handling. Publishing a draft / reopening a closed exam with
-  // no schedule anchors the window at publish time so it ends after its
-  // duration instead of instantly ending from an old created_at. The
-  // same applies to a duration-ended published exam when the update
-  // explicitly sets status=published with starts_at/ends_at cleared
-  // (a plain title edit of an ended exam does NOT reopen it), and to
-  // an explicit reopen=true intent.
   if (body.reopen === true) {
-    updated.status = 'published';
+    updated.status =
+      updated.starts_at !== null && updated.starts_at > nowMs ? 'scheduled' : 'published';
     if (!updated.ends_at || updated.ends_at <= nowMs) updated.ends_at = null;
-    if (!updated.starts_at || updated.starts_at <= nowMs) {
-      updated.starts_at = updated.ends_at === null ? nowMs : updated.starts_at;
+    if (updated.status === 'published') {
+      if (!updated.starts_at || updated.starts_at <= nowMs) {
+        updated.starts_at = updated.ends_at === null ? nowMs : updated.starts_at;
+      }
     }
     reopened = true;
   } else if (
     updated.status === 'published' &&
     updated.starts_at === null &&
     updated.ends_at === null &&
-    ((existing.status !== 'published' && existing.status !== 'scheduled') ||
-      (body.status === 'published' && wasCompleted))
+    existing.status === 'draft'
   ) {
     updated.starts_at = nowMs;
-    reopened = existing.status === 'closed' || wasCompleted;
-  }
-  if (
-    existing.status === 'closed' &&
-    (updated.status === 'published' || updated.status === 'scheduled')
-  ) {
+  } else if (wasCompleted && body.status !== undefined && body.status !== existing.status && updated.status !== 'closed') {
+    const schedulingFuture =
+      updated.status === 'scheduled' && updated.starts_at !== null && updated.starts_at > nowMs;
+    if (!schedulingFuture) {
+      return c.json(
+        {
+          error: 'This exam has already ended. Confirm Reopen Exam to start a new live window.',
+          code: 'REOPEN_REQUIRED',
+        },
+        409
+      );
+    }
     reopened = true;
+  } else if (wasCompleted) {
+    // Metadata edits on an ended exam preserve its ended window & status
+    // unless explicitly reopened (or explicitly moved to a new future window with reopen=true).
+    if (
+      !isExamCompleted(updated, nowMs) &&
+      !(updated.status === 'scheduled' && updated.starts_at !== null && updated.starts_at > nowMs)
+    ) {
+      updated.status = existing.status;
+      updated.starts_at = existing.starts_at;
+      updated.ends_at = existing.ends_at;
+    } else if (updated.status === 'scheduled' && updated.starts_at !== null && updated.starts_at > nowMs) {
+      reopened = true;
+    }
   }
 
   const scheduleCheck = validateExamSchedule(updated.status, updated.starts_at, updated.ends_at);
@@ -1490,10 +1852,24 @@ teacherRoutes.put('/exams/:id', async (c) => {
     return c.json({ error: scheduleCheck.error }, 400);
   }
 
+  const transitionsToActive =
+    (updated.status === 'published' || updated.status === 'scheduled') &&
+    (existing.status === 'draft' || existing.status === 'closed' || reopened);
+  if (transitionsToActive) {
+    const qCountRow = await c.env.DB.prepare('SELECT COUNT(*) AS n FROM questions WHERE exam_id = ?')
+      .bind(id)
+      .first<{ n: number }>();
+    if ((qCountRow?.n ?? 0) === 0) {
+      return c.json(
+        { error: 'Add at least one question before publishing or scheduling this exam.' },
+        400
+      );
+    }
+  }
+
   // Grading-affecting settings lock once students have submitted (or are
   // actively attempting): marks/duration/batch/delivery/multiple-attempts
   // changes would silently re-grade or re-attribute existing results.
-  // Title/description/status and schedule extension remain editable.
   const gradingFieldChanged =
     updated.positive_marks !== existing.positive_marks ||
     updated.negative_marks !== existing.negative_marks ||
@@ -1502,26 +1878,8 @@ teacherRoutes.put('/exams/:id', async (c) => {
     resolveDeliveryChannel(updated) !== resolveDeliveryChannel(existing) ||
     updated.allow_multiple_attempts !== existing.allow_multiple_attempts;
   if (gradingFieldChanged) {
-    const submittedRes = await c.env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'submitted'"
-    )
-      .bind(id)
-      .first<{ n: number }>();
-    const liveRes = await c.env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'in_progress' AND expires_at > ?"
-    )
-      .bind(id, nowMs)
-      .first<{ n: number }>();
-    const practiceLiveRes = await c.env.DB.prepare(
-      "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND status = 'in_progress' AND attempt_mode = 'practice' AND expires_at > ?"
-    )
-      .bind(id, nowMs - PRACTICE_RESUME_WINDOW_MS)
-      .first<{ n: number }>();
-    if (
-      (submittedRes?.n ?? 0) > 0 ||
-      (liveRes?.n ?? 0) > 0 ||
-      (practiceLiveRes?.n ?? 0) > 0
-    ) {
+    const lock = await questionEditLockState(c.env.DB, id, nowMs);
+    if (lock.hasSubmitted || lock.hasLiveAttempt) {
       return c.json(
         {
           error:
@@ -1532,8 +1890,6 @@ teacherRoutes.put('/exams/:id', async (c) => {
     }
   }
 
-  // Notification flags reset on reopen/reschedule so students are told
-  // about the new window and the new rank publication.
   let liveNotifiedAt: number | null = existing.live_notified_at ?? null;
   let resultsNotifiedAt: number | null = existing.results_notified_at ?? null;
   const scheduleChanged =
@@ -1556,15 +1912,15 @@ teacherRoutes.put('/exams/:id', async (c) => {
   updated.live_notified_at = liveNotifiedAt;
   updated.results_notified_at = resultsNotifiedAt;
 
-  await c.env.DB.prepare(
+  const updateRes = await c.env.DB.prepare(
     `UPDATE exams SET
       batch_id = ?, title = ?, description = ?, delivery_mode = ?, delivery_channel = ?,
       duration_minutes = ?, positive_marks = ?, negative_marks = ?,
       starts_at = ?, ends_at = ?, allow_multiple_attempts = ?,
       show_solutions_after = ?, send_tg_receipt = ?, require_roll_in_web = ?,
-      allow_practice_after_close = ?, status = ?, updated_at = ?,
+      require_account_in_web = ?, allow_practice_after_close = ?, status = ?, updated_at = ?,
       live_notified_at = ?, results_notified_at = ?
-     WHERE id = ? AND teacher_id = ?`
+     WHERE id = ? AND teacher_id = ? AND updated_at = ?`
   )
     .bind(
       updated.batch_id,
@@ -1581,15 +1937,43 @@ teacherRoutes.put('/exams/:id', async (c) => {
       updated.show_solutions_after,
       updated.send_tg_receipt,
       updated.require_roll_in_web,
+      updated.require_account_in_web ?? 0,
       updated.allow_practice_after_close,
       updated.status,
       updated.updated_at,
       liveNotifiedAt,
       resultsNotifiedAt,
       id,
-      auth.uid
+      auth.uid,
+      existing.updated_at
     )
     .run();
+
+  if ((updateRes.meta?.changes ?? 0) === 0) {
+    return c.json(
+      {
+        error: 'This exam was modified in another session. Please reload and try again.',
+        code: 'EXAM_CONFLICT',
+      },
+      409
+    );
+  }
+
+  if (reopened) {
+    try {
+      await c.env.DB.batch([
+        c.env.DB.prepare(
+          'UPDATE exams SET live_notify_claim_until = NULL, results_notify_claim_until = NULL WHERE id = ?'
+        ).bind(id),
+        c.env.DB.prepare('DELETE FROM notification_deliveries WHERE exam_id = ?').bind(id),
+        c.env.DB.prepare(
+          'UPDATE attempts SET persisted_rank = NULL, persisted_rank_total = NULL WHERE exam_id = ?'
+        ).bind(id),
+      ]);
+    } catch {
+      // Pre-0013 schema / mock fallback
+    }
+  }
 
   notifyIfExamLive(c, updated.id);
   if (
@@ -1621,11 +2005,21 @@ teacherRoutes.delete('/exams/:id', async (c) => {
   }
 
   const mediaKeys = await collectExamMediaKeys(c.env.DB, [id]);
-  await c.env.DB.batch([
-    c.env.DB.prepare('DELETE FROM questions WHERE exam_id = ?').bind(id),
-    c.env.DB.prepare('DELETE FROM attempts WHERE exam_id = ? AND teacher_id = ?').bind(id, auth.uid),
-    c.env.DB.prepare('DELETE FROM exams WHERE id = ? AND teacher_id = ?').bind(id, auth.uid),
-  ]);
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare('DELETE FROM snapshot_media_refs WHERE exam_id = ?').bind(id),
+      c.env.DB.prepare('DELETE FROM notification_deliveries WHERE exam_id = ?').bind(id),
+      c.env.DB.prepare('DELETE FROM questions WHERE exam_id = ?').bind(id),
+      c.env.DB.prepare('DELETE FROM attempts WHERE exam_id = ? AND teacher_id = ?').bind(id, auth.uid),
+      c.env.DB.prepare('DELETE FROM exams WHERE id = ? AND teacher_id = ?').bind(id, auth.uid),
+    ]);
+  } catch {
+    await c.env.DB.batch([
+      c.env.DB.prepare('DELETE FROM questions WHERE exam_id = ?').bind(id),
+      c.env.DB.prepare('DELETE FROM attempts WHERE exam_id = ? AND teacher_id = ?').bind(id, auth.uid),
+      c.env.DB.prepare('DELETE FROM exams WHERE id = ? AND teacher_id = ?').bind(id, auth.uid),
+    ]);
+  }
   const cleanup = await deleteMediaKeys(c.env, auth.uid, mediaKeys);
 
   return c.json({
@@ -1706,10 +2100,10 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
   const body = parsed.body;
 
   const exam = await c.env.DB.prepare(
-    'SELECT id, question_revision FROM exams WHERE id = ? AND teacher_id = ?'
+    'SELECT id, status, question_revision FROM exams WHERE id = ? AND teacher_id = ?'
   )
     .bind(examId, auth.uid)
-    .first<{ id: string; question_revision?: number }>();
+    .first<{ id: string; status: ExamStatus; question_revision?: number }>();
 
   if (!exam) {
     return c.json({ error: 'Exam not found' }, 404);
@@ -1718,8 +2112,14 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
   if (!Array.isArray(body.questions)) {
     return c.json({ error: 'questions array is required' }, 400);
   }
-  if (body.questions.length > 200) {
-    return c.json({ error: 'An exam can have at most 200 questions' }, 400);
+  if (
+    body.questions.length === 0 &&
+    (exam.status === 'published' || exam.status === 'scheduled')
+  ) {
+    return c.json(
+      { error: 'A published or scheduled exam must have at least one question.' },
+      400
+    );
   }
 
   // Advisory pre-check for a precise error message. The authoritative
@@ -1731,80 +2131,11 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
     return c.json({ error: questionEditLockError(lock) }, 409);
   }
 
-  const normalized: QuestionRow[] = [];
-  const seenIds = new Set<string>();
-  for (let idx = 0; idx < body.questions.length; idx += 1) {
-    const q = body.questions[idx];
-    const qText = typeof q.question_text === 'string' ? q.question_text.trim().slice(0, 10000) : '';
-    const optA = typeof q.option_a === 'string' ? q.option_a.trim().slice(0, 2000) : '';
-    const optB = typeof q.option_b === 'string' ? q.option_b.trim().slice(0, 2000) : '';
-    const optC = typeof q.option_c === 'string' ? q.option_c.trim().slice(0, 2000) : '';
-    const optD = typeof q.option_d === 'string' ? q.option_d.trim().slice(0, 2000) : '';
-    const correct = String(q.correct_option ?? '').trim().toUpperCase();
-
-    if (!qText) {
-      return c.json({ error: `Question ${idx + 1} is missing question text` }, 400);
-    }
-    if (!['A', 'B', 'C', 'D'].includes(correct)) {
-      return c.json(
-        { error: `Question ${idx + 1} is missing a valid correct_option (A-D)` },
-        400
-      );
-    }
-
-    let qid =
-      typeof q.id === 'string' && q.id.length > 0 && q.id.length <= 64
-        ? q.id
-        : crypto.randomUUID();
-    if (seenIds.has(qid)) qid = crypto.randomUUID();
-    seenIds.add(qid);
-
-    const diagramFields = [
-      ['question_diagram_url', q.question_diagram_url],
-      ['option_a_diagram_url', q.option_a_diagram_url],
-      ['option_b_diagram_url', q.option_b_diagram_url],
-      ['option_c_diagram_url', q.option_c_diagram_url],
-      ['option_d_diagram_url', q.option_d_diagram_url],
-    ] as const;
-    const validatedDiagrams: Record<string, string | null> = {};
-    for (const [field, rawUrl] of diagramFields) {
-      const checked = validateDiagramUrlForTeacher(rawUrl, auth.uid);
-      if (!checked.ok) {
-        return c.json(
-          { error: `Question ${idx + 1}: ${checked.error}` },
-          403
-        );
-      }
-      validatedDiagrams[field] = checked.value;
-    }
-
-    normalized.push({
-      id: qid,
-      exam_id: examId,
-      order_index: idx + 1,
-      question_text: qText,
-      question_diagram_url: validatedDiagrams.question_diagram_url,
-      option_a: optA || 'Option A',
-      option_a_diagram_url: validatedDiagrams.option_a_diagram_url,
-      option_b: optB || 'Option B',
-      option_b_diagram_url: validatedDiagrams.option_b_diagram_url,
-      option_c: optC || 'Option C',
-      option_c_diagram_url: validatedDiagrams.option_c_diagram_url,
-      option_d: optD || 'Option D',
-      option_d_diagram_url: validatedDiagrams.option_d_diagram_url,
-      correct_option: correct as OptionLetter,
-      explanation:
-        typeof q.explanation === 'string' ? q.explanation.trim().slice(0, 10000) : '',
-      marks_override:
-        typeof q.marks_override === 'number' && Number.isFinite(q.marks_override)
-          ? Math.max(0, Math.min(100, q.marks_override))
-          : null,
-      negative_override:
-        typeof q.negative_override === 'number' && Number.isFinite(q.negative_override)
-          ? Math.max(0, Math.min(100, q.negative_override))
-          : null,
-    });
+  const qCheck = validateAndNormalizeQuestions(body.questions, examId, auth.uid);
+  if (!qCheck.ok) {
+    return c.json({ error: qCheck.error }, qCheck.status);
   }
+  const normalized = qCheck.questions;
 
   // Client-supplied IDs that collide with another exam's questions are
   // regenerated server-side so the replace can never fail on the global PK.
@@ -1959,6 +2290,7 @@ teacherRoutes.get('/results', async (c) => {
   const examId = (c.req.query('examId') || '').trim();
   const batchId = (c.req.query('batchId') || '').trim();
   const studentType = (c.req.query('studentType') || '').trim();
+  const attemptMode = (c.req.query('attemptMode') || '').trim();
   const search = (c.req.query('search') || '').trim().toLowerCase();
 
   const examsRes = await c.env.DB.prepare(
@@ -1975,12 +2307,9 @@ teacherRoutes.get('/results', async (c) => {
     .all<{ id: string; name: string }>();
   const batchMap = new Map(batchesRes.results.map((b) => [b.id, b.name]));
 
-  let scopedExamIds: string[] | null = null;
-  if (examId) {
-    scopedExamIds = examMap.has(examId) ? [examId] : [];
-  } else if (batchId) {
-    scopedExamIds = examsRes.results.filter((e) => e.batch_id === batchId).map((e) => e.id);
-  }
+  const emptyScope =
+    (examId && !examMap.has(examId)) ||
+    (!examId && batchId && !examsRes.results.some((e) => e.batch_id === batchId));
 
   const requestedLimitRaw = Number(c.req.query('limit') || '');
   const requestedOffsetRaw = Number(c.req.query('offset') || '');
@@ -1988,27 +2317,42 @@ teacherRoutes.get('/results', async (c) => {
     Number.isFinite(requestedOffsetRaw) && requestedOffsetRaw > 0
       ? Math.floor(requestedOffsetRaw)
       : 0;
-  // Single-exam result queries allow a higher ceiling (25,000 via chunked pagination)
-  // so large exams with >5,000 attempts return complete results without silent loss.
   const defaultCap = examId ? 25000 : 5000;
   const maxCap =
     Number.isFinite(requestedLimitRaw) && requestedLimitRaw > 0
       ? Math.min(25000, Math.floor(requestedLimitRaw))
       : defaultCap;
 
-  const fetchedScoped = await queryTeacherSummaryAttempts(
-    c.env.DB,
-    auth.uid,
-    scopedExamIds,
-    'submitted_at DESC, started_at DESC',
-    maxCap + 1,
-    offset
-  );
-  fetchedScoped.sort(
-    (a, b) => (b.submitted_at || b.started_at || 0) - (a.submitted_at || a.started_at || 0)
-  );
-  const resultsTruncated = fetchedScoped.length > maxCap;
-  const scopedAttempts = fetchedScoped.slice(0, maxCap);
+  const fetchedScoped = emptyScope
+    ? []
+    : await queryTeacherSummaryAttempts(
+        c.env.DB,
+        auth.uid,
+        {
+          examId: examId || undefined,
+          batchId: batchId || undefined,
+          studentType: studentType && studentType !== 'all' ? studentType : undefined,
+          attemptMode: attemptMode && attemptMode !== 'all' ? attemptMode : undefined,
+        },
+        'COALESCE(a.submitted_at, a.started_at) DESC, a.id ASC',
+        search ? Math.max(maxCap + 1, 5001) : maxCap + 1,
+        search ? 0 : offset
+      );
+
+  const searchFiltered = search
+    ? fetchedScoped.filter((a) => {
+        const exam = examMap.get(a.exam_id);
+        if (!exam) return false;
+        const hay = `${a.student_name} ${a.student_roll} ${a.student_username} ${exam.title} ${exam.public_code}`.toLowerCase();
+        return hay.includes(search);
+      })
+    : fetchedScoped;
+
+  const slicedAttempts = search
+    ? searchFiltered.slice(offset, offset + maxCap + 1)
+    : searchFiltered;
+  const resultsTruncated = slicedAttempts.length > maxCap;
+  const scopedAttempts = slicedAttempts.slice(0, maxCap);
   if (resultsTruncated) {
     console.warn(
       JSON.stringify({
@@ -2023,25 +2367,13 @@ teacherRoutes.get('/results', async (c) => {
     );
   }
 
-  const filtered = scopedAttempts.filter((a) => {
-    const exam = examMap.get(a.exam_id);
-    if (!exam) return false;
-    if (studentType && studentType !== 'all' && a.student_type !== studentType) return false;
-    if (search) {
-      const hay = `${a.student_name} ${a.student_roll} ${a.student_username} ${exam.title} ${exam.public_code}`.toLowerCase();
-      if (!hay.includes(search)) return false;
-    }
-    return true;
-  });
+  const filtered = scopedAttempts.filter((a) => examMap.has(a.exam_id));
 
-  // Global ranks over the complete submitted set of each exam on this
-  // page, so offset pages and results beyond the response cap keep
-  // true ranks. Channel/search filtering above does not affect the
-  // rank set.
   const rankLookup = await computeGlobalRankLookup(
     c.env.DB,
     auth.uid,
-    filtered.map((a) => a.exam_id)
+    filtered.map((a) => a.exam_id),
+    filtered
   );
 
   const rows = filtered.map((a) => {
@@ -2061,11 +2393,34 @@ teacherRoutes.get('/results', async (c) => {
     };
   });
 
+  let activeInProgressCount = 0;
+  if (!emptyScope) {
+    const activeConds: string[] = ["a.teacher_id = ?", "a.status = 'in_progress'"];
+    const activeParams: unknown[] = [auth.uid];
+    if (examId) {
+      activeConds.push('a.exam_id = ?');
+      activeParams.push(examId);
+    } else if (batchId) {
+      const batchExamIds = examsRes.results.filter((e) => e.batch_id === batchId).map((e) => e.id);
+      if (batchExamIds.length > 0) {
+        activeConds.push(`a.exam_id IN (${batchExamIds.map(() => '?').join(', ')})`);
+        activeParams.push(...batchExamIds);
+      }
+    }
+    const activeRow = await c.env.DB.prepare(
+      `SELECT COUNT(*) AS n FROM attempts a WHERE ${activeConds.join(' AND ')}`
+    )
+      .bind(...activeParams)
+      .first<{ n: number }>();
+    activeInProgressCount = activeRow?.n ?? 0;
+  }
+
   return c.json({
     results: rows,
     truncated: resultsTruncated,
     returnedCount: rows.length,
     nextOffset: resultsTruncated ? offset + scopedAttempts.length : null,
+    activeInProgressCount,
   });
 });
 
@@ -2102,12 +2457,7 @@ teacherRoutes.get('/attempts/:attemptId', async (c) => {
   const effectiveQuestions = resolveAttemptQuestions(attempt, questionsRes.results);
   const effectiveExam = resolveAttemptExamGrading(attempt, exam);
 
-  let answers: Record<string, string> = {};
-  try {
-    answers = JSON.parse(attempt.answers_json || '{}') as Record<string, string>;
-  } catch {
-    answers = {};
-  }
+  const answers = parseAnswersJson(attempt.answers_json, { strict: true });
 
   const calc = calculateExamScore(effectiveExam, effectiveQuestions, answers);
   const breakdownMap = new Map(calc.breakdown.map((b) => [b.questionId, b]));
@@ -2138,18 +2488,44 @@ teacherRoutes.delete('/attempts/:attemptId', async (c) => {
   const attemptId = c.req.param('attemptId');
 
   const existing = await c.env.DB.prepare(
-    'SELECT id FROM attempts WHERE id = ? AND teacher_id = ?'
+    'SELECT id, exam_id, status, question_snapshot_json FROM attempts WHERE id = ? AND teacher_id = ?'
   )
     .bind(attemptId, auth.uid)
-    .first<{ id: string }>();
+    .first<Pick<AttemptRow, 'id' | 'exam_id' | 'status' | 'question_snapshot_json'>>();
 
   if (!existing) {
     return c.json({ error: 'Attempt not found' }, 404);
   }
 
-  await c.env.DB.prepare('DELETE FROM attempts WHERE id = ? AND teacher_id = ?')
-    .bind(attemptId, auth.uid)
-    .run();
+  const snapKeys: string[] = [];
+  if (existing.question_snapshot_json) {
+    try {
+      const parsed = JSON.parse(existing.question_snapshot_json) as unknown;
+      if (Array.isArray(parsed)) {
+        snapKeys.push(...extractSnapshotMediaKeys(parsed as QuestionRow[]));
+      }
+    } catch {
+      // Ignore corrupt snapshot JSON
+    }
+  }
+
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare('DELETE FROM snapshot_media_refs WHERE attempt_id = ?').bind(attemptId),
+      c.env.DB.prepare('DELETE FROM attempts WHERE id = ? AND teacher_id = ?').bind(attemptId, auth.uid),
+      c.env.DB.prepare(
+        'UPDATE attempts SET persisted_rank = NULL, persisted_rank_total = NULL WHERE exam_id = ?'
+      ).bind(existing.exam_id),
+    ]);
+  } catch {
+    await c.env.DB.prepare('DELETE FROM attempts WHERE id = ? AND teacher_id = ?')
+      .bind(attemptId, auth.uid)
+      .run();
+  }
+
+  if (snapKeys.length > 0) {
+    await deleteMediaKeys(c.env, auth.uid, snapKeys);
+  }
 
   return c.json({ deleted: true, id: attemptId });
 });
@@ -2158,6 +2534,9 @@ teacherRoutes.get('/results/export', async (c) => {
   const auth = c.get('teacher');
   const examId = (c.req.query('examId') || '').trim();
   const batchId = (c.req.query('batchId') || '').trim();
+  const studentType = (c.req.query('studentType') || '').trim();
+  const attemptMode = (c.req.query('attemptMode') || '').trim();
+  const search = (c.req.query('search') || '').trim().toLowerCase();
 
   const examsRes = await c.env.DB.prepare(
     'SELECT id, title, public_code, batch_id FROM exams WHERE teacher_id = ?'
@@ -2166,12 +2545,9 @@ teacherRoutes.get('/results/export', async (c) => {
     .all<Pick<ExamRow, 'id' | 'title' | 'public_code' | 'batch_id'>>();
   const examMap = new Map(examsRes.results.map((e) => [e.id, e]));
 
-  let exportExamIds: string[] | null = null;
-  if (examId) {
-    exportExamIds = examMap.has(examId) ? [examId] : [];
-  } else if (batchId) {
-    exportExamIds = examsRes.results.filter((e) => e.batch_id === batchId).map((e) => e.id);
-  }
+  const emptyScope =
+    (examId && !examMap.has(examId)) ||
+    (!examId && batchId && !examsRes.results.some((e) => e.batch_id === batchId));
 
   const exportTeacher = await c.env.DB.prepare(
     'SELECT timezone FROM teachers WHERE id = ?'
@@ -2181,15 +2557,30 @@ teacherRoutes.get('/results/export', async (c) => {
     .catch(() => null);
   const exportTimezone = normalizeTimezone(exportTeacher?.timezone);
   const exportCap = examId || batchId ? 50000 : 10000;
-  const fetchedExport = (
-    await queryTeacherSummaryAttempts(
-      c.env.DB,
-      auth.uid,
-      exportExamIds,
-      'score DESC, time_taken_seconds ASC',
-      exportCap + 1
-    )
-  ).filter((a) => examMap.has(a.exam_id));
+  const fetchedExport = emptyScope
+    ? []
+    : (
+        await queryTeacherSummaryAttempts(
+          c.env.DB,
+          auth.uid,
+          {
+            examId: examId || undefined,
+            batchId: batchId || undefined,
+            studentType: studentType && studentType !== 'all' ? studentType : undefined,
+            attemptMode: attemptMode && attemptMode !== 'all' ? attemptMode : undefined,
+          },
+          'a.score DESC, a.time_taken_seconds ASC, COALESCE(a.submitted_at, a.started_at) ASC, a.id ASC',
+          exportCap + 1
+        )
+      ).filter((a) => {
+        const exam = examMap.get(a.exam_id);
+        if (!exam) return false;
+        if (search) {
+          const hay = `${a.student_name} ${a.student_roll} ${a.student_username} ${exam.title} ${exam.public_code}`.toLowerCase();
+          if (!hay.includes(search)) return false;
+        }
+        return true;
+      });
   const exportTruncated = fetchedExport.length > exportCap;
   const filtered = fetchedExport.slice(0, exportCap);
   if (exportTruncated) {
@@ -2203,7 +2594,13 @@ teacherRoutes.get('/results/export', async (c) => {
       })
     );
   }
-  filtered.sort((a, b) => (b.score - a.score) || (a.time_taken_seconds - b.time_taken_seconds));
+  filtered.sort(
+    (a, b) =>
+      b.score - a.score ||
+      a.time_taken_seconds - b.time_taken_seconds ||
+      (a.submitted_at ?? Number.MAX_SAFE_INTEGER) - (b.submitted_at ?? Number.MAX_SAFE_INTEGER) ||
+      (a.id < b.id ? -1 : a.id > b.id ? 1 : 0)
+  );
 
   const header = [
     'Rank',
@@ -2225,13 +2622,11 @@ teacherRoutes.get('/results/export', async (c) => {
     'Submitted At',
   ];
 
-  // Same global rank lookup as the results endpoint: ranks come from
-  // the complete submitted set, not only the exported (possibly
-  // truncated) subset.
   const rankMap = await computeGlobalRankLookup(
     c.env.DB,
     auth.uid,
-    filtered.map((a) => a.exam_id)
+    filtered.map((a) => a.exam_id),
+    filtered
   );
 
   const lines = [header.map(escapeCsvCell).join(',')];
@@ -2288,17 +2683,28 @@ teacherRoutes.get('/exams/:id/analytics', async (c) => {
     return c.json({ error: 'Exam not found' }, 404);
   }
 
-  const questionsRes = await c.env.DB.prepare(
-    'SELECT * FROM questions WHERE exam_id = ? ORDER BY order_index ASC'
-  )
-    .bind(examId)
-    .all<QuestionRow>();
-
-  const attemptsRes = await c.env.DB.prepare(
-    "SELECT * FROM attempts WHERE exam_id = ? AND teacher_id = ? AND status = ? AND attempt_mode != 'practice' LIMIT 5001"
-  )
-    .bind(examId, auth.uid, 'submitted')
-    .all<AttemptRow>();
+  const [questionsRes, aggRes, attemptsRes] = await Promise.all([
+    c.env.DB.prepare('SELECT * FROM questions WHERE exam_id = ? ORDER BY order_index ASC')
+      .bind(examId)
+      .all<QuestionRow>(),
+    c.env.DB.prepare(
+      `SELECT COUNT(*) AS n, AVG(score) AS avg_score, MAX(score) AS max_score
+       FROM attempts
+       WHERE exam_id = ? AND teacher_id = ? AND status = 'submitted'
+         AND COALESCE(attempt_mode, 'ranked') != 'practice'`
+    )
+      .bind(examId, auth.uid)
+      .first<{ n: number; avg_score: number | null; max_score: number | null }>(),
+    c.env.DB.prepare(
+      `SELECT id, answers_json FROM attempts
+       WHERE exam_id = ? AND teacher_id = ? AND status = 'submitted'
+         AND COALESCE(attempt_mode, 'ranked') != 'practice'
+       ORDER BY COALESCE(submitted_at, started_at) DESC, id ASC
+       LIMIT 5001`
+    )
+      .bind(examId, auth.uid)
+      .all<{ id: string; answers_json: string }>(),
+  ]);
 
   const analyticsTruncated = attemptsRes.results.length > 5000;
   const attempts = attemptsRes.results.slice(0, 5000);
@@ -2312,22 +2718,9 @@ teacherRoutes.get('/exams/:id/analytics', async (c) => {
       })
     );
   }
-  const totalRes = await c.env.DB.prepare(
-    "SELECT COUNT(*) AS n FROM attempts WHERE exam_id = ? AND teacher_id = ? AND status = 'submitted' AND attempt_mode != 'practice'"
-  )
-    .bind(examId, auth.uid)
-    .first<{ n: number }>();
-  const total = totalRes?.n ?? attempts.length;
+  const total = aggRes?.n ?? attempts.length;
 
-  // Parse each attempt's answers_json ONCE (O(A)) rather than inside the Q×A inner loop.
-  const parsedAnswersList = attempts.map((a) => {
-    try {
-      const parsed = JSON.parse(a.answers_json || '{}');
-      return parsed && typeof parsed === 'object' ? (parsed as Record<string, string>) : {};
-    } catch {
-      return {} as Record<string, string>;
-    }
-  });
+  const parsedAnswersList = attempts.map((a) => parseAnswersJson(a.answers_json));
 
   const questionStats = questionsRes.results.map((q) => {
     const counts = { A: 0, B: 0, C: 0, D: 0, skipped: 0 };
@@ -2355,10 +2748,11 @@ teacherRoutes.get('/exams/:id/analytics', async (c) => {
   });
 
   const avgScore =
-    attempts.length > 0
-      ? Math.round((attempts.reduce((s, a) => s + a.score, 0) / attempts.length) * 100) / 100
+    total > 0 && typeof aggRes?.avg_score === 'number'
+      ? Math.round(aggRes.avg_score * 100) / 100
       : 0;
-  const highestScore = total > 0 ? Math.max(...attempts.map((a) => a.score)) : 0;
+  const highestScore =
+    total > 0 && typeof aggRes?.max_score === 'number' ? aggRes.max_score : 0;
 
   return c.json({
     exam: serializeExam(exam),
@@ -2384,11 +2778,7 @@ teacherRoutes.delete('/account', async (c) => {
   const examIds = (examsRes.results ?? []).map((e) => e.id);
   const mediaKeys = await collectExamMediaKeys(c.env.DB, examIds);
 
-  // One atomic batch: a failure cannot leave orphaned exams/questions
-  // or a deleted teacher without its tombstones. Tombstones (row id +
-  // Firebase uid when linked) stop a still-valid Firebase token from
-  // resurrecting the account.
-  const deleteStatements = [
+  const coreDeleteStatements = [
     ...chunkArray(examIds).map((chunk) =>
       c.env.DB.prepare(
         `DELETE FROM questions WHERE exam_id IN (${chunk.map(() => '?').join(', ')})`
@@ -2410,7 +2800,20 @@ teacherRoutes.delete('/account', async (c) => {
         ]
       : []),
   ];
-  await c.env.DB.batch(deleteStatements);
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare('DELETE FROM snapshot_media_refs WHERE teacher_id = ?').bind(auth.uid),
+      ...chunkArray(examIds).map((chunk) =>
+        c.env.DB.prepare(
+          `DELETE FROM notification_deliveries WHERE exam_id IN (${chunk.map(() => '?').join(', ')})`
+        ).bind(...chunk)
+      ),
+      ...coreDeleteStatements,
+    ]);
+  } catch {
+    await c.env.DB.batch(coreDeleteStatements);
+  }
+  invalidateTeacherLinkCache(c.env.DB, auth.uid);
   const cleanup = await deleteMediaKeys(c.env, auth.uid, mediaKeys);
 
   c.header('Set-Cookie', buildClearTeacherSessionCookie());

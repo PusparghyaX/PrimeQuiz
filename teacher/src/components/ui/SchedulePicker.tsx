@@ -10,17 +10,21 @@ import {
 import {
   applySchedulePreset,
   buildCalendarMonthGrid,
-  combineLocalPartsToEpoch,
+  combineZonedPartsToEpoch,
   computeEndTimeFromPreset,
   formatRelativeCountdown,
   formatScheduleCompact,
   formatScheduleDateLabel,
+  formatTimezoneLabel,
   getDefaultScheduleStart,
+  getZonedTodayParts,
   inferEndWindowPreset,
-  splitEpochToLocalParts,
+  splitEpochToZonedParts,
   type EndWindowPreset,
   type SchedulePreset,
 } from '../../lib/schedule';
+import { DEFAULT_TIMEZONE, normalizeTimezone } from '../../lib/time';
+import { useEscapeLayer } from '../../lib/useModalA11y';
 import { CustomSelect, type CustomSelectOption } from './CustomSelect';
 import { BouncySwitch } from './MicroInteractions';
 
@@ -62,44 +66,42 @@ const QUICK_PRESETS: Array<{ id: SchedulePreset; label: string }> = [
 interface CustomDateTimeFieldProps {
   label: string;
   value: number;
+  timezone: string;
   onChange: (nextEpoch: number) => void;
 }
 
-function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProps) {
-  const parts = useMemo(() => splitEpochToLocalParts(value), [value]);
+function CustomDateTimeField({ label, value, timezone, onChange }: CustomDateTimeFieldProps) {
+  const parts = useMemo(() => splitEpochToZonedParts(value, timezone), [value, timezone]);
   const [calOpen, setCalOpen] = useState(false);
   const [viewYear, setViewYear] = useState(parts.year);
   const [viewMonth, setViewMonth] = useState(parts.month);
   const calRef = useRef<HTMLDivElement | null>(null);
+  const dateBtnRef = useRef<HTMLButtonElement | null>(null);
 
   useEffect(() => {
     setViewYear(parts.year);
     setViewMonth(parts.month);
   }, [parts.year, parts.month]);
 
+  useEscapeLayer(calOpen, () => {
+    setCalOpen(false);
+    dateBtnRef.current?.focus();
+  });
+
   useEffect(() => {
     if (!calOpen) return;
     const onDown = (e: MouseEvent) => {
       if (!calRef.current?.contains(e.target as Node)) setCalOpen(false);
     };
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setCalOpen(false);
-    };
     document.addEventListener('mousedown', onDown);
-    document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('mousedown', onDown);
-      document.removeEventListener('keydown', onKey);
     };
   }, [calOpen]);
 
   const cells = useMemo(() => buildCalendarMonthGrid(viewYear, viewMonth), [viewYear, viewMonth]);
-  const today = useMemo(() => {
-    const t = new Date();
-    return { y: t.getFullYear(), m: t.getMonth(), d: t.getDate() };
-  }, []);
+  const today = useMemo(() => getZonedTodayParts(timezone), [timezone]);
 
-  // Ensure exact minute appears in options if an existing exam has a non-5-min minute (e.g. 17)
   const minuteOptions = useMemo(() => {
     const rounded = String(parts.minute);
     if (MINUTE_OPTIONS.some((o) => o.value === rounded)) return MINUTE_OPTIONS;
@@ -110,18 +112,18 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
   }, [parts.minute]);
 
   const shiftMonth = (delta: number) => {
-    const d = new Date(viewYear, viewMonth + delta, 1);
-    setViewYear(d.getFullYear());
-    setViewMonth(d.getMonth());
+    const d = new Date(Date.UTC(viewYear, viewMonth + delta, 1));
+    setViewYear(d.getUTCFullYear());
+    setViewMonth(d.getUTCMonth());
   };
 
   return (
     <div className="space-y-1">
       <div className="text-[12.5px] font-medium leading-tight text-[var(--ink)]">{label}</div>
       <div className="grid grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] gap-1.5 sm:gap-2">
-        {/* Custom Calendar Date Selector */}
         <div ref={calRef} className="relative">
           <button
+            ref={dateBtnRef}
             type="button"
             onClick={() => setCalOpen((o) => !o)}
             className={`w-full h-[42px] flex items-center justify-between gap-1.5 rounded-[8px] px-2 sm:px-3 text-[12.5px] sm:text-[13.5px] transition-shadow cursor-pointer focus:outline-none ${
@@ -133,7 +135,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
           >
             <span className="inline-flex items-center gap-1.5 truncate">
               <Calendar className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
-              <span className="truncate">{formatScheduleDateLabel(value)}</span>
+              <span className="truncate">{formatScheduleDateLabel(value, timezone)}</span>
             </span>
             <ChevronRight
               className={`w-4 h-4 text-[var(--ink-2)] shrink-0 transition-transform duration-150 ${
@@ -184,19 +186,24 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
                     cell.month === parts.month &&
                     cell.day === parts.day;
                   const isToday =
-                    cell.year === today.y && cell.month === today.m && cell.day === today.d;
+                    cell.year === today.year &&
+                    cell.month === today.month &&
+                    cell.day === today.day;
                   return (
                     <button
                       key={`${cell.year}-${cell.month}-${cell.day}`}
                       type="button"
                       onClick={() => {
                         onChange(
-                          combineLocalPartsToEpoch({
-                            ...parts,
-                            year: cell.year,
-                            month: cell.month,
-                            day: cell.day,
-                          })
+                          combineZonedPartsToEpoch(
+                            {
+                              ...parts,
+                              year: cell.year,
+                              month: cell.month,
+                              day: cell.day,
+                            },
+                            timezone
+                          )
                         );
                         setCalOpen(false);
                       }}
@@ -219,13 +226,12 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
           )}
         </div>
 
-        {/* Time Selector (Hour : Minute + AM/PM) */}
         <div className="flex items-center gap-1 min-w-0">
           <div className="flex-1 min-w-0">
             <CustomSelect
               value={String(parts.hour12)}
               onChange={(v) =>
-                onChange(combineLocalPartsToEpoch({ ...parts, hour12: Number(v) }))
+                onChange(combineZonedPartsToEpoch({ ...parts, hour12: Number(v) }, timezone))
               }
               options={HOUR_OPTIONS}
               ariaLabel={`${label} hour`}
@@ -238,7 +244,7 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
             <CustomSelect
               value={String(parts.minute)}
               onChange={(v) =>
-                onChange(combineLocalPartsToEpoch({ ...parts, minute: Number(v) }))
+                onChange(combineZonedPartsToEpoch({ ...parts, minute: Number(v) }, timezone))
               }
               options={minuteOptions}
               ariaLabel={`${label} minute`}
@@ -253,7 +259,9 @@ function CustomDateTimeField({ label, value, onChange }: CustomDateTimeFieldProp
                 <button
                   key={m}
                   type="button"
-                  onClick={() => onChange(combineLocalPartsToEpoch({ ...parts, meridiem: m }))}
+                  onClick={() =>
+                    onChange(combineZonedPartsToEpoch({ ...parts, meridiem: m }, timezone))
+                  }
                   className={`px-1.5 py-1 rounded-[6px] text-[11.5px] font-semibold transition-colors cursor-pointer ${
                     active
                       ? 'bg-[var(--accent-fill)] text-white'
@@ -276,6 +284,7 @@ interface SchedulePickerProps {
   endsAt: number | null;
   durationMinutes: number;
   allowPracticeAfterClose: boolean;
+  timezone?: string;
   onChange: (next: { starts_at: number; ends_at: number | null }) => void;
   onTogglePracticeAfterClose: (enabled: boolean) => void;
 }
@@ -285,9 +294,12 @@ export function SchedulePicker({
   endsAt,
   durationMinutes,
   allowPracticeAfterClose,
+  timezone,
   onChange,
   onTogglePracticeAfterClose,
 }: SchedulePickerProps) {
+  const tz = normalizeTimezone(timezone || DEFAULT_TIMEZONE);
+  const tzLabel = useMemo(() => formatTimezoneLabel(tz), [tz]);
   const effectiveStart = startsAt ?? getDefaultScheduleStart();
 
   const [endMode, setEndMode] = useState<EndWindowPreset>(() =>
@@ -374,12 +386,14 @@ export function SchedulePicker({
 
   return (
     <div className="rounded-[12px] bg-[var(--surface-subtle)] border border-[var(--border)] p-3.5 space-y-3">
-      {/* Header & Quick Presets */}
       <div className="space-y-2">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-1.5 text-[13.5px] font-semibold text-[var(--ink)]">
             <Clock className="w-4 h-4 text-[var(--accent-text)]" />
             Schedule window
+            <span className="text-[11.5px] font-medium text-[var(--ink-3)] ml-1">
+              ({tzLabel})
+            </span>
           </div>
           {countdown && (
             <span className="inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--accent-text)] tabular-nums">
@@ -394,8 +408,8 @@ export function SchedulePicker({
             <button
               key={p.id}
               type="button"
-              onClick={() => handleStartChange(applySchedulePreset(p.id))}
-              className="px-3 py-1 rounded-full bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent-text)] text-[12.5px] font-medium text-[var(--ink)] shadow-[var(--shadow-xs)] transition-colors cursor-pointer"
+              onClick={() => handleStartChange(applySchedulePreset(p.id, Date.now(), tz))}
+              className="px-3 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent-text)] text-[12.5px] font-medium text-[var(--ink)] shadow-[var(--shadow-xs)] transition-colors cursor-pointer"
             >
               {p.label}
             </button>
@@ -403,14 +417,13 @@ export function SchedulePicker({
         </div>
       </div>
 
-      {/* Start Date & Time Picker */}
       <CustomDateTimeField
         label="Start date & time"
         value={effectiveStart}
+        timezone={tz}
         onChange={handleStartChange}
       />
 
-      {/* End Window Mode Selector */}
       <div className="space-y-1">
         <div className="text-[12.5px] font-medium leading-tight text-[var(--ink)]">Close time</div>
         <CustomSelect
@@ -425,12 +438,12 @@ export function SchedulePicker({
           <CustomDateTimeField
             label="Close date & time"
             value={endsAt ?? effectiveStart + Math.max(15, durationMinutes) * 60 * 1000}
+            timezone={tz}
             onChange={(nextEnd) => emit({ starts_at: effectiveStart, ends_at: nextEnd })}
           />
         )}
       </div>
 
-      {/* Live Schedule Summary / Validation */}
       {invalidEnd ? (
         <div className="flex items-center gap-2 rounded-[8px] border border-[var(--crimson)]/25 bg-[var(--crimson-tint)] px-3 py-2.5 text-[13px] text-[var(--crimson)]">
           <AlertCircle className="w-4 h-4 shrink-0" />
@@ -440,18 +453,18 @@ export function SchedulePicker({
         <div className="rounded-[8px] bg-[var(--surface)] border border-[var(--border)] px-3 py-2.5 text-[12.5px] text-[var(--ink-2)] flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 tabular-nums">
           <span>
             <strong className="font-semibold text-[var(--ink)]">Opens:</strong>{' '}
-            {formatScheduleCompact(effectiveStart)}
+            {formatScheduleCompact(effectiveStart, tz)}
           </span>
           <span>
             <strong className="font-semibold text-[var(--ink)]">Auto-submits:</strong>{' '}
             {formatScheduleCompact(
-              endsAt ?? effectiveStart + Math.max(1, durationMinutes) * 60 * 1000
+              endsAt ?? effectiveStart + Math.max(1, durationMinutes) * 60 * 1000,
+              tz
             )}
           </span>
         </div>
       )}
 
-      {/* Default-ON Practice After Close Setting */}
       <BouncySwitch
         className="rounded-[10px] bg-[var(--surface)] border border-[var(--border)] px-3.5 py-2.5"
         label="Allow practice after window closes (unranked)"

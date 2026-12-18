@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { sha256Hex } from '../auth/telegram.ts';
+import { timingSafeEqualStrings } from '../lib/encoding.ts';
 import { buildBotReply, sendTelegramMessage, type TelegramUpdate } from '../services/telegramBot.ts';
 import type { WorkerEnv, WorkerVariables } from '../types.ts';
 
@@ -22,9 +23,7 @@ export async function resolveWebhookSecret(env: WorkerEnv): Promise<string | nul
 async function secretsMatch(provided: string, expected: string): Promise<boolean> {
   if (!provided || !expected) return false;
   const [a, b] = await Promise.all([sha256Hex(provided), sha256Hex(expected)]);
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
+  return timingSafeEqualStrings(a, b);
 }
 
 // Telegram webhook: handles /start, /help and any other message.
@@ -54,7 +53,22 @@ telegramRoutes.post('/webhook', async (c) => {
     return c.json({ ok: true }); // ack malformed updates so Telegram stops retrying
   }
 
-  const reply = buildBotReply(update);
+  if (typeof update.update_id === 'number' && Number.isFinite(update.update_id)) {
+    try {
+      const ins = await c.env.DB.prepare(
+        'INSERT OR IGNORE INTO bot_processed_updates (update_id, processed_at) VALUES (?, ?)'
+      )
+        .bind(Math.trunc(update.update_id), Date.now())
+        .run();
+      if ((ins.meta?.changes ?? 1) === 0) {
+        return c.json({ ok: true, duplicate: true });
+      }
+    } catch {
+      // Pre-0013 schema or test mock without bot_processed_updates
+    }
+  }
+
+  const reply = buildBotReply(update, c.env);
   if (reply && c.env.BOT_TOKEN) {
     // Reply in waitUntil so Telegram gets a fast 200 either way.
     const send = sendTelegramMessage({
@@ -108,10 +122,11 @@ telegramRoutes.post('/setup-webhook', async (c) => {
   const setWebhook = await fetch(`https://api.telegram.org/bot${c.env.BOT_TOKEN}/setWebhook`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
+    signal: AbortSignal.timeout(10_000),
     body: JSON.stringify({
       url: webhookUrl,
       secret_token: secretToken,
-      allowed_updates: ['message'],
+      allowed_updates: ['message', 'edited_message'],
       drop_pending_updates: true,
     }),
   });
@@ -131,6 +146,7 @@ telegramRoutes.post('/setup-webhook', async (c) => {
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
+      signal: AbortSignal.timeout(10_000),
       body: JSON.stringify({
         commands: [
           { command: 'start', description: 'Open PrimeQuiz' },

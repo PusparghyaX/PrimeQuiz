@@ -32,6 +32,8 @@ Add the following variables to **both Production and Preview** environments, the
 | `VITE_FIREBASE_AUTH_DOMAIN` | **Required for custom Firebase project** | `<project>.firebaseapp.com` | Firebase Auth domain for your Firebase project. |
 | `VITE_FIREBASE_PROJECT_ID` | **Required for custom Firebase project** | `<project-id>` | Firebase project ID. Must match `FIREBASE_PROJECT_ID` in `worker/`. |
 | `VITE_FIREBASE_APP_ID` | **Required for custom Firebase project** | `1:...:web:...` | Firebase Web App ID. |
+| `VITE_GSC_VERIFICATION` | No | `<token>` | Optional Google Search Console verification token injected at build time. |
+| `VITE_GA_MEASUREMENT_ID` | No | `G-XXXXXXXXXX` | Optional Google Analytics measurement ID injected only when configured. |
 
 *(Telegram bot username, Mini App short name, and fallback `studentAppUrl` are fetched automatically from the Worker API, so they do not need to be duplicated here.)*
 

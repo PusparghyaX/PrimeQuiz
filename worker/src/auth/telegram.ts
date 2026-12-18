@@ -1,3 +1,7 @@
+import { bytesToHex, sha256Hex, timingSafeEqualStrings } from '../lib/encoding.ts';
+
+export { sha256Hex };
+
 export interface TelegramUser {
   id: number;
   first_name: string;
@@ -26,34 +30,13 @@ async function hmacSha256(keyData: Uint8Array, message: string): Promise<Uint8Ar
   return new Uint8Array(sig);
 }
 
-function toHex(bytes: Uint8Array): string {
-  let out = '';
-  for (let i = 0; i < bytes.length; i += 1) {
-    out += bytes[i].toString(16).padStart(2, '0');
-  }
-  return out;
-}
-
-function timingSafeEqualHex(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) {
-    diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  }
-  return diff === 0;
-}
-
-/**
- * Generates a Telegram WebApp initData HMAC-SHA256 hash using Web Crypto.
- * Used in unit tests and verification.
- */
 export async function computeTelegramInitDataHash(
   dataCheckString: string,
   botToken: string
 ): Promise<string> {
   const secretKey = await hmacSha256(new TextEncoder().encode('WebAppData'), botToken);
   const signature = await hmacSha256(secretKey, dataCheckString);
-  return toHex(signature);
+  return bytesToHex(signature);
 }
 
 /**
@@ -82,7 +65,7 @@ export async function verifyTelegramInitData(
   const dataCheckString = entries.join('\n');
 
   const computedHash = await computeTelegramInitDataHash(dataCheckString, botToken);
-  if (!timingSafeEqualHex(computedHash, hash.toLowerCase())) {
+  if (!timingSafeEqualStrings(computedHash, hash.toLowerCase())) {
     return null;
   }
 
@@ -106,9 +89,4 @@ export async function verifyTelegramInitData(
   } catch {
     return null;
   }
-}
-
-export async function sha256Hex(input: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
-  return toHex(new Uint8Array(digest));
 }

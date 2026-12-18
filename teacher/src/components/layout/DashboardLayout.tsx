@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Check, ChevronsUpDown, Layers, Plus } from 'lucide-react';
+import { confirmNavigationIfGuarded } from '../../lib/navigationGuard';
 import {
   loadExamsPage,
   loadHomePage,
   loadResultsPage,
   loadSettingsPage,
 } from '../../lib/preload';
+import { useEscapeLayer } from '../../lib/useModalA11y';
 import type { AttemptSummary, Batch, Exam, TeacherProfile } from '../../types';
 import { CommandPalette } from '../CommandPalette';
 import { NotifPanel } from '../NotifPanel';
@@ -64,6 +66,8 @@ export function DashboardLayout({
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
+  useEscapeLayer(batchOpen, () => setBatchOpen(false));
+
   useEffect(() => {
     if (!batchOpen) return;
     const onDoc = (e: MouseEvent) => {
@@ -71,16 +75,17 @@ export function DashboardLayout({
         setBatchOpen(false);
       }
     };
-    const onEsc = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setBatchOpen(false);
-    };
     document.addEventListener('mousedown', onDoc);
-    document.addEventListener('keydown', onEsc);
     return () => {
       document.removeEventListener('mousedown', onDoc);
-      document.removeEventListener('keydown', onEsc);
     };
   }, [batchOpen]);
+
+  const guardedNavigate = (to: string) => {
+    void confirmNavigationIfGuarded().then((ok) => {
+      if (ok) navigate(to);
+    });
+  };
 
   const activeIdx = useMemo(() => {
     const idx = NAV.findIndex((item) =>
@@ -101,6 +106,10 @@ export function DashboardLayout({
           <div className="flex items-center gap-1.5 sm:gap-4 min-w-0 flex-1">
             <Link
               to="/"
+              onClick={(e) => {
+                e.preventDefault();
+                guardedNavigate('/');
+              }}
               className="flex items-center gap-1.5 sm:gap-2.5 min-w-0 shrink-0 group focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-lg"
             >
               <img
@@ -205,7 +214,7 @@ export function DashboardLayout({
 
             <button
               type="button"
-              onClick={() => navigate('/exams?new=1')}
+              onClick={() => guardedNavigate('/exams?new=1')}
               className="hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white text-[14px] font-semibold shadow-[0_2px_6px_rgba(37,99,235,0.28)] transition-[background-color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.4]" />
@@ -252,6 +261,11 @@ export function DashboardLayout({
                 key={item.to}
                 to={item.to}
                 aria-current={active ? 'page' : undefined}
+                onClick={(e) => {
+                  if (pathname === item.to) return;
+                  e.preventDefault();
+                  guardedNavigate(item.to);
+                }}
                 onMouseEnter={() => void item.prefetch()}
                 onTouchStart={() => void item.prefetch()}
                 className={`group relative z-10 flex flex-col items-center justify-center gap-0.5 h-[54px] rounded-full transition-colors duration-200 active:scale-95 ${

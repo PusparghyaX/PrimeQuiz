@@ -99,9 +99,25 @@ export async function resolveStudentAccount(
       .first<StudentAccountRow>());
 
   if (existing) {
-    // A password token may carry no name or picture; keep the profile
-    // the account already has instead of blanking it.
-    if (!user.name && existing.name) name = existing.name;
+    // Treat the stored account name as authoritative so an email/password
+    // sign-in whose Firebase token lacks displayName (email prefix fallback)
+    // does not overwrite a real student name. Only refresh when empty/placeholder
+    // or when Google provides an updated profile name.
+    const existingName = (existing.name || '').trim();
+    const emailPrefix = (existing.email || user.email || '').split('@')[0].trim().toLowerCase();
+    const existingIsPlaceholder =
+      !existingName ||
+      existingName === 'Student' ||
+      existingName === 'Instructor' ||
+      (emailPrefix !== '' && existingName.toLowerCase() === emailPrefix);
+    const providerRealName = (user.profileName || '').trim().slice(0, 120);
+    if (user.signInProvider === 'google.com' && providerRealName) {
+      name = providerRealName;
+    } else if (existingIsPlaceholder && providerRealName) {
+      name = providerRealName;
+    } else if (existingName) {
+      name = existingName;
+    }
     if (!user.picture && existing.picture_url) picture = existing.picture_url;
     // Refresh profile fields from the provider. Email only moves when
     // this row was found by uid and no other row owns the new email;

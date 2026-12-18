@@ -22,6 +22,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiChangePassword, apiRequest } from '../api';
+import { getFirebasePasswordStatus, requestPasswordReset } from '../firebase';
 import { useModalA11y } from '../lib/useModalA11y';
 import { ThemeSegmentedControl } from '../components/ThemeToggle';
 import { toastError, toastInfo, toastSuccess } from '../lib/notify';
@@ -121,6 +122,14 @@ export function SettingsPage({
   const [showNewPw, setShowNewPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
   const [changingPassword, setChangingPassword] = useState(false);
+  const [sendingPwSetup, setSendingPwSetup] = useState(false);
+  const [pwSetupSent, setPwSetupSent] = useState(false);
+  const [pwAuthStatus, setPwAuthStatus] = useState<{
+    checked: boolean;
+    hasFirebaseUser: boolean;
+    hasPasswordProvider: boolean;
+    isGoogleOnly: boolean;
+  }>({ checked: false, hasFirebaseUser: true, hasPasswordProvider: true, isGoogleOnly: false });
   const [copiedEmail, setCopiedEmail] = useState(false);
   type SettingsView = 'profile' | 'password';
   const [view, setView] = useState<SettingsView>('profile');
@@ -146,6 +155,22 @@ export function SettingsPage({
     setName(teacher.name);
     setInstitute(teacher.institute_name || '');
   }, [teacher]);
+
+  useEffect(() => {
+    let active = true;
+    void getFirebasePasswordStatus().then((status) => {
+      if (!active) return;
+      setPwAuthStatus({
+        checked: true,
+        hasFirebaseUser: status.hasFirebaseUser,
+        hasPasswordProvider: status.hasPasswordProvider,
+        isGoogleOnly: status.isGoogleOnly,
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [teacher.id]);
 
   const handleCopyEmail = async () => {
     setCopyFailed(false);
@@ -179,16 +204,33 @@ export function SettingsPage({
     }
   };
 
+  const minPwLength = pwAuthStatus.checked && !pwAuthStatus.hasFirebaseUser ? 8 : 6;
+
+  const handleSendPasswordSetupEmail = async () => {
+    if (sendingPwSetup) return;
+    setSendingPwSetup(true);
+    try {
+      await requestPasswordReset(teacher.email);
+      setPwSetupSent(true);
+      toastSuccess(`Password setup email sent to ${teacher.email}`);
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Could not send password setup email');
+    } finally {
+      setSendingPwSetup(false);
+    }
+  };
+
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (changingPassword) return;
     if (!currentPassword) {
       toastError('Enter your current password');
       passwordStatus.setTransient('error');
       shakePassword();
       return;
     }
-    if (newPassword.length < 6) {
-      toastError('New password must be at least 6 characters');
+    if (newPassword.length < minPwLength) {
+      toastError(`New password must be at least ${minPwLength} characters`);
       passwordStatus.setTransient('error');
       shakePassword();
       return;
@@ -219,6 +261,7 @@ export function SettingsPage({
 
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (saving) return;
     if (!name.trim()) {
       toastError('Name is required');
       saveStatus.setTransient('error');
@@ -544,121 +587,149 @@ export function SettingsPage({
 
           {view === 'password' && (
             <section className={`${card} p-5`}>
-    <form
-      ref={passwordFormRef}
-      onSubmit={handleChangePassword}
-      className="space-y-3.5"
-    >
-      <div>
-        <label className={labelReq} htmlFor="settings-current-password">
-          Current password
-        </label>
-        <div className={inpIconWrap}>
-          <input
-            id="settings-current-password"
-            type={showCurrentPw ? 'text' : 'password'}
-            autoComplete="current-password"
-            className={inpBare}
-            value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
-            placeholder="••••••••"
-          />
-          <button
-            type="button"
-            onClick={() => setShowCurrentPw((s) => !s)}
-            className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
-            aria-label={showCurrentPw ? 'Hide current password' : 'Show current password'}
-          >
-            {showCurrentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
-      <div>
-        <label className={labelReq} htmlFor="settings-new-password">
-          New password
-        </label>
-        <div className={inpIconWrap}>
-          <input
-            id="settings-new-password"
-            type={showNewPw ? 'text' : 'password'}
-            autoComplete="new-password"
-            className={inpBare}
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="Min. 6 characters"
-          />
-          <button
-            type="button"
-            onClick={() => setShowNewPw((s) => !s)}
-            className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
-            aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
-          >
-            {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
-      <div>
-        <label className={labelReq} htmlFor="settings-confirm-password">
-          Confirm password
-        </label>
-        <div className={inpIconWrap}>
-          <input
-            id="settings-confirm-password"
-            type={showConfirmPw ? 'text' : 'password'}
-            autoComplete="new-password"
-            className={inpBare}
-            value={confirmNewPassword}
-            onChange={(e) => setConfirmNewPassword(e.target.value)}
-            placeholder="Repeat password"
-          />
-          <button
-            type="button"
-            onClick={() => setShowConfirmPw((s) => !s)}
-            className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
-            aria-label={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
-          >
-            {showConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-          </button>
-        </div>
-      </div>
-      <div className="pt-2 flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2">
-        <button
-          type="button"
-          onClick={() => {
-            setCurrentPassword('');
-            setNewPassword('');
-            setConfirmNewPassword('');
-            if (window.innerWidth < 768) setMobileOpen(false);
-          }}
-          className={btnS + ' w-full sm:w-auto order-2 sm:order-1'}
-        >
-          Cancel
-        </button>
-        <AsyncButton
-          type="submit"
-          status={changingPassword ? 'loading' : passwordStatus.status}
-          idleIcon={<KeyRound className="w-4 h-4" />}
-          loadingLabel="Updating…"
-          successLabel="Updated"
-          disabledReason={
-            !currentPassword
-              ? 'Enter your current password.'
-              : newPassword.length < 6
-                ? 'Password must be at least 6 characters.'
-                : newPassword !== confirmNewPassword
-                  ? 'Passwords do not match.'
-                  : null
-          }
-          onDisabledTap={(reason) => {
-            toastInfo(reason);
-            shakePassword();
-          }}
-          className={btnP + ' w-full sm:w-auto order-1 sm:order-2'}
-        >
-          Save Changes
-        </AsyncButton>
-      </div>
-    </form>
+              {pwAuthStatus.isGoogleOnly ? (
+                <div className="space-y-3.5">
+                  <div className="rounded-[10px] border border-[var(--border)] bg-[var(--surface-subtle)] p-4 space-y-1.5">
+                    <p className="text-[14.5px] font-semibold text-[var(--ink)]">
+                      Signed in with Google
+                    </p>
+                    <p className="text-[13.5px] text-[var(--ink-2)] leading-relaxed">
+                      This account uses Google sign-in and does not have a separate password yet. You can send yourself an email link to set one.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <button
+                      type="button"
+                      disabled={sendingPwSetup}
+                      onClick={() => void handleSendPasswordSetupEmail()}
+                      className={btnP}
+                    >
+                      <Mail className="w-4 h-4" />
+                      {sendingPwSetup
+                        ? 'Sending…'
+                        : pwSetupSent
+                          ? 'Resend setup email'
+                          : 'Send password setup email'}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <form
+                  ref={passwordFormRef}
+                  onSubmit={handleChangePassword}
+                  className="space-y-3.5"
+                >
+                  <div>
+                    <label className={labelReq} htmlFor="settings-current-password">
+                      Current password
+                    </label>
+                    <div className={inpIconWrap}>
+                      <input
+                        id="settings-current-password"
+                        type={showCurrentPw ? 'text' : 'password'}
+                        autoComplete="current-password"
+                        className={inpBare}
+                        value={currentPassword}
+                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        placeholder="••••••••"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowCurrentPw((s) => !s)}
+                        className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
+                        aria-label={showCurrentPw ? 'Hide current password' : 'Show current password'}
+                      >
+                        {showCurrentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className={labelReq} htmlFor="settings-new-password">
+                      New password
+                    </label>
+                    <div className={inpIconWrap}>
+                      <input
+                        id="settings-new-password"
+                        type={showNewPw ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        className={inpBare}
+                        value={newPassword}
+                        onChange={(e) => setNewPassword(e.target.value)}
+                        placeholder={`Min. ${minPwLength} characters`}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowNewPw((s) => !s)}
+                        className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
+                        aria-label={showNewPw ? 'Hide new password' : 'Show new password'}
+                      >
+                        {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div>
+                    <label className={labelReq} htmlFor="settings-confirm-password">
+                      Confirm password
+                    </label>
+                    <div className={inpIconWrap}>
+                      <input
+                        id="settings-confirm-password"
+                        type={showConfirmPw ? 'text' : 'password'}
+                        autoComplete="new-password"
+                        className={inpBare}
+                        value={confirmNewPassword}
+                        onChange={(e) => setConfirmNewPassword(e.target.value)}
+                        placeholder="Repeat password"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowConfirmPw((s) => !s)}
+                        className="text-[var(--ink-3)] hover:text-[var(--ink)] p-1 rounded-md transition-colors cursor-pointer"
+                        aria-label={showConfirmPw ? 'Hide confirm password' : 'Show confirm password'}
+                      >
+                        {showConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                      </button>
+                    </div>
+                  </div>
+                  <div className="pt-2 flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setCurrentPassword('');
+                        setNewPassword('');
+                        setConfirmNewPassword('');
+                        if (window.innerWidth < 768) setMobileOpen(false);
+                      }}
+                      className={btnS + ' w-full sm:w-auto order-2 sm:order-1'}
+                    >
+                      Cancel
+                    </button>
+                    <AsyncButton
+                      type="submit"
+                      status={changingPassword ? 'loading' : passwordStatus.status}
+                      idleIcon={<KeyRound className="w-4 h-4" />}
+                      loadingLabel="Updating…"
+                      successLabel="Updated"
+                      disabledReason={
+                        !currentPassword
+                          ? 'Enter your current password.'
+                          : newPassword.length < minPwLength
+                            ? `Password must be at least ${minPwLength} characters.`
+                            : newPassword !== confirmNewPassword
+                              ? 'Passwords do not match.'
+                              : null
+                      }
+                      onDisabledTap={(reason) => {
+                        toastInfo(reason);
+                        shakePassword();
+                      }}
+                      className={btnP + ' w-full sm:w-auto order-1 sm:order-2'}
+                    >
+                      Save Changes
+                    </AsyncButton>
+                  </div>
+                </form>
+              )}
             </section>
           )}
 

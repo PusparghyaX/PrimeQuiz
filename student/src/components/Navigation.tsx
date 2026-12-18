@@ -68,10 +68,7 @@ export function Navigation({
     ? [telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')
     : webUser?.name || guestUser?.name || 'Guest';
   const avatarUrl = useMemo(() => {
-    if (telegramUser?.photo_url) {
-      const sep = telegramUser.photo_url.includes('?') ? '&' : '?';
-      return `${telegramUser.photo_url}${sep}pq=${Math.floor(Date.now() / 60000)}`;
-    }
+    if (telegramUser?.photo_url) return telegramUser.photo_url;
     if (!telegramUser && webUser?.picture) return webUser.picture;
     return null;
   }, [telegramUser, webUser?.picture]);

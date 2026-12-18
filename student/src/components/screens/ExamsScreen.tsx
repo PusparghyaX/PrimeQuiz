@@ -22,6 +22,7 @@ interface ExamsScreenProps {
   batches: EnrolledBatchFeed[];
   selectedBatchId: string;
   savedAttempts: LocalAttemptState[];
+  isActive?: boolean;
   onSelectBatchId: (batchId: string) => void;
   onOpenJoinBatch: () => void;
   onOpenExam: (publicCode: string) => void;
@@ -34,6 +35,7 @@ export function ExamsScreen({
   batches,
   selectedBatchId,
   savedAttempts,
+  isActive = true,
   onSelectBatchId,
   onOpenJoinBatch,
   onOpenExam,
@@ -45,9 +47,11 @@ export function ExamsScreen({
   const [nowMs, setNowMs] = useState(() => Date.now());
 
   useEffect(() => {
+    if (!isActive) return;
+    setNowMs(Date.now());
     const id = window.setInterval(() => setNowMs(Date.now()), 15_000);
     return () => window.clearInterval(id);
-  }, []);
+  }, [isActive]);
 
   const scopedExams = useMemo(() => {
     if (!selectedBatchId) return exams;

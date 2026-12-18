@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion, MotionConfig } from 'motion/react';
 import {
   acknowledgeOfflineUnsyncedResultRecord,
@@ -6,30 +6,26 @@ import {
   captureCurrentStudentIdentity,
   clearStudentClientId,
   examsFromFeed,
+  fetchResultReviewById,
   getBookmarkedQuestionIds,
   getCachedStudentFeed,
-  getActiveGuestStudent,
   getCachedStudentResults,
   getCurrentStudentStorageIdentity,
-  getStoredGuestStudent,
   getExamMeta,
+  getStoredGuestStudent,
   getTelegramContext,
   isCurrentStudentIdentityCapture,
   isStaleStudentIdentityError,
+  isTelegramAuthFailureError,
   listExams,
   listStudentBatches,
   listStudentResults,
   refreshResultReview,
-  setWebStudentUid,
-  signInAsGuest,
-  signOutGuest,
-  startExamAttempt,
-  syncStudentAccount,
-  submitExamAttempt,
-  syncBrowserStudentIdentity,
-  toggleBookmarkedQuestionId,
   type StudentIdentityCapture,
   type TelegramWebAppWindow,
+  startExamAttempt,
+  syncBrowserStudentIdentity,
+  toggleBookmarkedQuestionId,
 } from './api';
 import { BootLoadingScreen } from './components/LoadingSkeleton';
 import { Navigation } from './components/Navigation';
@@ -38,7 +34,43 @@ import { ConfirmModal } from './components/ConfirmModal';
 import { hasOpenModal } from './components/Modal';
 import { TelegramOnlyGate } from './components/TelegramOnlyGate';
 import { StudentLogin } from './components/StudentLogin';
-import { signOutFirebase, subscribeFirebaseAuth } from './firebase';
+import {
+  acknowledgeRetainedAttemptSnapshot,
+  clearSavedAttempt,
+  listAllSavedAttempts,
+  listAwaitingAcknowledgementAttempts,
+  listPendingReconciliationAttempts,
+  loadSavedAttempt,
+  markSavedAttemptAwaitingAcknowledgement,
+  reconcilePendingRankedAttempts,
+  useAttemptSync,
+} from './hooks/useAttemptSync';
+import { useAttemptSubmission } from './hooks/useAttemptSubmission';
+import { useStudentAuth } from './hooks/useStudentAuth';
+import type {
+  ActiveAttemptSession,
+  AppScreen,
+  AttemptResultRecord,
+  EnrolledBatchFeed,
+  ExamMeta,
+  KickoutReason,
+  LocalAttemptState,
+  NavigationTab,
+} from './types';
+import {
+  computeRemainingSecondsFromDeadline,
+  needsReviewRefetch,
+  parseDirectLinkTarget,
+  resolveDeliveryChannel,
+  resolveSelectedBatchId,
+  shouldBlockWithTelegramGate,
+  shouldBlockWithWebsiteGate,
+  shouldRefetchFeeds,
+} from './utils/examLogic';
+import {
+  OFFLINE_UNSYNCED_PENDING_WARNING,
+  OFFLINE_UNSYNCED_WARNING,
+} from './utils/reconciliation';
 
 const BatchEnrollModal = lazy(() =>
   import('./components/BatchEnrollModal').then((m) => ({ default: m.BatchEnrollModal }))
@@ -84,44 +116,6 @@ function ScreenFallback({ variant = 'home' }: { variant?: SkeletonVariant }) {
     </div>
   );
 }
-import {
-  acknowledgeRetainedAttemptSnapshot,
-  clearSavedAttempt,
-  listAllSavedAttempts,
-  listAwaitingAcknowledgementAttempts,
-  listPendingReconciliationAttempts,
-  loadSavedAttempt,
-  markSavedAttemptAwaitingAcknowledgement,
-  reconcilePendingRankedAttempts,
-  useAttemptSync,
-} from './hooks/useAttemptSync';
-import type {
-  ActiveAttemptSession,
-  AppScreen,
-  AttemptResultRecord,
-  EnrolledBatchFeed,
-  ExamMeta,
-  GuestStudentUser,
-  KickoutReason,
-  LocalAttemptState,
-  NavigationTab,
-  TelegramUser,
-  WebStudentUser,
-} from './types';
-import {
-  computeRemainingSecondsFromDeadline,
-  needsReviewRefetch,
-  parseDirectLinkTarget,
-  resolveSelectedBatchId,
-  resolveDeliveryChannel,
-  shouldBlockWithTelegramGate,
-  shouldBlockWithWebsiteGate,
-  shouldRefetchFeeds,
-} from './utils/examLogic';
-import {
-  OFFLINE_UNSYNCED_PENDING_WARNING,
-  OFFLINE_UNSYNCED_WARNING,
-} from './utils/reconciliation';
 
 function pushUrlSilently(path: string) {
   try {
@@ -134,10 +128,17 @@ function pushUrlSilently(path: string) {
 }
 
 export default function App() {
+  const [initialDirectTarget] = useState(() => {
+    const tgCtx = getTelegramContext();
+    return parseDirectLinkTarget({
+      startParam: tgCtx.startParam,
+      pathname: typeof window !== 'undefined' ? window.location.pathname : '/',
+      search: typeof window !== 'undefined' ? window.location.search : '',
+    });
+  });
+
   // Cache-first (stale-while-revalidate): render last saved feed/results
-  // instantly on open; the boot effect refreshes in the background and
-  // swaps in fresh data. Boot screen only on first-ever load (or when a
-  // direct link must be resolved before showing anything).
+  // instantly on plain open; direct links boot synchronously until resolved.
   const [initialFeedCache] = useState(() => getCachedStudentFeed());
   const [initialResultsCache] = useState(() => getCachedStudentResults());
   const hasCache = Boolean(
@@ -146,39 +147,44 @@ export default function App() {
         initialFeedCache.attemptedExams.length > 0 ||
         initialResultsCache.length > 0)
   );
-  const [booting, setBooting] = useState(!hasCache);
+  const [booting, setBooting] = useState(
+    () =>
+      Boolean(
+        initialDirectTarget.examCode ||
+          initialDirectTarget.batchCode ||
+          initialDirectTarget.attemptId
+      ) || !hasCache
+  );
   const [bootStatus, setBootStatus] = useState('Preparing your assessments...');
   const [screen, setScreen] = useState<AppScreen>('home');
   const [activeTab, setActiveTab] = useState<NavigationTab>('home');
-  const [telegramUser, setTelegramUser] = useState<TelegramUser | null>(null);
-  const [hasTelegramInitData, setHasTelegramInitData] = useState(false);
-  // Web mode requires a verified Firebase student account or an active
-  // guest session on this device. Inside Telegram the Mini App
-  // identity is used, Firebase never loads, and guest never applies.
-  const [isTelegramMode] = useState(() => getTelegramContext().isInsideTelegram);
-  const [webUser, setWebUser] = useState<WebStudentUser | null>(null);
-  const [guestUser, setGuestUser] = useState<GuestStudentUser | null>(() =>
-    getTelegramContext().isInsideTelegram ? null : getActiveGuestStudent()
+  const [visitedTabs, setVisitedTabs] = useState<Set<NavigationTab>>(
+    () => new Set(['home'])
   );
-  const [authChecked, setAuthChecked] = useState(isTelegramMode);
-  const authReady =
-    isTelegramMode || Boolean(webUser?.emailVerified) || Boolean(guestUser);
-  const syncedAccountUidRef = useRef<string | null>(null);
-  // True once a web sign in lands on the portal, so the login to home
-  // handover fades/slides in instead of swapping instantly.
-  const [enteredFromLogin, setEnteredFromLogin] = useState(false);
-  const prevAuthReadyRef = useRef(authReady);
+
   useEffect(() => {
-    if (authReady && !prevAuthReadyRef.current && !isTelegramMode) {
-      setEnteredFromLogin(true);
-      setBootStatus('Loading your exams...');
+    if (
+      screen === 'home' ||
+      screen === 'exams' ||
+      screen === 'results' ||
+      screen === 'leaderboard' ||
+      screen === 'profile'
+    ) {
+      setVisitedTabs((prev) => {
+        if (prev.has(screen)) return prev;
+        const next = new Set(prev);
+        next.add(screen);
+        return next;
+      });
     }
-    prevAuthReadyRef.current = authReady;
-  }, [authReady, isTelegramMode]);
+  }, [screen]);
+
   const [forceTelegramGate, setForceTelegramGate] = useState(false);
   const [forceWebsiteGate, setForceWebsiteGate] = useState(false);
 
-  const [batches, setBatches] = useState<EnrolledBatchFeed[]>(initialFeedCache?.batches ?? []);
+  const [batches, setBatches] = useState<EnrolledBatchFeed[]>(
+    initialFeedCache?.batches ?? []
+  );
   const [selectedBatchId, setSelectedBatchId] = useState<string>('');
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [pendingBatchCode, setPendingBatchCode] = useState<string | null>(null);
@@ -187,22 +193,26 @@ export default function App() {
     initialFeedCache ? examsFromFeed(initialFeedCache) : []
   );
   const [results, setResults] = useState<AttemptResultRecord[]>(initialResultsCache);
-  const [savedAttempts, setSavedAttempts] = useState<LocalAttemptState[]>([]);
-  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => getBookmarkedQuestionIds());
+  const [savedAttempts, setSavedAttempts] = useState<LocalAttemptState[]>(() =>
+    listAllSavedAttempts()
+  );
+  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() =>
+    getBookmarkedQuestionIds()
+  );
 
   const [selectedExam, setSelectedExam] = useState<ExamMeta | null>(null);
   const [examNotFoundCode, setExamNotFoundCode] = useState<string | null>(null);
   const [startError, setStartError] = useState<string | null>(null);
   const [isStartingExam, setIsStartingExam] = useState(false);
-  const [isSubmittingExam, setIsSubmittingExam] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
   const [feedError, setFeedError] = useState<string | null>(null);
   const [leaveAttemptConfirmOpen, setLeaveAttemptConfirmOpen] = useState(false);
   const [reviewLoadingId, setReviewLoadingId] = useState<string | null>(null);
-  const [reviewError, setReviewError] = useState<{ attemptId: string; message: string } | null>(
-    null
-  );
+  const [reviewError, setReviewError] = useState<{
+    attemptId: string;
+    message: string;
+  } | null>(null);
   const reviewFetchInFlightRef = useRef<Set<string>>(new Set());
+  const missingResultAttemptedRef = useRef<Set<string>>(new Set());
   const [openExamError, setOpenExamError] = useState<string | null>(null);
 
   const [activeSession, setActiveSession] = useState<ActiveAttemptSession | null>(null);
@@ -216,9 +226,12 @@ export default function App() {
   const [awaitingAckAttempts, setAwaitingAckAttempts] = useState<LocalAttemptState[]>(
     () => listAwaitingAcknowledgementAttempts()
   );
+
   const reconcileSeqRef = useRef(0);
   const startSeqRef = useRef(0);
-  const submitSeqRef = useRef(0);
+  const feedSeqRef = useRef(0);
+  const feedLoadedAtRef = useRef<number | null>(null);
+  const [feedRefreshing, setFeedRefreshing] = useState(false);
 
   const refreshSavedAttempts = useCallback(() => {
     setSavedAttempts(listAllSavedAttempts());
@@ -226,20 +239,13 @@ export default function App() {
     setAwaitingAckAttempts(listAwaitingAcknowledgementAttempts());
   }, []);
 
-  // Sequencing: only the latest feed load may apply its result, so a slow
-  // earlier refresh can never overwrite newer data (e.g. just-enrolled
-  // batch vanishing back to an empty feed).
-  const feedSeqRef = useRef(0);
-  const feedLoadedAtRef = useRef<number | null>(null);
-  const [feedRefreshing, setFeedRefreshing] = useState(false);
+  const reportTelegramAuthFailureRef = useRef<() => void>(() => undefined);
 
   const refreshPortalFeeds = useCallback(async () => {
     const capture = captureCurrentStudentIdentity();
     const seq = ++feedSeqRef.current;
     setFeedRefreshing(true);
     try {
-      // Partial success applies: one failing feed must not discard the
-      // other (all-or-nothing left stale/empty exams and results).
       const [batchesRes, resultsRes] = await Promise.allSettled([
         listStudentBatches(),
         listStudentResults(),
@@ -251,6 +257,7 @@ export default function App() {
       let freshExams: ExamMeta[] | null = null;
       let freshResults: AttemptResultRecord[] | null = null;
       const errors: string[] = [];
+
       if (batchesRes.status === 'fulfilled') {
         freshBatches = batchesRes.value.batches;
         freshExams = await listExams(batchesRes.value);
@@ -260,27 +267,39 @@ export default function App() {
         setBatches(freshBatches);
         setExams(freshExams);
         setSelectedBatchId((prev) =>
-          resolveSelectedBatchId(prev, freshBatches!.map((b) => b.batch.id))
+          resolveSelectedBatchId(
+            prev,
+            freshBatches!.map((b) => b.batch.id)
+          )
         );
       } else {
+        if (isTelegramAuthFailureError(batchesRes.reason)) {
+          reportTelegramAuthFailureRef.current();
+        }
         errors.push(
           batchesRes.reason instanceof Error
             ? batchesRes.reason.message
             : 'Could not load your batches.'
         );
       }
+
       if (resultsRes.status === 'fulfilled') {
-        freshResults = resultsRes.value;
+        freshResults = resultsRes.value.results;
         setResults(freshResults);
+        if (resultsRes.value.syncError) {
+          errors.push(resultsRes.value.syncError);
+        }
       } else {
+        if (isTelegramAuthFailureError(resultsRes.reason)) {
+          reportTelegramAuthFailureRef.current();
+        }
         errors.push(
           resultsRes.reason instanceof Error
             ? resultsRes.reason.message
             : 'Could not load your results.'
         );
       }
-      // Keep showing previous data for the failed part; surface a
-      // retryable error instead of pretending there are no exams/results.
+
       setFeedError(errors.length > 0 ? errors.join(' ') : null);
       if (errors.length === 0) feedLoadedAtRef.current = Date.now();
       refreshSavedAttempts();
@@ -289,6 +308,78 @@ export default function App() {
       if (seq === feedSeqRef.current) setFeedRefreshing(false);
     }
   }, [refreshSavedAttempts]);
+
+  const resetSubmissionRef = useRef<() => void>(() => undefined);
+
+  const resetForIdentitySwitch = useCallback(
+    (refresh: boolean) => {
+      feedLoadedAtRef.current = null;
+      feedSeqRef.current += 1;
+      reconcileSeqRef.current += 1;
+      startSeqRef.current += 1;
+      resetSubmissionRef.current();
+      reviewFetchInFlightRef.current.clear();
+      missingResultAttemptedRef.current.clear();
+      const freshFeed = getCachedStudentFeed();
+      setBatches(freshFeed?.batches ?? []);
+      setExams(freshFeed ? examsFromFeed(freshFeed) : []);
+      setResults(getCachedStudentResults());
+      setBookmarkedIds(getBookmarkedQuestionIds());
+      setSavedAttempts(listAllSavedAttempts());
+      setPendingReconcileCount(listPendingReconciliationAttempts().length);
+      setAwaitingAckAttempts(listAwaitingAcknowledgementAttempts());
+      setSelectedResultId(null);
+      setSelectedBatchId('');
+      setSelectedExam(null);
+      setExamNotFoundCode(null);
+      setActiveSession(null);
+      setRestoredState(null);
+      setLeaderboardExamCode(null);
+      setBatchModalOpen(false);
+      setPendingBatchCode(null);
+      setForceTelegramGate(false);
+      setForceWebsiteGate(false);
+      setLeaveAttemptConfirmOpen(false);
+      setStartError(null);
+      setFeedError(null);
+      setOpenExamError(null);
+      setReviewError(null);
+      setReviewLoadingId(null);
+      setIsStartingExam(false);
+      setReconcilingPending(false);
+      setFeedRefreshing(false);
+      setActiveTab('home');
+      setScreen('home');
+      if (refresh) {
+        void refreshPortalFeeds().catch(() => undefined);
+      }
+    },
+    [refreshPortalFeeds]
+  );
+
+  const {
+    isTelegramMode,
+    telegramUser,
+    setTelegramUser,
+    hasTelegramInitData,
+    setHasTelegramInitData,
+    telegramIdentityUnavailable,
+    reportTelegramAuthFailure,
+    refreshTelegramContext,
+    webUser,
+    guestUser,
+    clearGuestStateForReset,
+    authChecked,
+    authReady,
+    enteredFromLogin,
+    authActionError,
+    handleWebSignOut,
+    handleWebVerified,
+    handleGuestLogin,
+    handleGuestSignOut,
+  } = useStudentAuth({ onIdentitySwitch: resetForIdentitySwitch });
+
+  reportTelegramAuthFailureRef.current = reportTelegramAuthFailure;
 
   const runPendingReconciliation = useCallback(async () => {
     const capture = captureCurrentStudentIdentity();
@@ -320,7 +411,7 @@ export default function App() {
             ...prev.filter((r) => !reconciledIds.has(r.attemptId)),
           ].sort((a, b) => b.submittedAt - a.submittedAt);
         });
-        void refreshPortalFeeds();
+        void refreshPortalFeeds().catch(() => undefined);
       }
     } finally {
       if (seq === reconcileSeqRef.current) setReconcilingPending(false);
@@ -334,9 +425,7 @@ export default function App() {
       if (!record) return;
       const updated = acknowledgeOfflineUnsyncedResultRecord(record, capture);
       if (!updated || !isCurrentStudentIdentityCapture(capture)) return;
-      setResults((prev) =>
-        prev.map((r) => (r.attemptId === attemptId ? updated : r))
-      );
+      setResults((prev) => prev.map((r) => (r.attemptId === attemptId ? updated : r)));
       refreshSavedAttempts();
     },
     [results, refreshSavedAttempts]
@@ -352,139 +441,16 @@ export default function App() {
     [refreshSavedAttempts]
   );
 
-  // Drop every trace of the previous account from screen state and
-  // invalidate its in-flight work. Used on Telegram account switches
-  // and web sign-in, sign-out and account switches alike.
-  const resetForIdentitySwitch = useCallback(
-    (refresh: boolean) => {
-      feedLoadedAtRef.current = null;
-      feedSeqRef.current += 1;
-      reconcileSeqRef.current += 1;
-      startSeqRef.current += 1;
-      submitSeqRef.current += 1;
-      submittingRef.current = false;
-      if (submitRetryRef.current.timer) {
-        window.clearTimeout(submitRetryRef.current.timer);
-      }
-      submitRetryRef.current = { attempts: 0, timer: null, capture: null };
-      reviewFetchInFlightRef.current.clear();
-      const freshFeed = getCachedStudentFeed();
-      setBatches(freshFeed?.batches ?? []);
-      setExams(freshFeed ? examsFromFeed(freshFeed) : []);
-      setResults(getCachedStudentResults());
-      setBookmarkedIds(getBookmarkedQuestionIds());
-      setSavedAttempts(listAllSavedAttempts());
-      setPendingReconcileCount(listPendingReconciliationAttempts().length);
-      setAwaitingAckAttempts(listAwaitingAcknowledgementAttempts());
-      setSelectedResultId(null);
-      setSelectedBatchId('');
-      setSelectedExam(null);
-      setExamNotFoundCode(null);
-      setActiveSession(null);
-      setRestoredState(null);
-      setLeaderboardExamCode(null);
-      setBatchModalOpen(false);
-      setPendingBatchCode(null);
-      setForceTelegramGate(false);
-        setForceWebsiteGate(false);
-      setLeaveAttemptConfirmOpen(false);
-      setStartError(null);
-      setSubmitError(null);
-      setFeedError(null);
-      setOpenExamError(null);
-      setReviewError(null);
-      setReviewLoadingId(null);
-      setIsStartingExam(false);
-      setIsSubmittingExam(false);
-      setReconcilingPending(false);
-      setFeedRefreshing(false);
-      setActiveTab('home');
-      setScreen('home');
-      if (refresh) void refreshPortalFeeds();
-    },
-    [refreshPortalFeeds]
-  );
-
-  // Web student auth. Never subscribed inside Telegram.
-  useEffect(() => {
-    if (isTelegramMode) return;
-    return subscribeFirebaseAuth((user) => {
-      setWebUser(user);
-      setAuthChecked(true);
-      if (user) {
-        // Real account takes over. The stored guest identity is kept,
-        // so the same guest can return after signing out, but the
-        // guest session itself ends here.
-        signOutGuest();
-        setGuestUser(null);
-      }
-      if (!user) syncedAccountUidRef.current = null;
-      const { switched } = setWebStudentUid(user?.uid ?? null);
-      if (switched) {
-        resetForIdentitySwitch(Boolean(user?.emailVerified));
-      }
-    });
-  }, [isTelegramMode, resetForIdentitySwitch]);
-
-  // Create or link the Worker student account once per signed-in uid.
-  useEffect(() => {
-    if (isTelegramMode || !webUser?.emailVerified) return;
-    if (syncedAccountUidRef.current === webUser.uid) return;
-    syncedAccountUidRef.current = webUser.uid;
-    syncStudentAccount().catch((err) => {
-      if (err instanceof ApiError && err.code === 'EMAIL_VERIFICATION_REQUIRED') {
-        // Token claim and Worker disagree: back to the verification
-        // screen, where a token refresh resolves it.
-        syncedAccountUidRef.current = null;
-        setWebUser((prev) => (prev ? { ...prev, emailVerified: false } : prev));
-      }
-      // Other failures surface through the feed loads, which also
-      // create or link the account on the Worker.
-    });
-  }, [isTelegramMode, webUser]);
-
-  const handleWebSignOut = useCallback(() => {
-    void signOutFirebase();
-  }, []);
-
-  const handleWebVerified = useCallback((user: WebStudentUser) => {
-    signOutGuest();
-    setGuestUser(null);
-    setWebUser(user);
-    setAuthChecked(true);
-    setWebStudentUid(user.uid);
-  }, []);
-
-  const handleGuestLogin = useCallback(
-    (name: string) => {
-      const { guest } = signInAsGuest(name);
-      setGuestUser(guest);
-      // Drop any previous identity state before the guest portal shows,
-      // then load this guest feed and results.
-      resetForIdentitySwitch(true);
-    },
-    [resetForIdentitySwitch]
-  );
-
-  // Guest sign out and switch to a real account both land on the login
-  // screen. The stored guest identity stays for a later return.
-  const handleGuestSignOut = useCallback(() => {
-    signOutGuest();
-    setGuestUser(null);
-    resetForIdentitySwitch(false);
-  }, [resetForIdentitySwitch]);
-
   // Reconcile expired ranked attempts automatically when coming back online.
   useEffect(() => {
     const onOnline = () => {
-      void runPendingReconciliation();
+      void runPendingReconciliation().catch(() => undefined);
     };
     window.addEventListener('online', onOnline);
     return () => window.removeEventListener('online', onOnline);
   }, [runPendingReconciliation]);
 
-  // Pending ranks: refetch when the exam ends (and periodically while
-  // pending, in case the teacher closes the exam early).
+  // Pending ranks: refetch when the exam ends (and periodically while pending).
   useEffect(() => {
     const pending = results.filter((r) => !r.isPractice && r.rankPublished === false);
     if (pending.length === 0) return;
@@ -495,19 +461,23 @@ export default function App() {
     if (publishTimes.length > 0) {
       const delay = Math.min(...publishTimes) - Date.now() + 1000;
       timers.push(
-        window.setTimeout(() => void refreshPortalFeeds(), Math.min(delay, 2_147_483_647))
+        window.setTimeout(
+          () => void refreshPortalFeeds().catch(() => undefined),
+          Math.min(delay, 2_147_483_647)
+        )
       );
     }
-    const interval = window.setInterval(() => void refreshPortalFeeds(), 60_000);
+    const interval = window.setInterval(
+      () => void refreshPortalFeeds().catch(() => undefined),
+      60_000
+    );
     return () => {
       timers.forEach((t) => window.clearTimeout(t));
       window.clearInterval(interval);
     };
   }, [results, refreshPortalFeeds]);
 
-  // Refetch feeds when the app regains focus / becomes visible and data
-  // is stale (exam went live, enrollment changed elsewhere). Never during
-  // a live attempt.
+  // Refetch feeds when app regains focus and cached data is stale (never during live attempt).
   const screenRef = useRef(screen);
   screenRef.current = screen;
   useEffect(() => {
@@ -520,7 +490,7 @@ export default function App() {
             screenRef.current === 'live-exam' || screenRef.current === 'exam-review',
         })
       ) {
-        void refreshPortalFeeds();
+        void refreshPortalFeeds().catch(() => undefined);
       }
     };
     const onVisibility = () => {
@@ -534,7 +504,7 @@ export default function App() {
     };
   }, [refreshPortalFeeds]);
 
-  // Immediate server-side kickout handler when autosave detects expired timer or closed scheduled window
+  // Immediate server-side kickout handler when autosave detects expired timer or cutoff.
   const handleServerKickout = useCallback(
     async (result: AttemptResultRecord, _reason: KickoutReason) => {
       if (
@@ -545,25 +515,87 @@ export default function App() {
       }
       setActiveSession(null);
       setRestoredState(null);
-      // Result shows right away; only the rank stays pending until the
-      // exam completes.
       setResults((prev) => [result, ...prev.filter((r) => r.attemptId !== result.attemptId)]);
       setSelectedResultId(result.attemptId);
       setActiveTab('results');
       setScreen('results');
       pushUrlSilently(`/?a=${result.attemptId}`);
       refreshSavedAttempts();
-      await refreshPortalFeeds();
+      void refreshPortalFeeds().catch(() => undefined);
     },
     [refreshPortalFeeds, refreshSavedAttempts]
   );
 
   const attemptSync = useAttemptSync(activeSession, restoredState, handleServerKickout);
 
-  // Initialize Telegram WebApp SDK + Direct Link Router (exams, batches, results).
-  // In web mode this waits for a verified student account or an active
-  // guest session, so feeds only load under the signed-in identity;
-  // signing out and back in reruns it for the new identity.
+  // Server clock offset captured once per attempt.
+  const clockOffsetRef = useRef<{ attemptId: string; offset: number } | null>(null);
+  const getClockOffset = useCallback(() => {
+    if (!activeSession) return 0;
+    if (clockOffsetRef.current?.attemptId !== activeSession.attemptId) {
+      clockOffsetRef.current = {
+        attemptId: activeSession.attemptId,
+        offset: activeSession.serverNow - Date.now(),
+      };
+    }
+    return clockOffsetRef.current.offset;
+  }, [activeSession]);
+
+  const handleTickSecond = useCallback(() => {
+    if (!activeSession) return;
+    if (!activeSession.isPractice && activeSession.expiresAt) {
+      const wallLeft = computeRemainingSecondsFromDeadline(
+        activeSession.expiresAt,
+        getClockOffset()
+      );
+      attemptSync.setRemainingSeconds(wallLeft);
+    }
+  }, [activeSession, attemptSync, getClockOffset]);
+
+  const latestAnswersRef = useRef(attemptSync.answers);
+  latestAnswersRef.current = attemptSync.answers;
+  const latestClearedRef = useRef(attemptSync.clearedQuestionIds);
+  latestClearedRef.current = attemptSync.clearedQuestionIds;
+  const latestRemainingRef = useRef(attemptSync.remainingSeconds);
+  latestRemainingRef.current = attemptSync.remainingSeconds;
+
+  const handleSubmissionSucceeded = useCallback(
+    (result: AttemptResultRecord) => {
+      setActiveSession(null);
+      setRestoredState(null);
+      setResults((prev) => [result, ...prev.filter((r) => r.attemptId !== result.attemptId)]);
+      setSelectedResultId(result.attemptId);
+      setActiveTab('results');
+      setScreen('results');
+      pushUrlSilently(`/?a=${result.attemptId}`);
+      refreshSavedAttempts();
+      // Non-blocking refresh outside submit error handling so feed hiccups never
+      // report a saved submission as failed.
+      void refreshPortalFeeds().catch(() => undefined);
+    },
+    [refreshPortalFeeds, refreshSavedAttempts]
+  );
+
+  const {
+    isSubmittingExam,
+    submitError,
+    setSubmitError,
+    handleFinalizeSubmit,
+    resetSubmissionState,
+    isAutoSubmitRetryPending,
+  } = useAttemptSubmission({
+    activeSession,
+    latestAnswersRef,
+    latestClearedRef,
+    latestRemainingRef,
+    getClockOffset,
+    onSubmissionSucceeded: handleSubmissionSucceeded,
+    onTelegramAuthFailure: reportTelegramAuthFailure,
+  });
+
+  resetSubmissionRef.current = resetSubmissionState;
+
+  // Boot direct links + feeds when authenticated.
   useEffect(() => {
     if (!authReady) return;
     const tgWin = (window as unknown as TelegramWebAppWindow).Telegram?.WebApp;
@@ -571,7 +603,7 @@ export default function App() {
       tgWin?.ready?.();
       tgWin?.expand?.();
     } catch {
-      // ignore if outside Telegram
+      // ignore outside Telegram
     }
 
     const tgCtx = getTelegramContext();
@@ -589,23 +621,6 @@ export default function App() {
       setAwaitingAckAttempts(listAwaitingAcknowledgementAttempts());
     }
 
-    // Re-read the Telegram user whenever the app regains focus; if a different
-    // account is active in the same browser/WebView, isolate caches immediately.
-    const refreshTelegramUser = () => {
-      const freshCtx = getTelegramContext();
-      if (freshCtx.user) setTelegramUser(freshCtx.user);
-      setHasTelegramInitData(Boolean(freshCtx.initData));
-      const { switched } = syncBrowserStudentIdentity();
-      if (switched) {
-        resetForIdentitySwitch(true);
-      }
-    };
-    const onVisibility = () => {
-      if (document.visibilityState === 'visible') refreshTelegramUser();
-    };
-    document.addEventListener('visibilitychange', onVisibility);
-    window.addEventListener('focus', refreshTelegramUser);
-
     const target = parseDirectLinkTarget({
       startParam: tgCtx.startParam,
       pathname: window.location.pathname,
@@ -620,18 +635,11 @@ export default function App() {
       setBootStatus(`Welcome back, ${tgCtx.user.first_name}...`);
     }
 
-    // Direct links (exam/batch/result) resolve before revealing the
-    // portal; plain opens with a cache paint instantly and refresh behind.
-    if (target.examCode || target.batchCode || target.attemptId) {
-      setBooting(true);
-    }
     let mounted = true;
     const bootCapture = captureCurrentStudentIdentity();
     const bootSeq = ++feedSeqRef.current;
     (async () => {
       try {
-        // allSettled: a failing feed must not silently empty the other,
-        // and failures surface as error+retry, never fake empty states.
         const [batchesRes, resultsRes] = await Promise.allSettled([
           listStudentBatches(),
           listStudentResults(),
@@ -646,16 +654,18 @@ export default function App() {
         const studentFeed =
           batchesRes.status === 'fulfilled'
             ? batchesRes.value
-            : // Refresh failed: keep showing this identity cached feed,
-              // never fake-empty and never a previous identity cache.
-              (getCachedStudentFeed() ?? { batches: [], attemptedExams: [] });
+            : getCachedStudentFeed() ?? { batches: [], attemptedExams: [] };
         const batchFeeds = studentFeed.batches;
         const allResults =
           resultsRes.status === 'fulfilled'
-            ? resultsRes.value
+            ? resultsRes.value.results
             : getCachedStudentResults();
         const bootErrors: string[] = [];
+
         if (batchesRes.status === 'rejected') {
+          if (isTelegramAuthFailureError(batchesRes.reason)) {
+            reportTelegramAuthFailure();
+          }
           bootErrors.push(
             batchesRes.reason instanceof Error
               ? batchesRes.reason.message
@@ -663,14 +673,21 @@ export default function App() {
           );
         }
         if (resultsRes.status === 'rejected') {
+          if (isTelegramAuthFailureError(resultsRes.reason)) {
+            reportTelegramAuthFailure();
+          }
           bootErrors.push(
             resultsRes.reason instanceof Error
               ? resultsRes.reason.message
               : 'Could not load your results.'
           );
+        } else if (resultsRes.value.syncError) {
+          bootErrors.push(resultsRes.value.syncError);
         }
+
         if (bootErrors.length > 0) setFeedError(bootErrors.join(' '));
         else feedLoadedAtRef.current = Date.now();
+
         const allExams = await listExams(studentFeed);
         if (
           !mounted ||
@@ -682,10 +699,8 @@ export default function App() {
         setBatches(batchFeeds);
         setExams(allExams);
         setResults(allResults);
-        setSavedAttempts(listAllSavedAttempts());
-        setPendingReconcileCount(listPendingReconciliationAttempts().length);
-        setAwaitingAckAttempts(listAwaitingAcknowledgementAttempts());
-        void runPendingReconciliation();
+        refreshSavedAttempts();
+        void runPendingReconciliation().catch(() => undefined);
 
         if (target.batchCode) {
           const existing = batchFeeds.find(
@@ -701,6 +716,9 @@ export default function App() {
           }
         } else if (target.examCode) {
           const meta = await getExamMeta(target.examCode).catch((err) => {
+            if (isTelegramAuthFailureError(err)) {
+              reportTelegramAuthFailure();
+            }
             if (mounted && isCurrentStudentIdentityCapture(bootCapture)) {
               setOpenExamError(
                 err instanceof Error ? err.message : 'Could not load this exam.'
@@ -727,6 +745,20 @@ export default function App() {
             setSelectedResultId(found.attemptId);
             setActiveTab('results');
             setScreen('results');
+          } else {
+            const directResult = await fetchResultReviewById(target.attemptId).catch(
+              () => null
+            );
+            if (!mounted || !isCurrentStudentIdentityCapture(bootCapture)) return;
+            if (directResult) {
+              setResults((prev) => [
+                directResult,
+                ...prev.filter((r) => r.attemptId !== directResult.attemptId),
+              ]);
+              setSelectedResultId(directResult.attemptId);
+              setActiveTab('results');
+              setScreen('results');
+            }
           }
         }
       } finally {
@@ -736,8 +768,6 @@ export default function App() {
 
     return () => {
       mounted = false;
-      document.removeEventListener('visibilitychange', onVisibility);
-      window.removeEventListener('focus', refreshTelegramUser);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady]);
@@ -751,10 +781,10 @@ export default function App() {
     (tab: NavigationTab) => {
       setActiveTab(tab);
       setForceTelegramGate(false);
-        setForceWebsiteGate(false);
       setForceWebsiteGate(false);
       setExamNotFoundCode(null);
       setStartError(null);
+      setOpenExamError(null);
       setScreen(tab);
       pushUrlSilently(homeBasePath);
       refreshSavedAttempts();
@@ -765,48 +795,54 @@ export default function App() {
           inLiveAttempt: false,
         })
       ) {
-        void refreshPortalFeeds();
+        void refreshPortalFeeds().catch(() => undefined);
       }
     },
     [homeBasePath, refreshSavedAttempts, refreshPortalFeeds]
   );
 
-  const handleOpenExam = useCallback(async (publicCode: string) => {
-    const capture = captureCurrentStudentIdentity();
-    setForceTelegramGate(false);
-        setForceWebsiteGate(false);
-    setForceWebsiteGate(false);
-    setStartError(null);
-    setOpenExamError(null);
-    try {
-      const meta = await getExamMeta(publicCode);
-      if (!isCurrentStudentIdentityCapture(capture)) return;
-      if (meta) {
-        setSelectedExam(meta);
-        setExamNotFoundCode(null);
-        setScreen('exam-details');
-        pushUrlSilently(`/exam/${meta.public_code}`);
-      } else {
+  const handleOpenExam = useCallback(
+    async (publicCode: string) => {
+      const capture = captureCurrentStudentIdentity();
+      setForceTelegramGate(false);
+      setForceWebsiteGate(false);
+      setStartError(null);
+      setOpenExamError(null);
+      try {
+        const meta = await getExamMeta(publicCode);
+        if (!isCurrentStudentIdentityCapture(capture)) return;
+        if (meta) {
+          setSelectedExam(meta);
+          setExamNotFoundCode(null);
+          setScreen('exam-details');
+          pushUrlSilently(`/exam/${meta.public_code}`);
+        } else {
+          setSelectedExam(null);
+          setExamNotFoundCode(publicCode);
+          setScreen('exam-details');
+        }
+      } catch (err) {
+        if (isTelegramAuthFailureError(err)) {
+          reportTelegramAuthFailure();
+        }
+        if (isStaleStudentIdentityError(err) || !isCurrentStudentIdentityCapture(capture)) {
+          return;
+        }
         setSelectedExam(null);
         setExamNotFoundCode(publicCode);
+        setOpenExamError(
+          err instanceof Error
+            ? err.message
+            : 'Could not load this exam. Check your connection.'
+        );
         setScreen('exam-details');
       }
-    } catch (err) {
-      if (isStaleStudentIdentityError(err) || !isCurrentStudentIdentityCapture(capture)) {
-        return;
+      if (isCurrentStudentIdentityCapture(capture)) {
+        refreshSavedAttempts();
       }
-      // Non-404 (offline/timeout/server): show retryable error, not "not found"
-      setSelectedExam(null);
-      setExamNotFoundCode(publicCode);
-      setOpenExamError(
-        err instanceof Error ? err.message : 'Could not load this exam. Check your connection.'
-      );
-      setScreen('exam-details');
-    }
-    if (isCurrentStudentIdentityCapture(capture)) {
-      setSavedAttempts(listAllSavedAttempts());
-    }
-  }, []);
+    },
+    [refreshSavedAttempts, reportTelegramAuthFailure]
+  );
 
   const handleBatchEnrolled = useCallback(
     async (feed: EnrolledBatchFeed, capture?: StudentIdentityCapture) => {
@@ -822,11 +858,34 @@ export default function App() {
     [homeBasePath, refreshPortalFeeds]
   );
 
+  const pendingRankedBlockReason = useMemo(() => {
+    if (!selectedExam) return null;
+    const code = selectedExam.public_code.toLowerCase();
+    const pendingMatch = listPendingReconciliationAttempts().find(
+      (snap) => snap.examCode.toLowerCase() === code
+    );
+    if (pendingMatch) {
+      return 'You have an unsynced ranked attempt on this device for this exam. Sync pending results from the top banner before starting a new attempt.';
+    }
+    const ackMatch = awaitingAckAttempts.find(
+      (snap) => snap.examCode.toLowerCase() === code
+    );
+    if (ackMatch) {
+      return 'Please acknowledge the retained offline attempt notice before starting a new attempt for this exam.';
+    }
+    return null;
+  }, [selectedExam, awaitingAckAttempts, pendingReconcileCount]);
+
   const handleStartExam = useCallback(
     async (params: { candidateName: string; rollNumber: string; isPractice: boolean }) => {
       if (!selectedExam) return;
+      if (!params.isPractice && pendingRankedBlockReason) {
+        setStartError(pendingRankedBlockReason);
+        return;
+      }
       const capture = captureCurrentStudentIdentity();
       const seq = ++startSeqRef.current;
+      const existingActive = loadSavedAttempt(selectedExam.public_code);
       setIsStartingExam(true);
       setStartError(null);
       try {
@@ -838,14 +897,23 @@ export default function App() {
           metaHint: selectedExam,
         });
         if (!isCurrentStudentIdentityCapture(capture)) return;
-        // Only discard the saved attempt once the fresh start succeeded,
-        // and only the snapshot owned by the identity that started it.
-        clearSavedAttempt(selectedExam.public_code, capture.identity);
+        // Clear only the previous active snapshot (never pending/awaitingAck snapshots).
+        if (existingActive) {
+          clearSavedAttempt(
+            selectedExam.public_code,
+            capture.identity,
+            existingActive.attemptId
+          );
+        }
+        refreshSavedAttempts();
         setRestoredState(null);
         setSubmitError(null);
         setActiveSession(session);
         setScreen('live-exam');
       } catch (err) {
+        if (isTelegramAuthFailureError(err)) {
+          reportTelegramAuthFailure();
+        }
         if (isStaleStudentIdentityError(err) || !isCurrentStudentIdentityCapture(capture)) {
           return;
         }
@@ -862,7 +930,13 @@ export default function App() {
         if (seq === startSeqRef.current) setIsStartingExam(false);
       }
     },
-    [selectedExam]
+    [
+      pendingRankedBlockReason,
+      refreshSavedAttempts,
+      reportTelegramAuthFailure,
+      selectedExam,
+      setSubmitError,
+    ]
   );
 
   const handleResumeAttempt = useCallback(async () => {
@@ -886,8 +960,6 @@ export default function App() {
       });
 
       if (!isCurrentStudentIdentityCapture(capture)) return;
-      // Restore local answers only if the server resumed the SAME attempt;
-      // a different attemptId means a fresh attempt - old answers must not leak in.
       const syncedRestore: LocalAttemptState | null =
         freshSession.attemptId === saved.attemptId
           ? {
@@ -903,6 +975,9 @@ export default function App() {
       setActiveSession(freshSession);
       setScreen('live-exam');
     } catch (err) {
+      if (isTelegramAuthFailureError(err)) {
+        reportTelegramAuthFailure();
+      }
       if (isStaleStudentIdentityError(err) || !isCurrentStudentIdentityCapture(capture)) {
         return;
       }
@@ -918,185 +993,25 @@ export default function App() {
     } finally {
       if (seq === startSeqRef.current) setIsStartingExam(false);
     }
-  }, [selectedExam]);
+  }, [reportTelegramAuthFailure, selectedExam, setSubmitError]);
 
   const handleDiscardSavedAttempt = useCallback(() => {
     if (!selectedExam) return;
-    clearSavedAttempt(selectedExam.public_code);
+    const saved = loadSavedAttempt(selectedExam.public_code);
+    clearSavedAttempt(
+      selectedExam.public_code,
+      undefined,
+      saved?.attemptId
+    );
     refreshSavedAttempts();
   }, [selectedExam, refreshSavedAttempts]);
 
-  // Server clock offset captured ONCE per attempt. Recomputing
-  // serverNow - Date.now() every tick freezes the countdown, because
-  // serverNow is fixed at exam start.
-  const clockOffsetRef = useRef<{ attemptId: string; offset: number } | null>(null);
-  const getClockOffset = useCallback(() => {
-    if (!activeSession) return 0;
-    if (clockOffsetRef.current?.attemptId !== activeSession.attemptId) {
-      clockOffsetRef.current = {
-        attemptId: activeSession.attemptId,
-        offset: activeSession.serverNow - Date.now(),
-      };
-    }
-    return clockOffsetRef.current.offset;
-  }, [activeSession]);
-
-  const handleTickSecond = useCallback(() => {
-    if (!activeSession) return;
-    if (!activeSession.isPractice && activeSession.expiresAt) {
-      // Wall-clock deadline enforcement so background tabs cannot bypass scheduled cutoff
-      const wallLeft = computeRemainingSecondsFromDeadline(
-        activeSession.expiresAt,
-        getClockOffset()
-      );
-      attemptSync.setRemainingSeconds(wallLeft);
-    }
-    // Practice remaining time is deadline-derived inside useAttemptSync;
-    // decrementing here as well would double-count and drift.
-  }, [activeSession, attemptSync, getClockOffset]);
-
-  // Latest answers/remaining for submit: the auto-submit retry timer must
-  // never resubmit the stale closure snapshot from the failed attempt.
-  const latestAnswersRef = useRef(attemptSync.answers);
-  latestAnswersRef.current = attemptSync.answers;
-  const latestClearedRef = useRef(attemptSync.clearedQuestionIds);
-  latestClearedRef.current = attemptSync.clearedQuestionIds;
-  const latestRemainingRef = useRef(attemptSync.remainingSeconds);
-  latestRemainingRef.current = attemptSync.remainingSeconds;
-  const submittingRef = useRef(false);
-  const submitRetryRef = useRef<{
-    attempts: number;
-    timer: number | null;
-    capture: StudentIdentityCapture | null;
-  }>({
-    attempts: 0,
-    timer: null,
-    capture: null,
-  });
-  const handleFinalizeSubmit = useCallback(
-    async (autoSubmitted = false): Promise<boolean> => {
-      if (!activeSession || submittingRef.current) return false;
-      const capture = captureCurrentStudentIdentity();
-      if (activeSession.ownerIdentity && activeSession.ownerIdentity !== capture.identity) {
-        return false;
-      }
-      const seq = ++submitSeqRef.current;
-      submittingRef.current = true;
-      setIsSubmittingExam(true);
-      try {
-        const timeTakenSeconds = Math.max(
-          1,
-          activeSession.durationSeconds - latestRemainingRef.current
-        );
-        const kickoutReason: KickoutReason = autoSubmitted
-          ? activeSession.windowEndsAt &&
-            Date.now() + getClockOffset() >= activeSession.windowEndsAt - 2000
-            ? 'WINDOW_ENDED'
-            : 'TIME_ENDED'
-          : null;
-
-        const result = await submitExamAttempt({
-          session: activeSession,
-          answers: latestAnswersRef.current,
-          clearedQuestionIds: latestClearedRef.current,
-          timeTakenSeconds,
-          autoSubmitted,
-          kickoutReason,
-        });
-
-        if (!isCurrentStudentIdentityCapture(capture)) return false;
-        if (submitRetryRef.current.timer) {
-          window.clearTimeout(submitRetryRef.current.timer);
-          submitRetryRef.current.timer = null;
-        }
-        submitRetryRef.current.attempts = 0;
-        submitRetryRef.current.capture = null;
-        setSubmitError(null);
-        if (result.offlineUnsyncedChangesDidNotCount) {
-          // Retain the unsynced copy until the result is acknowledged.
-          markSavedAttemptAwaitingAcknowledgement(
-            activeSession.exam.public_code,
-            result.attemptId,
-            capture
-          );
-        } else {
-          clearSavedAttempt(activeSession.exam.public_code, capture.identity);
-        }
-        setActiveSession(null);
-        setRestoredState(null);
-        // Show the result right away; only the rank stays pending until
-        // the exam completes.
-        setResults((prev) => [result, ...prev.filter((r) => r.attemptId !== result.attemptId)]);
-        setSelectedResultId(result.attemptId);
-        setActiveTab('results');
-        setScreen('results');
-        pushUrlSilently(`/?a=${result.attemptId}`);
-        refreshSavedAttempts();
-        await refreshPortalFeeds();
-        return true;
-      } catch (err) {
-        if (isStaleStudentIdentityError(err) || !isCurrentStudentIdentityCapture(capture)) {
-          if (submitRetryRef.current.timer) {
-            window.clearTimeout(submitRetryRef.current.timer);
-            submitRetryRef.current.timer = null;
-          }
-          submitRetryRef.current.attempts = 0;
-          submitRetryRef.current.capture = null;
-          return false;
-        }
-        // Never fail silently: keep the attempt (and local answers) alive,
-        // show the error, and retry auto-submit with backoff until acked.
-        const message =
-          err instanceof Error
-            ? err.message
-            : 'Submission failed. Your answers are saved on this device.';
-        setSubmitError(
-          autoSubmitted
-            ? `Auto-submit failed: ${message} Retrying automatically - keep this screen open.`
-            : `Submission failed: ${message} Your answers are saved - tap Submit to retry.`
-        );
-        if (autoSubmitted) {
-          submitRetryRef.current.attempts += 1;
-          const delay = Math.min(30000, 3000 * 2 ** (submitRetryRef.current.attempts - 1));
-          if (submitRetryRef.current.timer) {
-            window.clearTimeout(submitRetryRef.current.timer);
-          }
-          submitRetryRef.current.capture = capture;
-          submitRetryRef.current.timer = window.setTimeout(() => {
-            // Never retry a previous account submit in a new session.
-            if (!isCurrentStudentIdentityCapture(capture)) return;
-            void handleFinalizeSubmitRef.current(true);
-          }, delay);
-        }
-        return false;
-      } finally {
-        if (seq === submitSeqRef.current) {
-          submittingRef.current = false;
-          setIsSubmittingExam(false);
-        }
-      }
-    },
-    [activeSession, refreshPortalFeeds, refreshSavedAttempts, getClockOffset]
-  );
-  const handleFinalizeSubmitRef = useRef(handleFinalizeSubmit);
-  handleFinalizeSubmitRef.current = handleFinalizeSubmit;
-
-  // Clear pending submit retry when session ends/changes
-  useEffect(() => {
-    return () => {
-      if (submitRetryRef.current.timer) {
-        window.clearTimeout(submitRetryRef.current.timer);
-        submitRetryRef.current.timer = null;
-      }
-    };
-  }, [activeSession?.attemptId]);
-
-  // Also keep hard-cutoff countdown running while on ExamReviewScreen
+  // Keep hard-cutoff countdown running while on ExamReviewScreen.
   useEffect(() => {
     if (screen !== 'exam-review' || !activeSession) return;
     if (attemptSync.isPaused && activeSession.isPractice) return;
     if (attemptSync.remainingSeconds <= 0) {
-      if (!activeSession.isPractice) {
+      if (!activeSession.isPractice && !isAutoSubmitRetryPending()) {
         void handleFinalizeSubmit(true);
       }
       return;
@@ -1112,25 +1027,30 @@ export default function App() {
     attemptSync.remainingSeconds,
     handleFinalizeSubmit,
     handleTickSecond,
+    isAutoSubmitRetryPending,
   ]);
 
-
-
-  // Browser Back during a live attempt: trap it with a sentinel history
-  // entry and ask before leaving, instead of silently exiting the exam.
+  // Browser Back during live attempt: key sentinel by attemptId so toggling
+  // between live-exam and exam-review does not stack duplicate history entries.
   const inLiveAttempt = screen === 'live-exam' || screen === 'exam-review';
+  const liveAttemptId = inLiveAttempt ? activeSession?.attemptId ?? null : null;
+  const historyGuardAttemptIdRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!inLiveAttempt) return;
-    try {
-      window.history.pushState({ pqAttemptGuard: true }, '', window.location.href);
-    } catch {
+    if (!liveAttemptId) {
+      historyGuardAttemptIdRef.current = null;
       return;
     }
-    const onPopState = () => {
-      // Re-arm the guard, then confirm. Staying keeps the attempt intact;
-      // leaving syncs first and returns home (attempt stays resumable).
+    if (historyGuardAttemptIdRef.current !== liveAttemptId) {
+      historyGuardAttemptIdRef.current = liveAttemptId;
       try {
-        window.history.pushState({ pqAttemptGuard: true }, '', window.location.href);
+        window.history.pushState({ pqAttemptGuard: liveAttemptId }, '', window.location.href);
+      } catch {
+        return;
+      }
+    }
+    const onPopState = () => {
+      try {
+        window.history.pushState({ pqAttemptGuard: liveAttemptId }, '', window.location.href);
       } catch {
         // ignore history errors in sandboxed iframes
       }
@@ -1138,26 +1058,27 @@ export default function App() {
     };
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
-  }, [inLiveAttempt]);
+  }, [liveAttemptId]);
 
-  // Telegram Mini App: BackButton navigation + protect live attempts from
-  // accidental swipe-close.
+  // Telegram Mini App: BackButton navigation + protect live attempts.
   useEffect(() => {
     const tg = (window as unknown as TelegramWebAppWindow).Telegram?.WebApp as
       | (TelegramWebAppWindow['Telegram'] extends { WebApp?: infer W } ? W : never)
       | undefined;
-    const webApp = tg as unknown as {
-      BackButton?: {
-        show: () => void;
-        hide: () => void;
-        onClick: (cb: () => void) => void;
-        offClick: (cb: () => void) => void;
-      };
-      enableClosingConfirmation?: () => void;
-      disableClosingConfirmation?: () => void;
-      disableVerticalSwipes?: () => void;
-      enableVerticalSwipes?: () => void;
-    } | undefined;
+    const webApp = tg as unknown as
+      | {
+          BackButton?: {
+            show: () => void;
+            hide: () => void;
+            onClick: (cb: () => void) => void;
+            offClick: (cb: () => void) => void;
+          };
+          enableClosingConfirmation?: () => void;
+          disableClosingConfirmation?: () => void;
+          disableVerticalSwipes?: () => void;
+          enableVerticalSwipes?: () => void;
+        }
+      | undefined;
     if (!webApp) return;
 
     const inAttempt = screen === 'live-exam' || screen === 'exam-review';
@@ -1171,8 +1092,6 @@ export default function App() {
     }
 
     const onBack = () => {
-      // An open modal owns the BackButton (Modal's dispatcher closes it);
-      // handling it here too would navigate away underneath the modal.
       if (hasOpenModal()) return;
       if (screen === 'live-exam') setLeaveAttemptConfirmOpen(true);
       else if (screen === 'exam-review') setScreen('live-exam');
@@ -1203,28 +1122,68 @@ export default function App() {
     };
   }, [screen, handleSelectTab]);
 
-
-  // Older results have solutions stripped from localStorage; refetch them
-  // from the server when the student opens the review.
   const handleReviewSolutions = useCallback(
     (attemptId: string) => {
       const capture = captureCurrentStudentIdentity();
       const record = results.find((r) => r.attemptId === attemptId);
       if (record?.ownerIdentity && record.ownerIdentity !== capture.identity) return;
       setSelectedResultId(attemptId);
+      setReviewError(null);
       setScreen('answers');
-      if (!record || !needsReviewRefetch(record)) return;
+
+      if (!record) {
+        if (reviewFetchInFlightRef.current.has(attemptId)) return;
+        reviewFetchInFlightRef.current.add(attemptId);
+        setReviewLoadingId(attemptId);
+        fetchResultReviewById(attemptId)
+          .then((fresh) => {
+            if (!isCurrentStudentIdentityCapture(capture)) return;
+            if (fresh) {
+              setResults((prev) => [
+                fresh,
+                ...prev.filter((r) => r.attemptId !== fresh.attemptId),
+              ]);
+            } else {
+              setReviewError({
+                attemptId,
+                message: 'Could not find this result record.',
+              });
+            }
+          })
+          .catch((err) => {
+            if (isTelegramAuthFailureError(err)) reportTelegramAuthFailure();
+            if (
+              isStaleStudentIdentityError(err) ||
+              !isCurrentStudentIdentityCapture(capture)
+            ) {
+              return;
+            }
+            setReviewError({
+              attemptId,
+              message:
+                err instanceof Error && err.message
+                  ? err.message
+                  : 'Could not load solutions. Check your connection and try again.',
+            });
+          })
+          .finally(() => {
+            reviewFetchInFlightRef.current.delete(attemptId);
+            if (isCurrentStudentIdentityCapture(capture)) {
+              setReviewLoadingId((prev) => (prev === attemptId ? null : prev));
+            }
+          });
+        return;
+      }
+
+      if (!needsReviewRefetch(record)) return;
       if (reviewFetchInFlightRef.current.has(attemptId)) return;
       reviewFetchInFlightRef.current.add(attemptId);
       setReviewLoadingId(attemptId);
-      setReviewError(null);
       refreshResultReview(record, capture)
         .then((fresh) => {
           if (!isCurrentStudentIdentityCapture(capture)) return;
           if (fresh) {
-            setResults((prev) =>
-              prev.map((r) => (r.attemptId === attemptId ? fresh : r))
-            );
+            setResults((prev) => prev.map((r) => (r.attemptId === attemptId ? fresh : r)));
             if (needsReviewRefetch(fresh)) {
               setReviewError({
                 attemptId,
@@ -1239,10 +1198,8 @@ export default function App() {
           }
         })
         .catch((err) => {
-          if (
-            isStaleStudentIdentityError(err) ||
-            !isCurrentStudentIdentityCapture(capture)
-          ) {
+          if (isTelegramAuthFailureError(err)) reportTelegramAuthFailure();
+          if (isStaleStudentIdentityError(err) || !isCurrentStudentIdentityCapture(capture)) {
             return;
           }
           setReviewError({
@@ -1262,8 +1219,18 @@ export default function App() {
           }
         });
     },
-    [results]
+    [reportTelegramAuthFailure, results]
   );
+
+  // If the user enters the answers screen for a resultId missing locally,
+  // attempt one fetch instead of silently showing results[0].
+  useEffect(() => {
+    if (screen !== 'answers' || !selectedResultId) return;
+    if (results.some((r) => r.attemptId === selectedResultId)) return;
+    if (missingResultAttemptedRef.current.has(selectedResultId)) return;
+    missingResultAttemptedRef.current.add(selectedResultId);
+    handleReviewSolutions(selectedResultId);
+  }, [screen, selectedResultId, results, handleReviewSolutions]);
 
   const handleToggleBookmark = useCallback((questionId: string) => {
     const next = toggleBookmarkedQuestionId(questionId);
@@ -1272,6 +1239,8 @@ export default function App() {
 
   const handleClearLocalData = useCallback(async () => {
     const capture = captureCurrentStudentIdentity();
+    feedLoadedAtRef.current = null;
+    resetSubmissionState();
     try {
       localStorage.removeItem('qb_student_results_v2');
       localStorage.removeItem('qb_student_bookmarks_v2');
@@ -1281,19 +1250,27 @@ export default function App() {
       localStorage.removeItem('qb_last_name');
       localStorage.removeItem('qb_last_roll');
       for (const att of listAllSavedAttempts()) {
-        clearSavedAttempt(att.examCode, capture.identity);
+        clearSavedAttempt(att.examCode, capture.identity, att.attemptId);
       }
       clearStudentClientId();
     } catch {
       // ignore
     }
-    // Reset state synchronously. The data reset invalidates identity
-    // captures by design, and a later account switch owns its own state.
+    // Synchronously wipe visible state so cleared data never lingers during async refresh.
+    setBatches([]);
+    setExams([]);
+    setResults([]);
+    setSavedAttempts([]);
+    setSelectedExam(null);
+    setActiveSession(null);
+    setRestoredState(null);
+    setFeedError(null);
     setBookmarkedIds([]);
     setSelectedResultId(null);
     setSelectedBatchId('');
     setPendingReconcileCount(0);
     setAwaitingAckAttempts([]);
+
     try {
       const { clearScratchpadStrokes } = await import('./components/ScratchpadModal');
       clearScratchpadStrokes();
@@ -1301,14 +1278,18 @@ export default function App() {
       // scratchpad module unavailable - nothing to clear
     }
     if (guestUser) {
-      // The reset cleared the guest identity and client id, so the
-      // guest session ends instead of recreating an anonymous one.
-      setGuestUser(null);
+      clearGuestStateForReset();
       resetForIdentitySwitch(false);
       return;
     }
-    await refreshPortalFeeds();
-  }, [guestUser, refreshPortalFeeds, resetForIdentitySwitch]);
+    await refreshPortalFeeds().catch(() => undefined);
+  }, [
+    clearGuestStateForReset,
+    guestUser,
+    refreshPortalFeeds,
+    resetForIdentitySwitch,
+    resetSubmissionState,
+  ]);
 
   if (!isTelegramMode && !authChecked) {
     return (
@@ -1317,6 +1298,32 @@ export default function App() {
           <BootLoadingScreen status={bootStatus} />
         </motion.div>
       </MotionConfig>
+    );
+  }
+
+  if (telegramIdentityUnavailable) {
+    return (
+      <div className="min-h-dvh bg-stone-50 flex items-center justify-center p-4">
+        <div className="max-w-sm w-full exam-surface rounded-xl p-5 text-center space-y-3">
+          <h1 className="text-base font-bold text-stone-900">Telegram Identity Unavailable</h1>
+          <p className="text-xs text-stone-600 leading-relaxed">
+            PrimeQuiz could not verify your Telegram Mini App session. Please reopen this quiz
+            from your Telegram bot chat instead of opening the cached link directly.
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              const ctx = refreshTelegramContext();
+              if (ctx.initData) {
+                void refreshPortalFeeds().catch(() => undefined);
+              }
+            }}
+            className="min-h-10 px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer"
+          >
+            Retry Connection
+          </button>
+        </div>
+      </div>
     );
   }
 
@@ -1350,8 +1357,6 @@ export default function App() {
     );
   }
 
-  // Rendered in EVERY shell (live exam, review, portal): Back during a
-  // live attempt sets this open, so it must exist outside the portal too.
   const leaveAttemptConfirm = (
     <ConfirmModal
       open={leaveAttemptConfirmOpen}
@@ -1374,8 +1379,7 @@ export default function App() {
     />
   );
 
-  // Direct-Link delivery gate: telegram-only exams block the website,
-  // website-only exams block the Telegram Mini App, both allows either.
+  // Direct-Link delivery gate
   if (screen === 'exam-details' && selectedExam) {
     const deliveryMode = resolveDeliveryChannel(selectedExam);
     if (
@@ -1401,36 +1405,36 @@ export default function App() {
     }
   }
 
-  // Focused Fullscreen Exam Flows (no bottom nav clutter)
+  // Focused Fullscreen Exam Flows
   if (screen === 'live-exam' && activeSession) {
     return (
       <>
-      <Suspense fallback={<ScreenFallback variant="live-exam" />}>
-      <LiveExamScreen
-        key={activeSession.attemptId}
-        session={activeSession}
-        answers={attemptSync.answers}
-        markedIds={attemptSync.markedIds}
-        visitedIds={attemptSync.visitedIds}
-        currentIndex={attemptSync.currentIndex}
-        remainingSeconds={attemptSync.remainingSeconds}
-        isPaused={attemptSync.isPaused}
-        onSelectAnswer={attemptSync.selectAnswer}
-        onClearAnswer={attemptSync.clearAnswer}
-        onToggleMark={attemptSync.toggleMark}
-        onGoToIndex={attemptSync.goToIndex}
-        onTogglePause={() => attemptSync.setIsPaused((p) => !p)}
-        onOpenReview={() => setScreen('exam-review')}
-        onAutoSubmit={() => void handleFinalizeSubmit(true)}
-        onRetrySubmit={() => void handleFinalizeSubmit(true)}
-        submitError={submitError}
-        isSubmitting={isSubmittingExam}
-        syncStatus={attemptSync.syncStatus}
-        syncError={attemptSync.syncError}
-        onTickSecond={handleTickSecond}
-      />
-      </Suspense>
-      {leaveAttemptConfirm}
+        <Suspense fallback={<ScreenFallback variant="live-exam" />}>
+          <LiveExamScreen
+            key={activeSession.attemptId}
+            session={activeSession}
+            answers={attemptSync.answers}
+            markedIds={attemptSync.markedIds}
+            visitedIds={attemptSync.visitedIds}
+            currentIndex={attemptSync.currentIndex}
+            remainingSeconds={attemptSync.remainingSeconds}
+            isPaused={attemptSync.isPaused}
+            onSelectAnswer={attemptSync.selectAnswer}
+            onClearAnswer={attemptSync.clearAnswer}
+            onToggleMark={attemptSync.toggleMark}
+            onGoToIndex={attemptSync.goToIndex}
+            onTogglePause={() => attemptSync.setIsPaused((p) => !p)}
+            onOpenReview={() => setScreen('exam-review')}
+            onAutoSubmit={() => void handleFinalizeSubmit(true)}
+            onRetrySubmit={() => void handleFinalizeSubmit(true, { manualRetry: true })}
+            submitError={submitError}
+            isSubmitting={isSubmittingExam}
+            syncStatus={attemptSync.syncStatus}
+            syncError={attemptSync.syncError}
+            onTickSecond={handleTickSecond}
+          />
+        </Suspense>
+        {leaveAttemptConfirm}
       </>
     );
   }
@@ -1438,37 +1442,38 @@ export default function App() {
   if (screen === 'exam-review' && activeSession) {
     return (
       <Suspense fallback={<ScreenFallback variant="exam-review" />}>
-      <>
-      {submitError && (
-        <div
-          role="alert"
-          className="fixed top-3 left-3 right-3 z-[230] rounded-xl border border-red-200 bg-red-50 text-red-800 text-xs font-medium px-4 py-3 shadow-lg flex items-center gap-3"
-        >
-          <span className="flex-1">{submitError}</span>
-          <button
-            type="button"
-            onClick={() => void handleFinalizeSubmit(false)}
-            className="shrink-0 min-h-10 px-3 rounded-lg bg-red-600 hover:bg-red-700 text-white font-semibold cursor-pointer"
-          >
-            Retry
-          </button>
-        </div>
-      )}
-      <ExamReviewScreen
-        session={activeSession}
-        answers={attemptSync.answers}
-        markedIds={attemptSync.markedIds}
-        remainingSeconds={attemptSync.remainingSeconds}
-        isSubmitting={isSubmittingExam}
-        onJumpToQuestion={(idx) => {
-          attemptSync.goToIndex(idx);
-          setScreen('live-exam');
-        }}
-        onReturnToExam={() => setScreen('live-exam')}
-        onConfirmSubmit={() => void handleFinalizeSubmit(false)}
-      />
-      {leaveAttemptConfirm}
-      </>
+        <>
+          {submitError && (
+            <div
+              role="alert"
+              className="fixed top-3 left-3 right-3 z-[230] rounded-xl border border-red-200 bg-red-50 text-red-800 text-xs font-medium px-4 py-3 shadow-lg flex items-center gap-3"
+            >
+              <span className="flex-1">{submitError}</span>
+              <button
+                type="button"
+                disabled={isSubmittingExam}
+                onClick={() => void handleFinalizeSubmit(false, { manualRetry: true })}
+                className="shrink-0 min-h-10 px-3 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-60 text-white font-semibold cursor-pointer"
+              >
+                {isSubmittingExam ? 'Retrying...' : 'Retry'}
+              </button>
+            </div>
+          )}
+          <ExamReviewScreen
+            session={activeSession}
+            answers={attemptSync.answers}
+            markedIds={attemptSync.markedIds}
+            remainingSeconds={attemptSync.remainingSeconds}
+            isSubmitting={isSubmittingExam}
+            onJumpToQuestion={(idx) => {
+              attemptSync.goToIndex(idx);
+              setScreen('live-exam');
+            }}
+            onReturnToExam={() => setScreen('live-exam')}
+            onConfirmSubmit={() => void handleFinalizeSubmit(false)}
+          />
+          {leaveAttemptConfirm}
+        </>
       </Suspense>
     );
   }
@@ -1520,55 +1525,100 @@ export default function App() {
     const matchingSaved = loadSavedAttempt(selectedExam.public_code);
     return (
       <Suspense fallback={<ScreenFallback variant="exam-details" />}>
-      <ExamDetailsScreen
-        key={selectedExam.public_code}
-        exam={selectedExam}
-        telegramUser={telegramUser}
-        webUser={isTelegramMode ? null : webUser}
-        guestUser={isTelegramMode ? null : guestUser}
-        savedAttempt={matchingSaved}
-        isStarting={isStartingExam}
-        startError={startError}
-        onStartExam={handleStartExam}
-        onResumeAttempt={handleResumeAttempt}
-        onDiscardSavedAttempt={handleDiscardSavedAttempt}
-        onBack={() => handleSelectTab('home')}
-      />
+        <ExamDetailsScreen
+          key={selectedExam.public_code}
+          exam={selectedExam}
+          telegramUser={telegramUser}
+          webUser={isTelegramMode ? null : webUser}
+          guestUser={isTelegramMode ? null : guestUser}
+          savedAttempt={matchingSaved}
+          isStarting={isStartingExam}
+          startError={startError}
+          pendingRankedBlockReason={pendingRankedBlockReason}
+          onStartExam={handleStartExam}
+          onResumeAttempt={handleResumeAttempt}
+          onDiscardSavedAttempt={handleDiscardSavedAttempt}
+          onSwitchToAccount={guestUser ? handleGuestSignOut : undefined}
+          onBack={() => handleSelectTab('home')}
+        />
       </Suspense>
     );
   }
 
   if (screen === 'answers') {
-    const targetResult =
-      results.find((r) => r.attemptId === selectedResultId) || results[0];
+    const targetResult = selectedResultId
+      ? results.find((r) => r.attemptId === selectedResultId) ?? null
+      : null;
     if (targetResult) {
       return (
         <Suspense fallback={<ScreenFallback variant="answers" />}>
-        <AnswersScreen
-          result={targetResult}
-          bookmarkedIds={bookmarkedIds}
-          reviewLoading={reviewLoadingId === targetResult.attemptId}
-          reviewError={
-            reviewError?.attemptId === targetResult.attemptId ? reviewError.message : null
-          }
-          onRetryReview={() => handleReviewSolutions(targetResult.attemptId)}
-          onAcknowledgeOfflineUnsynced={() =>
-            handleAcknowledgeOfflineUnsynced(targetResult.attemptId)
-          }
-          onToggleBookmark={handleToggleBookmark}
-          onBack={() => {
-            setActiveTab('results');
-            setScreen('results');
-          }}
-        />
+          <AnswersScreen
+            result={targetResult}
+            bookmarkedIds={bookmarkedIds}
+            reviewLoading={reviewLoadingId === targetResult.attemptId}
+            reviewError={
+              reviewError?.attemptId === targetResult.attemptId ? reviewError.message : null
+            }
+            onRetryReview={() => handleReviewSolutions(targetResult.attemptId)}
+            onAcknowledgeOfflineUnsynced={() =>
+              handleAcknowledgeOfflineUnsynced(targetResult.attemptId)
+            }
+            onToggleBookmark={handleToggleBookmark}
+            onBack={() => {
+              setActiveTab('results');
+              setScreen('results');
+            }}
+          />
         </Suspense>
       );
     }
+
+    const isLoadingTarget = Boolean(
+      selectedResultId && reviewLoadingId === selectedResultId
+    );
+    if (isLoadingTarget) {
+      return <ScreenFallback variant="answers" />;
+    }
+
+    return (
+      <div className="min-h-dvh bg-stone-50 flex items-center justify-center p-4">
+        <div className="max-w-sm w-full exam-surface rounded-xl p-5 text-center space-y-3">
+          <h1 className="text-base font-bold text-stone-900">Result Not Found</h1>
+          <p className="text-xs text-stone-600 leading-relaxed">
+            {reviewError?.attemptId === selectedResultId
+              ? reviewError.message
+              : 'We could not find that attempt result. Try refreshing your results or return to your results list.'}
+          </p>
+          <div className="flex flex-wrap gap-2 justify-center">
+            {selectedResultId && (
+              <button
+                type="button"
+                onClick={() => {
+                  missingResultAttemptedRef.current.delete(selectedResultId);
+                  handleReviewSolutions(selectedResultId);
+                }}
+                className="min-h-10 px-4 py-2 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-xs font-semibold cursor-pointer"
+              >
+                Refresh Result
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('results');
+                setScreen('results');
+              }}
+              className="min-h-10 px-4 py-2 rounded-lg border border-stone-200 bg-white hover:bg-stone-50 text-stone-700 text-xs font-semibold cursor-pointer"
+            >
+              Back to Results
+            </button>
+          </div>
+        </div>
+      </div>
+    );
   }
 
-  const unacknowledgedResult = results.find(
-    (r) => r.offlineUnsyncedChangesDidNotCount
-  );
+  const unacknowledgedResult = results.find((r) => r.offlineUnsyncedChangesDidNotCount);
   const retainedWithoutResult = awaitingAckAttempts.find(
     (snap) =>
       !results.some(
@@ -1576,8 +1626,6 @@ export default function App() {
       )
   );
 
-  // First feed load after sign in (or an account switch) with nothing
-  // cached yet: skeleton instead of a flash of empty states.
   const showFeedSkeleton =
     feedRefreshing &&
     feedLoadedAtRef.current === null &&
@@ -1585,7 +1633,10 @@ export default function App() {
     exams.length === 0 &&
     results.length === 0 &&
     !feedError &&
-    (screen === 'home' || screen === 'exams' || screen === 'results' || screen === 'leaderboard');
+    (screen === 'home' ||
+      screen === 'exams' ||
+      screen === 'results' ||
+      screen === 'leaderboard');
 
   // Standard Portal Shell with Compact Top Bar & Mobile Bottom Dock
   return (
@@ -1604,6 +1655,15 @@ export default function App() {
           guestUser={isTelegramMode ? null : guestUser}
         />
 
+        {authActionError && (
+          <div
+            role="alert"
+            className="mx-3 mt-3 rounded-xl border border-red-200 bg-red-50 text-red-800 text-xs font-medium px-4 py-3"
+          >
+            {authActionError}
+          </div>
+        )}
+
         {pendingReconcileCount > 0 && (
           <div
             role="status"
@@ -1618,7 +1678,7 @@ export default function App() {
             <button
               type="button"
               disabled={reconcilingPending}
-              onClick={() => void runPendingReconciliation()}
+              onClick={() => void runPendingReconciliation().catch(() => undefined)}
               className="shrink-0 min-h-9 px-3 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-60 text-white font-semibold cursor-pointer"
             >
               {reconcilingPending ? 'Syncing...' : 'Sync now'}
@@ -1655,8 +1715,8 @@ export default function App() {
           >
             <span className="flex-1">
               Offline changes did not count for {retainedWithoutResult.examTitle}.{' '}
-              {OFFLINE_UNSYNCED_WARNING} Your unsynced copy is saved on this device
-              until you acknowledge this.
+              {OFFLINE_UNSYNCED_WARNING} Your unsynced copy is saved on this device until
+              you acknowledge this.
             </span>
             <button
               type="button"
@@ -1678,7 +1738,7 @@ export default function App() {
             <button
               type="button"
               disabled={feedRefreshing}
-              onClick={() => void refreshPortalFeeds()}
+              onClick={() => void refreshPortalFeeds().catch(() => undefined)}
               className="shrink-0 min-h-10 px-3 rounded-lg bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-semibold cursor-pointer"
             >
               {feedRefreshing ? 'Retrying…' : 'Retry'}
@@ -1686,126 +1746,132 @@ export default function App() {
           </div>
         )}
         <main className="flex-1 pb-24 md:pb-8">
-          <motion.div
-            key={screen}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.18, ease: 'easeOut' }}
-          >
           <Suspense fallback={<ScreenFallback variant={screen as SkeletonVariant} />}>
-          {showFeedSkeleton && <ScreenFallback variant={screen as SkeletonVariant} />}
-          {screen === 'home' && !showFeedSkeleton && (
-            <HomeScreen
-              exams={exams}
-              batches={batches}
-              results={results}
-              savedAttempts={savedAttempts}
-              telegramUser={telegramUser}
-              webUser={isTelegramMode ? null : webUser}
-              guestUser={isTelegramMode ? null : guestUser}
-              onOpenExam={handleOpenExam}
-              onOpenJoinBatch={() => {
-                setPendingBatchCode(null);
-                setBatchModalOpen(true);
-              }}
-              onSelectBatchInExams={(batchId) => {
-                setSelectedBatchId(batchId);
-                setActiveTab('exams');
-                setScreen('exams');
-              }}
-              onViewAllExams={() => {
-                setSelectedBatchId('');
-                handleSelectTab('exams');
-              }}
-              onViewResult={(attemptId) => {
-                setSelectedResultId(attemptId);
-                setActiveTab('results');
-                setScreen('results');
-              }}
-              onViewLeaderboard={(code) => {
-                setLeaderboardExamCode(code || null);
-                setActiveTab('leaderboard');
-                setScreen('leaderboard');
-              }}
-            />
-          )}
+            {showFeedSkeleton && <ScreenFallback variant={screen as SkeletonVariant} />}
 
-          {screen === 'exams' && !showFeedSkeleton && (
-            <ExamsScreen
-              exams={exams}
-              batches={batches}
-              selectedBatchId={selectedBatchId}
-              savedAttempts={savedAttempts}
-              onSelectBatchId={setSelectedBatchId}
-              onOpenJoinBatch={() => {
-                setPendingBatchCode(null);
-                setBatchModalOpen(true);
-              }}
-              onOpenExam={handleOpenExam}
-            />
-          )}
+            {visitedTabs.has('home') && (
+              <div hidden={screen !== 'home' || showFeedSkeleton}>
+                <HomeScreen
+                  exams={exams}
+                  batches={batches}
+                  results={results}
+                  savedAttempts={savedAttempts}
+                  telegramUser={telegramUser}
+                  webUser={isTelegramMode ? null : webUser}
+                  guestUser={isTelegramMode ? null : guestUser}
+                  isActive={screen === 'home' && !showFeedSkeleton}
+                  onOpenExam={handleOpenExam}
+                  onOpenJoinBatch={() => {
+                    setPendingBatchCode(null);
+                    setBatchModalOpen(true);
+                  }}
+                  onSelectBatchInExams={(batchId) => {
+                    setSelectedBatchId(batchId);
+                    setActiveTab('exams');
+                    setScreen('exams');
+                  }}
+                  onViewAllExams={() => {
+                    setSelectedBatchId('');
+                    handleSelectTab('exams');
+                  }}
+                  onViewResult={(attemptId) => {
+                    setSelectedResultId(attemptId);
+                    setActiveTab('results');
+                    setScreen('results');
+                  }}
+                  onViewLeaderboard={(code) => {
+                    setLeaderboardExamCode(code || null);
+                    setActiveTab('leaderboard');
+                    setScreen('leaderboard');
+                  }}
+                />
+              </div>
+            )}
 
-          {screen === 'results' && !showFeedSkeleton && (
-            <ResultsScreen
-              results={results}
-              selectedAttemptId={selectedResultId}
-              onSelectAttempt={(id) => setSelectedResultId(id)}
-              onReviewSolutions={handleReviewSolutions}
-              onViewLeaderboard={(code) => {
-                setLeaderboardExamCode(code);
-                setActiveTab('leaderboard');
-                setScreen('leaderboard');
-              }}
-              onReattemptExam={handleOpenExam}
-              onBrowseExams={() => handleSelectTab('exams')}
-              onAcknowledgeOfflineUnsynced={handleAcknowledgeOfflineUnsynced}
-            />
-          )}
+            {visitedTabs.has('exams') && (
+              <div hidden={screen !== 'exams' || showFeedSkeleton}>
+                <ExamsScreen
+                  exams={exams}
+                  batches={batches}
+                  selectedBatchId={selectedBatchId}
+                  savedAttempts={savedAttempts}
+                  isActive={screen === 'exams' && !showFeedSkeleton}
+                  onSelectBatchId={setSelectedBatchId}
+                  onOpenJoinBatch={() => {
+                    setPendingBatchCode(null);
+                    setBatchModalOpen(true);
+                  }}
+                  onOpenExam={handleOpenExam}
+                />
+              </div>
+            )}
 
-          {screen === 'leaderboard' && !showFeedSkeleton && (
-            <LeaderboardScreen
-              exams={exams}
-              results={results}
-              initialExamCode={leaderboardExamCode}
-            />
-          )}
+            {visitedTabs.has('results') && (
+              <div hidden={screen !== 'results' || showFeedSkeleton}>
+                <ResultsScreen
+                  results={results}
+                  selectedAttemptId={selectedResultId}
+                  onSelectAttempt={(id) => setSelectedResultId(id)}
+                  onReviewSolutions={handleReviewSolutions}
+                  onViewLeaderboard={(code) => {
+                    setLeaderboardExamCode(code);
+                    setActiveTab('leaderboard');
+                    setScreen('leaderboard');
+                  }}
+                  onReattemptExam={handleOpenExam}
+                  onBrowseExams={() => handleSelectTab('exams')}
+                  onAcknowledgeOfflineUnsynced={handleAcknowledgeOfflineUnsynced}
+                />
+              </div>
+            )}
 
-          {screen === 'profile' && (
-            <ProfileScreen
-              telegramUser={telegramUser}
-              webUser={isTelegramMode ? null : webUser}
-              guestUser={isTelegramMode ? null : guestUser}
-              results={results}
-              bookmarkedCount={bookmarkedIds.length}
-              onClearLocalData={handleClearLocalData}
-              onSignOut={
-                isTelegramMode
-                  ? undefined
-                  : guestUser
-                    ? handleGuestSignOut
-                    : handleWebSignOut
-              }
-              onSwitchToAccount={guestUser ? handleGuestSignOut : undefined}
-            />
-          )}
+            {visitedTabs.has('leaderboard') && (
+              <div hidden={screen !== 'leaderboard' || showFeedSkeleton}>
+                <LeaderboardScreen
+                  exams={exams}
+                  results={results}
+                  initialExamCode={leaderboardExamCode}
+                />
+              </div>
+            )}
+
+            {visitedTabs.has('profile') && (
+              <div hidden={screen !== 'profile'}>
+                <ProfileScreen
+                  telegramUser={telegramUser}
+                  webUser={isTelegramMode ? null : webUser}
+                  guestUser={isTelegramMode ? null : guestUser}
+                  results={results}
+                  bookmarkedCount={bookmarkedIds.length}
+                  onClearLocalData={handleClearLocalData}
+                  onSignOut={
+                    isTelegramMode
+                      ? undefined
+                      : guestUser
+                      ? handleGuestSignOut
+                      : handleWebSignOut
+                  }
+                  onSwitchToAccount={guestUser ? handleGuestSignOut : undefined}
+                />
+              </div>
+            )}
           </Suspense>
-          </motion.div>
         </main>
 
         <Suspense fallback={null}>
-        <BatchEnrollModal
-          open={batchModalOpen}
-          initialCode={pendingBatchCode}
-          telegramUser={telegramUser}
-          webUser={isTelegramMode ? null : webUser}
-          guestUser={isTelegramMode ? null : guestUser}
-          hasTelegramInitData={hasTelegramInitData}
-          onEnrolled={handleBatchEnrolled}
-          onClose={() => {
-            setBatchModalOpen(false);
-            setPendingBatchCode(null);
-          }}
-        />
+          <BatchEnrollModal
+            open={batchModalOpen}
+            initialCode={pendingBatchCode}
+            telegramUser={telegramUser}
+            webUser={isTelegramMode ? null : webUser}
+            guestUser={isTelegramMode ? null : guestUser}
+            hasTelegramInitData={hasTelegramInitData}
+            onEnrolled={handleBatchEnrolled}
+            onClose={() => {
+              setBatchModalOpen(false);
+              setPendingBatchCode(null);
+            }}
+          />
         </Suspense>
         {leaveAttemptConfirm}
       </motion.div>

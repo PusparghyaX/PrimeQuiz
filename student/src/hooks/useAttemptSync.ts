@@ -49,10 +49,19 @@ export function loadSavedAttempt(
   return loadScopedAttemptSnapshot(identity, examCode, undefined, Date.now(), options);
 }
 
-export function clearSavedAttempt(examCode: string, identity?: string): void {
+export function clearSavedAttempt(
+  examCode: string,
+  identity?: string,
+  attemptId?: string
+): void {
   // Async callers pass the identity captured when they started, so a
   // late completion never clears the next account snapshot.
-  clearScopedAttemptSnapshot(identity ?? getCurrentStudentStorageIdentity(), examCode);
+  clearScopedAttemptSnapshot(
+    identity ?? getCurrentStudentStorageIdentity(),
+    examCode,
+    undefined,
+    attemptId
+  );
 }
 
 export function listAllSavedAttempts(): LocalAttemptState[] {
@@ -144,10 +153,8 @@ export async function reconcilePendingRankedAttempts(
     }
     if (outcome.terminal) {
       if (!outcome.awaitingAcknowledgement) {
-        // Nothing was lost, so the snapshot can be cleared. When offline
-        // changes did not count, the snapshot is retained until the
-        // student acknowledges the result.
-        clearScopedAttemptSnapshot(capture.identity, snap.examCode);
+        // Nothing was lost, so this reconciled snapshot can be cleared.
+        clearScopedAttemptSnapshot(capture.identity, snap.examCode, undefined, snap.attemptId);
       }
       if (outcome.result) {
         reconciledResults.push(outcome.result);
@@ -532,7 +539,7 @@ export function useAttemptSync(
           // Keep the snapshot when offline changes did not count. It is
           // cleared on acknowledgement of the result.
           if (!res.result.offlineUnsyncedChangesDidNotCount) {
-            clearSavedAttempt(s.exam.public_code, capture.identity);
+            clearSavedAttempt(s.exam.public_code, capture.identity, s.attemptId);
           } else {
             writeSnapshot();
             markSavedAttemptAwaitingAcknowledgement(

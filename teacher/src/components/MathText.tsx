@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type katexType from 'katex';
+import { getBoundedMathCacheValue, tokenizeMath } from '../lib/mathTextUtils';
 
 // KaTeX is heavy; load it (and its stylesheet/fonts) lazily the first time
 // math actually renders and show the raw TeX until it arrives. Keeping the
@@ -15,37 +16,6 @@ function loadKatex(): Promise<typeof katexType> {
     });
   }
   return katexPromise;
-}
-
-interface Segment {
-  kind: 'text' | 'inline' | 'block';
-  content: string;
-}
-
-function tokenizeMath(input: string): Segment[] {
-  const segments: Segment[] = [];
-  const regex = /(\$\$[\s\S]+?\$\$|\$[^$\n]+?\$)/g;
-  let lastIndex = 0;
-  let match: RegExpExecArray | null;
-
-  while ((match = regex.exec(input)) !== null) {
-    if (match.index > lastIndex) {
-      segments.push({ kind: 'text', content: input.slice(lastIndex, match.index) });
-    }
-    const token = match[0];
-    if (token.startsWith('$$') && token.endsWith('$$')) {
-      segments.push({ kind: 'block', content: token.slice(2, -2).trim() });
-    } else {
-      segments.push({ kind: 'inline', content: token.slice(1, -1).trim() });
-    }
-    lastIndex = regex.lastIndex;
-  }
-
-  if (lastIndex < input.length) {
-    segments.push({ kind: 'text', content: input.slice(lastIndex) });
-  }
-
-  return segments;
 }
 
 interface MathTextProps {
@@ -87,12 +57,15 @@ export const MathText: React.FC<MathTextProps> = React.memo(function MathText({
             </span>
           );
         }
-        const html = katex.renderToString(seg.content, {
-          displayMode: seg.kind === 'block',
-          throwOnError: false,
-          strict: false,
-          trust: false,
-        });
+        const cacheKey = `${seg.kind}:${seg.content}`;
+        const html = getBoundedMathCacheValue(cacheKey, () =>
+          katex.renderToString(seg.content, {
+            displayMode: seg.kind === 'block',
+            throwOnError: false,
+            strict: false,
+            trust: false,
+          })
+        );
         if (seg.kind === 'block') {
           return (
             <span

@@ -233,7 +233,8 @@ export function LeaderboardScreen({ exams, results = [], initialExamCode }: Lead
             </div>
             <button
               type="submit"
-              className="px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 text-xs font-semibold text-stone-700 cursor-pointer whitespace-nowrap"
+              disabled={!normalizeCode(customCodeInput)}
+              className="px-3 py-1.5 rounded-lg border border-stone-300 bg-white hover:bg-stone-50 disabled:opacity-50 disabled:cursor-not-allowed text-xs font-semibold text-stone-700 cursor-pointer whitespace-nowrap"
             >
               Load
             </button>

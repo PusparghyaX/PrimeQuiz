@@ -25,8 +25,8 @@ function extForMime(mime: string): string {
 }
 
 /** Detects the real image type from magic bytes; declared MIME is not trusted. */
-export function detectImageMime(bytes: ArrayBuffer): string | null {
-  const b = new Uint8Array(bytes);
+export function detectImageMime(bytes: ArrayBuffer | Uint8Array): string | null {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   if (
     b.length >= 8 &&
     b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47 &&
@@ -108,7 +108,10 @@ teacherMediaRoutes.post('/upload', async (c) => {
     return c.json({ error: 'Image exceeds 5MB limit' }, 413);
   }
 
-  let bytes: ArrayBuffer;
+  let uploadBytes: Uint8Array | null = null;
+  let uploadBlob: Blob | null = null;
+  let uploadSize = 0;
+  let headerSample: ArrayBuffer;
   let declaredMime = '';
 
   if (contentTypeHeader.includes('multipart/form-data')) {
@@ -126,7 +129,7 @@ teacherMediaRoutes.post('/upload', async (c) => {
       const boundedReq = new Request(c.req.url, {
         method: 'POST',
         headers: { 'content-type': c.req.header('content-type') || 'multipart/form-data' },
-        body: bounded.bytes.buffer as ArrayBuffer,
+        body: bounded.bytes as unknown as BodyInit,
       });
       formData = await boundedReq.formData();
     } catch {
@@ -141,7 +144,9 @@ teacherMediaRoutes.post('/upload', async (c) => {
     if (blob.size > MAX_UPLOAD_BYTES) {
       return c.json({ error: 'Image exceeds 5MB limit' }, 413);
     }
-    bytes = await blob.arrayBuffer();
+    uploadSize = blob.size;
+    headerSample = await blob.slice(0, 16).arrayBuffer();
+    uploadBlob = blob;
   } else {
     const parsed = await readJsonBody<{ dataUrl?: string; mimeType?: string }>(c, { maxBytes: 8 * 1024 * 1024 });
     if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
@@ -169,13 +174,15 @@ teacherMediaRoutes.post('/upload', async (c) => {
     for (let i = 0; i < binary.length; i += 1) {
       arr[i] = binary.charCodeAt(i);
     }
-    bytes = arr.buffer;
+    uploadBytes = arr;
+    uploadSize = arr.byteLength;
+    headerSample = arr.subarray(0, 16).buffer;
   }
 
   if (declaredMime && !ALLOWED_MIME.has(declaredMime)) {
     return c.json({ error: `Unsupported image type: ${declaredMime}` }, 400);
   }
-  const mimeType = detectImageMime(bytes);
+  const mimeType = detectImageMime(headerSample);
   if (!mimeType) {
     return c.json(
       { error: 'File content is not a valid PNG, JPEG or WebP image' },
@@ -190,7 +197,8 @@ teacherMediaRoutes.post('/upload', async (c) => {
   const ext = extForMime(mimeType);
   const key = `diagrams/${safeTeacherId}/${Date.now()}-${crypto.randomUUID().slice(0, 10)}.${ext}`;
 
-  await getMediaStore(c.env).put(key, bytes, {
+  const putBody = uploadBytes ?? (await uploadBlob!.arrayBuffer());
+  await getMediaStore(c.env).put(key, putBody, {
     httpMetadata: {
       contentType: mimeType,
       cacheControl: MEDIA_CACHE_CONTROL,
@@ -201,7 +209,7 @@ teacherMediaRoutes.post('/upload', async (c) => {
     {
       key,
       url: `/api/media/${key}`,
-      size: bytes.byteLength,
+      size: uploadSize,
       contentType: mimeType,
     },
     201
@@ -239,16 +247,20 @@ publicMediaRoutes.get('/:key{.+}', async (c) => {
   // sandboxed CSP so they can never execute script on this origin.
   const contentType = ALLOWED_MIME.has(storedType) ? storedType : 'application/octet-stream';
   const filename = key.split('/').pop()?.replace(/[^a-zA-Z0-9._-]/g, '') || 'diagram';
-  const data = await object.arrayBuffer();
+  const headers: Record<string, string> = {
+    'Content-Type': contentType,
+    'Cache-Control': MEDIA_CACHE_CONTROL,
+    'Content-Security-Policy': 'sandbox',
+    'Content-Disposition': `inline; filename="${filename}"`,
+    'X-Content-Type-Options': 'nosniff',
+  };
+  if (Number.isFinite(object.size) && object.size >= 0) {
+    headers['Content-Length'] = String(object.size);
+  }
+  const responseBody: BodyInit = object.body ?? (await object.arrayBuffer());
 
-  return new Response(data, {
+  return new Response(responseBody, {
     status: 200,
-    headers: {
-      'Content-Type': contentType,
-      'Cache-Control': MEDIA_CACHE_CONTROL,
-      'Content-Security-Policy': 'sandbox',
-      'Content-Disposition': `inline; filename="${filename}"`,
-      'X-Content-Type-Options': 'nosniff',
-    },
+    headers,
   });
 });
