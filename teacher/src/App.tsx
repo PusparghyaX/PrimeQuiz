@@ -10,7 +10,7 @@ import {
 import { DashboardLayout } from './components/layout/DashboardLayout';
 import { Login, type AuthSyncError } from './components/Login';
 import { NotifyHost } from './components/NotifyHost';
-import { ExamReviewSkeleton, HomeSkeleton } from './components/ui/Skeletons';
+import { ExamReviewSkeleton, TeacherTabSkeleton } from './components/ui/Skeletons';
 import {
   clearPendingProfile,
   getFirebaseIdToken,
@@ -45,15 +45,11 @@ const SettingsPage = lazy(loadSettingsPage);
 const TelegramReviewPage = lazy(loadTelegramReviewPage);
 const ExamReviewPage = lazy(loadExamReviewPage);
 
-// Route chunks are prefetched on nav hover/idle, so this almost never
-// shows; when it does, a quiet delayed spinner beats a generic skeleton
-// that doesn't match the destination page (fake-skeleton flash).
-function PageFallback() {
-  return (
-    <div className="min-h-[40vh] flex flex-col items-center justify-center py-20" role="status" aria-label="Loading">
-      <span className="w-7 h-7 rounded-full border-[2.5px] border-[var(--accent)]/25 border-t-[var(--accent)] animate-spin" />
-    </div>
-  );
+// Route chunks are prefetched on nav hover/idle and repeat tabs render
+// from cache instantly. On a slow first open, show the destination
+// tab's own layout skeleton, never a bare spinner.
+function PageFallback({ pathname }: { pathname: string }) {
+  return <TeacherTabSkeleton pathname={pathname} />;
 }
 
 function ReviewRouteFallback() {
@@ -272,9 +268,9 @@ function AuthenticatedWorkspace({
           </button>
         </div>
       ) : null}
-      {/* Home gets its real skeleton immediately if its chunk is still
-          loading, so the sign-in handover is never a blank panel. */}
-      <Suspense fallback={location.pathname === '/' ? <HomeSkeleton /> : <PageFallback />}>
+      {/* Every tab gets its real skeleton immediately if its chunk is
+          still loading, so opening a tab is never a bare spinner. */}
+      <Suspense fallback={<PageFallback pathname={location.pathname} />}>
       <Routes>
         <Route
           path="/"

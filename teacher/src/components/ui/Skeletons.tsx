@@ -241,3 +241,75 @@ export function ExamEditSkeleton() {
     </div>
   );
 }
+
+function PageHeaderSkeleton({ titleWidth = 'w-28', actionWidth = 'w-28' }: { titleWidth?: string; actionWidth?: string }) {
+  return (
+    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="flex items-center gap-2.5">
+        <div className="skeleton-bar w-10 h-10 rounded-[10px] shrink-0" />
+        <div className={`skeleton-bar h-7 ${titleWidth} rounded-[6px]`} />
+      </div>
+      <div className={`skeleton-bar h-[42px] ${actionWidth} rounded-[8px] shrink-0`} />
+    </div>
+  );
+}
+
+export function ExamsSkeleton() {
+  return (
+    <div className="space-y-4 pb-8" role="status" aria-busy="true" aria-label="Loading exams">
+      <PageHeaderSkeleton titleWidth="w-24" actionWidth="w-32" />
+      <div className="flex gap-2 overflow-hidden">
+        {['w-16', 'w-20', 'w-24', 'w-20', 'w-24'].map((w, i) => (
+          <div key={i} className={`skeleton-bar h-9 ${w} rounded-full shrink-0`} />
+        ))}
+      </div>
+      <ListRowsSkeleton rows={6} />
+    </div>
+  );
+}
+
+export function ResultsSkeleton() {
+  return (
+    <div className="space-y-4 pb-8" role="status" aria-busy="true" aria-label="Loading results">
+      <PageHeaderSkeleton titleWidth="w-28" actionWidth="w-60 max-w-full" />
+      <ListRowsSkeleton rows={6} />
+    </div>
+  );
+}
+
+export function SettingsSkeleton() {
+  return (
+    <div className="space-y-5 pb-8" role="status" aria-busy="true" aria-label="Loading settings">
+      <PageHeaderSkeleton titleWidth="w-28" actionWidth="w-24" />
+      <div className="studio-panel p-4 flex items-center gap-3.5">
+        <div className="skeleton-bar w-14 h-14 rounded-full shrink-0" />
+        <div className="flex-1 space-y-2">
+          <div className="skeleton-bar h-5 w-44 max-w-[70%] rounded-[5px]" />
+          <div className="skeleton-bar h-3.5 w-60 max-w-[85%] rounded-[4px]" />
+        </div>
+      </div>
+      {[4, 3, 2].map((rows, group) => (
+        <div key={group} className="space-y-1.5">
+          <div className="skeleton-bar h-3.5 w-24 rounded-[4px] ml-1" />
+          <div className="studio-panel divide-y divide-[var(--border)] overflow-hidden">
+            {Array.from({ length: rows }, (_, i) => (
+              <div key={i} className="px-4 py-3.5 flex items-center gap-3">
+                <div className="skeleton-bar w-8 h-8 rounded-[8px] shrink-0" />
+                <div className="skeleton-bar h-4 w-48 max-w-[65%] rounded-[4px] flex-1" />
+                <div className="skeleton-bar w-4 h-4 rounded-[4px] shrink-0" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/** Layout-matching skeleton for a teacher tab while its chunk loads. */
+export function TeacherTabSkeleton({ pathname }: { pathname: string }) {
+  if (pathname.startsWith('/exams')) return <ExamsSkeleton />;
+  if (pathname.startsWith('/results')) return <ResultsSkeleton />;
+  if (pathname.startsWith('/settings')) return <SettingsSkeleton />;
+  return <HomeSkeleton />;
+}
