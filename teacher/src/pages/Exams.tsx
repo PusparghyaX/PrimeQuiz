@@ -29,7 +29,7 @@ import { ShareExamModal } from '../components/ShareExamModal';
 import { AnimatedScanIcon } from '../components/ui/AnimatedIcons';
 import { CustomSelect } from '../components/ui/CustomSelect';
 import { ActionOverlay, Badge } from '../components/ui/Primitives';
-import { ExamEditSkeleton, ListRowsSkeleton } from '../components/ui/Skeletons';
+import { ListRowsSkeleton, QuestionRowsSkeleton } from '../components/ui/Skeletons';
 import { SchedulePicker } from '../components/ui/SchedulePicker';
 import { AsyncButton, BouncySwitch, useAsyncStatus } from '../components/ui/MicroInteractions';
 import { Sheet } from '../components/ui/Sheet';
@@ -166,6 +166,32 @@ function emptyForm(defaultBatchId: string): ExamFormState {
   };
 }
 
+/** Form state from exam data already known on the list, so the edit
+ *  sheet can render instantly while questions load from the server. */
+function examToForm(exam: Exam): ExamFormState {
+  return {
+    title: exam.title,
+    description: exam.description || '',
+    batch_id: exam.batch_id || '',
+    delivery_channel: resolveDeliveryChannel(exam),
+    duration_minutes: exam.duration_minutes,
+    positive_marks: exam.positive_marks,
+    negative_marks: exam.negative_marks,
+    starts_at:
+      exam.status === 'scheduled'
+        ? exam.starts_at ?? getDefaultScheduleStart()
+        : exam.starts_at ?? null,
+    ends_at: exam.ends_at ?? null,
+    allow_multiple_attempts: Boolean(exam.allow_multiple_attempts),
+    show_solutions_after: Boolean(exam.show_solutions_after),
+    send_tg_receipt: Boolean(exam.send_tg_receipt),
+    require_roll_in_web: Boolean(exam.require_roll_in_web),
+    require_account_in_web: Boolean(exam.require_account_in_web),
+    allow_practice_after_close: exam.allow_practice_after_close !== 0,
+    status: exam.status,
+  };
+}
+
 function emptyQuestion(): Question {
   return {
     id: crypto.randomUUID(),
@@ -295,7 +321,9 @@ export function ExamsPage({
 
   const [saving, setSaving] = useState(false);
   const [showSaveConflict, setShowSaveConflict] = useState(false);
-  const [loadingExam, setLoadingExam] = useState(false);
+  const [loadingQuestions, setLoadingQuestions] = useState(false);
+  const [expectedQuestionCount, setExpectedQuestionCount] = useState(0);
+  const [visibleQuestionCount, setVisibleQuestionCount] = useState(0);
   const saveStatus = useAsyncStatus();
   const [busyLabel, setBusyLabel] = useState('Saving…');
   const [uploadingImg, setUploadingImg] = useState(false);
@@ -317,6 +345,8 @@ export function ExamsPage({
   const editorSessionRef = useRef(0);
   const currentEditQIdRef = useRef<string | null>(null);
   currentEditQIdRef.current = editQ?.id ?? null;
+  const formRef = useRef(form);
+  formRef.current = form;
   const bumpEditorSession = () => {
     editorSessionRef.current += 1;
   };
@@ -492,18 +522,47 @@ export function ExamsPage({
     const controller = new AbortController();
     editAbortRef.current = controller;
     const seq = ++editLoadSeqRef.current;
-    setLoadingExam(true);
+    // Open the sheet instantly with exam data already known from the list.
+    // Only the questions come from the server, so only that area loads.
+    cancelOcr();
+    bumpEditorSession();
+    const seedForm = examToForm(exam);
+    const seedFormJson = JSON.stringify(seedForm);
+    initialSnapshotRef.current = JSON.stringify({ form: seedForm, qs: [] });
+    initialQuestionsSnapshotRef.current = JSON.stringify([]);
+    initialEditQRef.current = null;
+    setEditId(exam.id);
+    setLoadedUpdatedAt(exam.updated_at ?? null);
+    setInitialEffectiveStatus(resolveEffectiveStatus(exam));
+    setEditingHasSubmissions(
+      isQuestionEditingLocked({
+        attempt_count: exam.attempt_count ?? 0,
+        practice_count: exam.practice_count ?? 0,
+        active_attempt_count: exam.active_attempt_count ?? 0,
+      })
+    );
+    setForm(seedForm);
+    setQs([]);
+    setExpectedQuestionCount(exam.question_count ?? 0);
+    setVisibleQuestionCount(0);
+    setStep('info');
+    setInfoTab(initialTab);
+    setQMode('list');
+    setEditQ(null);
+    setJsonText('');
+    setJsonNumericMode('auto');
+    setOcrQueue([]);
+    setWorkbenchItem(null);
+    setLoadingQuestions(true);
+    setOpen(true);
     try {
       const data = await apiRequest<{ exam: Exam; questions: Question[] }>(
         `/api/teacher/exams/${exam.id}`,
         { signal: controller.signal }
       );
       if (seq !== editLoadSeqRef.current) return;
-      cancelOcr();
-      bumpEditorSession();
-      const normalizedStatus: ExamStatus = data.exam.status;
       const loadedQuestions = data.questions || [];
-      setEditId(data.exam.id);
+      const loadedForm = examToForm(data.exam);
       setLoadedUpdatedAt(data.exam.updated_at ?? null);
       setInitialEffectiveStatus(resolveEffectiveStatus(data.exam));
       setEditingHasSubmissions(
@@ -516,52 +575,29 @@ export function ExamsPage({
           ),
         })
       );
-      const loadedForm: ExamFormState = {
-        title: data.exam.title,
-        description: data.exam.description || '',
-        batch_id: data.exam.batch_id || '',
-        delivery_channel: resolveDeliveryChannel(data.exam),
-        duration_minutes: data.exam.duration_minutes,
-        positive_marks: data.exam.positive_marks,
-        negative_marks: data.exam.negative_marks,
-        starts_at:
-          normalizedStatus === 'scheduled'
-            ? data.exam.starts_at ?? getDefaultScheduleStart()
-            : data.exam.starts_at ?? null,
-        ends_at: data.exam.ends_at ?? null,
-        allow_multiple_attempts: Boolean(data.exam.allow_multiple_attempts),
-        show_solutions_after: Boolean(data.exam.show_solutions_after),
-        send_tg_receipt: Boolean(data.exam.send_tg_receipt),
-        require_roll_in_web: Boolean(data.exam.require_roll_in_web),
-        require_account_in_web: Boolean(data.exam.require_account_in_web),
-        allow_practice_after_close: data.exam.allow_practice_after_close !== 0,
-        status: normalizedStatus,
-      };
       initialSnapshotRef.current = JSON.stringify({
         form: loadedForm,
         qs: loadedQuestions,
       });
       initialQuestionsSnapshotRef.current = JSON.stringify(loadedQuestions);
-      initialEditQRef.current = null;
-      setForm(loadedForm);
+      // Keep edits typed while questions were loading.
+      if (JSON.stringify(formRef.current) === seedFormJson) {
+        setForm(loadedForm);
+      }
       setQs(loadedQuestions);
-      setStep('info');
-      setInfoTab(initialTab);
-      setQMode('list');
-      setEditQ(null);
-      setJsonText('');
-      setJsonNumericMode('auto');
-      setOcrQueue([]);
-      setWorkbenchItem(null);
-      setOpen(true);
+      setExpectedQuestionCount(loadedQuestions.length);
+      setVisibleQuestionCount(0);
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       if (seq === editLoadSeqRef.current) {
-        toastError(err instanceof Error ? err.message : 'Failed to load exam');
+        toastError(err instanceof Error ? err.message : 'Failed to load questions');
+        if (JSON.stringify(formRef.current) === seedFormJson) {
+          setOpen(false);
+        }
       }
     } finally {
       if (seq === editLoadSeqRef.current) {
-        setLoadingExam(false);
+        setLoadingQuestions(false);
       }
     }
   };
@@ -655,6 +691,19 @@ export function ExamsPage({
       isJsonImportDirty(jsonText) ||
       isQuestionDraftDirty(initialEditQRef.current, editQ));
 
+  // Render loaded questions progressively in small batches so a
+  // 100 question exam appears one batch at a time without jank.
+  useEffect(() => {
+    if (!open || loadingQuestions) return;
+    if (step !== 'questions' && step !== 'review') return;
+    if (visibleQuestionCount >= qs.length) return;
+    const timer = window.setTimeout(
+      () => setVisibleQuestionCount((v) => Math.min(qs.length, v + 12)),
+      visibleQuestionCount === 0 ? 0 : 60
+    );
+    return () => window.clearTimeout(timer);
+  }, [open, loadingQuestions, step, qs.length, visibleQuestionCount]);
+
   const closeSheet = async () => {
     if (isDirty) {
       const ok = await confirmAsync(
@@ -668,6 +717,9 @@ export function ExamsPage({
     }
     cancelOcr();
     bumpEditorSession();
+    editAbortRef.current?.abort();
+    editLoadSeqRef.current += 1;
+    setLoadingQuestions(false);
     initialEditQRef.current = null;
     setEditQ(null);
     setJsonText('');
@@ -1230,6 +1282,10 @@ export function ExamsPage({
   };
 
   const handleSaveExam = async (overrideExpectedUpdatedAt?: number) => {
+    if (loadingQuestions) {
+      toastError('Questions are still loading');
+      return;
+    }
     if (!form.title.trim()) {
       saveStatus.setTransient('error');
       toastError('Exam title is required');
@@ -1513,7 +1569,6 @@ export function ExamsPage({
           onCrop={uploadCroppedDiagram}
         />
       ) : null}
-      {loadingExam ? <ExamEditSkeleton /> : null}
 
       <div className="space-y-4">
         {/* Compact Studio Header */}
@@ -2494,7 +2549,7 @@ export function ExamsPage({
                     />
                     {qModeTabs.map((m) => {
                       const active = qMode === m.id;
-                      const lockedTab = editingHasSubmissions && m.id !== 'list';
+                      const lockedTab = (editingHasSubmissions || loadingQuestions) && m.id !== 'list';
                       return (
                         <button
                           key={m.id}
@@ -2531,13 +2586,14 @@ export function ExamsPage({
                       <div className="flex items-center justify-between gap-2">
                         <span className="text-[13.5px] font-semibold text-[var(--label)] inline-flex items-center gap-1.5 tabular-nums">
                           <FileText className="w-4 h-4 text-[var(--label-2)]" />
-                          {qs.length} question{qs.length === 1 ? '' : 's'}
+                          {loadingQuestions ? expectedQuestionCount : qs.length} question
+                          {(loadingQuestions ? expectedQuestionCount : qs.length) === 1 ? '' : 's'}
                         </span>
                         <div className="flex gap-2">
                           <button
                             type="button"
-                            disabled={editingHasSubmissions}
-                            className={`${btnS} ${editingHasSubmissions ? 'opacity-45 cursor-not-allowed' : ''}`}
+                            disabled={editingHasSubmissions || loadingQuestions}
+                            className={`${btnS} ${editingHasSubmissions || loadingQuestions ? 'opacity-45 cursor-not-allowed' : ''}`}
                             onClick={() => {
                               if (editingHasSubmissions) return;
                               bumpEditorSession();
@@ -2549,8 +2605,8 @@ export function ExamsPage({
                           </button>
                           <button
                             type="button"
-                            disabled={editingHasSubmissions}
-                            className={`${btnS} ${editingHasSubmissions ? 'opacity-45 cursor-not-allowed' : ''}`}
+                            disabled={editingHasSubmissions || loadingQuestions}
+                            className={`${btnS} ${editingHasSubmissions || loadingQuestions ? 'opacity-45 cursor-not-allowed' : ''}`}
                             onClick={openManualAdd}
                           >
                             <Plus className="w-4 h-4" /> Add
@@ -2558,7 +2614,9 @@ export function ExamsPage({
                         </div>
                       </div>
 
-                      {qs.length === 0 ? (
+                      {loadingQuestions ? (
+                        <QuestionRowsSkeleton rows={4} />
+                      ) : qs.length === 0 ? (
                         <p className="text-[14px] text-[var(--label-2)] text-center py-6">
                           No questions yet. Use <strong className="text-[var(--label)]">Photo OCR</strong>,{' '}
                           <strong className="text-[var(--label)]">Manual</strong>, or{' '}
@@ -2566,7 +2624,7 @@ export function ExamsPage({
                         </p>
                       ) : (
                         <div className="space-y-2 max-h-[46vh] overflow-y-auto pr-0.5">
-                          {qs.map((q, i) => (
+                          {qs.slice(0, visibleQuestionCount).map((q, i) => (
                             <div
                               key={q.id}
                               className="rounded-[12px] border border-[var(--separator)] bg-[var(--bg-grouped)]/60 dark:bg-[#2c2c2e]/50 p-3 transition-colors"
@@ -3198,7 +3256,7 @@ export function ExamsPage({
                       />
                       <span aria-hidden="true" className="opacity-40">·</span>
                       <span className="font-medium text-[13.5px]">
-                        {qs.length} questions · {qs.length * form.positive_marks} max marks
+                        {loadingQuestions ? expectedQuestionCount : qs.length} questions · {(loadingQuestions ? expectedQuestionCount : qs.length) * form.positive_marks} max marks
                       </span>
                     </div>
                     {form.status === 'scheduled' && form.starts_at && (
@@ -3233,8 +3291,11 @@ export function ExamsPage({
                     </div>
                   </div>
 
+                  {loadingQuestions ? (
+                    <QuestionRowsSkeleton rows={3} />
+                  ) : (
                   <div className="space-y-2 max-h-[42vh] overflow-y-auto pr-0.5">
-                    {qs.map((q, i) => (
+                    {qs.slice(0, visibleQuestionCount).map((q, i) => (
                       <div
                         key={q.id}
                         className="rounded-[12px] border border-[var(--separator)] bg-[var(--bg-grouped)]/50 dark:bg-[#2c2c2e]/50 p-3 text-[14px]"
@@ -3305,6 +3366,7 @@ export function ExamsPage({
                       </div>
                     ))}
                   </div>
+                  )}
                 </div>
               )}
             </>
