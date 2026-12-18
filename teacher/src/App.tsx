@@ -68,28 +68,21 @@ function ReviewRouteFallback() {
   );
 }
 
-// Session-restore screen: calm launch screen matching index.html #pq-boot.
+// Session-restore screen: student Aurora opening, copied. No minimum hold.
 function BootScreen() {
   return (
-    <div
-      className="min-h-dvh bg-[var(--canvas)] flex flex-col items-center justify-center px-4"
-      role="status"
-      aria-busy="true"
-      aria-label="Loading PrimeQuiz"
-    >
-      <img
-        src="/icon.svg"
-        alt=""
-        className="w-14 h-14 rounded-[14px] shadow-[var(--shadow-md)] ring-1 ring-black/5 dark:ring-white/10"
-        draggable={false}
-      />
-      <p className="mt-[14px] font-[family-name:var(--font-display)] text-[19px] font-bold tracking-[-0.03em] text-[var(--ink)]">
-        PrimeQuiz
-      </p>
-      <span
-        aria-hidden="true"
-        className="mt-[22px] w-[30px] h-[30px] rounded-full border-[2.5px] border-[var(--accent)]/22 border-t-[var(--accent)] animate-spin"
-      />
+    <div className="pq-boot" role="status" aria-busy="true" aria-label="Loading PrimeQuiz">
+      <div className="pq-boot-aurora" aria-hidden="true" />
+      <div className="pq-boot-fade" aria-hidden="true" />
+      <div className="pq-boot-inner">
+        <img src="/icon.svg" alt="" className="pq-boot-logo" draggable={false} />
+        <p className="pq-boot-title" aria-hidden="true">
+          {'PrimeQuiz'.split('').map((c, i) => (
+            <span key={i} style={{ '--i': i } as React.CSSProperties} className={i >= 5 ? 'pq-boot-quiz' : undefined}>{c}</span>
+          ))}
+        </p>
+        <div className="pq-boot-progress" aria-hidden="true"><i /></div>
+      </div>
     </div>
   );
 }

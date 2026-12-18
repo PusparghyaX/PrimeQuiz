@@ -752,3 +752,23 @@ html.dark {
     scroll-behavior: auto !important;
   }
 }
+
+/* Student Aurora opening, copied for teacher boot. */
+.pq-boot{position:relative;min-height:100dvh;overflow:hidden;background:#03211c;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;text-align:center;user-select:none}
+.pq-boot::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse 80% 55% at 50% 38%,rgba(13,148,136,.35),transparent 70%)}
+.pq-boot-aurora{position:absolute;left:-20%;right:-20%;top:-18%;height:62dvh;opacity:.8;filter:blur(38px);background:linear-gradient(100deg,transparent 5%,rgba(13,148,136,.75) 28%,rgba(52,211,153,.85) 48%,rgba(15,118,110,.7) 68%,transparent 92%);border-radius:50%;transform:rotate(-6deg);animation:pq-aurora 7s ease-in-out infinite alternate}
+.pq-boot-aurora::after{content:"";position:absolute;inset:18% 8% -30%;background:linear-gradient(95deg,transparent,rgba(52,211,153,.55),rgba(13,148,136,.4),transparent);border-radius:50%;animation:pq-aurora2 9s ease-in-out infinite alternate}
+.pq-boot-fade{position:absolute;left:0;right:0;bottom:0;height:160px;background:linear-gradient(to top,#03211c,transparent)}
+.pq-boot-inner{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center}
+.pq-boot-logo{width:80px;height:80px;border-radius:22px;display:block;object-fit:cover;box-shadow:0 18px 45px -12px rgba(29,216,147,.35);outline:1px solid rgba(255,255,255,.25);animation:pq-boot-logo 650ms cubic-bezier(.22,1.2,.36,1) both}
+.pq-boot-title{margin:24px 0 0;font-size:48px;font-weight:800;letter-spacing:-.03em;line-height:1;color:#fff}
+.pq-boot-title span{display:inline-block;animation:pq-boot-letter 520ms ease both;animation-delay:calc(var(--i)*55ms)}
+.pq-boot-title .pq-boot-quiz{color:#5eead4}
+.pq-boot-progress{margin-top:28px;width:176px;height:3px;overflow:hidden;border-radius:999px;background:rgba(255,255,255,.15)}
+.pq-boot-progress i{display:block;height:100%;width:40%;border-radius:999px;background:#5eead4;animation:pq-boot-progress .9s ease-in-out infinite alternate}
+@keyframes pq-aurora{from{transform:rotate(-6deg) translate3d(-4%,0,0) scaleY(.85)}to{transform:rotate(-2deg) translate3d(4%,6%,0) scaleY(1.15)}}
+@keyframes pq-aurora2{from{transform:translateX(-6%) skewX(-8deg)}to{transform:translateX(6%) skewX(8deg)}}
+@keyframes pq-boot-logo{from{opacity:0;transform:scale(.7) translateY(14px)}to{opacity:1;transform:scale(1) translateY(0)}}
+@keyframes pq-boot-letter{from{opacity:0;filter:blur(12px);transform:translateY(34px)}to{opacity:1;filter:blur(0);transform:translateY(0)}}
+@keyframes pq-boot-progress{from{transform:translateX(-60%)}to{transform:translateX(210%)}}
+@media (prefers-reduced-motion:reduce){.pq-boot-aurora,.pq-boot-aurora::after,.pq-boot-logo,.pq-boot-title span,.pq-boot-progress i{animation:none}}
