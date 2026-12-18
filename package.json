@@ -4,7 +4,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "postinstall": "node scripts/run-bin.mjs prepare-deps",
     "dev": "node scripts/run-bin.mjs prepare-dev && node scripts/run-bin.mjs exec worker tsx dev-server.ts",
     "build": "npm --prefix teacher run build && npm --prefix student run build && node scripts/run-bin.mjs exec worker tsc -p worker/tsconfig.json --noEmit",
     "lint": "npm --prefix teacher run lint && npm --prefix student run lint && node scripts/run-bin.mjs exec worker tsc -p worker/tsconfig.json --noEmit",
