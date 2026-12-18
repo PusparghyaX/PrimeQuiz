@@ -48,7 +48,11 @@ const AUTH_PATHS_EXEMPT_FROM_401_HANDLER = [
 function handleUnauthorized(path: string) {
   if (AUTH_PATHS_EXEMPT_FROM_401_HANDLER.some((p) => path.startsWith(p))) return;
   clearLegacySessionToken(localStorage, sessionStorage);
-  setCachedTeacherSession(null);
+  // Do not clear the cached session here. A single 401 during cold boot
+  // (Firebase still restoring, cross-site cookie not sent) used to wipe
+  // the cache and sign Firebase out permanently. The app-level handler
+  // revalidates the session first and only logs out on a definitive
+  // failure from sync-profile / auth/me.
   unauthorizedHandler?.();
 }
 

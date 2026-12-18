@@ -86,8 +86,20 @@ function loadAuth(): Promise<Auth | null> {
         import('firebase/auth'),
       ]);
       const app = getApps()[0] ?? initializeApp(firebaseConfig);
-      const auth = authMod.getAuth(app);
-      await authMod.setPersistence(auth, authMod.browserLocalPersistence).catch(() => undefined);
+      // Persist in IndexedDB first, localStorage as fallback. Forcing
+      // browserLocalPersistence on every load made the session depend
+      // only on localStorage, which some browsers clear on exit, so
+      // teachers were logged out after closing and reopening the site.
+      // initializeAuth also avoids the getAuth + setPersistence race
+      // during auth-state restore on cold boot.
+      let auth: Auth;
+      try {
+        auth = authMod.initializeAuth(app, {
+          persistence: [authMod.indexedDBLocalPersistence, authMod.browserLocalPersistence],
+        });
+      } catch {
+        auth = authMod.getAuth(app);
+      }
       return auth;
     })().catch(() => {
       // Do not cache a failed SDK load forever: the next call retries.

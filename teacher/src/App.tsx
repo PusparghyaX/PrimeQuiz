@@ -648,14 +648,25 @@ export default function App() {
     void handleLogout();
   }, [handleLogout]);
 
-  // Central 401 handling: any authenticated API call that returns 401
-  // (expired/revoked session) signs the teacher out immediately.
+  // Central 401 handling: an authenticated API call returning 401 must
+  // not immediately sign the teacher out. On cold reopen the workspace
+  // renders from cache and fires API calls while Firebase is still
+  // restoring, and the cross-site session cookie may not be sent, so a
+  // boot-time 401 is often transient. Revalidate instead: re-running
+  // the auth subscription re-syncs the Firebase user (or probes the
+  // cookie via /api/auth/me), and only a definitive failure there
+  // clears the session and shows Login. Throttled so a burst of 401s
+  // from parallel workspace calls triggers one revalidation.
+  const lastUnauthorizedRetryRef = useRef(0);
   useEffect(() => {
     setUnauthorizedHandler(() => {
-      void handleLogout();
+      const now = Date.now();
+      if (now - lastUnauthorizedRetryRef.current < 10_000) return;
+      lastUnauthorizedRetryRef.current = now;
+      setSyncRetryNonce((n) => n + 1);
     });
     return () => setUnauthorizedHandler(null);
-  }, [handleLogout]);
+  }, []);
 
   return (
     <BrowserRouter>
