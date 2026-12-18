@@ -71,10 +71,6 @@ function buildKeyVariants(key: string): string[] {
   ];
 }
 
-function escapeLikePattern(value: string): string {
-  return value.replace(/([%_\\])/g, '\\$1');
-}
-
 /**
  * Returns the subset of candidate keys still referenced by ANY question
  * OR ANY attempt snapshot across ALL teachers, so deleting or editing
@@ -154,8 +150,13 @@ export async function findReferencedMediaKeys(
     if (stillUnresolved.length > 0) {
       const attemptStatements = stillUnresolved.map((key) => {
         const variants = buildKeyVariants(key);
-        const likeClauses = variants.map(() => "a.question_snapshot_json LIKE ? ESCAPE '\\'").join(' OR ');
-        const params = variants.map((v) => `%/api/media/${escapeLikePattern(v)}%`);
+        // instr, not LIKE: a long media key inside a %...% LIKE pattern
+        // exceeds SQLite's LIKE complexity limit on live D1 and throws
+        // after the question save has already committed.
+        const likeClauses = variants
+          .map(() => 'instr(a.question_snapshot_json, ?) > 0')
+          .join(' OR ');
+        const params = variants.map((v) => `/api/media/${v}`);
         const unindexedFilter = hasSnapshotRefsTable
           ? 'AND NOT EXISTS (SELECT 1 FROM snapshot_media_refs s WHERE s.attempt_id = a.id)'
           : '';
@@ -248,7 +249,29 @@ export async function deleteMediaKeys(
     return { deletedCount: 0, failedKeys: [], enqueueFailedKeys: [], cleanupPending: false };
   }
 
-  const referenced = await findReferencedMediaKeys(env.DB, candidates);
+  let referenced: Set<string>;
+  try {
+    referenced = await findReferencedMediaKeys(env.DB, candidates);
+  } catch (err) {
+    // Cleanup must never fail a save that already committed. Queue every
+    // candidate for cron retry, which re-checks references before deleting.
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error(
+      JSON.stringify({ event: 'media_reference_check_failed', teacherId, error: msg })
+    );
+    const enqueueFailedKeys: string[] = [];
+    for (const key of candidates) {
+      if (!(await enqueueMediaCleanup(env.DB, key, teacherId, msg, now))) {
+        enqueueFailedKeys.push(key);
+      }
+    }
+    return {
+      deletedCount: 0,
+      failedKeys: candidates,
+      enqueueFailedKeys,
+      cleanupPending: true,
+    };
+  }
   const toDelete = candidates.filter((key) => !referenced.has(key));
   if (toDelete.length === 0) {
     return { deletedCount: 0, failedKeys: [], enqueueFailedKeys: [], cleanupPending: false };

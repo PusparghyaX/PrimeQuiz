@@ -1162,8 +1162,7 @@ export function ExamsPage({
       setEditQ((prev) =>
         prev && prev.id === capturedQuestionId ? { ...prev, [field]: uploaded.url } : prev
       );
-      setCropTarget(null);
-      toastSuccess('Diagram cropped');
+      // Cropper shows the floating done pill, then closes itself.
     } finally {
       setUploadingImg(false);
     }

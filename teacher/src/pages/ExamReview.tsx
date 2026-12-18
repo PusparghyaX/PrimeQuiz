@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Check, Crop, Edit3, Eye, Image as ImageIcon, X } from 'lucide-react';
 import { apiRequest, resolveMediaUrl } from '../api';
@@ -38,6 +38,8 @@ export function ExamReviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [conflict, setConflict] = useState(false);
   const [cropTarget, setCropTarget] = useState<{
     questionId: string;
     field: DiagramField;
@@ -98,8 +100,9 @@ export function ExamReviewPage() {
     }
   };
 
-  const save = async () => {
-    if (!exam?.id || saving) return;
+  const save = async (overrideUpdatedAt?: number) => {
+    if (!exam?.id || savingRef.current) return;
+    savingRef.current = true;
     setSaving(true);
     try {
       const res = await apiRequest<{ exam_updated_at?: number }>(
@@ -108,26 +111,38 @@ export function ExamReviewPage() {
           method: 'PUT',
           body: JSON.stringify({
             questions,
-            expected_updated_at: exam.updated_at,
+            expected_updated_at: overrideUpdatedAt ?? exam.updated_at,
           }),
         }
       );
       if (typeof res.exam_updated_at === 'number') {
         setExam({ ...exam, updated_at: res.exam_updated_at });
       }
+      setConflict(false);
       setEditing(false);
       toastSuccess('Questions saved');
     } catch (err) {
       const code = (err as { code?: string })?.code;
-      toastError(
-        code === 'EXAM_CONFLICT'
-          ? 'This exam changed elsewhere. Reload the page and try again.'
-          : err instanceof Error
-            ? err.message
-            : 'Failed to save questions'
-      );
+      if (code === 'EXAM_CONFLICT' || code === 'EXAM_QUESTIONS_UPDATED') {
+        setConflict(true);
+      } else {
+        toastError(err instanceof Error ? err.message : 'Failed to save questions');
+      }
     } finally {
+      savingRef.current = false;
       setSaving(false);
+    }
+  };
+
+  const keepMineAndSave = async () => {
+    try {
+      const data = await apiRequest<{ exam: ReviewExam }>(
+        `/api/review/${encodeURIComponent(token || '')}`
+      );
+      setConflict(false);
+      await save(data.exam.updated_at);
+    } catch {
+      toastError('Could not reload the latest version. Try again.');
     }
   };
 
@@ -135,13 +150,13 @@ export function ExamReviewPage() {
     const url = q[field];
     if (!url && !editing) return null;
     return (
-      <div className="space-y-1.5">
+      <div className="space-y-1">
         {url ? (
           <div className="relative rounded-[10px] border border-[var(--separator)] bg-white p-1.5 flex items-center justify-center">
             <img
               src={resolveMediaUrl(url)}
               alt={label}
-              className="max-h-56 object-contain rounded"
+              className="max-h-40 object-contain rounded"
             />
             {editing ? (
               <>
@@ -167,7 +182,7 @@ export function ExamReviewPage() {
           </div>
         ) : null}
         {editing ? (
-          <label className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent-text)] hover:underline cursor-pointer">
+          <label className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--accent-text)] hover:underline cursor-pointer">
             <ImageIcon className="w-4 h-4" /> {url ? 'Replace diagram' : 'Attach diagram'}
             <input
               type="file"
@@ -194,12 +209,10 @@ export function ExamReviewPage() {
           onCancel={() => setCropTarget(null)}
           onCrop={async (dataUrl) => {
             await uploadDiagram(cropTarget.questionId, cropTarget.field, dataUrl);
-            setCropTarget(null);
-            toastSuccess('Diagram cropped');
           }}
         />
       ) : null}
-      <div className="max-w-3xl mx-auto px-4 py-6 sm:py-10 space-y-4">
+      <div className="max-w-3xl mx-auto px-3 py-3 sm:py-5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
           <Link to="/" className="flex items-center gap-2 font-display font-bold text-[var(--ink)]">
             <img src="/icon.svg" alt="" className="w-8 h-8 rounded-[8px]" /> PrimeQuiz
@@ -222,10 +235,10 @@ export function ExamReviewPage() {
           </div>
         ) : (
           <>
-            <div className={card + ' p-5 sm:p-6 space-y-2'}>
+            <div className={card + ' p-3.5 sm:p-4 space-y-1.5'}>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <h1 className="font-display text-[22px] font-bold tracking-[-0.02em] text-[var(--ink)]">
+                  <h1 className="font-display text-[18px] font-bold tracking-[-0.02em] text-[var(--ink)] leading-tight">
                     {exam.title}
                   </h1>
                   <p className="text-[13.5px] text-[var(--ink-2)] tabular-nums">
@@ -272,20 +285,47 @@ export function ExamReviewPage() {
               ) : null}
             </div>
 
+            {conflict ? (
+              <div className={card + ' p-3.5 space-y-2 border !border-[var(--crimson)]/40'}>
+                <p className="text-[13.5px] font-medium text-[var(--ink)]">
+                  This exam changed elsewhere. Your edits here are preserved.
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" className={btnP} disabled={saving} onClick={() => void keepMineAndSave()}>
+                    Keep mine and save
+                  </button>
+                  <button
+                    type="button"
+                    className={btnS}
+                    disabled={saving}
+                    onClick={() => {
+                      setConflict(false);
+                      setEditing(false);
+                      void load();
+                    }}
+                  >
+                    Reload latest
+                  </button>
+                  <button type="button" className={btnS} onClick={() => setConflict(false)}>
+                    Keep editing
+                  </button>
+                </div>
+              </div>
+            ) : null}
             {questions.map((q, i) => (
-              <div key={q.id} className={card + ' p-5 space-y-3'}>
+              <div key={q.id} className={card + ' p-3 sm:p-3.5 space-y-2'}>
                 <div className="text-[12.5px] font-semibold text-[var(--ink-3)]">Q{i + 1}</div>
                 {diagramBlock(q, 'question_diagram_url', `Q${i + 1} diagram`)}
                 {editing ? (
                   <textarea
-                    className={inp + ' min-h-[64px] leading-5'}
+                    className={inp + ' min-h-[40px] leading-5 !py-1.5 text-[14px]'} rows={Math.max(1, Math.ceil(q.question_text.length / 55))}
                     value={q.question_text}
                     onChange={(e) => patchQuestion(q.id, { question_text: e.target.value })}
                   />
                 ) : (
-                  <MathText text={q.question_text} className="text-[15px] leading-6 text-[var(--ink)]" />
+                  <MathText text={q.question_text} className="text-[14px] leading-5 text-[var(--ink)]" />
                 )}
-                <div className="space-y-1.5">
+                <div className="space-y-1">
                   {(['A', 'B', 'C', 'D'] as OptionLetter[]).map((L) => {
                     const field = `option_${L.toLowerCase()}` as
                       | 'option_a'
@@ -297,7 +337,7 @@ export function ExamReviewPage() {
                     return (
                       <div
                         key={L}
-                        className={`rounded-[10px] border px-3 py-2 space-y-1.5 ${
+                        className={`rounded-[9px] border px-2.5 py-1.5 space-y-1 ${
                           isAns
                             ? 'border-[#28cd41] bg-[#28cd41]/10'
                             : 'border-[var(--separator)] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e]'
@@ -309,7 +349,7 @@ export function ExamReviewPage() {
                             disabled={!editing}
                             aria-label={`Mark option ${L} as correct`}
                             onClick={() => patchQuestion(q.id, { correct_option: L })}
-                            className={`shrink-0 w-8 h-8 rounded-full text-[13.5px] font-semibold flex items-center justify-center ${
+                            className={`shrink-0 w-6.5 h-6.5 w-[26px] h-[26px] rounded-full text-[12.5px] font-semibold flex items-center justify-center ${
                               isAns
                                 ? 'bg-[#28cd41] text-white'
                                 : 'bg-[var(--bg-cell)] text-[var(--label-2)]'
@@ -319,7 +359,7 @@ export function ExamReviewPage() {
                           </button>
                           {editing ? (
                             <input
-                              className="flex-1 min-w-0 h-8 bg-transparent border-0 outline-none text-[14px] text-[var(--label)]"
+                              className="flex-1 min-w-0 h-7 bg-transparent border-0 outline-none text-[14px] text-[var(--label)]"
                               value={q[field]}
                               onChange={(e) =>
                                 patchQuestion(q.id, { [field]: e.target.value } as Partial<Question>)
@@ -340,14 +380,14 @@ export function ExamReviewPage() {
                 </div>
                 {editing ? (
                   <textarea
-                    className={inp + ' min-h-[52px]'}
+                    className={inp + ' min-h-[34px] !py-1.5 text-[13px]'} rows={1}
                     value={q.explanation || ''}
                     placeholder="Explanation (optional)"
                     onChange={(e) => patchQuestion(q.id, { explanation: e.target.value })}
                   />
                 ) : q.explanation ? (
-                  <div className="rounded-[10px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] border border-[var(--separator)] px-3 py-2.5">
-                    <MathText text={q.explanation} className="text-[13.5px] text-[var(--label-2)]" />
+                  <div className="rounded-[9px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] border border-[var(--separator)] px-2.5 py-1.5">
+                    <MathText text={q.explanation} className="text-[12.5px] leading-4.5 text-[var(--label-2)]" />
                   </div>
                 ) : null}
               </div>

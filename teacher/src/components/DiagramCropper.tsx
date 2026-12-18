@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Crop, X } from 'lucide-react';
 import { renderCroppedDiagramWebp, type NormalizedBox } from '../lib/whiteboardFilter';
 import { btnP, btnS } from '../styles/ui';
@@ -19,6 +20,7 @@ export function DiagramCropper({
   const [src, setSrc] = useState('');
   const [box, setBox] = useState<NormalizedBox>([40, 40, 960, 960]);
   const [busy, setBusy] = useState(false);
+  const [done, setDone] = useState(false);
   const [error, setError] = useState('');
   const imgRef = useRef<HTMLImageElement | null>(null);
   const wrapRef = useRef<HTMLDivElement | null>(null);
@@ -46,6 +48,19 @@ export function DiagramCropper({
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     };
   }, [imageUrl]);
+
+  useEffect(() => {
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onCancel();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      document.removeEventListener('keydown', onKey);
+    };
+  }, [onCancel]);
 
   const coords = (e: React.PointerEvent) => {
     const rect = wrapRef.current?.getBoundingClientRect();
@@ -100,9 +115,13 @@ export function DiagramCropper({
     try {
       const rendered = await renderCroppedDiagramWebp(img, box, {
         whiteboardFilter: false,
-        quality: 0.9,
+        quality: 0.85,
+        maxDimension: 1600,
       });
       await onCrop(rendered.dataUrl);
+      setDone(true);
+      await new Promise((r) => setTimeout(r, 700));
+      onCancel();
     } catch {
       setError('Could not crop this image. Use Replace diagram instead.');
       setBusy(false);
@@ -113,13 +132,28 @@ export function DiagramCropper({
   const handle =
     'absolute w-7 h-7 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white border-2 border-[var(--accent)] shadow cursor-pointer touch-none';
 
-  return (
+  const content = (
     <div
-      className="fixed inset-0 z-[95] flex items-end sm:items-center justify-center bg-black/55 p-3"
+      className="fixed inset-0 z-[200] flex items-end sm:items-center justify-center bg-black/55 p-3"
       role="dialog"
       aria-modal="true"
       aria-label={`Crop ${label}`}
     >
+      {busy || done ? (
+        <div
+          role="status"
+          className={`pointer-events-none fixed left-1/2 top-5 z-[210] flex -translate-x-1/2 items-center gap-2 rounded-full bg-[var(--ink)] px-4 py-2 text-[13px] font-medium text-[var(--bg)] shadow-lg transition-all duration-700 ${
+            done ? '-translate-y-6 opacity-0' : 'translate-y-0 opacity-100'
+          }`}
+        >
+          <span
+            className={`h-3.5 w-3.5 rounded-full border-2 border-current border-t-transparent ${
+              done ? '' : 'animate-spin'
+            }`}
+          />
+          {done ? 'Diagram cropped' : 'Cropping diagram'}
+        </div>
+      ) : null}
       <div className="w-full max-w-2xl max-h-[92dvh] overflow-y-auto rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-4 shadow-xl">
         <div className="flex items-center justify-between gap-3">
           <h2 className="font-display text-[17px] font-bold text-[var(--ink)] flex items-center gap-2">
@@ -178,4 +212,5 @@ export function DiagramCropper({
       </div>
     </div>
   );
+  return typeof document !== 'undefined' ? createPortal(content, document.body) : content;
 }

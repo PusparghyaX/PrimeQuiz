@@ -101,24 +101,29 @@ export function applyWhiteboardFilterToPixels(data: Uint8ClampedArray): Uint8Cla
 export async function renderCroppedDiagramWebp(
   source: HTMLImageElement | HTMLCanvasElement,
   box: NormalizedBox,
-  options: { whiteboardFilter: boolean; quality?: number }
+  options: { whiteboardFilter: boolean; quality?: number; maxDimension?: number }
 ): Promise<{ dataUrl: string; width: number; height: number }> {
   const srcW = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
   const srcH = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
   const rect = normalizedBoxToPixels(box, srcW, srcH);
 
+  const maxDimension = options.maxDimension ?? 0;
+  const scale =
+    maxDimension > 0 ? Math.min(1, maxDimension / Math.max(rect.w, rect.h)) : 1;
+  const outW = Math.max(1, Math.round(rect.w * scale));
+  const outH = Math.max(1, Math.round(rect.h * scale));
   const canvas = document.createElement('canvas');
-  canvas.width = rect.w;
-  canvas.height = rect.h;
+  canvas.width = outW;
+  canvas.height = outH;
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D context unavailable');
 
   ctx.fillStyle = '#FFFFFF';
-  ctx.fillRect(0, 0, rect.w, rect.h);
-  ctx.drawImage(source, rect.x, rect.y, rect.w, rect.h, 0, 0, rect.w, rect.h);
+  ctx.fillRect(0, 0, outW, outH);
+  ctx.drawImage(source, rect.x, rect.y, rect.w, rect.h, 0, 0, outW, outH);
 
   if (options.whiteboardFilter) {
-    const imgData = ctx.getImageData(0, 0, rect.w, rect.h);
+    const imgData = ctx.getImageData(0, 0, outW, outH);
     const cleaned = applyWhiteboardFilterToPixels(imgData.data);
     imgData.data.set(cleaned);
     ctx.putImageData(imgData, 0, 0);
@@ -126,5 +131,5 @@ export async function renderCroppedDiagramWebp(
 
   const quality = options.quality ?? 0.9;
   const dataUrl = canvas.toDataURL('image/webp', quality);
-  return { dataUrl, width: rect.w, height: rect.h };
+  return { dataUrl, width: outW, height: outH };
 }
