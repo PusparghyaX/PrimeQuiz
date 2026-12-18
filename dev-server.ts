@@ -11,7 +11,7 @@ const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TEACHER_DIST = path.resolve(ROOT_DIR, 'teacher/dist');
 const STUDENT_DIST = path.resolve(ROOT_DIR, 'student/dist');
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = process.env.HOST || '0.0.0.0';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -115,8 +115,15 @@ async function start() {
 
   const server = http.createServer(async (req, res) => {
     try {
-      const host = req.headers.host || `localhost:${PORT}`;
-      const url = new URL(req.url || '/', `http://${host}`);
+      const host = String(req.headers['x-forwarded-host'] || req.headers.host || `localhost:${PORT}`).split(',')[0].trim();
+      const rawProto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim();
+      const proto = rawProto === 'https' || rawProto === 'http'
+        ? rawProto
+        : host.startsWith('localhost') || host.startsWith('127.0.0.1')
+          ? 'http'
+          : 'https';
+      const requestOrigin = `${proto}://${host}`;
+      const url = new URL(req.url || '/', `http://${req.headers.host || `localhost:${PORT}`}`);
       const pathname = url.pathname;
 
       if (pathname === '/api' || pathname.startsWith('/api/')) {
@@ -134,12 +141,38 @@ async function start() {
             headers.set(key, value.join(', '));
           }
         }
+        const reqOriginHeader = typeof req.headers.origin === 'string' ? req.headers.origin.trim() : '';
+        let sameHostOrigin = '';
+        if (reqOriginHeader) {
+          try {
+            const parsedOrigin = new URL(reqOriginHeader);
+            if (
+              (parsedOrigin.protocol === 'http:' || parsedOrigin.protocol === 'https:') &&
+              parsedOrigin.host === host
+            ) {
+              sameHostOrigin = parsedOrigin.origin;
+            }
+          } catch {
+            // ignore malformed origin header
+          }
+        }
+        const originCandidates = [
+          ...allowedOrigins.split(',').filter(Boolean),
+          requestOrigin,
+          sameHostOrigin,
+        ].filter(Boolean);
+        const reqEnv: WorkerEnv = {
+          ...env,
+          ALLOWED_ORIGINS: Array.from(new Set(originCandidates)).join(','),
+          STUDENT_APP_URL: env.STUDENT_APP_URL || sameHostOrigin || requestOrigin,
+          TEACHER_PORTAL_URL: env.TEACHER_PORTAL_URL || sameHostOrigin || requestOrigin,
+        };
         const request = new Request(url.toString(), {
           method: req.method,
           headers,
           body: chunks.length > 0 ? Buffer.concat(chunks) : undefined,
         });
-        const response = await workerApp.fetch(request, env, createExecutionCtx());
+        const response = await workerApp.fetch(request, reqEnv, createExecutionCtx());
         res.statusCode = response.status;
         response.headers.forEach((value, key) => {
           res.setHeader(key, value);

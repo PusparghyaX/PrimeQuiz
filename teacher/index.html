@@ -72,6 +72,20 @@
         } catch (e) {}
       })();
     </script>
+    <style>
+      html,body{margin:0;padding:0;min-height:100dvh;background:#FAF9F6;color:#1C1917;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+      html.dark,html.dark body{background:#0C0A09;color:#F5F5F4}
+      #pq-boot{min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:16px;box-sizing:border-box;background:#FAF9F6;color:#1C1917}
+      html.dark #pq-boot{background:#0C0A09;color:#F5F5F4}
+      #pq-boot-logo{width:56px;height:56px;border-radius:14px;display:block;box-shadow:0 8px 24px -6px rgba(28,25,23,0.14),0 2px 6px -2px rgba(28,25,23,0.06);animation:pq-boot-in 260ms cubic-bezier(0.16,1,0.3,1) both}
+      html.dark #pq-boot-logo{box-shadow:0 12px 28px -6px rgba(0,0,0,0.65),0 0 0 1px rgba(255,255,255,0.1)}
+      #pq-boot-title{margin:14px 0 0;font-size:19px;font-weight:700;letter-spacing:-0.03em;line-height:1.2}
+      #pq-boot-spinner{margin-top:22px;width:30px;height:30px;border-radius:9999px;border:2.5px solid rgba(15,118,110,0.2);border-top-color:#0F766E;animation:pq-boot-spin 720ms linear infinite}
+      html.dark #pq-boot-spinner{border-color:rgba(45,212,191,0.22);border-top-color:#2DD4BF}
+      @keyframes pq-boot-spin{to{transform:rotate(360deg)}}
+      @keyframes pq-boot-in{from{opacity:1;transform:scale(0.94)}to{opacity:1;transform:scale(1)}}
+      @media (prefers-reduced-motion:reduce){#pq-boot-logo,#pq-boot-spinner{animation:none}}
+    </style>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -81,27 +95,23 @@
   </head>
   <body class="antialiased">
     <div id="root">
-      <main>
+      <div id="pq-boot" role="status" aria-busy="true" aria-label="Loading PrimeQuiz">
+        <img id="pq-boot-logo" src="/icon.svg" alt="" width="56" height="56" draggable="false" />
+        <p id="pq-boot-title">PrimeQuiz</p>
+        <span id="pq-boot-spinner" aria-hidden="true"></span>
+      </div>
+    </div>
+    <noscript>
+      <main style="max-width:640px;margin:40px auto;padding:0 16px;font-family:system-ui,sans-serif;line-height:1.6">
         <h1>PrimeQuiz</h1>
         <p>PrimeQuiz is a free online exam app for teachers. Scan printed question papers to create exams, make batches, share exam links on Telegram or the web, and see student results, ranks and leaderboards instantly.</p>
-        <h2>What teachers can do with PrimeQuiz</h2>
-        <ul>
-          <li>Scan printed question papers and turn them into online exams</li>
-          <li>Create batches and enroll students with a share link</li>
-          <li>Schedule exams with a start time, close time and duration</li>
-          <li>Share exams on Telegram or through a website link</li>
-          <li>See results, ranks, leaderboards and question wise accuracy</li>
-          <li>Export results as CSV</li>
-        </ul>
+        <p>PrimeQuiz needs JavaScript to run. Please enable JavaScript to sign in and create exams.</p>
         <nav>
-          <a href="/privacy">Privacy Policy</a>
-          <a href="/terms">Terms of Service</a>
+          <a href="/privacy">Privacy Policy</a> ·
+          <a href="/terms">Terms of Service</a> ·
           <a href="/contact">Contact and Support</a>
         </nav>
       </main>
-    </div>
-    <noscript>
-      <p>PrimeQuiz needs JavaScript to run. Please enable JavaScript to sign in and create exams.</p>
     </noscript>
     <script type="module" src="/src/main.tsx"></script>
   </body>

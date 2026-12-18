@@ -20,7 +20,7 @@ export function ThemeToggleButton({ compact = false }: { compact?: boolean }) {
       onClick={cycle}
       aria-label={`Theme: ${current.label}. Click to cycle`}
       title={`Theme: ${current.label}`}
-      className="inline-flex items-center gap-1.5 h-[55px] px-3 rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[13px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors cursor-pointer active:scale-[0.97]"
+      className="pq-btn inline-flex items-center gap-1.5 h-[55px] px-3 rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:shadow-[var(--shadow-xs)] text-[13px] font-medium text-[var(--ink-2)] hover:text-[var(--ink)] transition-[background-color,border-color,color,box-shadow,transform] duration-150 cursor-pointer active:scale-[0.95] touch-manipulation"
     >
       <Icon className="w-4 h-4 shrink-0" />
       {!compact && <span>{current.label}</span>}

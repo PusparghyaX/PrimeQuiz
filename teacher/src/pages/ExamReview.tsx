@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { Check, Crop, Edit3, Eye, Image as ImageIcon, X } from 'lucide-react';
-import { apiRequest, resolveMediaUrl } from '../api';
+import { apiRequest, resolveMediaUrl, uploadMediaBlob } from '../api';
 import { DiagramCropper } from '../components/DiagramCropper';
 import { MathText } from '../components/MathText';
 import { ThemeToggleButton } from '../components/ThemeToggle';
+import { ExamReviewSkeleton } from '../components/ui/Skeletons';
 import { toastError, toastSuccess } from '../lib/notify';
 import { btnP, btnS, card, inp } from '../styles/ui';
 import type { OptionLetter, Question } from '../types';
@@ -38,6 +39,7 @@ export function ExamReviewPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [uploadingCount, setUploadingCount] = useState(0);
   const savingRef = useRef(false);
   const [conflict, setConflict] = useState(false);
   const [cropTarget, setCropTarget] = useState<{
@@ -77,23 +79,24 @@ export function ExamReviewPage() {
   const patchQuestion = (id: string, patch: Partial<Question>) =>
     setQuestions((prev) => prev.map((q) => (q.id === id ? { ...q, ...patch } : q)));
 
-  const uploadDiagram = async (questionId: string, field: DiagramField, dataUrl: string) => {
-    const uploaded = await apiRequest<{ url: string }>('/api/teacher/media/upload', {
-      method: 'POST',
-      body: JSON.stringify({ dataUrl }),
-    });
-    patchQuestion(questionId, { [field]: uploaded.url } as Partial<Question>);
+  const uploadDiagramBlob = async (
+    questionId: string,
+    field: DiagramField,
+    blob: Blob,
+    filename = 'diagram.webp'
+  ) => {
+    setUploadingCount((c) => c + 1);
+    try {
+      const uploaded = await uploadMediaBlob(blob, filename);
+      patchQuestion(questionId, { [field]: uploaded.url } as Partial<Question>);
+    } finally {
+      setUploadingCount((c) => Math.max(0, c - 1));
+    }
   };
 
   const replaceDiagram = async (questionId: string, field: DiagramField, file: File) => {
     try {
-      const dataUrl = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result));
-        reader.onerror = () => reject(new Error('Could not read image'));
-        reader.readAsDataURL(file);
-      });
-      await uploadDiagram(questionId, field, dataUrl);
+      await uploadDiagramBlob(questionId, field, file, file.name || 'diagram.webp');
       toastSuccess('Diagram replaced');
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Diagram upload failed');
@@ -101,7 +104,7 @@ export function ExamReviewPage() {
   };
 
   const save = async (overrideUpdatedAt?: number) => {
-    if (!exam?.id || savingRef.current) return;
+    if (!exam?.id || savingRef.current || uploadingCount > 0) return;
     savingRef.current = true;
     setSaving(true);
     try {
@@ -165,7 +168,8 @@ export function ExamReviewPage() {
                   onClick={() =>
                     setCropTarget({ questionId: q.id, field, url: resolveMediaUrl(url), label })
                   }
-                  className="absolute top-1.5 left-1.5 h-9 px-2.5 rounded-full bg-white border border-black/10 flex items-center gap-1 text-[13px] font-medium text-[var(--ink)] cursor-pointer"
+                  disabled={uploadingCount > 0}
+                  className="absolute top-1.5 left-1.5 h-9 px-2.5 rounded-full bg-white/95 hover:bg-white border border-black/10 hover:border-black/20 shadow-sm hover:shadow flex items-center gap-1 text-[13px] font-medium text-[#1c1917] cursor-pointer transition-[background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.94] disabled:opacity-50"
                 >
                   <Crop className="w-3.5 h-3.5" /> Crop
                 </button>
@@ -173,7 +177,7 @@ export function ExamReviewPage() {
                   type="button"
                   aria-label={`Remove ${label}`}
                   onClick={() => patchQuestion(q.id, { [field]: null } as Partial<Question>)}
-                  className="absolute top-1.5 right-1.5 w-9 h-9 rounded-full bg-white border border-black/10 flex items-center justify-center text-[#ff3b30] cursor-pointer"
+                  className="absolute top-1.5 right-1.5 w-9 h-9 rounded-full bg-white/95 hover:bg-[#fee2e2] border border-black/10 hover:border-[#ef4444]/30 shadow-sm flex items-center justify-center text-[#dc2626] cursor-pointer transition-[background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.92]"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -207,23 +211,21 @@ export function ExamReviewPage() {
           imageUrl={cropTarget.url}
           label={cropTarget.label}
           onCancel={() => setCropTarget(null)}
-          onCrop={async (dataUrl) => {
-            await uploadDiagram(cropTarget.questionId, cropTarget.field, dataUrl);
+          onCrop={async (blob) => {
+            await uploadDiagramBlob(cropTarget.questionId, cropTarget.field, blob);
           }}
         />
       ) : null}
       <div className="max-w-3xl mx-auto px-3 py-3 sm:py-5 space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <Link to="/" className="flex items-center gap-2 font-display font-bold text-[var(--ink)]">
+          <Link to="/" className="flex items-center gap-2 font-display font-bold text-[var(--ink)] hover:opacity-85 transition-opacity">
             <img src="/icon.svg" alt="" className="w-8 h-8 rounded-[8px]" /> PrimeQuiz
           </Link>
           <ThemeToggleButton />
         </div>
 
         {loading ? (
-          <div className={card + ' p-8 text-center text-[14px] text-[var(--ink-3)]'}>
-            Loading questions
-          </div>
+          <ExamReviewSkeleton />
         ) : error || !exam ? (
           <div className={card + ' p-8 text-center space-y-2'}>
             <h1 className="font-display text-[18px] font-bold text-[var(--ink)]">
@@ -264,9 +266,17 @@ export function ExamReviewPage() {
                         type="button"
                         className={btnP}
                         onClick={() => void save()}
-                        disabled={saving}
+                        disabled={saving || uploadingCount > 0}
                       >
-                        <Check className="w-4 h-4" /> {saving ? 'Saving' : 'Save questions'}
+                        {saving || uploadingCount > 0 ? (
+                          <span
+                            aria-hidden="true"
+                            className="w-3.5 h-3.5 rounded-full border-2 border-white/35 border-t-white animate-spin shrink-0"
+                          />
+                        ) : (
+                          <Check className="w-4 h-4" />
+                        )}
+                        {saving ? 'Saving' : uploadingCount > 0 ? 'Uploading' : 'Save questions'}
                       </button>
                     </div>
                   ) : (
@@ -349,11 +359,11 @@ export function ExamReviewPage() {
                             disabled={!editing}
                             aria-label={`Mark option ${L} as correct`}
                             onClick={() => patchQuestion(q.id, { correct_option: L })}
-                            className={`shrink-0 w-6.5 h-6.5 w-[26px] h-[26px] rounded-full text-[12.5px] font-semibold flex items-center justify-center ${
+                            className={`shrink-0 w-[26px] h-[26px] rounded-full text-[12.5px] font-semibold flex items-center justify-center transition-[background-color,color,transform,box-shadow] duration-150 ${
                               isAns
-                                ? 'bg-[#28cd41] text-white'
-                                : 'bg-[var(--bg-cell)] text-[var(--label-2)]'
-                            } ${editing ? 'cursor-pointer' : 'cursor-default'}`}
+                                ? 'bg-[#28cd41] text-white shadow-sm'
+                                : 'bg-[var(--bg-cell)] text-[var(--label-2)] border border-[var(--separator)]'
+                            } ${editing ? 'cursor-pointer hover:scale-108 active:scale-92' : 'cursor-default'}`}
                           >
                             {L}
                           </button>

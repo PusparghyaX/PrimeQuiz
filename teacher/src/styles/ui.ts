@@ -8,27 +8,27 @@ export const cardInteractive = 'studio-panel-interactive';
 
 /** Compact Studio Button Base - crisp 8px radius, horizontal ~2x vertical padding */
 export const btn =
-  'inline-flex items-center justify-center gap-1.5 rounded-[8px] font-medium text-[14px] leading-none transition-[background-color,border-color,color,transform,box-shadow] duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed whitespace-nowrap shrink-0 select-none active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--surface)]';
+  'pq-btn inline-flex items-center justify-center gap-1.5 rounded-[8px] font-medium text-[14px] leading-none transition-[background-color,border-color,color,transform,box-shadow,filter] duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed disabled:shadow-none whitespace-nowrap shrink-0 select-none touch-manipulation active:scale-[0.95] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-1 focus-visible:ring-offset-[var(--surface)]';
 
 /** Primary CTA - Logo Teal (student-portal theme) */
 export const btnP =
   btn +
-  ' bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)] px-4 py-2.5 h-[40px] shadow-[0_1px_2px_rgba(15,118,110,0.22)]';
+  ' pq-btn-primary bg-[var(--accent-fill)] text-white hover:bg-[var(--accent-fill-hover)] px-4 py-2.5 h-[40px] shadow-[0_1px_2px_rgba(15,118,110,0.22)]';
 
 /** Subtle Tinted Action */
 export const btnTinted =
   btn +
-  ' bg-[var(--accent-tint)] text-[var(--accent-text)] hover:bg-[var(--accent)]/15 px-3.5 py-2 h-[38px]';
+  ' bg-[var(--accent-tint)] text-[var(--accent-text)] hover:bg-[var(--accent)]/18 hover:shadow-[var(--shadow-xs)] px-3.5 py-2 h-[38px]';
 
 /** Secondary Hairline Button */
 export const btnS =
   btn +
-  ' bg-[var(--surface)] text-[var(--ink)] border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] px-3.5 py-2 h-[40px]';
+  ' bg-[var(--surface)] text-[var(--ink)] border border-[var(--border-strong)] hover:bg-[var(--surface-hover)] hover:border-[var(--ink-4)]/45 hover:shadow-[var(--shadow-xs)] px-3.5 py-2 h-[40px]';
 
 /** Destructive Action */
 export const btnD =
   btn +
-  ' bg-[var(--crimson-tint)] text-[var(--crimson)] border border-[var(--crimson)]/20 hover:bg-[var(--crimson)]/16 px-3.5 py-2 h-[40px]';
+  ' bg-[var(--crimson-tint)] text-[var(--crimson)] border border-[var(--crimson)]/22 hover:bg-[var(--crimson)]/18 hover:border-[var(--crimson)]/35 hover:shadow-[var(--shadow-xs)] px-3.5 py-2 h-[40px]';
 
 /** Compact Studio Input */
 export const inp =

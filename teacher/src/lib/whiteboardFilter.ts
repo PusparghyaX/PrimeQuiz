@@ -94,24 +94,33 @@ export function applyWhiteboardFilterToPixels(data: Uint8ClampedArray): Uint8Cla
   return out;
 }
 
-/**
- * Crops a normalized bounding box from a loaded image, optionally applies the Clean Whiteboard
- * Filter, and encodes as crisp WebP for Cloudflare R2 upload.
- */
-export async function renderCroppedDiagramWebp(
+export function computeCroppedDimensions(
+  rectWidth: number,
+  rectHeight: number,
+  maxDimension = 0
+): { width: number; height: number } {
+  const safeW = Math.max(1, rectWidth);
+  const safeH = Math.max(1, rectHeight);
+  const scale = maxDimension > 0 ? Math.min(1, maxDimension / Math.max(safeW, safeH)) : 1;
+  return {
+    width: Math.max(1, Math.round(safeW * scale)),
+    height: Math.max(1, Math.round(safeH * scale)),
+  };
+}
+
+function renderCroppedCanvas(
   source: HTMLImageElement | HTMLCanvasElement,
   box: NormalizedBox,
-  options: { whiteboardFilter: boolean; quality?: number; maxDimension?: number }
-): Promise<{ dataUrl: string; width: number; height: number }> {
+  options: { whiteboardFilter: boolean; maxDimension?: number }
+): { canvas: HTMLCanvasElement; width: number; height: number } {
   const srcW = source instanceof HTMLImageElement ? source.naturalWidth : source.width;
   const srcH = source instanceof HTMLImageElement ? source.naturalHeight : source.height;
   const rect = normalizedBoxToPixels(box, srcW, srcH);
-
-  const maxDimension = options.maxDimension ?? 0;
-  const scale =
-    maxDimension > 0 ? Math.min(1, maxDimension / Math.max(rect.w, rect.h)) : 1;
-  const outW = Math.max(1, Math.round(rect.w * scale));
-  const outH = Math.max(1, Math.round(rect.h * scale));
+  const { width: outW, height: outH } = computeCroppedDimensions(
+    rect.w,
+    rect.h,
+    options.maxDimension ?? 0
+  );
   const canvas = document.createElement('canvas');
   canvas.width = outW;
   canvas.height = outH;
@@ -129,7 +138,53 @@ export async function renderCroppedDiagramWebp(
     ctx.putImageData(imgData, 0, 0);
   }
 
+  return { canvas, width: outW, height: outH };
+}
+
+/**
+ * Crops a normalized bounding box from a loaded image, optionally applies the Clean Whiteboard
+ * Filter, and encodes as crisp WebP for Cloudflare R2 upload.
+ */
+export async function renderCroppedDiagramWebp(
+  source: HTMLImageElement | HTMLCanvasElement,
+  box: NormalizedBox,
+  options: { whiteboardFilter: boolean; quality?: number; maxDimension?: number }
+): Promise<{ dataUrl: string; width: number; height: number }> {
+  const { canvas, width, height } = renderCroppedCanvas(source, box, options);
   const quality = options.quality ?? 0.9;
   const dataUrl = canvas.toDataURL('image/webp', quality);
-  return { dataUrl, width: outW, height: outH };
+  return { dataUrl, width, height };
+}
+
+/**
+ * Faster binary encoder using canvas.toBlob for multipart/form-data uploads.
+ * Avoids base64 expansion (~33% smaller payload) and main-thread string encoding.
+ */
+export async function renderCroppedDiagramBlob(
+  source: HTMLImageElement | HTMLCanvasElement,
+  box: NormalizedBox,
+  options: { whiteboardFilter: boolean; quality?: number; maxDimension?: number }
+): Promise<{ blob: Blob; width: number; height: number }> {
+  const { canvas, width, height } = renderCroppedCanvas(source, box, options);
+  const quality = options.quality ?? 0.82;
+  const blob = await new Promise<Blob>((resolve, reject) => {
+    canvas.toBlob(
+      (result) => {
+        if (result) {
+          resolve(result);
+          return;
+        }
+        canvas.toBlob(
+          (fallback) => {
+            if (fallback) resolve(fallback);
+            else reject(new Error('Could not encode cropped image'));
+          },
+          'image/png'
+        );
+      },
+      'image/webp',
+      quality
+    );
+  });
+  return { blob, width, height };
 }

@@ -210,11 +210,31 @@ html.dark {
   }
 
   button:not(:disabled),
-  a[href] {
+  a[href],
+  [role="button"]:not([aria-disabled="true"]),
+  label[for] {
     cursor: pointer;
+    touch-action: manipulation;
   }
-  button:disabled {
+
+  button:not(:disabled) {
+    transition-property: transform, background-color, border-color, color, box-shadow, opacity;
+    transition-duration: 150ms;
+    transition-timing-function: var(--ease-snap);
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  button:not(:disabled):not([role="switch"]):not(.no-press-scale):active {
+    transform: scale(0.96);
+  }
+
+  button:disabled,
+  button[aria-disabled="true"] {
     cursor: not-allowed;
+  }
+
+  button:disabled {
+    opacity: 0.5;
   }
 
   :focus-visible {
@@ -451,6 +471,53 @@ html.dark {
 
   .gpu-lift:hover {
     transform: translate3d(0, -2px, 0);
+  }
+
+  /* Tactile button press ripple + hover elevation (compositor-only) */
+  .pq-btn {
+    position: relative;
+    overflow: hidden;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pq-btn::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    background: radial-gradient(circle at center, currentColor 0%, transparent 70%);
+    opacity: 0;
+    transform: scale(0.45);
+    transition:
+      transform 260ms var(--ease-studio),
+      opacity 260ms ease;
+  }
+
+  .pq-btn:not(:disabled):active::after {
+    opacity: 0.14;
+    transform: scale(1.65);
+    transition-duration: 0ms, 0ms;
+  }
+
+  @media (hover: hover) and (pointer: fine) {
+    .pq-btn:not(:disabled):hover {
+      filter: brightness(0.985);
+    }
+
+    html.dark .pq-btn:not(:disabled):hover {
+      filter: brightness(1.06);
+    }
+
+    .pq-btn-primary:not(:disabled):hover {
+      box-shadow: 0 4px 12px -2px rgba(15, 118, 110, 0.34), 0 1px 3px rgba(15, 118, 110, 0.22);
+      transform: translate3d(0, -0.5px, 0);
+    }
+  }
+
+  .pq-btn:not(:disabled):active {
+    transform: scale(0.95) translate3d(0, 0.5px, 0);
   }
 }
 

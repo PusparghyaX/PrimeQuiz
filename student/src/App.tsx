@@ -504,6 +504,11 @@ export default function App() {
     };
   }, [refreshPortalFeeds]);
 
+  const homeBasePath =
+    typeof window !== 'undefined' && window.location.pathname.startsWith('/student')
+      ? '/student'
+      : '/';
+
   // Immediate server-side kickout handler when autosave detects expired timer or cutoff.
   const handleServerKickout = useCallback(
     async (result: AttemptResultRecord, _reason: KickoutReason) => {
@@ -519,11 +524,11 @@ export default function App() {
       setSelectedResultId(result.attemptId);
       setActiveTab('results');
       setScreen('results');
-      pushUrlSilently(`/?a=${result.attemptId}`);
+      pushUrlSilently(`${homeBasePath}?a=${result.attemptId}`);
       refreshSavedAttempts();
       void refreshPortalFeeds().catch(() => undefined);
     },
-    [refreshPortalFeeds, refreshSavedAttempts]
+    [homeBasePath, refreshPortalFeeds, refreshSavedAttempts]
   );
 
   const attemptSync = useAttemptSync(activeSession, restoredState, handleServerKickout);
@@ -567,13 +572,13 @@ export default function App() {
       setSelectedResultId(result.attemptId);
       setActiveTab('results');
       setScreen('results');
-      pushUrlSilently(`/?a=${result.attemptId}`);
+      pushUrlSilently(`${homeBasePath}?a=${result.attemptId}`);
       refreshSavedAttempts();
       // Non-blocking refresh outside submit error handling so feed hiccups never
       // report a saved submission as failed.
       void refreshPortalFeeds().catch(() => undefined);
     },
-    [refreshPortalFeeds, refreshSavedAttempts]
+    [homeBasePath, refreshPortalFeeds, refreshSavedAttempts]
   );
 
   const {
@@ -771,11 +776,6 @@ export default function App() {
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [authReady]);
-
-  const homeBasePath =
-    typeof window !== 'undefined' && window.location.pathname.startsWith('/student')
-      ? '/student'
-      : '/';
 
   const handleSelectTab = useCallback(
     (tab: NavigationTab) => {

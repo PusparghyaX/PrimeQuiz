@@ -162,10 +162,10 @@ export function CopyButton({
       disabled={Boolean(disabledReason)}
       title={disabledReason || undefined}
       onClick={() => void handleClick()}
-      className={`inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-[8px] text-[13.5px] font-medium border transition-colors cursor-pointer active:scale-[0.98] whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed ${
+      className={`pq-btn inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-[8px] text-[13.5px] font-medium border transition-[background-color,border-color,color,box-shadow,transform] duration-150 cursor-pointer active:scale-[0.95] whitespace-nowrap shrink-0 disabled:opacity-45 disabled:cursor-not-allowed touch-manipulation ${
         isCopied
           ? 'bg-[var(--emerald-tint)] border-[var(--emerald)]/30 text-[var(--emerald)]'
-          : 'bg-[var(--surface)] border-[var(--border-strong)] text-[var(--ink)] hover:bg-[var(--surface-hover)]'
+          : 'bg-[var(--surface)] border-[var(--border-strong)] text-[var(--ink)] hover:bg-[var(--surface-hover)] hover:shadow-[var(--shadow-xs)]'
       } ${className}`}
     >
       {isCopied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
@@ -341,7 +341,7 @@ export function PlusMenu({
                 setOpen(false);
                 item.onClick();
               }}
-              className="w-full flex items-center gap-2 h-9 px-3 rounded-[7px] text-[13.5px] font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] transition-colors cursor-pointer"
+              className="w-full flex items-center gap-2 h-9 px-3 rounded-[7px] text-[13.5px] font-medium text-[var(--ink)] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] active:scale-[0.97] transition-[background-color,transform] duration-150 cursor-pointer touch-manipulation"
             >
               {item.icon && <span className="text-[var(--ink-3)]">{item.icon}</span>}
               <span>{item.label}</span>

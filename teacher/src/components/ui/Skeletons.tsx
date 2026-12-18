@@ -94,6 +94,40 @@ export function DetailSkeleton({ label = 'Loading details' }: { label?: string }
   );
 }
 
+export function ExamReviewSkeleton({ label = 'Loading questions' }: { label?: string }) {
+  return (
+    <div className="space-y-2.5" role="status" aria-busy="true" aria-label={label}>
+      <div className="studio-panel p-3.5 sm:p-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0 flex-1 space-y-2">
+          <div className="skeleton-bar h-5 w-52 max-w-[75%] rounded-[6px]" />
+          <div className="skeleton-bar h-3.5 w-72 max-w-[90%] rounded-[4px]" />
+        </div>
+        <div className="skeleton-bar h-[40px] w-32 rounded-[8px] shrink-0" />
+      </div>
+      {[1, 2, 3].map((i) => (
+        <div key={i} className="studio-panel p-3 sm:p-3.5 space-y-2.5">
+          <div className="skeleton-bar h-3 w-10 rounded-[4px]" />
+          <div className="space-y-1.5">
+            <div className="skeleton-bar h-4 w-full rounded-[4px]" />
+            <div className="skeleton-bar h-4 w-4/5 rounded-[4px]" />
+          </div>
+          <div className="space-y-1.5 pt-0.5">
+            {[1, 2, 3, 4].map((opt) => (
+              <div
+                key={opt}
+                className="rounded-[9px] border border-[var(--border)] px-2.5 py-2 flex items-center gap-2"
+              >
+                <div className="skeleton-bar w-[26px] h-[26px] rounded-full shrink-0" />
+                <div className="skeleton-bar h-3.5 w-2/3 rounded-[4px]" />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 export function RosterSkeleton({ rows = 4 }: { rows?: number }) {
   const widths = [
     ['w-32', 'w-56'],

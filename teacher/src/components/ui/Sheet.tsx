@@ -82,7 +82,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
               e.stopPropagation();
               onClose();
             }}
-            className={`${compact ? 'w-9 h-9 sm:w-8 sm:h-8' : 'w-10 h-10 sm:w-8 sm:h-8'} rounded-[7px] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] shrink-0 cursor-pointer transition-colors`}
+            className={`${compact ? 'w-9 h-9 sm:w-8 sm:h-8' : 'w-10 h-10 sm:w-8 sm:h-8'} rounded-[7px] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] active:scale-[0.92] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] shrink-0 cursor-pointer transition-[background-color,color,transform] duration-150 touch-manipulation`}
             aria-label="Close"
           >
             <X className="w-4 h-4" />

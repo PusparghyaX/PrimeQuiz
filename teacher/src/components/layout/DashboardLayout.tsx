@@ -136,7 +136,7 @@ export function DashboardLayout({
                   onClick={() => setBatchOpen((o) => !o)}
                   aria-haspopup="listbox"
                   aria-expanded={batchOpen}
-                  className="inline-flex items-center gap-1 sm:gap-1.5 h-10 px-2 sm:px-3.5 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] text-[13px] sm:text-[13.5px] font-medium text-[var(--ink)] w-auto max-w-[152px] sm:max-w-[220px] transition-colors cursor-pointer"
+                  className="pq-btn inline-flex items-center gap-1 sm:gap-1.5 h-10 px-2 sm:px-3.5 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] hover:shadow-[var(--shadow-xs)] text-[13px] sm:text-[13.5px] font-medium text-[var(--ink)] w-auto max-w-[152px] sm:max-w-[220px] transition-[background-color,border-color,box-shadow,transform] duration-150 cursor-pointer active:scale-[0.96] touch-manipulation"
                 >
                   <Layers className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                   <span className="truncate min-w-0">{activeBatch ? activeBatch.name : 'All batches'}</span>

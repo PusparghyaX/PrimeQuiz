@@ -68,6 +68,15 @@ export function resolveMediaUrl(url: string | null | undefined): string {
   return `${API_BASE}${url}`;
 }
 
+export async function uploadMediaBlob(blob: Blob, filename = 'diagram.webp'): Promise<{ url: string }> {
+  const form = new FormData();
+  form.append('file', blob, filename);
+  return apiRequest<{ url: string }>('/api/teacher/media/upload', {
+    method: 'POST',
+    body: form,
+  });
+}
+
 export function setCachedTeacherSession(session: CachedTeacherSession | null) {
   try {
     if (session) {

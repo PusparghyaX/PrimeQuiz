@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   applyWhiteboardFilterToPixels,
+  computeCroppedDimensions,
   normalizedBoxToPixels,
   pixelsToNormalizedBox,
 } from './whiteboardFilter.ts';
@@ -13,6 +14,13 @@ test('normalizedBoxToPixels and pixelsToNormalizedBox round-trip cleanly', () =>
 
   const back = pixelsToNormalizedBox(rect, 1000, 2000);
   assert.deepEqual(back, box);
+});
+
+test('computeCroppedDimensions caps large crops without upscaling small crops', () => {
+  assert.deepEqual(computeCroppedDimensions(2400, 1200, 1200), { width: 1200, height: 600 });
+  assert.deepEqual(computeCroppedDimensions(800, 1600, 1200), { width: 600, height: 1200 });
+  assert.deepEqual(computeCroppedDimensions(400, 300, 1200), { width: 400, height: 300 });
+  assert.deepEqual(computeCroppedDimensions(0, 0, 1200), { width: 1, height: 1 });
 });
 
 test('applyWhiteboardFilterToPixels whitens warm paper background while preserving dark ink', () => {

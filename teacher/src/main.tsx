@@ -31,7 +31,7 @@ class ErrorBoundary extends React.Component<
             <button
               type="button"
               onClick={() => window.location.reload()}
-              className="w-full rounded-full bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] text-white font-semibold text-[13.5px] py-3 cursor-pointer transition-colors"
+              className="pq-btn pq-btn-primary w-full rounded-full bg-[var(--accent-fill)] hover:bg-[var(--accent-hover)] text-white font-semibold text-[13.5px] py-3 cursor-pointer transition-[background-color,box-shadow,transform] duration-150 active:scale-[0.95] touch-manipulation"
             >
               Reload
             </button>

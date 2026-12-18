@@ -10,7 +10,7 @@ import {
 import { DashboardLayout } from './components/layout/DashboardLayout';
 import { Login, type AuthSyncError } from './components/Login';
 import { NotifyHost } from './components/NotifyHost';
-import { HomeSkeleton } from './components/ui/Skeletons';
+import { ExamReviewSkeleton, HomeSkeleton } from './components/ui/Skeletons';
 import {
   clearPendingProfile,
   getFirebaseIdToken,
@@ -50,13 +50,29 @@ const ExamReviewPage = lazy(loadExamReviewPage);
 // that doesn't match the destination page (fake-skeleton flash).
 function PageFallback() {
   return (
-    <div className="loading-delayed flex justify-center py-20" role="status" aria-label="Loading">
-      <span className="w-6 h-6 rounded-full border-[2.5px] border-[var(--accent)]/25 border-t-[var(--accent)] animate-spin" />
+    <div className="min-h-[40vh] flex flex-col items-center justify-center py-20" role="status" aria-label="Loading">
+      <span className="w-7 h-7 rounded-full border-[2.5px] border-[var(--accent)]/25 border-t-[var(--accent)] animate-spin" />
     </div>
   );
 }
 
-// Session-restore screen: calm Apple launch screen while validating auth.
+function ReviewRouteFallback() {
+  return (
+    <div className="min-h-dvh bg-[var(--bg-grouped)]">
+      <div className="max-w-3xl mx-auto px-3 py-3 sm:py-5 space-y-2.5">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 font-display font-bold text-[var(--ink)]">
+            <img src="/icon.svg" alt="" className="w-8 h-8 rounded-[8px]" /> PrimeQuiz
+          </div>
+          <div className="skeleton-bar h-[40px] w-24 rounded-[8px]" />
+        </div>
+        <ExamReviewSkeleton label="Loading review" />
+      </div>
+    </div>
+  );
+}
+
+// Session-restore screen: calm launch screen matching index.html #pq-boot.
 function BootScreen() {
   return (
     <div
@@ -68,15 +84,15 @@ function BootScreen() {
       <img
         src="/icon.svg"
         alt=""
-        className="animate-fade-in w-14 h-14 rounded-[14px] shadow-[var(--shadow-md)] ring-1 ring-black/5 dark:ring-white/10"
+        className="w-14 h-14 rounded-[14px] shadow-[var(--shadow-md)] ring-1 ring-black/5 dark:ring-white/10"
         draggable={false}
       />
-      <p className="mt-4 font-[family-name:var(--font-display)] text-[19px] font-bold tracking-[-0.03em] text-[var(--ink)]">
+      <p className="mt-[14px] font-[family-name:var(--font-display)] text-[19px] font-bold tracking-[-0.03em] text-[var(--ink)]">
         PrimeQuiz
       </p>
       <span
         aria-hidden="true"
-        className="loading-delayed mt-6 w-9 h-9 rounded-full border-2 border-[var(--accent)]/25 border-t-[var(--accent)] animate-spin"
+        className="mt-[22px] w-[30px] h-[30px] rounded-full border-[2.5px] border-[var(--accent)]/22 border-t-[var(--accent)] animate-spin"
       />
     </div>
   );
@@ -670,10 +686,15 @@ export default function App() {
     return () => setUnauthorizedHandler(null);
   }, []);
 
+  const isReviewPath =
+    typeof window !== 'undefined' &&
+    (window.location.pathname.startsWith('/review/') ||
+      window.location.pathname.startsWith('/telegram/review'));
+
   return (
     <BrowserRouter>
         <NotifyHost />
-        <Suspense fallback={<PageFallback />}>
+        <Suspense fallback={isReviewPath ? <ReviewRouteFallback /> : <BootScreen />}>
         <Routes>
           <Route path="/privacy" element={<PublicInfoPage kind="privacy" />} />
           <Route path="/terms" element={<PublicInfoPage kind="terms" />} />

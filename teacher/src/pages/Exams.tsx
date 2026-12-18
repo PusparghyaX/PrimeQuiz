@@ -21,7 +21,7 @@ import {
   Upload,
   X,
 } from 'lucide-react';
-import { apiRequest, getCachedTeacherSession, resolveMediaUrl } from '../api';
+import { apiRequest, getCachedTeacherSession, resolveMediaUrl, uploadMediaBlob } from '../api';
 import { DiagramWorkbench } from '../components/DiagramWorkbench';
 import { DiagramCropper } from '../components/DiagramCropper';
 import { MathText } from '../components/MathText';
@@ -1137,17 +1137,14 @@ export function ExamsPage({
     }
   };
 
-  const uploadCroppedDiagram = async (dataUrl: string) => {
+  const uploadCroppedDiagram = async (blob: Blob) => {
     if (!editQ || !cropTarget || editingHasSubmissions) return;
     const field = cropTarget.field;
     const capturedSession = editorSessionRef.current;
     const capturedQuestionId = editQ.id;
     setUploadingImg(true);
     try {
-      const uploaded = await apiRequest<{ url: string }>('/api/teacher/media/upload', {
-        method: 'POST',
-        body: JSON.stringify({ dataUrl }),
-      });
+      const uploaded = await uploadMediaBlob(blob);
       if (
         !shouldApplyDiagramUpload({
           capturedSession,
@@ -1162,7 +1159,7 @@ export function ExamsPage({
       setEditQ((prev) =>
         prev && prev.id === capturedQuestionId ? { ...prev, [field]: uploaded.url } : prev
       );
-      // Cropper shows the floating done pill, then closes itself.
+      // Cropper shows the floating done pill, floats up, then closes itself.
     } finally {
       setUploadingImg(false);
     }
@@ -2894,14 +2891,14 @@ export function ExamsPage({
                                 })
                               }
                               disabled={uploadingImg}
-                              className="absolute top-1.5 left-1.5 h-9 sm:h-8 px-2.5 rounded-full bg-white border border-black/10 flex items-center gap-1 text-[13px] font-medium text-[var(--ink)] cursor-pointer"
+                              className="absolute top-1.5 left-1.5 h-9 sm:h-8 px-2.5 rounded-full bg-white/95 hover:bg-white border border-black/10 hover:border-black/20 shadow-sm hover:shadow flex items-center gap-1 text-[13px] font-medium text-[#1c1917] cursor-pointer transition-[background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.94] disabled:opacity-50"
                             >
                               <Crop className="w-3.5 h-3.5" /> Crop
                             </button>
                             <button
                               type="button"
                               onClick={() => setEditQ({ ...editQ, question_diagram_url: null })}
-                              className="absolute top-1.5 right-1.5 w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-white border border-black/10 flex items-center justify-center text-[#ff3b30] cursor-pointer"
+                              className="absolute top-1.5 right-1.5 w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-white/95 hover:bg-[#fee2e2] border border-black/10 hover:border-[#ef4444]/30 shadow-sm flex items-center justify-center text-[#dc2626] cursor-pointer transition-[background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.92]"
                               aria-label="Remove diagram"
                             >
                               <X className="w-4 h-4" />
@@ -3023,14 +3020,14 @@ export function ExamsPage({
                                         })
                                       }
                                       disabled={uploadingImg}
-                                      className="absolute top-1 left-1 h-8 px-2.5 rounded-full bg-white border border-black/10 flex items-center gap-1 text-[13px] font-medium text-[var(--ink)] cursor-pointer"
+                                      className="absolute top-1 left-1 h-8 px-2.5 rounded-full bg-white/95 hover:bg-white border border-black/10 hover:border-black/20 shadow-sm hover:shadow flex items-center gap-1 text-[13px] font-medium text-[#1c1917] cursor-pointer transition-[background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.94] disabled:opacity-50"
                                     >
                                       <Crop className="w-3.5 h-3.5" /> Crop
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => setEditQ({ ...editQ, [diagramField]: null })}
-                                      className="absolute top-1 right-1 w-6 h-6 sm:w-6 sm:h-6 rounded-full bg-white border border-black/10 flex items-center justify-center text-[#ff3b30] cursor-pointer"
+                                      className="absolute top-1 right-1 w-7 h-7 sm:w-6 sm:h-6 rounded-full bg-white/95 hover:bg-[#fee2e2] border border-black/10 hover:border-[#ef4444]/30 shadow-sm flex items-center justify-center text-[#dc2626] cursor-pointer transition-[background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.92]"
                                       aria-label={`Remove Option ${L} diagram`}
                                     >
                                       <X className="w-3 h-3" />
@@ -3072,8 +3069,17 @@ export function ExamsPage({
                           type="button"
                           className={btnP + ' flex-1'}
                           onClick={saveManualQuestion}
+                          disabled={uploadingImg}
                         >
-                          <Check className="w-4 h-4" /> Save question
+                          {uploadingImg ? (
+                            <span
+                              aria-hidden="true"
+                              className="w-3.5 h-3.5 rounded-full border-2 border-white/35 border-t-white animate-spin shrink-0"
+                            />
+                          ) : (
+                            <Check className="w-4 h-4" />
+                          )}
+                          {uploadingImg ? 'Uploading diagram' : 'Save question'}
                         </button>
                       </div>
                     </div>

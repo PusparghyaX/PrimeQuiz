@@ -31,6 +31,13 @@ function ensureWorkspaceDeps(dir) {
   }
 }
 
+if (mode === 'prepare-deps') {
+  for (const dir of ['worker', 'teacher', 'student']) {
+    ensureWorkspaceDeps(dir);
+  }
+  process.exit(0);
+}
+
 if (mode === 'prepare-dev') {
   for (const dir of ['worker', 'teacher', 'student']) {
     ensureWorkspaceDeps(dir);
