@@ -45,6 +45,7 @@ import {
   resolveAttemptQuestions,
 } from '../services/attemptSnapshot.ts';
 import { notifyPublishedRanks } from '../services/resultPublishNotify.ts';
+import { generateReviewToken, hashReviewToken } from './review.ts';
 import { studentAppUrl } from '../services/telegramBot.ts';
 import {
   legacyDeliveryMode,
@@ -1315,7 +1316,8 @@ teacherRoutes.get('/exams', async (c) => {
  */
 function serializeExam<T extends ExamRow>(exam: T) {
   const channel = resolveDeliveryChannel(exam);
-  return { ...exam, delivery_channel: channel, delivery_mode: channel };
+  const { review_token_hash: _hash, ...safe } = exam;
+  return { ...safe, delivery_channel: channel, delivery_mode: channel };
 }
 
 interface QuestionInput {
@@ -1990,6 +1992,35 @@ teacherRoutes.put('/exams/:id', async (c) => {
   });
 });
 
+teacherRoutes.post('/exams/:id/review-link', async (c) => {
+  const auth = c.get('teacher');
+  const id = c.req.param('id');
+  const exam = await c.env.DB.prepare('SELECT id FROM exams WHERE id = ? AND teacher_id = ?')
+    .bind(id, auth.uid)
+    .first<{ id: string }>();
+  if (!exam) return c.json({ error: 'Exam not found' }, 404);
+  const token = generateReviewToken();
+  const hash = await hashReviewToken(token);
+  await c.env.DB.prepare(
+    'UPDATE exams SET review_token_hash = ?, review_token_created_at = ? WHERE id = ? AND teacher_id = ?'
+  )
+    .bind(hash, Date.now(), id, auth.uid)
+    .run();
+  return c.json({ token, path: `/review/${token}` });
+});
+
+teacherRoutes.delete('/exams/:id/review-link', async (c) => {
+  const auth = c.get('teacher');
+  const id = c.req.param('id');
+  const res = await c.env.DB.prepare(
+    'UPDATE exams SET review_token_hash = NULL, review_token_created_at = NULL WHERE id = ? AND teacher_id = ?'
+  )
+    .bind(id, auth.uid)
+    .run();
+  if ((res.meta?.changes ?? 0) === 0) return c.json({ error: 'Exam not found' }, 404);
+  return c.json({ ok: true });
+});
+
 teacherRoutes.delete('/exams/:id', async (c) => {
   const auth = c.get('teacher');
   const id = c.req.param('id');
@@ -2095,18 +2126,31 @@ function questionEditLockError(lock: { hasSubmitted: boolean }): string {
 teacherRoutes.put('/exams/:id/questions', async (c) => {
   const auth = c.get('teacher');
   const examId = c.req.param('id');
-  const parsed = await readJsonBody<{ questions?: QuestionInput[] }>(c, { maxBytes: 8 * 1024 * 1024 });
+  const parsed = await readJsonBody<{ questions?: QuestionInput[]; expected_updated_at?: number }>(c, { maxBytes: 8 * 1024 * 1024 });
   if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
 
   const exam = await c.env.DB.prepare(
-    'SELECT id, status, question_revision FROM exams WHERE id = ? AND teacher_id = ?'
+    'SELECT id, status, question_revision, updated_at FROM exams WHERE id = ? AND teacher_id = ?'
   )
     .bind(examId, auth.uid)
-    .first<{ id: string; status: ExamStatus; question_revision?: number }>();
+    .first<{ id: string; status: ExamStatus; question_revision?: number; updated_at: number }>();
 
   if (!exam) {
     return c.json({ error: 'Exam not found' }, 404);
+  }
+  if (
+    typeof body.expected_updated_at === 'number' &&
+    Number.isFinite(body.expected_updated_at) &&
+    exam.updated_at !== body.expected_updated_at
+  ) {
+    return c.json(
+      {
+        error: 'This exam was modified in another session. Please reload and try again.',
+        code: 'EXAM_CONFLICT',
+      },
+      409
+    );
   }
 
   if (!Array.isArray(body.questions)) {
@@ -2179,7 +2223,7 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
       .prepare(
         `UPDATE exams
          SET updated_at = ?, question_revision = question_revision + 1, question_write_claim = ?
-         WHERE id = ? AND teacher_id = ? AND question_revision = ?
+         WHERE id = ? AND teacher_id = ? AND question_revision = ? AND updated_at = ?
            AND question_write_claim IS NULL
            AND NOT EXISTS (
              SELECT 1 FROM attempts
@@ -2196,6 +2240,7 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
         examId,
         auth.uid,
         expectedRevision,
+        exam.updated_at,
         examId,
         claimNow - PRACTICE_RESUME_WINDOW_MS,
         claimNow
@@ -2278,6 +2323,8 @@ teacherRoutes.put('/exams/:id/questions', async (c) => {
   return c.json({
     questions: normalized,
     count: normalized.length,
+    exam_updated_at: claimNow,
+    question_revision: expectedRevision + 1,
     cleanupPending: cleanup.cleanupPending,
     cleanupEnqueueFailedCount: cleanup.enqueueFailedKeys.length,
   });

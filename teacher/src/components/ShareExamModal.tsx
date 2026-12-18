@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { AlertTriangle, ExternalLink, Globe, Layers, MessageCircle, Send, Share2 } from 'lucide-react';
+import { AlertTriangle, ExternalLink, Eye, Globe, Layers, MessageCircle, RefreshCw, Send, Share2, Trash2 } from 'lucide-react';
 import { AnimatedCheckIcon } from './ui/AnimatedIcons';
 import { Sheet } from './ui/Sheet';
 import { CopyButton } from './ui/MicroInteractions';
@@ -13,6 +13,7 @@ import {
   triggerNativeShare,
 } from '../lib/share';
 import { toastError, toastSuccess } from '../lib/notify';
+import { apiRequest } from '../api';
 import { deliveryChannelLabel, resolveDeliveryChannel } from '../lib/delivery';
 import { btnP, btnS } from '../styles/ui';
 import type { Exam } from '../types';
@@ -38,6 +39,8 @@ export function ShareExamModal({
 }: ShareExamModalProps) {
   const [copiedMsg, setCopiedMsg] = useState(false);
   const [sharedNow, setSharedNow] = useState(false);
+  const [reviewUrl, setReviewUrl] = useState('');
+  const [reviewBusy, setReviewBusy] = useState(false);
 
   const studentOriginStatus = useMemo(
     () =>
@@ -105,6 +108,38 @@ export function ShareExamModal({
     }
   };
 
+  const handleReviewLink = async (openAfter = true) => {
+    setReviewBusy(true);
+    try {
+      const res = await apiRequest<{ path: string }>(
+        `/api/teacher/exams/${exam.id}/review-link`,
+        { method: 'POST' }
+      );
+      const url = `${window.location.origin}${res.path}`;
+      setReviewUrl(url);
+      await copyTextSafely(url);
+      toastSuccess('Review link copied');
+      if (openAfter) window.open(url, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Could not create review link');
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
+  const handleRevokeReviewLink = async () => {
+    setReviewBusy(true);
+    try {
+      await apiRequest(`/api/teacher/exams/${exam.id}/review-link`, { method: 'DELETE' });
+      setReviewUrl('');
+      toastSuccess('Review link revoked');
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Could not revoke review link');
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
   return (
     <Sheet
       title="Share exam"
@@ -163,6 +198,43 @@ export function ShareExamModal({
             )}
             {sharedNow ? 'Ready to share' : 'Share'}
           </button>
+        </div>
+
+        <div className="pt-3.5 border-t border-[var(--border)] space-y-2.5">
+          <div className="text-[13px] font-medium text-[var(--ink-2)]">Review questions</div>
+          <button
+            type="button"
+            className={btnS + ' w-full'}
+            disabled={reviewBusy}
+            onClick={() => void handleReviewLink(true)}
+          >
+            <Eye className="w-4 h-4" /> {reviewBusy ? 'Creating link' : 'View all questions'}
+          </button>
+          {reviewUrl ? (
+            <>
+              <div className="rounded-[11px] bg-[var(--surface-subtle)] border border-[var(--border)] px-3 py-2 text-[12.5px] break-all select-all text-[var(--ink-2)]">
+                {reviewUrl}
+              </div>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  className={btnS + ' w-full'}
+                  disabled={reviewBusy}
+                  onClick={() => void handleReviewLink(false)}
+                >
+                  <RefreshCw className="w-4 h-4" /> New link
+                </button>
+                <button
+                  type="button"
+                  className={btnS + ' w-full'}
+                  disabled={reviewBusy}
+                  onClick={() => void handleRevokeReviewLink()}
+                >
+                  <Trash2 className="w-4 h-4" /> Revoke link
+                </button>
+              </div>
+            </>
+          ) : null}
         </div>
 
         {/* Direct Send Channels */}

@@ -131,3 +131,18 @@ export function isQuestionEditingLocked(counts: {
 export function isJsonImportDirty(jsonText: string): boolean {
   return jsonText.trim().length > 0;
 }
+
+/**
+ * Saving questions bumps exams.updated_at on the server. The follow-up
+ * exam-details save must expect that new value, not the value loaded when
+ * the editor opened, or every question edit conflicts with itself.
+ */
+export function resolveExamSaveExpectedUpdatedAt(
+  loadedUpdatedAt: number | null,
+  questionsSavedUpdatedAt: number | null | undefined
+): number | undefined {
+  if (typeof questionsSavedUpdatedAt === 'number' && Number.isFinite(questionsSavedUpdatedAt)) {
+    return questionsSavedUpdatedAt;
+  }
+  return loadedUpdatedAt ?? undefined;
+}

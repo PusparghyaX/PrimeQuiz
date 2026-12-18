@@ -4,7 +4,9 @@ import {
   Calendar,
   Check,
   Clock,
+  Crop,
   Edit3,
+  Eye,
   FileText,
   Globe,
   Image as ImageIcon,
@@ -21,6 +23,7 @@ import {
 } from 'lucide-react';
 import { apiRequest, getCachedTeacherSession, resolveMediaUrl } from '../api';
 import { DiagramWorkbench } from '../components/DiagramWorkbench';
+import { DiagramCropper } from '../components/DiagramCropper';
 import { MathText } from '../components/MathText';
 import { ShareExamModal } from '../components/ShareExamModal';
 import { AnimatedScanIcon } from '../components/ui/AnimatedIcons';
@@ -44,6 +47,7 @@ import {
   isJsonImportDirty,
   isQuestionDraftDirty,
   isQuestionEditingLocked,
+  resolveExamSaveExpectedUpdatedAt,
   shouldApplyDiagramUpload,
   shouldSendQuestionsUpdate,
 } from '../lib/questionEditor';
@@ -290,10 +294,16 @@ export function ExamsPage({
   const [addingOcrId, setAddingOcrId] = useState<string | null>(null);
 
   const [saving, setSaving] = useState(false);
+  const [showSaveConflict, setShowSaveConflict] = useState(false);
   const [loadingExam, setLoadingExam] = useState(false);
   const saveStatus = useAsyncStatus();
   const [busyLabel, setBusyLabel] = useState('Saving…');
   const [uploadingImg, setUploadingImg] = useState(false);
+  const [cropTarget, setCropTarget] = useState<{
+    field: 'question_diagram_url' | 'option_a_diagram_url' | 'option_b_diagram_url' | 'option_c_diagram_url' | 'option_d_diagram_url';
+    url: string;
+    label: string;
+  } | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [deletingExamId, setDeletingExamId] = useState<string | null>(null);
   const searchInputRef = useRef<HTMLInputElement | null>(null);
@@ -680,7 +690,7 @@ export function ExamsPage({
         { title: 'Discard unsaved changes?', confirmText: 'Discard & leave', danger: true }
       );
       if (ok && !editId) {
-        clearExamWizardDraft(resolvedTeacherId);
+      clearExamWizardDraft(resolvedTeacherId);
       }
       return ok;
     });
@@ -1127,6 +1137,38 @@ export function ExamsPage({
     }
   };
 
+  const uploadCroppedDiagram = async (dataUrl: string) => {
+    if (!editQ || !cropTarget || editingHasSubmissions) return;
+    const field = cropTarget.field;
+    const capturedSession = editorSessionRef.current;
+    const capturedQuestionId = editQ.id;
+    setUploadingImg(true);
+    try {
+      const uploaded = await apiRequest<{ url: string }>('/api/teacher/media/upload', {
+        method: 'POST',
+        body: JSON.stringify({ dataUrl }),
+      });
+      if (
+        !shouldApplyDiagramUpload({
+          capturedSession,
+          currentSession: editorSessionRef.current,
+          capturedQuestionId,
+          currentQuestionId: currentEditQIdRef.current,
+        })
+      ) {
+        toastError('Crop discarded because you left the question');
+        return;
+      }
+      setEditQ((prev) =>
+        prev && prev.id === capturedQuestionId ? { ...prev, [field]: uploaded.url } : prev
+      );
+      setCropTarget(null);
+      toastSuccess('Diagram cropped');
+    } finally {
+      setUploadingImg(false);
+    }
+  };
+
   const jsonPreview = useMemo(() => {
     const trimmed = jsonText.trim();
     if (!trimmed) return null;
@@ -1191,7 +1233,7 @@ export function ExamsPage({
     }
   };
 
-  const handleSaveExam = async () => {
+  const handleSaveExam = async (overrideExpectedUpdatedAt?: number) => {
     if (!form.title.trim()) {
       saveStatus.setTransient('error');
       toastError('Exam title is required');
@@ -1306,6 +1348,7 @@ export function ExamsPage({
       let savedExam: Exam;
 
       if (examId) {
+        let questionsSavedUpdatedAt: number | null = null;
         if (willSendQuestions) {
           const fresh = await apiRequest<{ exam: Exam }>(`/api/teacher/exams/${examId}`);
           if (isQuestionEditingLocked(fresh.exam)) {
@@ -1314,10 +1357,19 @@ export function ExamsPage({
               'Questions are now locked because a student has submitted or is currently attempting this exam. Nothing was saved.'
             );
           }
-          await apiRequest(`/api/teacher/exams/${examId}/questions`, {
-            method: 'PUT',
-            body: JSON.stringify({ questions: qs }),
-          });
+          const qRes = await apiRequest<{ exam_updated_at?: number }>(
+            `/api/teacher/exams/${examId}/questions`,
+            {
+              method: 'PUT',
+              body: JSON.stringify({
+                questions: qs,
+                expected_updated_at: overrideExpectedUpdatedAt ?? loadedUpdatedAt ?? undefined,
+              }),
+            }
+          );
+          questionsSavedUpdatedAt =
+            typeof qRes.exam_updated_at === 'number' ? qRes.exam_updated_at : null;
+          if (questionsSavedUpdatedAt !== null) setLoadedUpdatedAt(questionsSavedUpdatedAt);
           questionsSavedThisAttempt = true;
           initialQuestionsSnapshotRef.current = JSON.stringify(qs);
         }
@@ -1326,7 +1378,10 @@ export function ExamsPage({
           body: JSON.stringify({
             ...payload,
             reopen: isReopeningEnded,
-            expected_updated_at: loadedUpdatedAt ?? undefined,
+            expected_updated_at: resolveExamSaveExpectedUpdatedAt(
+              overrideExpectedUpdatedAt ?? loadedUpdatedAt,
+              questionsSavedUpdatedAt
+            ),
           }),
         });
         savedExam = res.exam;
@@ -1345,6 +1400,7 @@ export function ExamsPage({
         setEditId(savedExam.id);
       }
 
+      if (typeof savedExam.updated_at === 'number') setLoadedUpdatedAt(savedExam.updated_at);
       clearExamWizardDraft(resolvedTeacherId);
       toastSuccess(createdThisAttempt ? 'Exam created' : 'Exam updated');
       saveStatus.setTransient('success');
@@ -1358,12 +1414,15 @@ export function ExamsPage({
       onRefresh();
     } catch (err) {
       const status = (err as { status?: number })?.status;
-      const msg =
-        status === 409
-          ? 'This exam was updated in another session or tab. Reload the exam and try again.'
-          : err instanceof Error
-            ? err.message
-            : 'Failed to save exam';
+      const code = (err as { code?: string })?.code;
+      if (status === 409 && (code === 'EXAM_CONFLICT' || code === 'EXAM_QUESTIONS_UPDATED')) {
+        // Real concurrent change: keep every local edit untouched and let
+        // the teacher choose reload latest or keep mine. No silent overwrite.
+        saveStatus.setTransient('error');
+        setShowSaveConflict(true);
+        return;
+      }
+      const msg = err instanceof Error ? err.message : 'Failed to save exam';
       saveStatus.setTransient('error');
       toastError(
         questionsSavedThisAttempt && editId && !createdThisAttempt
@@ -1373,6 +1432,39 @@ export function ExamsPage({
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleOpenReviewLink = async () => {
+    if (!editId) return;
+    try {
+      const res = await apiRequest<{ path: string }>(
+        `/api/teacher/exams/${editId}/review-link`,
+        { method: 'POST' }
+      );
+      window.open(`${window.location.origin}${res.path}`, '_blank', 'noopener,noreferrer');
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Could not create review link');
+    }
+  };
+
+  const handleConflictKeepMine = async () => {
+    if (!editId) return;
+    setShowSaveConflict(false);
+    try {
+      const fresh = await apiRequest<{ exam: Exam }>(`/api/teacher/exams/${editId}`);
+      const freshUpdatedAt = fresh.exam.updated_at ?? undefined;
+      if (typeof freshUpdatedAt === 'number') setLoadedUpdatedAt(freshUpdatedAt);
+      await handleSaveExam(freshUpdatedAt);
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Failed to save exam');
+    }
+  };
+
+  const handleConflictReloadLatest = async () => {
+    if (!editId) return;
+    setShowSaveConflict(false);
+    const current = exams.find((e) => e.id === editId);
+    if (current) await startEdit(current);
   };
 
   const ocrBusy = ocrQueue.some((i) => i.status === 'pending' || i.status === 'running');
@@ -1396,6 +1488,35 @@ export function ExamsPage({
   return (
     <>
       <ActionOverlay show={saving} label={busyLabel} />
+      {showSaveConflict ? (
+        <div className="fixed inset-0 z-[90] flex items-end sm:items-center justify-center bg-black/45 p-3" role="dialog" aria-modal="true" aria-label="Exam changed">
+          <div className="w-full max-w-md rounded-2xl bg-[var(--surface)] border border-[var(--border)] p-5 shadow-xl">
+            <h2 className="font-display text-[18px] font-bold text-[var(--ink)]">Exam changed elsewhere</h2>
+            <p className="mt-2 text-[14px] leading-relaxed text-[var(--ink-2)]">
+              This exam was updated in another session or tab while you were editing. Your edits here are still safe.
+            </p>
+            <div className="mt-5 flex flex-col gap-2">
+              <button type="button" className={btnP} onClick={() => void handleConflictKeepMine()}>
+                Keep mine and save
+              </button>
+              <button type="button" className={btnS} onClick={() => void handleConflictReloadLatest()}>
+                Reload latest
+              </button>
+              <button type="button" className={btnS} onClick={() => setShowSaveConflict(false)}>
+                Keep editing
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+      {cropTarget ? (
+        <DiagramCropper
+          imageUrl={cropTarget.url}
+          label={cropTarget.label}
+          onCancel={() => setCropTarget(null)}
+          onCrop={uploadCroppedDiagram}
+        />
+      ) : null}
       {loadingExam ? <ExamEditSkeleton /> : null}
 
       <div className="space-y-4">
@@ -2766,6 +2887,20 @@ export function ExamsPage({
                             />
                             <button
                               type="button"
+                              onClick={() =>
+                                setCropTarget({
+                                  field: 'question_diagram_url',
+                                  url: resolveMediaUrl(editQ.question_diagram_url),
+                                  label: 'diagram',
+                                })
+                              }
+                              disabled={uploadingImg}
+                              className="absolute top-1.5 left-1.5 h-9 sm:h-8 px-2.5 rounded-full bg-white border border-black/10 flex items-center gap-1 text-[13px] font-medium text-[var(--ink)] cursor-pointer"
+                            >
+                              <Crop className="w-3.5 h-3.5" /> Crop
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => setEditQ({ ...editQ, question_diagram_url: null })}
                               className="absolute top-1.5 right-1.5 w-9 h-9 sm:w-8 sm:h-8 rounded-full bg-white border border-black/10 flex items-center justify-center text-[#ff3b30] cursor-pointer"
                               aria-label="Remove diagram"
@@ -2879,6 +3014,20 @@ export function ExamsPage({
                                       alt={`Option ${L} diagram`}
                                       className="max-h-16 object-contain rounded"
                                     />
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setCropTarget({
+                                          field: diagramField,
+                                          url: resolveMediaUrl(optionDiagramUrl),
+                                          label: `Option ${L} diagram`,
+                                        })
+                                      }
+                                      disabled={uploadingImg}
+                                      className="absolute top-1 left-1 h-8 px-2.5 rounded-full bg-white border border-black/10 flex items-center gap-1 text-[13px] font-medium text-[var(--ink)] cursor-pointer"
+                                    >
+                                      <Crop className="w-3.5 h-3.5" /> Crop
+                                    </button>
                                     <button
                                       type="button"
                                       onClick={() => setEditQ({ ...editQ, [diagramField]: null })}
@@ -3060,6 +3209,15 @@ export function ExamsPage({
                         </span>
                       </div>
                     )}
+                    {editId ? (
+                      <button
+                        type="button"
+                        className={btnS + ' w-full mt-1'}
+                        onClick={() => void handleOpenReviewLink()}
+                      >
+                        <Eye className="w-4 h-4" /> View all questions
+                      </button>
+                    ) : null}
                     <div className="text-[13px] text-[var(--label-2)]">
                       After close:{' '}
                       <span className="font-medium text-[var(--label)]">

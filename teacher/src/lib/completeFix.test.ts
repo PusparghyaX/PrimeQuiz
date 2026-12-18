@@ -6,6 +6,7 @@ import {
   isJsonImportDirty,
   isQuestionDraftDirty,
   isQuestionEditingLocked,
+  resolveExamSaveExpectedUpdatedAt,
   shouldApplyDiagramUpload,
   shouldSendQuestionsUpdate,
 } from './questionEditor.ts';
@@ -267,4 +268,10 @@ test('pasted JSON counts as unsaved work until imported or cleared', () => {
   assert.equal(isJsonImportDirty('   \n  '), false);
   assert.equal(isJsonImportDirty('[{"question_text":"2+2?"}]'), true);
   assert.equal(isJsonImportDirty('not even json yet'), true);
+});
+
+test('exam save: questions save version is used for details save, no self conflict', () => {
+  assert.equal(resolveExamSaveExpectedUpdatedAt(1000, 2000), 2000);
+  assert.equal(resolveExamSaveExpectedUpdatedAt(1000, undefined), 1000);
+  assert.equal(resolveExamSaveExpectedUpdatedAt(null, null), undefined);
 });

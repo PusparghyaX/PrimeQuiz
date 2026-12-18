@@ -12,6 +12,7 @@ import { publicMediaRoutes, teacherMediaRoutes } from './routes/media.ts';
 import { ocrRoutes } from './routes/ocr.ts';
 import { studentRoutes } from './routes/student.ts';
 import { teacherRoutes } from './routes/teacher.ts';
+import { reviewRoutes } from './routes/review.ts';
 import { telegramRoutes } from './routes/telegram.ts';
 import { notifyLiveExams } from './services/examLiveNotify.ts';
 import { processMediaCleanupOutbox } from './services/mediaCleanup.ts';
@@ -88,6 +89,7 @@ app.route('/api/teacher/ocr', ocrRoutes);
 app.route('/api/teacher/media', teacherMediaRoutes);
 app.route('/api/teacher', teacherRoutes);
 app.route('/api/media', publicMediaRoutes);
+app.route('/api/review', reviewRoutes);
 app.route('/api', studentRoutes);
 
 app.notFound((c) => c.json({ error: 'Route not found' }, 404));

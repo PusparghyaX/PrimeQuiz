@@ -30,6 +30,7 @@ import {
   loadResultsPage,
   loadSettingsPage,
   loadTelegramReviewPage,
+  loadExamReviewPage,
   prefetchAllRoutesOnIdle,
   prefetchRoute,
 } from './lib/preload';
@@ -42,6 +43,7 @@ const PublicInfoPage = lazy(loadPublicInfoPage);
 const ResultsPage = lazy(loadResultsPage);
 const SettingsPage = lazy(loadSettingsPage);
 const TelegramReviewPage = lazy(loadTelegramReviewPage);
+const ExamReviewPage = lazy(loadExamReviewPage);
 
 // Route chunks are prefetched on nav hover/idle, so this almost never
 // shows; when it does, a quiet delayed spinner beats a generic skeleton
@@ -678,6 +680,7 @@ export default function App() {
           <Route path="/contact" element={<PublicInfoPage kind="contact" />} />
           <Route path="/auth-recovery" element={<AuthRecoveryPage />} />
           <Route path="/telegram/review" element={<TelegramReviewPage />} />
+          <Route path="/review/:token" element={<ExamReviewPage />} />
           <Route
             path="/*"
             element={

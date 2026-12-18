@@ -47,3 +47,6 @@ export function prefetchAllRoutesOnIdle() {
     setTimeout(run, 600);
   }
 }
+
+export const loadExamReviewPage = () =>
+  import('../pages/ExamReview').then((m) => ({ default: m.ExamReviewPage }));

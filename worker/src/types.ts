@@ -193,6 +193,8 @@ export interface ExamRow {
   results_notify_claim_until?: number | null;
   question_revision?: number;
   question_write_claim?: string | null;
+  review_token_hash?: string | null;
+  review_token_created_at?: number | null;
   created_at: number;
   updated_at: number;
 }
