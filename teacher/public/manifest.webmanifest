@@ -2,11 +2,11 @@
   "name": "PrimeQuiz",
   "short_name": "PrimeQuiz",
   "description": "PrimeQuiz helps teachers scan question papers, create batches and exams, share exam links, and view student results and leaderboards.",
-  "start_url": "/",
+  "start_url": "/?source=pwa",
   "scope": "/",
   "display": "standalone",
   "theme_color": "#FAF9F6",
-  "background_color": "#FAF9F6",
+  "background_color": "#03211c",
   "icons": [
     {
       "src": "/icon.svg",
@@ -32,5 +32,6 @@
       "type": "image/png",
       "purpose": "any"
     }
-  ]
+  ],
+  "id": "/"
 }
