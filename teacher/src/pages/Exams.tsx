@@ -2217,6 +2217,21 @@ export function ExamsPage({
                         />
                       </div>
 
+                      <div>
+                        <label className={wizLabel}>
+                          Description{' '}
+                          <span className="text-[var(--ink-3)] font-normal">(optional)</span>
+                        </label>
+                        <textarea
+                          className={inp + ' resize-none h-auto min-h-[58px] leading-snug'}
+                          rows={2}
+                          maxLength={1000}
+                          value={form.description}
+                          onChange={(e) => setForm({ ...form, description: e.target.value })}
+                          placeholder="Shown to students and on the review page"
+                        />
+                      </div>
+
                       <div className="grid grid-cols-2 gap-2">
                         <div>
                           <label className={wizLabel}>Batch / Class</label>
