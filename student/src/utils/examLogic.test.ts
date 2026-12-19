@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   buildExamShareLink,
+  buildExamShareText,
   buildTelegramBatchLink,
   buildTelegramDirectLink,
   computeExamSummaryCounts,
@@ -537,7 +538,7 @@ test('mergeResumeAnswers hydrates server answers and never wipes either side', (
   assert.deepEqual(mergeResumeAnswers({ serverAnswers: null, localAnswers: null }), {});
 });
 
-test('buildExamShareLink shares Telegram link for telegram-only exams', () => {
+test('buildExamShareText includes both links for both, one link for single channel', () => {
   assert.equal(
     buildExamShareLink({
       deliveryMode: 'telegram',
@@ -556,7 +557,7 @@ test('buildExamShareLink shares Telegram link for telegram-only exams', () => {
     }),
     'https://primequiz-student.pages.dev/exam/PHY101'
   );
-  // Telegram and Both without a tgLink still share the Telegram link.
+  // Telegram without a tgLink still shares the Telegram link.
   assert.equal(
     buildExamShareLink({
       deliveryMode: 'telegram',
@@ -567,13 +568,13 @@ test('buildExamShareLink shares Telegram link for telegram-only exams', () => {
     'https://t.me/PrimeQuiz_Bot/app?startapp=exam_PHY101'
   );
   assert.equal(
-    buildExamShareLink({
+    buildExamShareText({
       deliveryMode: 'both',
       publicCode: 'PHY101',
       tgLink: 'https://t.me/PrimeQuiz_Bot/app?startapp=exam_PHY101',
       origin: 'https://primequiz-student.pages.dev',
     }),
-    'https://t.me/PrimeQuiz_Bot/app?startapp=exam_PHY101'
+    'Open in Telegram: https://t.me/PrimeQuiz_Bot/app?startapp=exam_PHY101\nOpen in Browser: https://primequiz-student.pages.dev/exam/PHY101'
   );
 });
 

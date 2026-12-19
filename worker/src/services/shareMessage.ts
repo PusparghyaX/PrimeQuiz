@@ -1,5 +1,5 @@
 import type { DeliveryChannel } from '../types.ts';
-import { channelAllowsTelegram } from './delivery.ts';
+import { channelAllowsTelegram, channelAllowsWebsite } from './delivery.ts';
 import { buildTelegramExamLink } from './scoring.ts';
 
 export const DEFAULT_TIMEZONE = 'Asia/Kolkata';
@@ -66,6 +66,34 @@ export function formatExamEndTime(
   return `${formatted} ${tzPart}`;
 }
 
+export interface ExamShareLink {
+  label: string;
+  url: string;
+}
+
+export function buildExamShareLinks(params: {
+  channel: DeliveryChannel;
+  publicCode: string;
+  botUsername?: string;
+  appShortName?: string;
+  studentAppUrl: string;
+}): ExamShareLink[] {
+  const links: ExamShareLink[] = [];
+  if (channelAllowsTelegram(params.channel)) {
+    links.push({
+      label: params.channel === 'both' ? 'Open in Telegram' : 'Open',
+      url: buildTelegramExamLink(params.botUsername, params.appShortName, params.publicCode),
+    });
+  }
+  if (channelAllowsWebsite(params.channel)) {
+    links.push({
+      label: params.channel === 'both' ? 'Open in Browser' : 'Open',
+      url: `${params.studentAppUrl.replace(/\/+$/, '')}/exam/${params.publicCode}`,
+    });
+  }
+  return links;
+}
+
 export function buildExamShareUrl(params: {
   channel: DeliveryChannel;
   publicCode: string;
@@ -73,10 +101,7 @@ export function buildExamShareUrl(params: {
   appShortName?: string;
   studentAppUrl: string;
 }): string {
-  if (channelAllowsTelegram(params.channel)) {
-    return buildTelegramExamLink(params.botUsername, params.appShortName, params.publicCode);
-  }
-  return `${params.studentAppUrl.replace(/\/+$/, '')}/exam/${params.publicCode}`;
+  return buildExamShareLinks(params)[0].url;
 }
 
 function formatMarks(value: number): string {
@@ -90,8 +115,10 @@ function formatMarks(value: number): string {
  *   Duration: 45 min
  *   Marking: +4 / -1
  *   Starts: 16 Dec 2026, 05:30 PM
- *   Open: https://t.me/PrimeQuiz_Bot/app?startapp=exam_YUEZBKMN
- * The Starts line is omitted only when the exam has no start time.
+ *   Open in Telegram: https://t.me/PrimeQuiz_Bot/app?startapp=exam_YUEZBKMN
+ *   Open in Browser: https://primequiz-student.pages.dev/exam/YUEZBKMN
+ * Single-channel exams use one Open line. The Starts line is omitted
+ * only when the exam has no start time.
  */
 export function buildExamShareMessage(
   exam: {
@@ -101,7 +128,7 @@ export function buildExamShareMessage(
     negative_marks: number;
     starts_at?: number | null;
   },
-  shareUrl: string,
+  shareUrl: string | ExamShareLink[],
   timeZone: string = DEFAULT_TIMEZONE
 ): string {
   const lines = [
@@ -112,6 +139,10 @@ export function buildExamShareMessage(
   if (exam.starts_at) {
     lines.push(`Starts: ${formatDateTimeAmPm(exam.starts_at, timeZone)}`);
   }
-  lines.push(`Open: ${shareUrl}`);
+  if (typeof shareUrl === 'string') {
+    lines.push(`Open: ${shareUrl}`);
+  } else {
+    for (const link of shareUrl) lines.push(`${link.label}: ${link.url}`);
+  }
   return lines.join('\n');
 }

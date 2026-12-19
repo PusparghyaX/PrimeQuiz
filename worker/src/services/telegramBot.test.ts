@@ -172,7 +172,7 @@ test('exam-live selection: only newly-live batch exams notify', () => {
   assert.match(liveMessage, /^Physics Test\nDuration: 45 min\nMarking: \+4 \/ -1\nStarts: /);
   assert.match(
     liveMessage,
-    /Open: https:\/\/t\.me\/PrimeQuiz_Bot\/app\?startapp=exam_ABC12345$/
+    /Open in Telegram: https:\/\/t\.me\/PrimeQuiz_Bot\/app\?startapp=exam_ABC12345\nOpen in Browser: https:\/\/primequiz-student\.pages\.dev\/exam\/ABC12345$/
   );
   assert.doesNotMatch(liveMessage, /IST|\b(am|pm)\b/);
   assert.match(

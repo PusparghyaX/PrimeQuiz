@@ -20,7 +20,7 @@ import type {
   WebStudentUser,
 } from '../../types';
 import {
-  buildExamShareLink,
+  buildExamShareText,
   computeSavedAttemptRemainingSeconds,
   defaultRollNumber,
   formatClock,
@@ -219,9 +219,8 @@ export function ExamDetailsScreen({
     doStartExam();
   };
 
-  // Telegram and Both share the Telegram direct link; website only
-  // shares the student site link.
-  const shareLink = buildExamShareLink({
+  // Both copies Telegram and browser links; single-channel copies one link.
+  const shareLink = buildExamShareText({
     deliveryMode: resolveDeliveryChannel(exam),
     publicCode: exam.public_code,
     tgLink: exam.tgLink,

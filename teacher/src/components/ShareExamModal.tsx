@@ -4,6 +4,7 @@ import { AnimatedCheckIcon } from './ui/AnimatedIcons';
 import { Sheet } from './ui/Sheet';
 import { CopyButton } from './ui/MicroInteractions';
 import {
+  buildExamShareLinks,
   buildExamShareMessage,
   buildExamShareUrl,
   buildTelegramShareHref,
@@ -63,9 +64,19 @@ export function ShareExamModal({
     [exam, studentOriginStatus.origin, botUsername, appShortName]
   );
 
+  const shareLinks = useMemo(
+    () =>
+      buildExamShareLinks(
+        exam,
+        studentOriginStatus.origin,
+        botUsername,
+        appShortName
+      ),
+    [exam, studentOriginStatus.origin, botUsername, appShortName]
+  );
   const fullMessage = useMemo(
-    () => buildExamShareMessage(exam, shareUrl, timezone),
-    [exam, shareUrl, timezone]
+    () => buildExamShareMessage(exam, shareLinks, timezone),
+    [exam, shareLinks, timezone]
   );
   const telegramHref = useMemo(
     () => buildTelegramShareHref(shareUrl, fullMessage),
@@ -160,7 +171,7 @@ export function ShareExamModal({
           <span className="truncate font-semibold text-[var(--ink)]">{exam.title}</span>
         </div>
 
-        {resolveDeliveryChannel(exam) === 'website' && studentOriginStatus.isMisconfigured && (
+        {resolveDeliveryChannel(exam) !== 'telegram' && studentOriginStatus.isMisconfigured && (
           <div className="rounded-[11px] border border-[var(--amber)]/35 bg-[var(--amber-tint)] px-3.5 py-2.5 text-[12.5px] leading-relaxed text-[var(--amber)] flex items-start gap-2">
             <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{studentOriginStatus.reason}</span>

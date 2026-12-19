@@ -8,6 +8,7 @@ import {
   resolveDeliveryChannel,
 } from './services/delivery.ts';
 import {
+  buildExamShareLinks,
   buildExamShareMessage,
   buildExamShareUrl,
   formatDateTimeAmPm,
@@ -50,7 +51,7 @@ test('share message and links match the exact format per channel', () => {
   assert.equal(
     buildExamShareMessage(
       exam,
-      buildExamShareUrl({
+      buildExamShareLinks({
         channel: 'both',
         publicCode: 'YUEZBKMN',
         botUsername: 'PrimeQuiz_Bot',
@@ -63,7 +64,8 @@ test('share message and links match the exact format per channel', () => {
       'Duration: 45 min',
       'Marking: +4 / -1',
       'Starts: 16 Dec 2026, 05:30 PM',
-      'Open: https://t.me/PrimeQuiz_Bot/app?startapp=exam_YUEZBKMN',
+      'Open in Telegram: https://t.me/PrimeQuiz_Bot/app?startapp=exam_YUEZBKMN',
+      'Open in Browser: https://primequiz-student.pages.dev/exam/YUEZBKMN',
     ].join('\n')
   );
   assert.equal(

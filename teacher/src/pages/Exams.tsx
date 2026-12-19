@@ -72,8 +72,8 @@ import {
   resolveDeliveryChannel,
 } from '../lib/delivery';
 import {
+  buildExamShareLinks,
   buildExamShareMessage,
-  buildExamShareUrl,
   getStudentAppOrigin,
   triggerNativeShare,
 } from '../lib/share';
@@ -623,7 +623,7 @@ export function ExamsPage({
   };
 
   const handleCardShare = async (exam: Exam) => {
-    const url = buildExamShareUrl(
+    const links = buildExamShareLinks(
       exam,
       getStudentAppOrigin(
         window.location.origin,
@@ -634,7 +634,7 @@ export function ExamsPage({
       botUsername,
       appShortName
     );
-    const fullMessage = buildExamShareMessage(exam, url, timezone);
+    const fullMessage = buildExamShareMessage(exam, links, timezone);
     const outcome = await triggerNativeShare({
       title: exam.title,
       text: fullMessage,

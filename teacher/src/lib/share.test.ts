@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildExamShareMessage, buildExamShareUrl, getStudentAppOrigin } from './share.ts';
+import { buildExamShareLinks, buildExamShareMessage, buildExamShareUrl, getStudentAppOrigin } from './share.ts';
 
 test('getStudentAppOrigin prefers explicit override, maps teacher pages.dev to student pages.dev, and preserves custom/localhost origins', () => {
   assert.equal(
@@ -42,7 +42,7 @@ test('buildExamShareUrl formats website and telegram share URLs properly', () =>
   );
 });
 
-test('buildExamShareUrl shares Telegram link for both, website link for website only', () => {
+test('buildExamShareLinks includes both links for both, one link for single channel', () => {
   assert.equal(
     buildExamShareUrl(
       { delivery_mode: 'both', delivery_channel: 'both', public_code: 'YUEZBKMN' },
@@ -78,14 +78,20 @@ test('buildExamShareMessage matches the exact sharing format', () => {
   assert.equal(
     buildExamShareMessage(
       exam,
-      'https://t.me/PrimeQuiz_Bot/app?startapp=exam_YUEZBKMN'
+      buildExamShareLinks(
+        exam,
+        'https://primequiz-student.pages.dev',
+        'PrimeQuiz_Bot',
+        'app'
+      )
     ),
     [
       'Biology NCERT Exam',
       'Duration: 45 min',
       'Marking: +4 / -1',
       'Starts: 16 Dec 2026, 05:30 PM',
-      'Open: https://t.me/PrimeQuiz_Bot/app?startapp=exam_YUEZBKMN',
+      'Open in Telegram: https://t.me/PrimeQuiz_Bot/app?startapp=exam_YUEZBKMN',
+      'Open in Browser: https://primequiz-student.pages.dev/exam/YUEZBKMN',
     ].join('\n')
   );
 });

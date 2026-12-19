@@ -3,7 +3,7 @@ import { channelAllowsTelegram, resolveDeliveryChannel } from './delivery.ts';
 import { effectiveEndsAt } from './schedule.ts';
 import {
   buildExamShareMessage,
-  buildExamShareUrl,
+  buildExamShareLinks,
   DEFAULT_TIMEZONE,
   formatExamEndTime,
   normalizeTimezone,
@@ -59,17 +59,16 @@ export function isExamLiveForNotification(
 }
 
 /**
- * Bot exam announcement: the standard exam sharing message, with the
- * link matching the delivery channel (Telegram for telegram/both,
- * student site for website only).
+ * Bot exam announcement: the standard exam sharing message, with links
+ * matching the delivery channel. Both includes Telegram and browser.
  */
 export function buildExamLiveMessage(
   exam: LiveExamCandidate,
-  shareUrl?: string
+  shareUrl?: string | ReturnType<typeof buildExamShareLinks>
 ): string {
   const url =
     shareUrl ||
-    buildExamShareUrl({
+    buildExamShareLinks({
       channel: resolveDeliveryChannel(exam),
       publicCode: exam.public_code,
       studentAppUrl: studentAppUrl({}),
@@ -236,19 +235,21 @@ async function notifyOneExam(
   }
 
   const channel = resolveDeliveryChannel(exam);
-  const shareUrl = buildExamShareUrl({
-    channel,
-    publicCode: exam.public_code,
-    botUsername: env.BOT_USERNAME,
-    appShortName: env.APP_SHORT_NAME,
-    studentAppUrl: studentAppUrl(env),
-  });
   // Website-only exams must not open inside Telegram; the message link
   // points at the student site instead of a Mini App button.
   const keyboard = channelAllowsTelegram(channel)
     ? buildOpenExamKeyboard(studentAppUrl(env), exam.public_code)
     : undefined;
-  const text = buildExamLiveMessage(exam, shareUrl);
+  const text = buildExamLiveMessage(
+    exam,
+    buildExamShareLinks({
+      channel,
+      publicCode: exam.public_code,
+      botUsername: env.BOT_USERNAME,
+      appShortName: env.APP_SHORT_NAME,
+      studentAppUrl: studentAppUrl(env),
+    })
+  );
   let sent = 0;
   let blocked = 0;
   let failed = 0;

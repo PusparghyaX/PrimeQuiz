@@ -112,24 +112,48 @@ export function getStudentAppOrigin(
   }).origin;
 }
 
+export interface ExamShareLink {
+  label: string;
+  url: string;
+}
+
+export function buildExamShareLinks(
+  exam: Pick<Exam, 'delivery_mode' | 'delivery_channel' | 'public_code' | 'tgLink'>,
+  studentOrigin: string,
+  botUsername: string,
+  appShortName: string
+): ExamShareLink[] {
+  const channel = resolveDeliveryChannel(exam);
+  const links: ExamShareLink[] = [];
+  if (channel !== 'website') {
+    const bot = (botUsername || 'PrimeQuiz_Bot').replace(/^@/, '');
+    const short = (appShortName || 'app').trim();
+    links.push({
+      label: channel === 'both' ? 'Open in Telegram' : 'Open',
+      url:
+        exam.tgLink ||
+        (short
+          ? `https://t.me/${bot}/${short}?startapp=exam_${exam.public_code}`
+          : `https://t.me/${bot}?startapp=exam_${exam.public_code}`),
+    });
+  }
+  if (channel !== 'telegram') {
+    const cleanOrigin = studentOrigin.replace(/\/+$/, '');
+    links.push({
+      label: channel === 'both' ? 'Open in Browser' : 'Open',
+      url: `${cleanOrigin}/exam/${exam.public_code}`,
+    });
+  }
+  return links;
+}
+
 export function buildExamShareUrl(
   exam: Pick<Exam, 'delivery_mode' | 'delivery_channel' | 'public_code' | 'tgLink'>,
   studentOrigin: string,
   botUsername: string,
   appShortName: string
 ): string {
-  // Telegram and Both share the Telegram link; website only shares the
-  // student site link.
-  if (resolveDeliveryChannel(exam) !== 'website') {
-    if (exam.tgLink) return exam.tgLink;
-    const bot = (botUsername || 'PrimeQuiz_Bot').replace(/^@/, '');
-    const short = (appShortName || 'app').trim();
-    return short
-      ? `https://t.me/${bot}/${short}?startapp=exam_${exam.public_code}`
-      : `https://t.me/${bot}?startapp=exam_${exam.public_code}`;
-  }
-  const cleanOrigin = studentOrigin.replace(/\/+$/, '');
-  return `${cleanOrigin}/exam/${exam.public_code}`;
+  return buildExamShareLinks(exam, studentOrigin, botUsername, appShortName)[0].url;
 }
 
 export function buildBatchWebUrl(joinCode: string, studentOrigin: string): string {
@@ -143,15 +167,17 @@ export function buildBatchWebUrl(joinCode: string, studentOrigin: string): strin
  *   Duration: 45 min
  *   Marking: +4 / -1
  *   Starts: 16 Dec 2026, 05:30 PM
- *   Open: https://t.me/PrimeQuiz_Bot/app?startapp=exam_YUEZBKMN
- * The Starts line is omitted only when the exam has no start time.
+ *   Open in Telegram: https://t.me/PrimeQuiz_Bot/app?startapp=exam_YUEZBKMN
+ *   Open in Browser: https://primequiz-student.pages.dev/exam/YUEZBKMN
+ * Single-channel exams use one Open line. The Starts line is omitted
+ * only when the exam has no start time.
  */
 export function buildExamShareMessage(
   exam: Pick<
     Exam,
     'title' | 'public_code' | 'duration_minutes' | 'positive_marks' | 'negative_marks' | 'starts_at' | 'status' | 'delivery_mode' | 'delivery_channel'
   >,
-  shareUrl: string,
+  shareUrl: string | ExamShareLink[],
   timezone = DEFAULT_TIMEZONE
 ): string {
   const lines = [
@@ -162,7 +188,11 @@ export function buildExamShareMessage(
   if (exam.starts_at) {
     lines.push(`Starts: ${formatDateTime(exam.starts_at, timezone)}`);
   }
-  lines.push(`Open: ${shareUrl}`);
+  if (typeof shareUrl === 'string') {
+    lines.push(`Open: ${shareUrl}`);
+  } else {
+    for (const link of shareUrl) lines.push(`${link.label}: ${link.url}`);
+  }
   return lines.join('\n');
 }
 
@@ -191,7 +221,7 @@ export function buildTelegramShareHref(url: string, text: string): string {
   const filteredLines = lines.filter((line) => {
     const trimmed = line.trim();
     if (!trimmed) return true;
-    return trimmed !== `Open: ${cleanUrl}` && trimmed !== `Web: ${cleanUrl}` && trimmed !== cleanUrl;
+    return trimmed !== `Open: ${cleanUrl}` && trimmed !== `Open in Telegram: ${cleanUrl}` && trimmed !== `Open in Browser: ${cleanUrl}` && trimmed !== `Web: ${cleanUrl}` && trimmed !== cleanUrl;
   });
   const dedupedText = filteredLines.join('\n').trim();
   return `https://t.me/share/url?url=${encodeURIComponent(cleanUrl)}&text=${encodeURIComponent(dedupedText)}`;

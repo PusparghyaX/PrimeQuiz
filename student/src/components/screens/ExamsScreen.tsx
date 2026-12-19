@@ -12,7 +12,7 @@ import {
 } from 'lucide-react';
 import type { EnrolledBatchFeed, ExamMeta, LocalAttemptState } from '../../types';
 import {
-  buildExamShareLink,
+  buildExamShareText,
   getExamAvailabilityState,
   resolveDeliveryChannel,
 } from '../../utils/examLogic';
@@ -106,9 +106,8 @@ export function ExamsScreen({
 
   const handleCopyLink = async (exam: ExamMeta) => {
     const publicCode = exam.public_code;
-    // Telegram and Both share the Telegram direct link; website only
-    // shares the student site link.
-    const url = buildExamShareLink({
+    // Both copies Telegram and browser links; single-channel copies one link.
+    const url = buildExamShareText({
       deliveryMode: resolveDeliveryChannel(exam),
       publicCode,
       tgLink: exam.tgLink,

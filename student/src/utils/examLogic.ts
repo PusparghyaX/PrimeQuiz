@@ -790,20 +790,49 @@ export function mergeResumeAnswers(params: {
 }
 
 /**
- * Share link for an exam: Telegram and Both share the Telegram direct
- * link; website only shares the student site link.
+ * Share links for an exam. Both includes Telegram and browser links;
+ * single-channel exams include only their own link.
  */
+export function buildExamShareLinks(params: {
+  deliveryMode: DeliveryMode;
+  publicCode: string;
+  tgLink?: string | null;
+  origin: string;
+}): Array<{ label: string; url: string }> {
+  const links: Array<{ label: string; url: string }> = [];
+  if (params.deliveryMode !== 'website') {
+    links.push({
+      label: params.deliveryMode === 'both' ? 'Open in Telegram' : 'Open',
+      url: params.tgLink?.trim() || buildTelegramDirectLink(params.publicCode, 'PrimeQuiz_Bot', 'app'),
+    });
+  }
+  if (params.deliveryMode !== 'telegram') {
+    links.push({
+      label: params.deliveryMode === 'both' ? 'Open in Browser' : 'Open',
+      url: `${params.origin.replace(/\/+$/, '')}/exam/${params.publicCode}`,
+    });
+  }
+  return links;
+}
+
 export function buildExamShareLink(params: {
   deliveryMode: DeliveryMode;
   publicCode: string;
   tgLink?: string | null;
   origin: string;
 }): string {
-  if (params.deliveryMode !== 'website') {
-    if (params.tgLink?.trim()) return params.tgLink.trim();
-    return buildTelegramDirectLink(params.publicCode, 'PrimeQuiz_Bot', 'app');
-  }
-  return `${params.origin.replace(/\/+$/, '')}/exam/${params.publicCode}`;
+  return buildExamShareLinks(params)[0].url;
+}
+
+export function buildExamShareText(params: {
+  deliveryMode: DeliveryMode;
+  publicCode: string;
+  tgLink?: string | null;
+  origin: string;
+}): string {
+  const links = buildExamShareLinks(params);
+  if (links.length === 1) return links[0].url;
+  return links.map((link) => `${link.label}: ${link.url}`).join('\n');
 }
 
 /**
