@@ -245,7 +245,7 @@ export function StudentLogin({
         </div>
       </header>
 
-      <main className="flex-1 flex items-center justify-center p-3 sm:p-5">
+      <main className="flex-1 flex flex-col items-center justify-center gap-3 p-3 sm:p-5">
         <div
           aria-busy={busy}
           onAnimationEnd={(e) => {
@@ -624,6 +624,12 @@ export function StudentLogin({
             </div>
           )}
         </div>
+        <a
+          href="https://primequiz-teacher.pages.dev/"
+          className="inline-flex min-h-11 items-center px-3 text-[11px] font-semibold text-teal-700 hover:text-teal-800"
+        >
+          Teacher login
+        </a>
       </main>
     </div>
   );
