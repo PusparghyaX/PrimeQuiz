@@ -1810,7 +1810,7 @@ teacherRoutes.post('/exams/:id/duplicate', async (c) => {
         copiedExam.batch_id,
         copiedExam.public_code,
         copiedExam.title,
-        copiedExam.description,
+        '',
         copiedExam.delivery_mode,
         copiedExam.delivery_channel,
         copiedExam.duration_minutes,

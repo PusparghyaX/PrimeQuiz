@@ -11,7 +11,7 @@ const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TEACHER_DIST = path.resolve(ROOT_DIR, 'teacher/dist');
 const STUDENT_DIST = path.resolve(ROOT_DIR, 'student/dist');
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || '0.0.0.0';
+const HOST = process.env.HOST || '127.0.0.1';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
