@@ -1289,8 +1289,7 @@ teacherRoutes.get('/exams', async (c) => {
       if (
         search &&
         !exam.title.toLowerCase().includes(search) &&
-        !exam.public_code.toLowerCase().includes(search) &&
-        !(exam.description || '').toLowerCase().includes(search)
+        !exam.public_code.toLowerCase().includes(search)
       ) {
         return false;
       }
@@ -1316,7 +1315,7 @@ teacherRoutes.get('/exams', async (c) => {
  */
 function serializeExam<T extends ExamRow>(exam: T) {
   const channel = resolveDeliveryChannel(exam);
-  const { review_token_hash: _hash, ...safe } = exam;
+  const { review_token_hash: _hash, description: _description, ...safe } = exam;
   return { ...safe, delivery_channel: channel, delivery_mode: channel };
 }
 
@@ -1427,7 +1426,6 @@ function validateAndNormalizeQuestions(
 
 interface ExamPayload {
   title?: string;
-  description?: string;
   batch_id?: string | null;
   delivery_channel?: DeliveryChannel;
   delivery_mode?: DeliveryChannel;
@@ -1550,7 +1548,7 @@ teacherRoutes.post('/exams', async (c) => {
     batch_id: batchId,
     public_code: publicCode,
     title,
-    description: typeof body.description === 'string' ? body.description.trim().slice(0, 1000) : '',
+    description: '',
     delivery_mode: legacyDeliveryMode(deliveryChannel),
     delivery_channel: deliveryChannel,
     duration_minutes: durationMinutes,
@@ -1759,10 +1757,7 @@ teacherRoutes.put('/exams/:id', async (c) => {
       typeof body.title === 'string' && body.title.trim()
         ? body.title.trim().slice(0, 180)
         : existing.title,
-    description:
-      typeof body.description === 'string'
-        ? body.description.trim().slice(0, 1000)
-        : existing.description,
+    description: '',
     delivery_channel: requestedDeliveryChannel(body) ?? resolveDeliveryChannel(existing),
     delivery_mode: legacyDeliveryMode(
       requestedDeliveryChannel(body) ?? resolveDeliveryChannel(existing)
@@ -2525,7 +2520,7 @@ teacherRoutes.get('/attempts/:attemptId', async (c) => {
       ...publicAttempt(attempt),
       percentage: calc.percentage,
     },
-    exam: effectiveExam,
+    exam: serializeExam(effectiveExam),
     questions: detailedQuestions,
   });
 });

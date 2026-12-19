@@ -44,7 +44,7 @@ reviewRoutes.get('/:token', async (c) => {
   }
   const hash = await hashReviewToken(token);
   const exam = await c.env.DB.prepare(
-    `SELECT id, teacher_id, public_code, title, description, duration_minutes,
+    `SELECT id, teacher_id, public_code, title, duration_minutes,
             positive_marks, negative_marks, status, starts_at, ends_at, updated_at
      FROM exams WHERE review_token_hash = ?`
   )
@@ -54,7 +54,6 @@ reviewRoutes.get('/:token', async (c) => {
       teacher_id: string;
       public_code: string;
       title: string;
-      description: string;
       duration_minutes: number;
       positive_marks: number;
       negative_marks: number;
@@ -79,7 +78,6 @@ reviewRoutes.get('/:token', async (c) => {
       id: canEdit ? exam.id : undefined,
       public_code: exam.public_code,
       title: exam.title,
-      description: exam.description,
       duration_minutes: exam.duration_minutes,
       positive_marks: exam.positive_marks,
       negative_marks: exam.negative_marks,

@@ -14,7 +14,6 @@ interface ReviewExam {
   id?: string;
   public_code: string;
   title: string;
-  description: string;
   duration_minutes: number;
   positive_marks: number;
   negative_marks: number;
@@ -290,9 +289,6 @@ export function ExamReviewPage() {
                   </span>
                 )}
               </div>
-              {exam.description ? (
-                <p className="text-[14px] text-[var(--ink-2)]">{exam.description}</p>
-              ) : null}
             </div>
 
             {conflict ? (

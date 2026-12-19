@@ -24,7 +24,6 @@ export interface WorkerExamPayload {
   id: string;
   public_code: string;
   title: string;
-  description?: string;
   delivery_mode?: DeliveryChannel;
   delivery_channel?: DeliveryChannel;
   duration_minutes: number;
@@ -148,7 +147,6 @@ export function mapWorkerExamToMeta(
     public_code: raw.public_code,
     title: raw.title,
     subject: resolveSubjectLabel(raw.subject, raw.topic, batchName),
-    description: raw.description?.trim() || '',
     duration_minutes: raw.duration_minutes,
     question_count: raw.question_count ?? 0,
     marks_per_question: raw.positive_marks,

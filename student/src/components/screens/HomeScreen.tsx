@@ -428,11 +428,6 @@ export function HomeScreen({
                       <span className="font-mono text-stone-500 shrink-0">{exam.public_code}</span>
                     </div>
                     <h3 className="text-sm font-bold text-stone-900 leading-snug">{exam.title}</h3>
-                    {exam.description && (
-                      <p className="text-xs text-stone-600 line-clamp-2 leading-relaxed">
-                        {exam.description}
-                      </p>
-                    )}
                     <div className="text-[11px] font-medium text-stone-500 tabular-nums pt-0.5">
                       {exam.duration_minutes}m · {exam.question_count} Qs · +
                       {exam.marks_per_question}/

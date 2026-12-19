@@ -128,7 +128,6 @@ interface OcrQueueItem {
 
 interface ExamFormState {
   title: string;
-  description: string;
   batch_id: string;
   delivery_channel: DeliveryChannel;
   duration_minutes: number;
@@ -148,7 +147,6 @@ interface ExamFormState {
 function emptyForm(defaultBatchId: string): ExamFormState {
   return {
     title: '',
-    description: '',
     batch_id: defaultBatchId,
     delivery_channel: 'both',
     duration_minutes: 30,
@@ -171,7 +169,6 @@ function emptyForm(defaultBatchId: string): ExamFormState {
 function examToForm(exam: Exam): ExamFormState {
   return {
     title: exam.title,
-    description: exam.description || '',
     batch_id: exam.batch_id || '',
     delivery_channel: resolveDeliveryChannel(exam),
     duration_minutes: exam.duration_minutes,
@@ -2214,21 +2211,6 @@ export function ExamsPage({
                           value={form.title}
                           onChange={(e) => setForm({ ...form, title: e.target.value })}
                           placeholder="e.g. Mechanics Unit Test 3"
-                        />
-                      </div>
-
-                      <div>
-                        <label className={wizLabel}>
-                          Description{' '}
-                          <span className="text-[var(--ink-3)] font-normal">(optional)</span>
-                        </label>
-                        <textarea
-                          className={inp + ' resize-none h-auto min-h-[58px] leading-snug'}
-                          rows={2}
-                          maxLength={1000}
-                          value={form.description}
-                          onChange={(e) => setForm({ ...form, description: e.target.value })}
-                          placeholder="Shown to students and on the review page"
                         />
                       </div>
 

@@ -74,7 +74,6 @@ export interface ExamMeta {
   public_code: string;
   title: string;
   subject: string;
-  description: string;
   duration_minutes: number;
   question_count: number;
   marks_per_question: number;

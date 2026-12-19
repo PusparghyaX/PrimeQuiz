@@ -46,7 +46,6 @@ export interface Exam {
   batch_name?: string | null;
   public_code: string;
   title: string;
-  description: string;
   delivery_mode: DeliveryMode;
   delivery_channel?: DeliveryChannel;
   duration_minutes: number;
