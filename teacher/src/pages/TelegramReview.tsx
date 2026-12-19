@@ -127,14 +127,14 @@ export function TelegramReviewPage() {
         </div>
 
         {questions.length > 0 && (
-          <div className="sticky top-2 z-20 rounded-[12px] border border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur px-3 py-2 shadow-xs space-y-1.5">
+          <div className="sticky top-2 z-20 rounded-[12px] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 shadow-[var(--shadow-sm)] space-y-1.5">
             <div className="flex items-center justify-between gap-2 text-[12.5px]">
               <span className="font-semibold text-[var(--ink)] tabular-nums">
                 Viewing Q{activeQIndex} of {questions.length}
               </span>
-              <span className="text-[11.5px] text-[var(--ink-3)]">Jump to question</span>
+              <span className="text-[12px] text-[var(--ink-3)]">Jump to question</span>
             </div>
-            <div className="flex gap-1 overflow-x-auto pb-0.5">
+            <div className="flex gap-1.5 overflow-x-auto pb-0.5">
               {questions.map((q, idx) => {
                 const qNum = q.order_index ?? idx + 1;
                 const isActive = activeQIndex === qNum;
@@ -149,14 +149,15 @@ export function TelegramReviewPage() {
                     key={q.id}
                     type="button"
                     aria-current={isActive ? 'true' : undefined}
+                    aria-label={`Jump to question ${qNum}`}
                     onClick={() => {
                       setActiveQIndex(qNum);
                       document
                         .getElementById(`attempt-q-${qNum}`)
                         ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
                     }}
-                    className={`shrink-0 min-w-[28px] h-7 px-1.5 rounded-[7px] text-[12px] font-semibold tabular-nums border cursor-pointer transition-colors ${
-                      isActive ? 'bg-[#0F766E] text-white border-[#0F766E]' : statusClass
+                    className={`shrink-0 min-w-[32px] h-8 px-1.5 rounded-[7px] text-[12px] font-semibold tabular-nums border cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                      isActive ? 'bg-[var(--accent-fill)] text-white border-[var(--accent-fill)]' : statusClass
                     }`}
                   >
                     {qNum}
@@ -248,7 +249,7 @@ export function TelegramReviewPage() {
                         </div>
                         <div className="flex items-center gap-1.5 shrink-0">
                           {isCorrect && (
-                            <span className="inline-flex items-center gap-1 rounded-[5px] bg-[var(--emerald)]/12 px-1.5 py-0.5 text-[11.5px] font-semibold text-[var(--emerald)]">
+                            <span className="inline-flex items-center gap-1 rounded-[5px] bg-[var(--emerald-tint)] border border-[var(--emerald)]/30 px-1.5 py-0.5 text-[12px] font-semibold text-[var(--emerald)]">
                               <Check className="w-3.5 h-3.5 shrink-0" />
                               Correct
                             </span>

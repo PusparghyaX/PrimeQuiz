@@ -128,12 +128,12 @@ export function CustomSelect({
         disabled={disabled}
         onClick={() => !disabled && setOpen((o) => !o)}
         onKeyDown={handleKeyDown}
-        className={`flex items-center justify-between transition-[background-color,box-shadow] duration-150 outline-none cursor-pointer disabled:opacity-50 disabled:pointer-events-none ${triggerSizing} ${
+        className={`flex items-center justify-between transition-[background-color,box-shadow] duration-150 outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer disabled:opacity-50 disabled:pointer-events-none ${triggerSizing} ${
           open
             ? 'bg-[var(--surface)] ring-2 ring-[var(--accent)] shadow-[var(--shadow-card)]'
             : size === 'sm'
-              ? 'bg-[var(--surface-subtle)] hover:bg-[var(--surface-active)]'
-              : 'bg-[var(--surface-subtle)] ring-1 ring-inset ring-[var(--border)] hover:ring-[var(--border-strong)]'
+              ? 'bg-[var(--surface-subtle)] border border-[var(--border)] hover:bg-[var(--surface-active)]'
+              : 'bg-[var(--surface)] ring-1 ring-inset ring-[var(--border-strong)] hover:ring-[var(--ink-4)]/60'
         } text-[var(--ink)] ${buttonClassName}`}
       >
         <span className="flex items-center gap-2 min-w-0 flex-1 text-left">

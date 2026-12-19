@@ -207,7 +207,7 @@ export function CommandPalette({
       onKeyDown={handleKeyDown}
     >
       <div
-        className="animate-fade-in fixed inset-0 bg-slate-950/45 dark:bg-black/65 backdrop-blur-[4px]"
+        className="animate-fade-in fixed inset-0 bg-stone-950/45 dark:bg-black/68 backdrop-blur-[2px]"
         onClick={onClose}
       />
       <div className="animate-sheet-in relative w-full max-w-[520px] rounded-[12px] bg-[var(--surface)] border border-[var(--border-strong)] shadow-[var(--shadow-lg)] overflow-hidden">
@@ -228,7 +228,7 @@ export function CommandPalette({
             type="button"
             onClick={onClose}
             aria-label="Close search"
-            className="sm:hidden w-10 h-10 -mr-1.5 rounded-[7px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] cursor-pointer shrink-0"
+            className="sm:hidden w-10 h-10 -mr-1.5 rounded-[7px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -256,7 +256,7 @@ export function CommandPalette({
                         type="button"
                         onMouseEnter={() => setActiveIdx(globalIndex)}
                         onClick={() => execute(item)}
-                        className={`w-full flex items-center justify-between gap-3 px-3 h-[42px] rounded-[8px] text-left transition-colors cursor-pointer ${
+                        className={`w-full flex items-center justify-between gap-3 px-3 h-[42px] rounded-[8px] text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] cursor-pointer ${
                           selected
                             ? 'bg-[var(--accent-tint)] text-[var(--ink)]'
                             : 'text-[var(--ink-2)] hover:bg-[var(--surface-hover)]'

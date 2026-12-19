@@ -796,7 +796,7 @@ export function SettingsPage({
             aria-label="Delete account confirmation"
           >
             <div
-              className="animate-fade-in absolute inset-0 bg-slate-950/45 dark:bg-black/65 backdrop-blur-[4px]"
+              className="animate-fade-in absolute inset-0 bg-stone-950/45 dark:bg-black/68 backdrop-blur-[2px]"
               onClick={() => !deletingAccount && setDeleteModalOpen(false)}
             />
             <div

@@ -330,10 +330,10 @@ export function HomePage({
                   {scoreBuckets.map((b, i) => (
                     <span
                       key={b.label}
-                      className="inline-flex items-center gap-1 text-[11.5px] font-mono tabular-nums"
+                      className="inline-flex items-center gap-1.5 text-[12px] font-mono tabular-nums"
                     >
                       <span
-                        className="w-1.5 h-1.5 rounded-full shrink-0"
+                        className="w-2 h-2 rounded-[3px] shrink-0"
                         style={{
                           backgroundColor:
                             SCORE_BUCKET_COLORS[i % SCORE_BUCKET_COLORS.length],
@@ -417,13 +417,13 @@ export function HomePage({
                         </p>
                       </button>
 
-                      <div className="flex items-center gap-0.5 shrink-0">
+                      <div className="flex items-center gap-1 shrink-0">
                         <button
                           type="button"
                           onClick={() => setManagingBatchId(b.id)}
                           aria-label={`Manage students in ${b.name}`}
                           title="Manage students"
-                          className="w-10 h-10 sm:w-8 sm:h-8 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--accent-text)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
+                          className="w-10 h-10 sm:w-9 sm:h-9 rounded-[7px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--accent-text)] hover:bg-[var(--surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] transition-colors cursor-pointer"
                         >
                           <Users className="w-4 h-4" />
                         </button>
@@ -432,7 +432,7 @@ export function HomePage({
                           onClick={() => openEditBatch(b)}
                           aria-label={`Edit ${b.name}`}
                           title="Edit batch"
-                          className="w-10 h-10 sm:w-8 sm:h-8 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[var(--surface)] transition-colors cursor-pointer"
+                          className="w-10 h-10 sm:w-9 sm:h-9 rounded-[7px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[var(--surface)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] transition-colors cursor-pointer"
                         >
                           <Edit3 className="w-4 h-4" />
                         </button>
@@ -441,7 +441,7 @@ export function HomePage({
                           onClick={() => void handleDeleteBatch(b)}
                           aria-label={`Delete ${b.name}`}
                           title="Delete batch"
-                          className="w-10 h-10 sm:w-8 sm:h-8 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-tint)] transition-colors cursor-pointer"
+                          className="w-10 h-10 sm:w-9 sm:h-9 rounded-[7px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--crimson)] hover:bg-[var(--crimson-tint)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--crimson)] transition-colors cursor-pointer"
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -466,9 +466,9 @@ export function HomePage({
             />
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
+            <table className="w-full min-w-[440px] text-left border-collapse">
               <thead>
-                <tr className="border-b border-[var(--border-subtle)] text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
+                <tr className="border-b border-[var(--border-subtle)] text-[12px] font-semibold text-[var(--ink-3)] bg-[var(--surface-subtle)]/55">
                   <th className="py-2.5 pl-4 pr-3 font-semibold">Batch</th>
                   <th className="py-2.5 px-3 font-semibold text-right">Exams</th>
                   <th className="py-2.5 px-3 font-semibold text-right">Submissions</th>

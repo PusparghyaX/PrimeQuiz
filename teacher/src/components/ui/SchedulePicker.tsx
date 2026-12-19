@@ -262,7 +262,7 @@ function CustomDateTimeField({ label, value, timezone, onChange }: CustomDateTim
                   onClick={() =>
                     onChange(combineZonedPartsToEpoch({ ...parts, meridiem: m }, timezone))
                   }
-                  className={`px-1.5 py-1 rounded-[6px] text-[11.5px] font-semibold transition-colors cursor-pointer ${
+                  className={`px-2 py-1 min-h-[28px] rounded-[6px] text-[12px] font-semibold transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                     active
                       ? 'bg-[var(--accent-fill)] text-white'
                       : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
@@ -391,7 +391,7 @@ export function SchedulePicker({
           <div className="flex items-center gap-1.5 text-[13.5px] font-semibold text-[var(--ink)]">
             <Clock className="w-4 h-4 text-[var(--accent-text)]" />
             Schedule window
-            <span className="text-[11.5px] font-medium text-[var(--ink-3)] ml-1">
+            <span className="text-[12px] font-medium text-[var(--ink-3)] ml-1">
               ({tzLabel})
             </span>
           </div>
@@ -409,7 +409,7 @@ export function SchedulePicker({
               key={p.id}
               type="button"
               onClick={() => handleStartChange(applySchedulePreset(p.id, Date.now(), tz))}
-              className="px-3 py-1.5 rounded-full bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent-text)] text-[12.5px] font-medium text-[var(--ink)] shadow-[var(--shadow-xs)] transition-colors cursor-pointer"
+              className="px-3 py-1.5 min-h-[34px] rounded-full bg-[var(--surface)] border border-[var(--border)] hover:bg-[var(--accent-tint)] hover:text-[var(--accent-text)] text-[12.5px] font-medium text-[var(--ink)] shadow-[var(--shadow-xs)] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
             >
               {p.label}
             </button>

@@ -198,7 +198,7 @@ export function ExamReviewPage() {
                     setCropTarget({ questionId: q.id, field, url: resolveMediaUrl(url), label })
                   }
                   disabled={uploadingCount > 0}
-                  className="absolute top-1.5 left-1.5 h-9 px-2.5 rounded-full bg-white/95 hover:bg-white border border-black/10 hover:border-black/20 shadow-sm hover:shadow flex items-center gap-1 text-[13px] font-medium text-[#1c1917] cursor-pointer transition-[background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.94] disabled:opacity-50"
+                  className="absolute top-1.5 left-1.5 h-9 px-2.5 rounded-full bg-white/95 hover:bg-white border border-black/10 hover:border-black/20 shadow-sm hover:shadow flex items-center gap-1 text-[13px] font-medium text-[var(--ink)] cursor-pointer transition-[background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.94] disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] dark:bg-[var(--surface)] dark:text-[var(--ink)] dark:border-[var(--border-strong)]"
                 >
                   <Crop className="w-3.5 h-3.5" /> Crop
                 </button>
@@ -206,7 +206,7 @@ export function ExamReviewPage() {
                   type="button"
                   aria-label={`Remove ${label}`}
                   onClick={() => patchQuestion(q.id, { [field]: null } as Partial<Question>)}
-                  className="absolute top-1.5 right-1.5 w-9 h-9 rounded-full bg-white/95 hover:bg-[#fee2e2] border border-black/10 hover:border-[#ef4444]/30 shadow-sm flex items-center justify-center text-[#dc2626] cursor-pointer transition-[background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.92]"
+                  className="absolute top-1.5 right-1.5 w-9 h-9 rounded-full bg-white/95 hover:bg-[var(--crimson-tint)] border border-black/10 hover:border-[var(--crimson)]/35 shadow-sm flex items-center justify-center text-[var(--crimson)] cursor-pointer transition-[background-color,border-color,box-shadow,transform] duration-150 active:scale-[0.92] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--crimson)] dark:bg-[var(--surface)] dark:border-[var(--border-strong)]"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -349,14 +349,14 @@ export function ExamReviewPage() {
               </div>
             ) : null}
             {questions.length > 0 ? (
-              <div className="sticky top-2 z-20 rounded-[12px] border border-[var(--separator)] bg-[var(--surface)]/95 backdrop-blur px-3 py-2 shadow-xs space-y-1.5">
+              <div className="sticky top-2 z-20 rounded-[12px] border border-[var(--separator)] bg-[var(--surface)] px-3 py-2 shadow-[var(--shadow-sm)] space-y-1.5">
                 <div className="flex items-center justify-between gap-2 text-[12.5px]">
                   <span className="font-semibold text-[var(--ink)] tabular-nums">
                     Viewing Q{activeQIndex} of {questions.length}
                   </span>
-                  <span className="text-[11.5px] text-[var(--ink-3)]">Jump to question</span>
+                  <span className="text-[12px] text-[var(--ink-3)]">Jump to question</span>
                 </div>
-                <div className="flex gap-1 overflow-x-auto pb-0.5">
+                <div className="flex gap-1.5 overflow-x-auto pb-0.5">
                   {questions.map((q, i) => {
                     const num = i + 1;
                     const isActive = activeQIndex === num;
@@ -366,10 +366,11 @@ export function ExamReviewPage() {
                         type="button"
                         onClick={() => jumpToQuestion(num)}
                         aria-current={isActive ? 'true' : undefined}
-                        className={`shrink-0 min-w-[28px] h-7 px-1.5 rounded-[7px] text-[12px] font-semibold tabular-nums cursor-pointer transition-colors ${
+                        aria-label={`Jump to question ${num}`}
+                        className={`shrink-0 min-w-[32px] h-8 px-1.5 rounded-[7px] text-[12px] font-semibold tabular-nums cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                           isActive
-                            ? 'bg-[#0F766E] text-white'
-                            : 'bg-[var(--bg-grouped)] text-[var(--ink-2)] border border-[var(--separator)] hover:border-[#0F766E]/50'
+                            ? 'bg-[var(--accent-fill)] text-white'
+                            : 'bg-[var(--surface-subtle)] text-[var(--ink-2)] border border-[var(--border)] hover:border-[var(--accent)]/60'
                         }`}
                       >
                         {num}
@@ -409,10 +410,10 @@ export function ExamReviewPage() {
                     return (
                       <div
                         key={L}
-                        className={`rounded-[9px] border px-2.5 py-1.5 space-y-1 ${
+                        className={`rounded-[9px] border px-2.5 py-2 space-y-1 ${
                           isAns
-                            ? 'border-[#28cd41] bg-[#28cd41]/10'
-                            : 'border-[var(--separator)] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e]'
+                            ? 'border-[var(--emerald)]/55 bg-[var(--emerald-tint)]'
+                            : 'border-[var(--separator)] bg-[var(--surface-subtle)]'
                         }`}
                       >
                         <div className="flex items-center gap-2">
@@ -420,19 +421,21 @@ export function ExamReviewPage() {
                             type="button"
                             disabled={!editing}
                             aria-label={`Mark option ${L} as correct`}
+                            aria-pressed={isAns}
                             onClick={() => patchQuestion(q.id, { correct_option: L })}
-                            className={`shrink-0 w-[26px] h-[26px] rounded-full text-[12.5px] font-semibold flex items-center justify-center transition-[background-color,color,transform,box-shadow] duration-150 ${
+                            className={`shrink-0 w-[28px] h-[28px] rounded-full text-[12.5px] font-semibold flex items-center justify-center transition-[background-color,color,transform,box-shadow] duration-150 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                               isAns
-                                ? 'bg-[#28cd41] text-white shadow-sm'
-                                : 'bg-[var(--bg-cell)] text-[var(--label-2)] border border-[var(--separator)]'
-                            } ${editing ? 'cursor-pointer hover:scale-108 active:scale-92' : 'cursor-default'}`}
+                                ? 'bg-[var(--emerald)] text-white shadow-sm'
+                                : 'bg-[var(--surface)] text-[var(--ink-2)] border border-[var(--border)]'
+                            } ${editing ? 'cursor-pointer hover:scale-105 active:scale-95' : 'cursor-default'}`}
                           >
                             {L}
                           </button>
                           {editing ? (
                             <input
-                              className="flex-1 min-w-0 h-7 bg-transparent border-0 outline-none text-[14px] text-[var(--label)]"
+                              className="flex-1 min-w-0 h-8 bg-transparent border-0 outline-none text-[14px] text-[var(--ink)]"
                               value={q[field]}
+                              aria-label={`Question ${i + 1} option ${L}`}
                               onChange={(e) =>
                                 patchQuestion(q.id, { [field]: e.target.value } as Partial<Question>)
                               }
@@ -440,11 +443,11 @@ export function ExamReviewPage() {
                           ) : (
                             <MathText
                               text={q[field]}
-                              className={`text-[14px] ${isAns ? 'font-medium text-[#1d8338] dark:text-[#30d158]' : 'text-[var(--label-2)]'}`}
+                              className={`text-[14px] flex-1 min-w-0 ${isAns ? 'font-medium text-[var(--emerald)]' : 'text-[var(--ink-2)]'}`}
                             />
                           )}
                           {isAns ? (
-                            <span className="inline-flex items-center gap-1 rounded-[5px] bg-[#1d8338]/12 px-1.5 py-0.5 text-[11.5px] font-semibold text-[#1d8338] dark:text-[#30d158] shrink-0">
+                            <span className="inline-flex items-center gap-1 rounded-[5px] bg-[var(--emerald-tint)] border border-[var(--emerald)]/30 px-1.5 py-0.5 text-[12px] font-semibold text-[var(--emerald)] shrink-0">
                               <Check className="w-3.5 h-3.5 shrink-0" />
                               Correct
                             </span>
@@ -457,14 +460,15 @@ export function ExamReviewPage() {
                 </div>
                 {editing ? (
                   <textarea
-                    className={inp + ' min-h-[34px] !py-1.5 text-[13px]'} rows={1}
+                    className={inp + ' min-h-[36px] !py-1.5 text-[13px]'} rows={1}
                     value={q.explanation || ''}
+                    aria-label={`Question ${i + 1} explanation`}
                     placeholder="Explanation (optional)"
                     onChange={(e) => patchQuestion(q.id, { explanation: e.target.value })}
                   />
                 ) : q.explanation ? (
-                  <div className="rounded-[9px] bg-[var(--bg-grouped)] dark:bg-[#2c2c2e] border border-[var(--separator)] px-2.5 py-1.5">
-                    <MathText text={q.explanation} className="text-[12.5px] leading-4.5 text-[var(--label-2)]" />
+                  <div className="rounded-[9px] bg-[var(--surface-subtle)] border border-[var(--separator)] px-2.5 py-1.5">
+                    <MathText text={q.explanation} className="text-[12.5px] leading-4.5 text-[var(--ink-2)]" />
                   </div>
                 ) : null}
               </div>

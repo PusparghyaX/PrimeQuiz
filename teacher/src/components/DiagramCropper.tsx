@@ -212,7 +212,7 @@ export function DiagramCropper({
           }`}
         >
           {phase === 'done' || phase === 'exiting' ? (
-            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[#10b981] text-white">
+            <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-[var(--emerald)] text-white">
               <Check className="h-3 w-3" strokeWidth={3} />
             </span>
           ) : (
@@ -230,7 +230,7 @@ export function DiagramCropper({
       {showDialog ? (
         <div
           className={`fixed inset-0 z-[220] flex items-end sm:items-center justify-center p-3 transition-opacity duration-200 ${
-            phase === 'collapsing' ? 'pointer-events-none bg-black/0 opacity-0' : 'bg-black/55 backdrop-blur-[3px] opacity-100'
+            phase === 'collapsing' ? 'pointer-events-none bg-black/0 opacity-0' : 'bg-stone-950/55 dark:bg-black/70 backdrop-blur-[2px] opacity-100'
           }`}
           role="dialog"
           aria-modal="true"
@@ -252,7 +252,7 @@ export function DiagramCropper({
               </h2>
               <button
                 type="button"
-                className={btnS + ' !px-2.5 !h-[36px]'}
+                className={btnS + ' !px-2.5 !h-[38px] !w-[38px]'}
                 onClick={onCancel}
                 aria-label="Cancel crop"
               >

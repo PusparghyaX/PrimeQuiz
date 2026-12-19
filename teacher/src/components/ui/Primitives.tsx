@@ -66,25 +66,34 @@ export function SectionTitle({
 
 export function Field({
   label,
+  htmlFor,
   hint,
+  error,
   required,
   children,
 }: {
   label: string;
+  htmlFor?: string;
   hint?: string;
+  error?: string;
   required?: boolean;
   children: React.ReactNode;
 }) {
   return (
     <div className="space-y-1.5">
       <div className="flex items-baseline justify-between gap-2">
-        <label className="text-[13px] font-medium text-[var(--ink-2)]">
+        <label htmlFor={htmlFor} className="text-[13px] font-medium text-[var(--ink-2)]">
           {label}
           {required && <span className="text-[var(--crimson)] ml-0.5">*</span>}
         </label>
         {hint && <span className="text-[12px] text-[var(--ink-3)]">{hint}</span>}
       </div>
       {children}
+      {error && (
+        <p role="alert" className="text-[12.5px] font-medium text-[var(--crimson)] leading-snug">
+          {error}
+        </p>
+      )}
     </div>
   );
 }
@@ -105,7 +114,7 @@ export function ActionOverlay({
   const text = message ?? label ?? 'Working…';
   const content = (
     <div
-      className="fixed inset-0 z-[210] bg-slate-950/35 dark:bg-black/60 backdrop-blur-[4px] flex items-center justify-center p-5"
+      className="fixed inset-0 z-[210] bg-stone-950/40 dark:bg-black/65 backdrop-blur-[2px] flex items-center justify-center p-5"
       role="status"
       aria-live="assertive"
       aria-busy="true"

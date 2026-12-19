@@ -52,11 +52,14 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
         aria-label={unseenCount > 0 ? `Notifications (${unseenCount} unread)` : 'Notifications'}
         aria-haspopup="dialog"
         aria-expanded={open}
-        className="relative w-11 h-11 sm:w-10 sm:h-10 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors cursor-pointer"
+        className="relative w-11 h-11 sm:w-10 sm:h-10 rounded-[9px] border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer"
       >
         <Bell className="w-[16px] h-[16px]" />
         {unseenCount > 0 && (
-          <span className="absolute top-1.5 right-1.5 w-1.5 h-1.5 rounded-full bg-[var(--accent)]" />
+          <span
+            aria-hidden="true"
+            className="absolute top-2 right-2 w-2 h-2 rounded-full bg-[var(--accent)] ring-2 ring-[var(--surface)]"
+          />
         )}
       </button>
 
@@ -93,7 +96,7 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
                         if (ok) navigate('/exams');
                       });
                     }}
-                    className="inline-flex items-center justify-center h-8 px-3 rounded-[7px] bg-[var(--accent-tint)] text-[var(--accent-text)] text-[12.5px] font-semibold hover:brightness-95 cursor-pointer"
+                    className="inline-flex items-center justify-center h-9 px-3.5 rounded-[8px] bg-[var(--accent-tint)] text-[var(--accent-text)] text-[13px] font-semibold hover:bg-[var(--accent)]/18 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer"
                   >
                     Go to Exams
                   </button>
@@ -141,8 +144,14 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
                         <p className="text-[12.5px] text-[var(--ink-2)] truncate">
                           {a.exam_title}
                         </p>
-                        <p className="text-[13px] text-[var(--ink-3)] mt-0.5">
-                          {formatRelativeTime(a.submitted_at || a.started_at)}
+                        <p className="text-[12.5px] text-[var(--ink-3)] mt-0.5 flex items-center gap-1.5">
+                          <span>{formatRelativeTime(a.submitted_at || a.started_at)}</span>
+                          {unread && (
+                            <>
+                              <span aria-hidden="true">·</span>
+                              <span className="font-semibold text-[var(--accent-text)]">New</span>
+                            </>
+                          )}
                         </p>
                       </div>
                     </button>

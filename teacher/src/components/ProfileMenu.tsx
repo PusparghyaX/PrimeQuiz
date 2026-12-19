@@ -45,7 +45,7 @@ export function ProfileMenu({ teacher, onLogout }: ProfileMenuProps) {
         aria-haspopup="dialog"
         aria-expanded={open}
         title={teacher.name}
-        className={`w-11 h-11 sm:w-10 sm:h-10 rounded-full shrink-0 shadow-[var(--shadow-sm)] transition-all active:scale-[0.96] cursor-pointer ${
+        className={`w-11 h-11 sm:w-10 sm:h-10 rounded-full shrink-0 shadow-[var(--shadow-sm)] transition-[box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--canvas)] active:scale-[0.96] cursor-pointer ${
           open
             ? 'ring-4 ring-[var(--accent-tint)]'
             : 'ring-2 ring-[var(--accent-tint)] hover:ring-4'
@@ -63,15 +63,7 @@ export function ProfileMenu({ teacher, onLogout }: ProfileMenuProps) {
             className="animate-pop-in origin-top-right absolute right-0 top-[52px] sm:top-[48px] z-[80] w-[300px] max-w-[calc(100vw-2rem)] rounded-[16px] studio-popover shadow-[var(--shadow-lg)] overflow-hidden"
           >
             {/* Identity header - matches the Settings profile banner */}
-            <div className="relative px-4 pt-4 pb-3.5 border-b border-[var(--border)]">
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-0 bg-[linear-gradient(120deg,var(--accent-tint),transparent_65%)]"
-              />
-              <span
-                aria-hidden="true"
-                className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-[var(--accent-fill)]"
-              />
+            <div className="relative px-4 pt-4 pb-3.5 border-b border-[var(--border)] bg-[var(--surface-subtle)]/55">
               <div className="relative flex items-center gap-3">
                 <TeacherAvatar
                   teacher={teacher}
@@ -104,7 +96,7 @@ export function ProfileMenu({ teacher, onLogout }: ProfileMenuProps) {
 
             {/* Appearance */}
             <div className="px-4 py-3 border-b border-[var(--border)]">
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[var(--ink-4)] mb-2">
+              <p className="text-[12px] font-medium text-[var(--ink-3)] mb-2">
                 Appearance
               </p>
               <div

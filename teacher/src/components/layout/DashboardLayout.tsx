@@ -136,7 +136,8 @@ export function DashboardLayout({
                   onClick={() => setBatchOpen((o) => !o)}
                   aria-haspopup="listbox"
                   aria-expanded={batchOpen}
-                  className="pq-btn inline-flex items-center gap-1 sm:gap-1.5 h-10 px-2 sm:px-3.5 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:border-[var(--border-strong)] hover:shadow-[var(--shadow-xs)] text-[13px] sm:text-[13.5px] font-medium text-[var(--ink)] w-auto max-w-[152px] sm:max-w-[220px] transition-[background-color,border-color,box-shadow,transform] duration-150 cursor-pointer active:scale-[0.96] touch-manipulation"
+                  aria-label={`Batch filter: ${activeBatch ? activeBatch.name : 'All batches'}`}
+                  className="pq-btn inline-flex items-center gap-1 sm:gap-1.5 h-10 px-2.5 sm:px-3.5 rounded-[9px] border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] hover:shadow-[var(--shadow-xs)] text-[13px] sm:text-[13.5px] font-medium text-[var(--ink)] w-auto max-w-[156px] sm:max-w-[220px] transition-[background-color,border-color,box-shadow,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer active:scale-[0.97] touch-manipulation"
                 >
                   <Layers className="w-4 h-4 text-[var(--accent-text)] shrink-0" />
                   <span className="truncate min-w-0">{activeBatch ? activeBatch.name : 'All batches'}</span>
@@ -215,7 +216,7 @@ export function DashboardLayout({
             <button
               type="button"
               onClick={() => guardedNavigate('/exams?new=1')}
-              className="hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white text-[14px] font-semibold shadow-[0_2px_6px_rgba(15,118,110,0.28)] transition-[background-color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white text-[14px] font-semibold shadow-[0_2px_6px_rgba(15,118,110,0.28)] transition-[background-color,transform] duration-150 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--canvas)] whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.4]" />
               New exam
@@ -268,7 +269,7 @@ export function DashboardLayout({
                 }}
                 onMouseEnter={() => void item.prefetch()}
                 onTouchStart={() => void item.prefetch()}
-                className={`group relative z-10 flex flex-col items-center justify-center gap-0.5 h-[54px] rounded-full transition-colors duration-200 active:scale-95 ${
+                className={`group relative z-10 flex flex-col items-center justify-center gap-0.5 h-[52px] rounded-full transition-colors duration-150 active:scale-[0.96] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[var(--accent)] ${
                   active
                     ? 'text-[var(--accent-text)]'
                     : 'text-[var(--ink-2)] hover:text-[var(--ink)]'

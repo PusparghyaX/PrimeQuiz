@@ -86,7 +86,7 @@ export const NotifyHost: React.FC = () => {
                 onMouseLeave={() => resumeToast(item.id)}
                 onFocus={() => pauseToast(item.id)}
                 onBlur={() => resumeToast(item.id)}
-                className={`animate-notif-in flex items-start gap-2.5 border rounded-[12px] px-3.5 py-3 backdrop-blur-md ${surfaceClass}`}
+                className={`animate-notif-in flex items-start gap-2.5 border rounded-[12px] px-3.5 py-3 ${surfaceClass}`}
               >
                 <span
                   className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 mt-0.5 ${tintClass}`}
@@ -96,7 +96,7 @@ export const NotifyHost: React.FC = () => {
                 <div className="min-w-0 flex-1">
                   {kindLabel && (
                     <span
-                      className={`block text-[10.5px] font-semibold uppercase tracking-[0.06em] mb-0.5 ${
+                      className={`block text-[12px] font-semibold mb-0.5 ${
                         item.kind === 'success'
                           ? 'text-[var(--emerald)]'
                           : item.kind === 'error'
@@ -119,7 +119,7 @@ export const NotifyHost: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => dismissToast(item.id)}
-                  className="text-[var(--ink-3)] hover:text-[var(--ink)] p-0.5 rounded-md transition-colors cursor-pointer"
+                  className="w-8 h-8 -mr-1 -mt-1 flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] rounded-[7px] transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer shrink-0"
                   aria-label="Dismiss notification"
                 >
                   <X className="w-4 h-4" />
@@ -137,7 +137,7 @@ export const NotifyHost: React.FC = () => {
           aria-modal="true"
         >
           <div
-            className="animate-fade-in absolute inset-0 bg-slate-950/45 dark:bg-black/65 backdrop-blur-[4px]"
+            className="animate-fade-in absolute inset-0 bg-stone-950/45 dark:bg-black/68 backdrop-blur-[2px]"
             onClick={() => resolveConfirm(false)}
           />
           <div

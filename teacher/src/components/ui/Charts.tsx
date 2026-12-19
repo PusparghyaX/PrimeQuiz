@@ -1,8 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import type { ScoreBucket } from '../../lib/analytics';
 
-/** Score-band colours shared by the donut, distribution bars and legends */
-export const SCORE_BUCKET_COLORS = ['#dc2626', '#f59e0b', '#38bdf8', '#2563eb', '#10b981'];
+/** Score-band colours shared by the donut, distribution bars and legends (warm stone + teal spectrum) */
+export const SCORE_BUCKET_COLORS = [
+  'var(--chart-1)',
+  'var(--chart-2)',
+  'var(--chart-3)',
+  'var(--chart-4)',
+  'var(--chart-5)',
+];
 
 /** Smooth number counter with tabular numerals */
 export function AnimatedCounter({
@@ -180,7 +186,7 @@ export function PerformancePieChart({
           </span>
           <span
             className={`font-medium text-[var(--ink-3)] mt-1 leading-none ${
-              size <= 92 ? 'text-[11px]' : 'text-[12.5px]'
+              size <= 92 ? 'text-[12px]' : 'text-[12.5px]'
             }`}
           >
             {hovered ? hovered.label : total > 0 ? 'Avg score' : 'No attempts'}
@@ -201,12 +207,12 @@ export function PerformancePieChart({
               onMouseLeave={() => setActiveIdx(null)}
               onFocus={() => setActiveIdx(s.idx)}
               onBlur={() => setActiveIdx(null)}
-              className={`inline-flex items-center gap-1 text-[12.5px] font-mono tabular-nums transition-opacity cursor-pointer ${
-                activeIdx !== null && !isActive ? 'opacity-40' : 'opacity-100'
+              className={`inline-flex items-center gap-1.5 px-1.5 py-1 rounded-[6px] text-[12.5px] font-mono tabular-nums transition-opacity cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
+                activeIdx !== null && !isActive ? 'opacity-45' : 'opacity-100'
               }`}
             >
               <span
-                className="w-2 h-2 rounded-full shrink-0"
+                className="w-2.5 h-2.5 rounded-[3px] shrink-0"
                 style={{ backgroundColor: s.color }}
                 aria-hidden="true"
               />
@@ -248,7 +254,13 @@ export function RadialGauge({
   const offset = circumference - (animated / 100) * circumference;
 
   const strokeColor =
-    clamped >= 70 ? '#10b981' : clamped >= 50 ? '#2563eb' : clamped >= 35 ? '#d97706' : '#dc2626';
+    clamped >= 70
+      ? 'var(--emerald)'
+      : clamped >= 50
+        ? 'var(--accent)'
+        : clamped >= 35
+          ? 'var(--amber)'
+          : 'var(--crimson)';
 
   return (
     <div
@@ -288,7 +300,7 @@ export function RadialGauge({
         </span>
         <span
           className={`font-medium text-[var(--ink-3)] mt-1 leading-none ${
-            size <= 76 ? 'text-[11px]' : 'text-[12.5px]'
+            size <= 76 ? 'text-[12px]' : 'text-[12.5px]'
           }`}
         >
           {label}
@@ -313,11 +325,11 @@ export function ScoreDistributionChart({
   const [hovered, setHovered] = useState<string | null>(null);
 
   const barColors = [
-    'bg-[#dc2626]',
-    'bg-[#f59e0b]',
-    'bg-[#38bdf8]',
-    'bg-[#2563eb]',
-    'bg-[#10b981]',
+    'bg-[var(--chart-1)]',
+    'bg-[var(--chart-2)]',
+    'bg-[var(--chart-3)]',
+    'bg-[var(--chart-4)]',
+    'bg-[var(--chart-5)]',
   ];
 
   const activeBucket = hovered ? buckets.find((b) => b.label === hovered) : null;
@@ -348,14 +360,16 @@ export function ScoreDistributionChart({
             <div
               key={bucket.label}
               tabIndex={0}
+              role="img"
+              aria-label={`Band ${bucket.label}: ${bucket.count} ${bucket.count === 1 ? 'attempt' : 'attempts'} (${Math.round((bucket.count / Math.max(1, total)) * 100)}%)`}
               onMouseEnter={() => setHovered(bucket.label)}
               onMouseLeave={() => setHovered(null)}
               onFocus={() => setHovered(bucket.label)}
               onBlur={() => setHovered(null)}
-              className="group flex flex-col items-center gap-1 h-full justify-end outline-none cursor-pointer"
+              className="group flex flex-col items-center gap-1 h-full justify-end rounded-[6px] outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer"
             >
               <span
-                className={`text-[12.5px] font-mono tabular-nums transition-transform duration-200 ${
+                className={`text-[12.5px] font-mono tabular-nums transition-transform duration-150 ${
                   isHovered
                     ? 'text-[var(--ink)] font-semibold -translate-y-0.5'
                     : 'text-[var(--ink-3)]'
@@ -371,18 +385,16 @@ export function ScoreDistributionChart({
                 }`}
               >
                 <div
-                  className={`${compact ? 'w-[62%] max-w-[16px]' : 'w-full'} rounded-t-[5px] transition-[height,opacity,transform] duration-300 will-change-transform ${
+                  className={`${compact ? 'w-[62%] max-w-[16px]' : 'w-full'} rounded-t-[5px] transition-[opacity,transform] duration-200 will-change-transform ${
                     bucket.count > 0 ? barColors[idx % barColors.length] : 'bg-[var(--border)]'
-                  } ${hovered && !isHovered ? 'opacity-35' : 'opacity-100'} ${
+                  } ${hovered && !isHovered ? 'opacity-40' : 'opacity-100'} ${
                     isHovered ? 'scale-x-105' : ''
                   }`}
                   style={{ height: `${pctHeight}%` }}
                 />
               </div>
               <span
-                className={`font-mono text-[var(--ink-3)] tabular-nums whitespace-nowrap ${
-                  compact ? 'text-[11px] sm:text-[12px]' : 'text-[12.5px]'
-                }`}
+                className="font-mono text-[var(--ink-3)] tabular-nums whitespace-nowrap text-[12px]"
               >
                 {bucket.label}
               </span>
@@ -427,7 +439,7 @@ export function ChannelSplitBar({
         )}
         {website > 0 && (
           <div
-            className="h-full bg-[#10b981] rounded-r-full transition-[width] duration-300"
+            className="h-full bg-[var(--emerald)] rounded-r-full transition-transform duration-200"
             style={{ width: `${webPct}%` }}
           />
         )}
@@ -447,12 +459,23 @@ export function AccuracyBar({
 }) {
   const clamped = Math.max(0, Math.min(100, pct ?? percentage ?? 0));
   const color =
-    clamped >= 70 ? 'bg-[#10b981]' : clamped >= 45 ? 'bg-[#d97706]' : 'bg-[#dc2626]';
+    clamped >= 70
+      ? 'bg-[var(--emerald)]'
+      : clamped >= 45
+        ? 'bg-[var(--amber)]'
+        : 'bg-[var(--crimson)]';
 
   return (
-    <div className="w-full h-[5px] rounded-full bg-[var(--surface-subtle)] overflow-hidden">
+    <div
+      className="w-full h-[6px] rounded-full bg-[var(--surface-subtle)] overflow-hidden"
+      role="progressbar"
+      aria-valuenow={Math.round(clamped)}
+      aria-valuemin={0}
+      aria-valuemax={100}
+      aria-label={`Accuracy ${Math.round(clamped)}%`}
+    >
       <div
-        className={`h-full rounded-full transition-[width] duration-300 ${color}`}
+        className={`h-full rounded-full ${color}`}
         style={{ width: `${clamped}%` }}
       />
     </div>

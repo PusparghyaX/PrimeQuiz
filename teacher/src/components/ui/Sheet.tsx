@@ -33,7 +33,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
       aria-label={title}
     >
       <div
-        className="animate-fade-in absolute inset-0 bg-slate-950/45 dark:bg-black/65 backdrop-blur-[4px]"
+        className="animate-fade-in absolute inset-0 bg-stone-950/45 dark:bg-black/68 backdrop-blur-[2px]"
         onClick={(e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -82,7 +82,7 @@ export function Sheet({ title, subtitle, icon, onClose, children, footer, wide, 
               e.stopPropagation();
               onClose();
             }}
-            className={`${compact ? 'w-9 h-9 sm:w-8 sm:h-8' : 'w-10 h-10 sm:w-8 sm:h-8'} rounded-[7px] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] active:scale-[0.92] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] shrink-0 cursor-pointer transition-[background-color,color,transform] duration-150 touch-manipulation`}
+            className={`${compact ? 'w-10 h-10 sm:w-9 sm:h-9' : 'w-10 h-10 sm:w-9 sm:h-9'} rounded-[8px] hover:bg-[var(--surface-hover)] active:bg-[var(--surface-active)] active:scale-[0.94] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] shrink-0 cursor-pointer transition-[background-color,color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] touch-manipulation`}
             aria-label="Close"
           >
             <X className="w-4 h-4" />

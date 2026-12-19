@@ -412,7 +412,7 @@ export function ResultsPage({
                 <button
                   type="button"
                   onClick={() => setExamQuery('')}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-6 sm:h-6 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] cursor-pointer"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 sm:w-7 sm:h-7 rounded-[6px] flex items-center justify-center text-[var(--ink-3)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)] cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)]"
                   aria-label="Clear filter"
                 >
                   <X className="w-4 h-4" />
@@ -928,19 +928,19 @@ export function ResultsPage({
                         <div className="flex items-center gap-2 shrink-0 tabular-nums">
                           {qs.difficulty && (
                             <span
-                              className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-[5px] capitalize ${
+                              className={`text-[12px] font-semibold px-1.5 py-0.5 rounded-[5px] capitalize border ${
                                 qs.difficulty === 'easy'
-                                  ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]'
+                                  ? 'bg-[var(--emerald-tint)] text-[var(--emerald)] border-[var(--emerald)]/25'
                                   : qs.difficulty === 'medium'
-                                    ? 'bg-[var(--amber-tint)] text-[var(--amber)]'
-                                    : 'bg-[var(--crimson-tint)] text-[var(--crimson)]'
+                                    ? 'bg-[var(--amber-tint)] text-[var(--amber)] border-[var(--amber)]/25'
+                                    : 'bg-[var(--crimson-tint)] text-[var(--crimson)] border-[var(--crimson)]/25'
                               }`}
                             >
                               {qs.difficulty}
                             </span>
                           )}
                           {qs.mostWrongOption && (
-                            <span className="text-[11.5px] font-medium text-[var(--crimson)]">
+                            <span className="text-[12px] font-medium text-[var(--crimson)]">
                               Most wrong: {qs.mostWrongOption.option} ({qs.mostWrongOption.pct}%)
                             </span>
                           )}
@@ -1102,7 +1102,7 @@ export function ResultsPage({
                             </div>
                             <div className="flex items-center gap-1.5 shrink-0">
                               {isCorrect && (
-                                <span className="inline-flex items-center gap-1 rounded-[5px] bg-[var(--emerald)]/12 px-1.5 py-0.5 text-[11.5px] font-semibold text-[var(--emerald)]">
+                                <span className="inline-flex items-center gap-1 rounded-[5px] bg-[var(--emerald-tint)] border border-[var(--emerald)]/30 px-1.5 py-0.5 text-[12px] font-semibold text-[var(--emerald)]">
                                   <Check className="w-3.5 h-3.5 shrink-0" />
                                   Correct
                                 </span>

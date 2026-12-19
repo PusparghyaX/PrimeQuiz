@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   Check,
   CloudUpload,
   Eye,
@@ -59,8 +60,8 @@ const TARGET_META: Record<
   option_C: {
     label: 'Opt C',
     short: 'C',
-    border: 'border-[#6366f1] bg-[#6366f1]/12',
-    badge: 'bg-[#6366f1] text-white',
+    border: 'border-[var(--ink-2)] bg-[var(--ink)]/10',
+    badge: 'bg-[var(--ink)] text-[var(--canvas)]',
   },
   option_D: {
     label: 'Opt D',
@@ -529,7 +530,10 @@ export function DiagramWorkbench({
 
           {(activeQ.low_confidence_fields?.length || activeQ.confidence_notes?.length) ? (
             <div className="rounded-[10px] border border-[var(--amber)]/45 bg-[var(--amber-tint)] px-3.5 py-2.5 text-[12.5px] text-[var(--amber)] space-y-1">
-              <div className="font-semibold">Review low-confidence parts</div>
+              <div className="font-semibold inline-flex items-center gap-1.5">
+                <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                Review low-confidence parts
+              </div>
               {activeQ.confidence_notes?.length ? (
                 <ul className="list-disc pl-4 space-y-0.5 text-[var(--ink)]">
                   {activeQ.confidence_notes.map((note, idx) => (
@@ -544,7 +548,8 @@ export function DiagramWorkbench({
             <label className="flex items-center justify-between text-[13.5px] font-medium text-[var(--ink-2)] mb-1.5">
               <span>Question text (supports $LaTeX$)</span>
               {activeQ.low_confidence_fields?.includes('question_text') ? (
-                <span className="text-[11.5px] font-semibold text-[var(--amber)]">
+                <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--amber)]">
+                  <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                   Check text
                 </span>
               ) : null}
@@ -602,7 +607,9 @@ export function DiagramWorkbench({
                     onClick={() =>
                       updateActiveQuestion((q) => ({ ...q, correct_option: letter }))
                     }
-                    className={`w-9 h-9 sm:w-8 sm:h-8 rounded-full text-[13.5px] font-semibold flex items-center justify-center shrink-0 cursor-pointer transition-colors ${
+                    aria-label={`Mark option ${letter} as correct`}
+                    aria-pressed={isCorrect}
+                    className={`w-9 h-9 sm:w-8 sm:h-8 rounded-full text-[13.5px] font-semibold flex items-center justify-center shrink-0 cursor-pointer transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                       isCorrect
                         ? 'bg-[var(--emerald)] text-white'
                         : 'bg-[var(--surface-subtle)] text-[var(--ink-2)] hover:bg-[var(--surface-active)]'
@@ -613,12 +620,14 @@ export function DiagramWorkbench({
                   <input
                     className="flex-1 min-w-0 bg-transparent text-[13.5px] text-[var(--ink)] outline-none"
                     value={activeQ[field]}
+                    aria-label={`Option ${letter} text`}
                     onChange={(e) =>
                       updateActiveQuestion((q) => ({ ...q, [field]: e.target.value }))
                     }
                   />
                   {isLowConf && !isCorrect && (
-                    <span className="text-[11px] font-semibold text-[var(--amber)] shrink-0">
+                    <span className="inline-flex items-center gap-1 text-[12px] font-semibold text-[var(--amber)] shrink-0">
+                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
                       Check
                     </span>
                   )}

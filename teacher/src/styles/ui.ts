@@ -30,13 +30,22 @@ export const btnD =
   btn +
   ' bg-[var(--crimson-tint)] text-[var(--crimson)] border border-[var(--crimson)]/22 hover:bg-[var(--crimson)]/18 hover:border-[var(--crimson)]/35 hover:shadow-[var(--shadow-xs)] px-3.5 py-2 h-[40px]';
 
+/** Compact Icon-Only Button with Accessible Hit Target */
+export const btnIcon =
+  btn +
+  ' w-10 h-10 p-0 text-[var(--ink-2)] hover:text-[var(--ink)] hover:bg-[var(--surface-hover)]';
+
+/** Inline Field Error Message */
+export const fieldErr =
+  'mt-1 text-[12.5px] font-medium text-[var(--crimson)] leading-snug';
+
 /** Compact Studio Input */
 export const inp =
-  'w-full rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2 h-[42px] text-[14.5px] text-[var(--ink)] placeholder:text-[var(--ink-4)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/18 outline-none transition-[border-color,box-shadow,background-color] duration-150';
+  'w-full rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2 h-[42px] text-[14.5px] text-[var(--ink)] placeholder:text-[var(--ink-4)] focus:border-[var(--accent)] focus:ring-2 focus:ring-[var(--accent)]/20 outline-none transition-[border-color,box-shadow,background-color] duration-150';
 
 /** Compact Icon-Prefixed Input Wrapper */
 export const inpIconWrap =
-  'flex items-center gap-2 rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 h-[42px] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/18 transition-[border-color,box-shadow,background-color] duration-150';
+  'flex items-center gap-2 rounded-[8px] border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 h-[42px] focus-within:border-[var(--accent)] focus-within:ring-2 focus-within:ring-[var(--accent)]/20 transition-[border-color,box-shadow,background-color] duration-150';
 
 /** Bare Input inside Icon Wrapper */
 export const inpBare =
@@ -46,16 +55,16 @@ export const inpBare =
 export const labelReq =
   'block text-[13px] font-medium text-[var(--ink-2)] mb-1.5';
 
-/** Unboxed Semantic Status Labels (Zero-Pill Discipline - clean text + icon/marker, never candy capsules) */
+/** Unboxed Semantic Status Labels (Zero-Pill Discipline - clean text + marker) */
 export const STATUS_STYLE: Record<EffectiveExamStatus, { cls: string; dot: string; label: string }> = {
   LIVE: {
-    cls: 'text-[#047857] dark:text-[#34d399]',
-    dot: 'bg-[#10b981]',
+    cls: 'text-[var(--emerald)]',
+    dot: 'bg-[var(--emerald)]',
     label: 'Live',
   },
   SCHEDULED: {
-    cls: 'text-[#b45309] dark:text-[#fbbf24]',
-    dot: 'bg-[#f59e0b]',
+    cls: 'text-[var(--amber)]',
+    dot: 'bg-[var(--amber)]',
     label: 'Scheduled',
   },
   DRAFT: {

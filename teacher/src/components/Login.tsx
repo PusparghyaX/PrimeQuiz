@@ -297,7 +297,7 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
       {/* Top Bar */}
       <header className="w-full max-w-[1120px] mx-auto flex items-center justify-between gap-4">
         <div className="flex items-center gap-2.5">
-          <img src="/icon.svg" alt="PrimeQuiz" className="w-9 h-9 rounded-[8px]" draggable={false} />
+          <img src="/icon.svg" alt="" className="w-9 h-9 rounded-[8px]" draggable={false} />
           <span className="font-[family-name:var(--font-display)] text-[18px] font-bold tracking-[-0.03em] text-[var(--ink)]">
             PrimeQuiz
           </span>
@@ -315,7 +315,7 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
             <h1 className="font-[family-name:var(--font-display)] text-[24px] font-bold tracking-[-0.03em] text-[var(--ink)] leading-tight">
               {tab === 'login' ? 'Teacher Sign In' : 'Create Account'}
             </h1>
-            <p className="text-[14px] text-[var(--ink-2)] mt-1.5">
+            <p className="text-[14px] text-[var(--ink-2)] mt-1.5 text-balance">
               Manage batches, scan papers, and review live results.
             </p>
           </div>
@@ -355,10 +355,10 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
                   setFieldErrors({});
                   setNeedsVerification(false);
                 }}
-                className={`relative z-10 h-[55px] rounded-[6.5px] text-[13.5px] font-medium transition-colors duration-150 ${
+                className={`relative z-10 h-[42px] rounded-[6.5px] text-[13.5px] font-medium transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] ${
                   pending ? 'cursor-default' : 'cursor-pointer'
                 } ${
-                  tab === id ? 'text-[var(--ink)]' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
+                  tab === id ? 'text-[var(--ink)] font-semibold' : 'text-[var(--ink-2)] hover:text-[var(--ink)]'
                 }`}
               >
                 {label}
@@ -371,7 +371,7 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
               type="button"
               disabled={pending}
               onClick={() => void handleGoogle()}
-              className={`w-full h-[55px] inline-flex items-center justify-center gap-2.5 rounded-[9px] border border-[var(--border)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink)] font-semibold text-[14.5px] shadow-[var(--shadow-sm)] transition-[background-color,opacity,transform] duration-150 active:scale-[0.985] ${
+              className={`w-full h-[46px] inline-flex items-center justify-center gap-2.5 rounded-[9px] border border-[var(--border-strong)] bg-[var(--surface)] hover:bg-[var(--surface-hover)] text-[var(--ink)] font-semibold text-[14.5px] shadow-[var(--shadow-xs)] transition-[background-color,opacity,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] active:scale-[0.985] ${
                 googleBusy ? 'disabled:opacity-100 cursor-default' : 'disabled:opacity-55 cursor-pointer'
               }`}
             >
@@ -409,7 +409,7 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
                       type="button"
                       disabled={sendingVerification}
                       onClick={() => void handleSendVerification()}
-                      className="rounded-[7px] bg-[var(--accent-fill)] text-white font-medium text-[13px] inline-flex min-h-[55px] items-center px-3.5 py-2 disabled:opacity-50 cursor-pointer"
+                      className="rounded-[7px] bg-[var(--accent-fill)] text-white font-medium text-[13px] inline-flex min-h-[42px] items-center px-3.5 py-2 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] cursor-pointer"
                     >
                       {sendingVerification
                         ? 'Sending…'
@@ -662,7 +662,7 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
               }
               successLabel={tab === 'login' ? 'Signed in' : 'Account created'}
               errorLabel={tab === 'login' ? 'Sign in' : 'Create account'}
-              className={`w-full mt-1 h-[55px] inline-flex items-center justify-center gap-2 rounded-[9px] bg-[#0F766E] hover:bg-[#0D655F] text-white font-semibold text-[14.5px] shadow-[0_2px_6px_rgba(15,118,110,0.28)] transition-[background-color,transform] duration-150 active:scale-[0.985] ${
+              className={`w-full mt-1 h-[46px] inline-flex items-center justify-center gap-2 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white font-semibold text-[14.5px] shadow-[0_2px_6px_rgba(15,118,110,0.28)] transition-[background-color,transform] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] active:scale-[0.985] ${
                 pending ? 'cursor-default opacity-90' : 'cursor-pointer opacity-100'
               }`}
             >
@@ -708,7 +708,7 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
           onClick={(e) => {
             if (pending) e.preventDefault();
           }}
-          className={`inline-flex min-h-[55px] items-center px-2 hover:text-[var(--ink)] transition-colors ${
+          className={`inline-flex min-h-[44px] items-center px-2 rounded-md hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] transition-colors ${
             pending ? 'pointer-events-none' : ''
           }`}
         >
@@ -722,7 +722,7 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
           onClick={(e) => {
             if (pending) e.preventDefault();
           }}
-          className={`inline-flex min-h-[55px] items-center px-2 hover:text-[var(--ink)] transition-colors ${
+          className={`inline-flex min-h-[44px] items-center px-2 rounded-md hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] transition-colors ${
             pending ? 'pointer-events-none' : ''
           }`}
         >
@@ -736,7 +736,7 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
           onClick={(e) => {
             if (pending) e.preventDefault();
           }}
-          className={`inline-flex min-h-[55px] items-center px-2 hover:text-[var(--ink)] transition-colors ${
+          className={`inline-flex min-h-[44px] items-center px-2 rounded-md hover:text-[var(--ink)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] transition-colors ${
             pending ? 'pointer-events-none' : ''
           }`}
         >

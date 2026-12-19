@@ -164,7 +164,7 @@ export function QuestionRowsSkeleton({ rows = 4 }: { rows?: number }) {
       {Array.from({ length: rows }, (_, i) => (
         <div
           key={i}
-          className="rounded-[12px] border border-[var(--border)] bg-[var(--bg-grouped)]/60 dark:bg-[#2c2c2e]/50 p-3 space-y-2"
+          className="rounded-[12px] border border-[var(--border)] bg-[var(--surface-subtle)] p-3 space-y-2"
         >
           <div className="skeleton-bar h-3 w-16 rounded-[4px]" />
           <div className="skeleton-bar h-4 w-full rounded-[4px]" />
