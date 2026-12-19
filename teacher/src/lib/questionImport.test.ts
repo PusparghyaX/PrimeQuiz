@@ -99,3 +99,21 @@ test('JSON empty options stay empty and are counted', () => {
   assert.equal(r.emptyOptions, 2);
   assert.ok(publishBlocker(r.questions[0]));
 });
+
+test('JSON import populates itemErrors per question for skipped, option, and answer issues', () => {
+  const r = parseJsonQuestions([
+    { question_text: '', option_a: 'a', option_b: 'b', option_c: 'c', option_d: 'd', correct_option: 'A' },
+    { question_text: 'Valid Q', option_a: '1', option_b: '2', option_c: '3', option_d: '4', correct_option: 'B' },
+    { question_text: 'Broken Q', options: ['Option A', '2', '', '4'], correct_option: 'Z' },
+  ]);
+  assert.equal(r.skipped, 1);
+  assert.equal(r.itemErrors.length, 2);
+  assert.equal(r.itemErrors[0].itemNumber, 1);
+  assert.equal(r.itemErrors[0].skipped, true);
+  assert.equal(r.itemErrors[1].itemNumber, 3);
+  assert.equal(r.itemErrors[1].skipped, false);
+  assert.ok(r.itemErrors[1].errors.some((e) => /placeholder/i.test(e)));
+  assert.ok(r.itemErrors[1].errors.some((e) => /missing/i.test(e)));
+  assert.ok(r.itemErrors[1].errors.some((e) => /answer/i.test(e)));
+});
+

@@ -11,7 +11,7 @@ const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 const TEACHER_DIST = path.resolve(ROOT_DIR, 'teacher/dist');
 const STUDENT_DIST = path.resolve(ROOT_DIR, 'student/dist');
 const PORT = Number(process.env.PORT) || 3000;
-const HOST = process.env.HOST || '127.0.0.1';
+const HOST = process.env.HOST || '0.0.0.0';
 
 const MIME_TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -141,9 +141,17 @@ async function start() {
         });
         const response = await workerApp.fetch(request, env, createExecutionCtx());
         res.statusCode = response.status;
+        const setCookies =
+          typeof response.headers.getSetCookie === 'function'
+            ? response.headers.getSetCookie()
+            : [];
         response.headers.forEach((value, key) => {
+          if (key.toLowerCase() === 'set-cookie') return;
           res.setHeader(key, value);
         });
+        if (setCookies.length > 0) {
+          res.setHeader('Set-Cookie', setCookies);
+        }
         const buf = Buffer.from(await response.arrayBuffer());
         res.end(buf);
         return;

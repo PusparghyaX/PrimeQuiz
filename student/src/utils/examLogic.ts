@@ -922,3 +922,56 @@ export function findOwnLeaderboardRank(
     inLeaderboard: false,
   };
 }
+
+export interface TopicWeakAreaStat {
+  topic: string;
+  total: number;
+  correct: number;
+  wrong: number;
+  skipped: number;
+  accuracyPct: number;
+  isWeak: boolean;
+}
+
+/**
+ * Groups review items by their existing subject_topic to highlight weak areas
+ * on the student result screen (accuracy < 60% flagged as weak, sorted weakest first).
+ */
+export function computeTopicWeakAreas(
+  reviewItems: ReadonlyArray<{
+    question: { subject_topic?: string | null };
+    isCorrect: boolean;
+    isUnanswered: boolean;
+  }>
+): TopicWeakAreaStat[] {
+  const buckets = new Map<
+    string,
+    { topic: string; total: number; correct: number; wrong: number; skipped: number }
+  >();
+  for (const item of reviewItems) {
+    const rawTopic = (item.question.subject_topic ?? '').trim();
+    if (!rawTopic) continue;
+    const key = rawTopic.toLowerCase();
+    let b = buckets.get(key);
+    if (!b) {
+      b = { topic: rawTopic, total: 0, correct: 0, wrong: 0, skipped: 0 };
+      buckets.set(key, b);
+    }
+    b.total += 1;
+    if (item.isUnanswered) b.skipped += 1;
+    else if (item.isCorrect) b.correct += 1;
+    else b.wrong += 1;
+  }
+  return Array.from(buckets.values())
+    .map((b) => {
+      const attempted = b.correct + b.wrong;
+      const accuracyPct = attempted > 0 ? Math.round((b.correct / attempted) * 100) : 0;
+      return {
+        ...b,
+        accuracyPct,
+        isWeak: attempted > 0 ? accuracyPct < 60 : b.skipped > 0,
+      };
+    })
+    .sort((a, b) => a.accuracyPct - b.accuracyPct || b.wrong - a.wrong);
+}
+

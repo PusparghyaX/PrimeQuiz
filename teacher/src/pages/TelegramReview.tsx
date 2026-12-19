@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { DetailSkeleton } from '../components/ui/Skeletons';
 import { Link, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, MinusCircle, XCircle } from 'lucide-react';
+import { ArrowLeft, Check, CheckCircle2, MinusCircle, XCircle } from 'lucide-react';
 import { apiRequest, resolveMediaUrl } from '../api';
 import { MathText } from '../components/MathText';
 import { ThemeToggleButton } from '../components/ThemeToggle';
@@ -20,6 +20,8 @@ export function TelegramReviewPage() {
     questions: DetailedQuestionAttempt[];
   } | null>(null);
 
+  const [activeQIndex, setActiveQIndex] = useState(1);
+
   useEffect(() => {
     if (!attemptId) {
       setError('No attempt ID provided.');
@@ -31,10 +33,35 @@ export function TelegramReviewPage() {
       exam: Exam;
       questions: DetailedQuestionAttempt[];
     }>(`/api/teacher/attempts/${encodeURIComponent(attemptId)}`)
-      .then((res) => setData(res))
+      .then((res) => {
+        setData(res);
+        if (res.questions[0]) setActiveQIndex(res.questions[0].order_index ?? 1);
+      })
       .catch((err) => setError(err instanceof Error ? err.message : 'Unable to load review'))
       .finally(() => setLoading(false));
   }, [attemptId]);
+
+  useEffect(() => {
+    if (!data?.questions.length || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) {
+          const idx = Number((visible[0].target as HTMLElement).dataset.qIndex || 1);
+          if (Number.isFinite(idx) && idx >= 1) setActiveQIndex(idx);
+        }
+      },
+      { rootMargin: '-96px 0px -65% 0px', threshold: 0.05 }
+    );
+    data.questions.forEach((q, idx) => {
+      const qNum = q.order_index ?? idx + 1;
+      const el = document.getElementById(`attempt-q-${qNum}`);
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, [data]);
 
   if (loading) {
     return (
@@ -99,8 +126,50 @@ export function TelegramReviewPage() {
           </div>
         </div>
 
+        {questions.length > 0 && (
+          <div className="sticky top-2 z-20 rounded-[12px] border border-[var(--border)] bg-[var(--surface)]/95 backdrop-blur px-3 py-2 shadow-xs space-y-1.5">
+            <div className="flex items-center justify-between gap-2 text-[12.5px]">
+              <span className="font-semibold text-[var(--ink)] tabular-nums">
+                Viewing Q{activeQIndex} of {questions.length}
+              </span>
+              <span className="text-[11.5px] text-[var(--ink-3)]">Jump to question</span>
+            </div>
+            <div className="flex gap-1 overflow-x-auto pb-0.5">
+              {questions.map((q, idx) => {
+                const qNum = q.order_index ?? idx + 1;
+                const isActive = activeQIndex === qNum;
+                const statusClass =
+                  q.result_status === 'correct'
+                    ? 'bg-[var(--emerald-tint)] text-[var(--emerald)] border-[var(--emerald)]/35'
+                    : q.result_status === 'wrong'
+                      ? 'bg-[var(--crimson-tint)] text-[var(--crimson)] border-[var(--crimson)]/35'
+                      : 'bg-[var(--surface-subtle)] text-[var(--ink-2)] border-[var(--border)]';
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    aria-current={isActive ? 'true' : undefined}
+                    onClick={() => {
+                      setActiveQIndex(qNum);
+                      document
+                        .getElementById(`attempt-q-${qNum}`)
+                        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                    }}
+                    className={`shrink-0 min-w-[28px] h-7 px-1.5 rounded-[7px] text-[12px] font-semibold tabular-nums border cursor-pointer transition-colors ${
+                      isActive ? 'bg-[#0F766E] text-white border-[#0F766E]' : statusClass
+                    }`}
+                  >
+                    {qNum}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         <div className="space-y-3">
-          {questions.map((q) => {
+          {questions.map((q, idx) => {
+            const qNum = q.order_index ?? idx + 1;
             const Icon =
               q.result_status === 'correct'
                 ? CheckCircle2
@@ -115,10 +184,15 @@ export function TelegramReviewPage() {
                   : 'text-[var(--ink-3)]';
 
             return (
-              <div key={q.id} className={card + ' p-5 space-y-2.5'}>
+              <div
+                key={q.id}
+                id={`attempt-q-${qNum}`}
+                data-q-index={qNum}
+                className={card + ' p-5 space-y-2.5 scroll-mt-24'}
+              >
                 <div className="flex items-center justify-between text-[13px]">
                   <span className="font-mono font-semibold text-[var(--ink)] inline-flex items-center gap-1.5">
-                    <Icon className={`w-4 h-4 ${color}`} /> Q{q.order_index}
+                    <Icon className={`w-4 h-4 ${color}`} /> Q{qNum}
                   </span>
                   <span className="text-[var(--ink-2)] tabular-nums">
                     Picked: {q.selected_option || 'Skipped'} · Key: {q.correct_option}
@@ -127,7 +201,7 @@ export function TelegramReviewPage() {
                 {q.question_diagram_url && (
                   <img
                     src={resolveMediaUrl(q.question_diagram_url)}
-                    alt={`Q${q.order_index} diagram`}
+                    alt={`Q${qNum} diagram`}
                     className="max-h-36 object-contain rounded-[10px] border border-[var(--border)] bg-white p-1.5"
                   />
                 )}
@@ -172,9 +246,17 @@ export function TelegramReviewPage() {
                             />
                           )}
                         </div>
-                        {isPicked && (
-                          <span className="text-[12.5px] font-semibold shrink-0">Chosen</span>
-                        )}
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {isCorrect && (
+                            <span className="inline-flex items-center gap-1 rounded-[5px] bg-[var(--emerald)]/12 px-1.5 py-0.5 text-[11.5px] font-semibold text-[var(--emerald)]">
+                              <Check className="w-3.5 h-3.5 shrink-0" />
+                              Correct
+                            </span>
+                          )}
+                          {isPicked && (
+                            <span className="text-[12px] font-semibold shrink-0">Chosen</span>
+                          )}
+                        </div>
                       </div>
                     );
                   })}

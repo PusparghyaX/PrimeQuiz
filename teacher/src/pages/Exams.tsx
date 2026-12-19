@@ -1,9 +1,14 @@
 import React, { useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
+  ArrowDown,
+  ArrowUp,
   Calendar,
   Check,
+  ChevronsDown,
+  ChevronsUp,
   Clock,
+  Copy,
   Crop,
   Edit3,
   Eye,
@@ -34,22 +39,31 @@ import { SchedulePicker } from '../components/ui/SchedulePicker';
 import { AsyncButton, BouncySwitch, useAsyncStatus } from '../components/ui/MicroInteractions';
 import { Sheet } from '../components/ui/Sheet';
 import {
+  canSafelyRecoverDraft,
   clearExamWizardDraft,
   loadExamWizardDraft,
   saveExamWizardDraft,
 } from '../lib/examDraft';
-import { MAX_OCR_FILE_BYTES, prepareImageForOcr } from '../lib/image';
+import { compressDiagramForUpload, MAX_OCR_FILE_BYTES, prepareImageForOcr } from '../lib/image';
 import { registerNavigationGuard } from '../lib/navigationGuard';
 import { confirmAsync, toastError, toastSuccess } from '../lib/notify';
 import {
+  bulkDeleteQuestions,
+  bulkMoveQuestions,
+  bulkUpdateQuestionMarks,
+  duplicateQuestionInList,
   findOcrMissingAnswerIndices,
   formatMissingAnswerError,
   isJsonImportDirty,
   isQuestionDraftDirty,
   isQuestionEditingLocked,
+  loadExamsFilter,
   resolveExamSaveExpectedUpdatedAt,
+  saveExamsFilter,
   shouldApplyDiagramUpload,
   shouldSendQuestionsUpdate,
+  type BulkMoveDirection,
+  type PersistedExamsStatusFilter,
 } from '../lib/questionEditor';
 import {
   mapOcrQuestion,
@@ -289,10 +303,48 @@ export function ExamsPage({
   const resolvedTeacherId =
     teacherId || getCachedTeacherSession()?.teacher.id || 'default';
   const [searchParams, setSearchParams] = useSearchParams();
-  const [search, setSearch] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'LIVE' | 'SCHEDULED' | 'DRAFT' | 'ENDED'>('all');
-  const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
+  const statusFromPersisted = (
+    val: PersistedExamsStatusFilter
+  ): 'all' | 'LIVE' | 'SCHEDULED' | 'DRAFT' | 'ENDED' => {
+    if (val === 'published') return 'LIVE';
+    if (val === 'scheduled') return 'SCHEDULED';
+    if (val === 'draft') return 'DRAFT';
+    if (val === 'closed') return 'ENDED';
+    return 'all';
+  };
+  const statusToPersisted = (
+    val: 'all' | 'LIVE' | 'SCHEDULED' | 'DRAFT' | 'ENDED'
+  ): PersistedExamsStatusFilter => {
+    if (val === 'LIVE') return 'published';
+    if (val === 'SCHEDULED') return 'scheduled';
+    if (val === 'DRAFT') return 'draft';
+    if (val === 'ENDED') return 'closed';
+    return 'all';
+  };
+  const initialFilter = useMemo(
+    () => loadExamsFilter(resolvedTeacherId),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [resolvedTeacherId]
+  );
+  const [search, setSearch] = useState(() => initialFilter.search);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'LIVE' | 'SCHEDULED' | 'DRAFT' | 'ENDED'>(
+    () => statusFromPersisted(initialFilter.statusFilter)
+  );
+  const [viewMode, setViewMode] = useState<'table' | 'grid'>(() => initialFilter.viewMode);
   const [shareExam, setShareExam] = useState<Exam | null>(null);
+  const [duplicatingExamId, setDuplicatingExamId] = useState<string | null>(null);
+  const [selectedQIds, setSelectedQIds] = useState<Set<string>>(() => new Set());
+  const [bulkMarks, setBulkMarks] = useState('');
+  const [bulkNeg, setBulkNeg] = useState('');
+  const [draftSavedAt, setDraftSavedAt] = useState<number | null>(null);
+
+  useEffect(() => {
+    saveExamsFilter(resolvedTeacherId, {
+      search,
+      statusFilter: statusToPersisted(statusFilter),
+      viewMode,
+    });
+  }, [resolvedTeacherId, search, statusFilter, viewMode]);
 
   // Sheet wizard state (3-step flow: Info -> Questions -> Review)
   const [open, setOpen] = useState(false);
@@ -367,7 +419,7 @@ export function ExamsPage({
     cancelOcr();
     bumpEditorSession();
     const initialForm = emptyForm(activeBatchId);
-    const savedDraft = loadExamWizardDraft<ExamFormState>(resolvedTeacherId);
+    const savedDraft = loadExamWizardDraft<ExamFormState>(resolvedTeacherId, null);
     if (savedDraft && !savedDraft.editId) {
       const restore = await confirmAsync(
         `Restore your unsaved draft${savedDraft.form.title ? ` ("${savedDraft.form.title}")` : ''} with ${savedDraft.questions.length} question${savedDraft.questions.length === 1 ? '' : 's'}?`,
@@ -392,6 +444,8 @@ export function ExamsPage({
         setInfoTab('details');
         setQMode('list');
         setEditQ(null);
+        setSelectedQIds(new Set());
+        setDraftSavedAt(savedDraft.savedAt);
         setJsonText('');
         setJsonNumericMode('auto');
         setOcrQueue([]);
@@ -399,7 +453,7 @@ export function ExamsPage({
         setOpen(true);
         return;
       }
-      clearExamWizardDraft(resolvedTeacherId);
+      clearExamWizardDraft(resolvedTeacherId, null);
     }
 
     initialSnapshotRef.current = JSON.stringify({ form: initialForm, qs: [] });
@@ -411,6 +465,8 @@ export function ExamsPage({
     setEditingHasSubmissions(false);
     setForm(initialForm);
     setQs([]);
+    setSelectedQIds(new Set());
+    setDraftSavedAt(null);
     setStep('info');
     setInfoTab('details');
     setQMode('list');
@@ -540,6 +596,8 @@ export function ExamsPage({
     );
     setForm(seedForm);
     setQs([]);
+    setSelectedQIds(new Set());
+    setDraftSavedAt(null);
     setExpectedQuestionCount(exam.question_count ?? 0);
     setVisibleQuestionCount(0);
     setStep('info');
@@ -560,18 +618,17 @@ export function ExamsPage({
       if (seq !== editLoadSeqRef.current) return;
       const loadedQuestions = data.questions || [];
       const loadedForm = examToForm(data.exam);
+      const locked = isQuestionEditingLocked({
+        attempt_count: Math.max(exam.attempt_count ?? 0, data.exam.attempt_count ?? 0),
+        practice_count: Math.max(exam.practice_count ?? 0, data.exam.practice_count ?? 0),
+        active_attempt_count: Math.max(
+          exam.active_attempt_count ?? 0,
+          data.exam.active_attempt_count ?? 0
+        ),
+      });
       setLoadedUpdatedAt(data.exam.updated_at ?? null);
       setInitialEffectiveStatus(resolveEffectiveStatus(data.exam));
-      setEditingHasSubmissions(
-        isQuestionEditingLocked({
-          attempt_count: Math.max(exam.attempt_count ?? 0, data.exam.attempt_count ?? 0),
-          practice_count: Math.max(exam.practice_count ?? 0, data.exam.practice_count ?? 0),
-          active_attempt_count: Math.max(
-            exam.active_attempt_count ?? 0,
-            data.exam.active_attempt_count ?? 0
-          ),
-        })
-      );
+      setEditingHasSubmissions(locked);
       initialSnapshotRef.current = JSON.stringify({
         form: loadedForm,
         qs: loadedQuestions,
@@ -584,6 +641,36 @@ export function ExamsPage({
       setQs(loadedQuestions);
       setExpectedQuestionCount(loadedQuestions.length);
       setVisibleQuestionCount(0);
+
+      // Safe draft recovery for existing exams: never overwrite newer server work.
+      const savedDraft = loadExamWizardDraft<ExamFormState>(resolvedTeacherId, data.exam.id);
+      if (savedDraft) {
+        if (!canSafelyRecoverDraft(savedDraft, data.exam.updated_at)) {
+          clearExamWizardDraft(resolvedTeacherId, data.exam.id);
+        } else {
+          const restore = await confirmAsync(
+            `Restore your unsaved changes for "${data.exam.title}" from this device?`,
+            {
+              title: 'Unsaved exam edits found',
+              confirmText: 'Restore edits',
+              cancelText: 'Keep saved',
+            }
+          );
+          if (seq !== editLoadSeqRef.current) return;
+          if (restore) {
+            const stepIds = ['info', 'questions', 'review'] as const;
+            setForm({ ...loadedForm, ...savedDraft.form });
+            if (!locked) {
+              setQs(savedDraft.questions);
+              setExpectedQuestionCount(savedDraft.questions.length);
+            }
+            setStep(stepIds[savedDraft.step] ?? 'info');
+            setDraftSavedAt(savedDraft.savedAt);
+          } else {
+            clearExamWizardDraft(resolvedTeacherId, data.exam.id);
+          }
+        }
+      }
     } catch (err) {
       if (err instanceof DOMException && err.name === 'AbortError') return;
       if (seq === editLoadSeqRef.current) {
@@ -596,6 +683,23 @@ export function ExamsPage({
       if (seq === editLoadSeqRef.current) {
         setLoadingQuestions(false);
       }
+    }
+  };
+
+  const duplicateExam = async (exam: Exam) => {
+    if (duplicatingExamId || deletingExamId || saving) return;
+    setDuplicatingExamId(exam.id);
+    try {
+      const res = await apiRequest<{ exam: Exam }>(
+        `/api/teacher/exams/${encodeURIComponent(exam.id)}/duplicate`,
+        { method: 'POST' }
+      );
+      toastSuccess(`Duplicated as "${res.exam.title}" (draft)`);
+      onRefresh();
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Failed to duplicate exam');
+    } finally {
+      setDuplicatingExamId(null);
     }
   };
 
@@ -709,9 +813,9 @@ export function ExamsPage({
       );
       if (!ok) return;
     }
-    if (!editId) {
-      clearExamWizardDraft(resolvedTeacherId);
-    }
+    clearExamWizardDraft(resolvedTeacherId, editId);
+    setDraftSavedAt(null);
+    setSelectedQIds(new Set());
     cancelOcr();
     bumpEditorSession();
     editAbortRef.current?.abort();
@@ -738,27 +842,30 @@ export function ExamsPage({
         'You have unsaved changes in this exam. Discard them and leave this page?',
         { title: 'Discard unsaved changes?', confirmText: 'Discard & leave', danger: true }
       );
-      if (ok && !editId) {
-      clearExamWizardDraft(resolvedTeacherId);
+      if (ok) {
+        clearExamWizardDraft(resolvedTeacherId, editId);
+        setDraftSavedAt(null);
       }
       return ok;
     });
   }, [isDirty, editId, resolvedTeacherId]);
 
-  // Debounced wizard draft autosave for new exams.
+  // Debounced wizard draft autosave scoped by account and exam ID.
   useEffect(() => {
-    if (!open || editId || !isDirty) return;
+    if (!open || !isDirty || loadingQuestions) return;
     const stepIdx = step === 'info' ? 0 : step === 'questions' ? 1 : 2;
     const timer = window.setTimeout(() => {
       saveExamWizardDraft(resolvedTeacherId, {
-        editId: null,
+        editId,
+        baseUpdatedAt: loadedUpdatedAt,
         step: stepIdx,
         form,
         questions: qs,
       });
+      setDraftSavedAt(Date.now());
     }, 600);
     return () => window.clearTimeout(timer);
-  }, [open, editId, isDirty, step, form, qs, resolvedTeacherId]);
+  }, [open, editId, loadedUpdatedAt, loadingQuestions, isDirty, step, form, qs, resolvedTeacherId]);
 
   // Warn on tab close / reload while the wizard has unsaved work.
   useEffect(() => {
@@ -1148,10 +1255,16 @@ export function ExamsPage({
     const capturedQuestionId = editQ.id;
     setUploadingImg(true);
     try {
-      const prepared = await prepareImageForOcr(file);
+      const compressed = await compressDiagramForUpload(file, file.name || 'diagram.webp');
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Failed to read diagram'));
+        reader.readAsDataURL(compressed.blob);
+      });
       const uploaded = await apiRequest<{ url: string }>('/api/teacher/media/upload', {
         method: 'POST',
-        body: JSON.stringify({ dataUrl: prepared.dataUrl }),
+        body: JSON.stringify({ dataUrl }),
       });
       // Discard late upload responses if the teacher switched questions or closed the editor (Issue 5).
       if (
@@ -1450,7 +1563,10 @@ export function ExamsPage({
       }
 
       if (typeof savedExam.updated_at === 'number') setLoadedUpdatedAt(savedExam.updated_at);
-      clearExamWizardDraft(resolvedTeacherId);
+      clearExamWizardDraft(resolvedTeacherId, null);
+      clearExamWizardDraft(resolvedTeacherId, examId);
+      setDraftSavedAt(null);
+      setSelectedQIds(new Set());
       toastSuccess(createdThisAttempt ? 'Exam created' : 'Exam updated');
       saveStatus.setTransient('success');
       initialSnapshotRef.current = JSON.stringify({ form, qs });
@@ -1849,6 +1965,20 @@ export function ExamsPage({
                                 </button>
                                 <button
                                   type="button"
+                                  disabled={
+                                    duplicatingExamId === exam.id ||
+                                    deletingExamId === exam.id ||
+                                    saving
+                                  }
+                                  className="w-10 h-10 sm:w-8 sm:h-8 rounded-[7px] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer transition-colors disabled:opacity-45"
+                                  onClick={() => void duplicateExam(exam)}
+                                  aria-label={`Duplicate ${exam.title}`}
+                                  title="Duplicate as draft"
+                                >
+                                  <Copy className="w-3.5 h-3.5" />
+                                </button>
+                                <button
+                                  type="button"
                                   disabled={deletingExamId === exam.id || saving}
                                   className="w-10 h-10 sm:w-8 sm:h-8 rounded-[7px] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer transition-colors disabled:opacity-45"
                                   onClick={() => void startEdit(exam)}
@@ -2000,6 +2130,18 @@ export function ExamsPage({
                           aria-label={`Share ${exam.title}`}
                         >
                           <Share2 className="w-3 h-3" /> Share
+                        </button>
+                        <button
+                          type="button"
+                          disabled={
+                            duplicatingExamId === exam.id || deletingExamId === exam.id || saving
+                          }
+                          className="w-10 h-10 sm:w-8 sm:h-8 rounded-[7px] bg-[var(--surface-subtle)] hover:bg-[var(--surface-hover)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer transition-colors disabled:opacity-45"
+                          onClick={() => void duplicateExam(exam)}
+                          aria-label={`Duplicate ${exam.title}`}
+                          title="Duplicate as draft"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
                         </button>
                         <button
                           type="button"
@@ -2580,12 +2722,36 @@ export function ExamsPage({
                   {/* LIST MODE */}
                   {qMode === 'list' && (
                     <>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-[13.5px] font-semibold text-[var(--label)] inline-flex items-center gap-1.5 tabular-nums">
-                          <FileText className="w-4 h-4 text-[var(--label-2)]" />
-                          {loadingQuestions ? expectedQuestionCount : qs.length} question
-                          {(loadingQuestions ? expectedQuestionCount : qs.length) === 1 ? '' : 's'}
-                        </span>
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <div className="flex items-center gap-2.5">
+                          {qs.length > 0 && !editingHasSubmissions && !loadingQuestions ? (
+                            <label className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-[var(--label-2)] cursor-pointer select-none">
+                              <input
+                                type="checkbox"
+                                checked={qs.length > 0 && selectedQIds.size === qs.length}
+                                onChange={(e) => {
+                                  if (e.target.checked) {
+                                    setSelectedQIds(new Set(qs.map((q) => q.id)));
+                                  } else {
+                                    setSelectedQIds(new Set());
+                                  }
+                                }}
+                                className="w-4 h-4 accent-[#0F766E] rounded cursor-pointer"
+                              />
+                              All
+                            </label>
+                          ) : null}
+                          <span className="text-[13.5px] font-semibold text-[var(--label)] inline-flex items-center gap-1.5 tabular-nums">
+                            <FileText className="w-4 h-4 text-[var(--label-2)]" />
+                            {loadingQuestions ? expectedQuestionCount : qs.length} question
+                            {(loadingQuestions ? expectedQuestionCount : qs.length) === 1 ? '' : 's'}
+                          </span>
+                          {draftSavedAt ? (
+                            <span className="text-[11.5px] text-[var(--label-3)] tabular-nums">
+                              Draft saved
+                            </span>
+                          ) : null}
+                        </div>
                         <div className="flex gap-2">
                           <button
                             type="button"
@@ -2611,6 +2777,114 @@ export function ExamsPage({
                         </div>
                       </div>
 
+                      {selectedQIds.size > 0 && !editingHasSubmissions && !loadingQuestions ? (
+                        <div className="rounded-[10px] border border-[#0F766E]/35 bg-[#0F766E]/6 p-2.5 flex flex-wrap items-center gap-2 text-[12.5px]">
+                          <span className="font-semibold text-[var(--label)] tabular-nums">
+                            {selectedQIds.size} selected
+                          </span>
+                          <div className="flex items-center gap-1">
+                            {(
+                              [
+                                { dir: 'top', label: 'Move top', Icon: ChevronsUp },
+                                { dir: 'up', label: 'Move up', Icon: ArrowUp },
+                                { dir: 'down', label: 'Move down', Icon: ArrowDown },
+                                { dir: 'bottom', label: 'Move bottom', Icon: ChevronsDown },
+                              ] as Array<{ dir: BulkMoveDirection; label: string; Icon: typeof ArrowUp }>
+                            ).map(({ dir, label, Icon }) => (
+                              <button
+                                key={dir}
+                                type="button"
+                                aria-label={label}
+                                title={label}
+                                onClick={() => setQs((prev) => bulkMoveQuestions(prev, selectedQIds, dir))}
+                                className="w-7 h-7 rounded-[6px] border border-[var(--separator)] bg-[var(--surface)] flex items-center justify-center text-[var(--ink-2)] hover:text-[var(--ink)] cursor-pointer"
+                              >
+                                <Icon className="w-3.5 h-3.5" />
+                              </button>
+                            ))}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <input
+                              type="number"
+                              step="0.25"
+                              min="0"
+                              placeholder="+Marks"
+                              value={bulkMarks}
+                              onChange={(e) => setBulkMarks(e.target.value)}
+                              className="w-[70px] h-7 rounded-[6px] border border-[var(--separator)] bg-[var(--surface)] px-1.5 text-[12px] text-[var(--ink)]"
+                            />
+                            <input
+                              type="number"
+                              step="0.25"
+                              min="0"
+                              placeholder="-Neg"
+                              value={bulkNeg}
+                              onChange={(e) => setBulkNeg(e.target.value)}
+                              className="w-[64px] h-7 rounded-[6px] border border-[var(--separator)] bg-[var(--surface)] px-1.5 text-[12px] text-[var(--ink)]"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => {
+                                const patch: {
+                                  marks_override?: number | null;
+                                  negative_override?: number | null;
+                                } = {};
+                                if (bulkMarks.trim() !== '') {
+                                  const m = Number(bulkMarks);
+                                  if (Number.isFinite(m) && m >= 0) patch.marks_override = m;
+                                }
+                                if (bulkNeg.trim() !== '') {
+                                  const n = Number(bulkNeg);
+                                  if (Number.isFinite(n) && n >= 0) patch.negative_override = n;
+                                }
+                                if (Object.keys(patch).length === 0) {
+                                  toastError('Enter marks or negative value to apply');
+                                  return;
+                                }
+                                setQs((prev) => bulkUpdateQuestionMarks(prev, selectedQIds, patch));
+                                toastSuccess(`Updated marks on ${selectedQIds.size} questions`);
+                                setBulkMarks('');
+                                setBulkNeg('');
+                              }}
+                              className="h-7 px-2.5 rounded-[6px] bg-[#0F766E] text-white font-medium text-[12px] cursor-pointer hover:bg-[#0D655F]"
+                            >
+                              Apply
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setQs((prev) =>
+                                  bulkUpdateQuestionMarks(prev, selectedQIds, {
+                                    marks_override: null,
+                                    negative_override: null,
+                                  })
+                                );
+                                toastSuccess('Cleared mark overrides');
+                              }}
+                              className="h-7 px-2 rounded-[6px] border border-[var(--separator)] bg-[var(--surface)] text-[var(--ink-2)] text-[12px] cursor-pointer hover:text-[var(--ink)]"
+                            >
+                              Reset
+                            </button>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              const count = selectedQIds.size;
+                              const ok = await confirmAsync(
+                                `Remove ${count} selected question${count === 1 ? '' : 's'}?`,
+                                { title: 'Delete selected questions', confirmText: 'Delete', danger: true }
+                              );
+                              if (!ok) return;
+                              setQs((prev) => bulkDeleteQuestions(prev, selectedQIds));
+                              setSelectedQIds(new Set());
+                            }}
+                            className="h-7 px-2.5 rounded-[6px] bg-[var(--crimson-tint)] text-[var(--crimson)] font-medium text-[12px] inline-flex items-center gap-1 cursor-pointer ml-auto"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" /> Delete
+                          </button>
+                        </div>
+                      ) : null}
+
                       {loadingQuestions ? (
                         <QuestionRowsSkeleton rows={4} />
                       ) : qs.length === 0 ? (
@@ -2621,71 +2895,124 @@ export function ExamsPage({
                         </p>
                       ) : (
                         <div className="space-y-2 max-h-[46vh] overflow-y-auto pr-0.5">
-                          {qs.slice(0, visibleQuestionCount).map((q, i) => (
-                            <div
-                              key={q.id}
-                              className="rounded-[12px] border border-[var(--separator)] bg-[var(--bg-grouped)]/60 dark:bg-[#2c2c2e]/50 p-3 transition-colors"
-                            >
-                              <div className="text-[12.5px] text-[var(--label-2)] font-medium mb-1.5 flex flex-wrap items-center gap-1.5">
-                                <span className="font-semibold text-[var(--label)]">Q{i + 1}</span>
-                                {q.correct_option ? (
-                                  <span className="text-[#1d8338] dark:text-[#30d158]">
-                                    · Answer {q.correct_option}
-                                  </span>
-                                ) : (
-                                  <span className="text-[#b25000] dark:text-[#ff9f0a]">
-                                    · Select correct answer
-                                  </span>
-                                )}
-                                {publishBlocker(q) && q.correct_option ? (
-                                  <span className="text-[#b25000] dark:text-[#ff9f0a]">
-                                    · Incomplete: {publishBlocker(q)}
-                                  </span>
-                                ) : null}
-                                {q.question_diagram_url ? <span>· Stem Diagram</span> : null}
-                                {(q.option_a_diagram_url ||
-                                  q.option_b_diagram_url ||
-                                  q.option_c_diagram_url ||
-                                  q.option_d_diagram_url) ? (
-                                  <span>· Option Diagrams</span>
-                                ) : null}
-                              </div>
-                              <div className="flex gap-2 items-start">
-                                {q.question_diagram_url ? (
-                                  <img
-                                    src={resolveMediaUrl(q.question_diagram_url)}
-                                    alt={`Q${i + 1} diagram`}
-                                    className="w-12 h-12 object-contain rounded-[8px] border border-[var(--separator)] bg-white shrink-0"
+                          {qs.slice(0, visibleQuestionCount).map((q, i) => {
+                            const isSelected = selectedQIds.has(q.id);
+                            return (
+                              <div
+                                key={q.id}
+                                className={`rounded-[12px] border p-3 transition-colors ${
+                                  isSelected
+                                    ? 'border-[#0F766E]/60 bg-[#0F766E]/5'
+                                    : 'border-[var(--separator)] bg-[var(--bg-grouped)]/60 dark:bg-[#2c2c2e]/50'
+                                }`}
+                              >
+                                <div className="text-[12.5px] text-[var(--label-2)] font-medium mb-1.5 flex flex-wrap items-center gap-1.5">
+                                  {!editingHasSubmissions ? (
+                                    <input
+                                      type="checkbox"
+                                      aria-label={`Select question ${i + 1}`}
+                                      checked={isSelected}
+                                      onChange={(e) => {
+                                        setSelectedQIds((prev) => {
+                                          const next = new Set(prev);
+                                          if (e.target.checked) next.add(q.id);
+                                          else next.delete(q.id);
+                                          return next;
+                                        });
+                                      }}
+                                      className="w-4 h-4 accent-[#0F766E] rounded cursor-pointer mr-0.5"
+                                    />
+                                  ) : null}
+                                  <span className="font-semibold text-[var(--label)]">Q{i + 1}</span>
+                                  {q.correct_option ? (
+                                    <span className="text-[#1d8338] dark:text-[#30d158]">
+                                      · Answer {q.correct_option}
+                                    </span>
+                                  ) : (
+                                    <span className="text-[#b25000] dark:text-[#ff9f0a]">
+                                      · Select correct answer
+                                    </span>
+                                  )}
+                                  {q.marks_override != null || q.negative_override != null ? (
+                                    <span className="font-mono text-[11.5px] text-[var(--accent-text)]">
+                                      · +{q.marks_override ?? form.positive_marks}/−
+                                      {q.negative_override ?? form.negative_marks}
+                                    </span>
+                                  ) : null}
+                                  {publishBlocker(q) && q.correct_option ? (
+                                    <span className="text-[#b25000] dark:text-[#ff9f0a]">
+                                      · Incomplete: {publishBlocker(q)}
+                                    </span>
+                                  ) : null}
+                                  {q.question_diagram_url ? <span>· Stem Diagram</span> : null}
+                                  {(q.option_a_diagram_url ||
+                                    q.option_b_diagram_url ||
+                                    q.option_c_diagram_url ||
+                                    q.option_d_diagram_url) ? (
+                                    <span>· Option Diagrams</span>
+                                  ) : null}
+                                </div>
+                                <div className="flex gap-2 items-start">
+                                  {q.question_diagram_url ? (
+                                    <img
+                                      src={resolveMediaUrl(q.question_diagram_url)}
+                                      alt={`Q${i + 1} diagram`}
+                                      className="w-12 h-12 object-contain rounded-[8px] border border-[var(--separator)] bg-white shrink-0"
+                                    />
+                                  ) : null}
+                                  <MathText
+                                    text={q.question_text}
+                                    className="text-[14px] text-[var(--label)] leading-5 line-clamp-3 min-w-0 flex-1"
                                   />
-                                ) : null}
-                                <MathText
-                                  text={q.question_text}
-                                  className="text-[14px] text-[var(--label)] leading-5 line-clamp-3 min-w-0 flex-1"
-                                />
+                                </div>
+                                <div className="flex flex-wrap gap-1.5 mt-2">
+                                  <button
+                                    type="button"
+                                    disabled={editingHasSubmissions}
+                                    className={`${btnS} ${editingHasSubmissions ? 'opacity-45 cursor-not-allowed' : ''}`}
+                                    onClick={() => openManualEdit(q)}
+                                  >
+                                    <Edit3 className="w-4 h-4" /> Edit
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={editingHasSubmissions}
+                                    className={`${btnS} ${editingHasSubmissions ? 'opacity-45 cursor-not-allowed' : ''}`}
+                                    onClick={() => {
+                                      if (editingHasSubmissions) return;
+                                      const { questions: next } = duplicateQuestionInList(
+                                        qs,
+                                        q.id,
+                                        crypto.randomUUID()
+                                      );
+                                      setQs(next);
+                                      setVisibleQuestionCount((v) => Math.max(v + 1, next.length));
+                                      toastSuccess(`Duplicated Q${i + 1}`);
+                                    }}
+                                  >
+                                    <Copy className="w-3.5 h-3.5" /> Duplicate
+                                  </button>
+                                  <button
+                                    type="button"
+                                    disabled={editingHasSubmissions}
+                                    className={`${btnD} ${editingHasSubmissions ? 'opacity-45 cursor-not-allowed' : ''}`}
+                                    onClick={() => {
+                                      if (editingHasSubmissions) return;
+                                      setQs((prev) => prev.filter((x) => x.id !== q.id));
+                                      setSelectedQIds((prev) => {
+                                        if (!prev.has(q.id)) return prev;
+                                        const next = new Set(prev);
+                                        next.delete(q.id);
+                                        return next;
+                                      });
+                                    }}
+                                  >
+                                    <Trash2 className="w-4 h-4" /> Remove
+                                  </button>
+                                </div>
                               </div>
-                              <div className="flex gap-1.5 mt-2">
-                                <button
-                                  type="button"
-                                  disabled={editingHasSubmissions}
-                                  className={`${btnS} ${editingHasSubmissions ? 'opacity-45 cursor-not-allowed' : ''}`}
-                                  onClick={() => openManualEdit(q)}
-                                >
-                                  <Edit3 className="w-4 h-4" /> Edit
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={editingHasSubmissions}
-                                  className={`${btnD} ${editingHasSubmissions ? 'opacity-45 cursor-not-allowed' : ''}`}
-                                  onClick={() => {
-                                    if (editingHasSubmissions) return;
-                                    setQs((prev) => prev.filter((x) => x.id !== q.id));
-                                  }}
-                                >
-                                  <Trash2 className="w-4 h-4" /> Remove
-                                </button>
-                              </div>
-                            </div>
-                          ))}
+                            );
+                          })}
                         </div>
                       )}
                     </>
@@ -2752,6 +3079,13 @@ export function ExamsPage({
                               item.status === 'done' && item.extracted && !item.added
                                 ? findOcrMissingAnswerIndices(item.extracted)
                                 : [];
+                            const lowConfCount =
+                              item.status === 'done' && item.extracted && !item.added
+                                ? item.extracted.filter(
+                                    (q) =>
+                                      !q.correct_option || (q.low_confidence_fields?.length ?? 0) > 0
+                                  ).length
+                                : 0;
                             return (
                               <li
                                 key={item.id}
@@ -2771,6 +3105,11 @@ export function ExamsPage({
                                   )}
                                   {item.status === 'done' && (
                                     <div className="flex items-center gap-2 shrink-0">
+                                      {lowConfCount > 0 && !item.added && (
+                                        <span className="px-2 py-0.5 rounded-full bg-[var(--amber-tint)] text-[var(--amber)] font-semibold text-[11.5px] tabular-nums">
+                                          {lowConfCount} to review
+                                        </span>
+                                      )}
                                       <span className="text-[#1d8338] dark:text-[#30d158] font-semibold tabular-nums">
                                         {item.extracted?.length ?? 0} Qs
                                       </span>
@@ -3212,6 +3551,33 @@ export function ExamsPage({
                               ))}
                             </div>
                           )}
+                        </div>
+                      )}
+                      {jsonPreview && jsonPreview.itemErrors.length > 0 && (
+                        <div className="rounded-[10px] border border-[var(--amber)]/45 bg-[var(--amber-tint)]/70 p-3 text-[12.5px] space-y-1.5">
+                          <div className="font-semibold text-[var(--amber)] tabular-nums">
+                            {jsonPreview.itemErrors.length} item
+                            {jsonPreview.itemErrors.length === 1 ? '' : 's'} with issues
+                          </div>
+                          <ul className="space-y-1 max-h-40 overflow-y-auto pr-1 text-[var(--ink)]">
+                            {jsonPreview.itemErrors.map((errItem) => (
+                              <li
+                                key={errItem.itemNumber}
+                                className="rounded-[7px] bg-[var(--surface)]/80 border border-[var(--border)] px-2.5 py-1.5"
+                              >
+                                <div className="font-medium truncate tabular-nums">
+                                  Item {errItem.itemNumber}
+                                  {errItem.skipped ? ' (skipped)' : ''}:{' '}
+                                  <span className="text-[var(--ink-2)] font-normal">
+                                    {errItem.questionText.slice(0, 64)}
+                                  </span>
+                                </div>
+                                <div className="text-[11.5px] text-[var(--crimson)]">
+                                  {errItem.errors.join(' · ')}
+                                </div>
+                              </li>
+                            ))}
+                          </ul>
                         </div>
                       )}
                       <div className="flex gap-2">

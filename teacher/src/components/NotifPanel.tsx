@@ -81,8 +81,22 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
 
             <div className="max-h-72 overflow-y-auto">
               {attempts.length === 0 ? (
-                <div className="px-4 py-7 text-center text-[13.5px] text-[var(--ink-3)]">
-                  No student submissions yet.
+                <div className="px-4 py-7 text-center space-y-2.5">
+                  <p className="text-[13.5px] text-[var(--ink-3)]">
+                    No student submissions yet.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setOpen(false);
+                      void confirmNavigationIfGuarded().then((ok) => {
+                        if (ok) navigate('/exams');
+                      });
+                    }}
+                    className="inline-flex items-center justify-center h-8 px-3 rounded-[7px] bg-[var(--accent-tint)] text-[var(--accent-text)] text-[12.5px] font-semibold hover:brightness-95 cursor-pointer"
+                  >
+                    Go to Exams
+                  </button>
                 </div>
               ) : (
                 attempts.slice(0, 8).map((a, idx) => {

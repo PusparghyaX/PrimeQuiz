@@ -86,3 +86,128 @@ export async function prepareImageForOcr(file: File): Promise<PreparedOcrImage> 
     URL.revokeObjectURL(objectUrl);
   }
 }
+
+export interface CompressedDiagramResult {
+  blob: Blob;
+  filename: string;
+  compressed: boolean;
+  originalBytes: number;
+  finalBytes: number;
+}
+
+const SKIP_COMPRESS_BYTES = 120 * 1024; // 120 KB
+
+function replaceExtension(name: string, ext: string): string {
+  const clean = (name || 'diagram').trim() || 'diagram';
+  const dot = clean.lastIndexOf('.');
+  const base = dot > 0 ? clean.slice(0, dot) : clean;
+  return `${base}.${ext}`;
+}
+
+/**
+ * Compresses raster diagram images before upload while keeping thin labels
+ * and formulas sharp (max 1600px longest side, WebP 0.88 with JPEG fallback).
+ * Skips SVGs and already-small files, and keeps the original if re-encoding
+ * does not reduce size.
+ */
+export async function compressDiagramForUpload(
+  file: File | Blob,
+  filenameHint = 'diagram.webp'
+): Promise<CompressedDiagramResult> {
+  const originalName = file instanceof File && file.name ? file.name : filenameHint;
+  const originalBytes = file.size;
+  const mime = (file.type || '').toLowerCase();
+
+  if (
+    !mime.startsWith('image/') ||
+    mime === 'image/svg+xml' ||
+    mime === 'image/gif' ||
+    originalBytes <= SKIP_COMPRESS_BYTES ||
+    typeof document === 'undefined' ||
+    typeof URL === 'undefined'
+  ) {
+    return {
+      blob: file,
+      filename: originalName,
+      compressed: false,
+      originalBytes,
+      finalBytes: originalBytes,
+    };
+  }
+
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Could not decode diagram'));
+      el.src = objectUrl;
+    });
+
+    const maxEdge = 1600;
+    const natW = img.naturalWidth || 1;
+    const natH = img.naturalHeight || 1;
+    const scale = Math.min(1, maxEdge / Math.max(natW, natH));
+    const width = Math.max(1, Math.round(natW * scale));
+    const height = Math.max(1, Math.round(natH * scale));
+
+    const canvas = document.createElement('canvas');
+    canvas.width = width;
+    canvas.height = height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) {
+      return {
+        blob: file,
+        filename: originalName,
+        compressed: false,
+        originalBytes,
+        finalBytes: originalBytes,
+      };
+    }
+
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, width, height);
+    ctx.imageSmoothingEnabled = true;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(img, 0, 0, width, height);
+
+    const encode = (type: string, quality: number) =>
+      new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, quality));
+
+    let encoded = await encode('image/webp', 0.88);
+    let ext = 'webp';
+    if (!encoded || encoded.type !== 'image/webp') {
+      encoded = await encode('image/jpeg', 0.86);
+      ext = 'jpg';
+    }
+
+    if (!encoded || encoded.size >= originalBytes) {
+      return {
+        blob: file,
+        filename: originalName,
+        compressed: false,
+        originalBytes,
+        finalBytes: originalBytes,
+      };
+    }
+
+    return {
+      blob: encoded,
+      filename: replaceExtension(originalName, ext),
+      compressed: true,
+      originalBytes,
+      finalBytes: encoded.size,
+    };
+  } catch {
+    return {
+      blob: file,
+      filename: originalName,
+      compressed: false,
+      originalBytes,
+      finalBytes: originalBytes,
+    };
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+

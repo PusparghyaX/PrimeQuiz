@@ -146,3 +146,156 @@ export function resolveExamSaveExpectedUpdatedAt(
   }
   return loadedUpdatedAt ?? undefined;
 }
+
+export type PersistedExamsStatusFilter = 'all' | 'published' | 'scheduled' | 'draft' | 'closed';
+export type PersistedExamsViewMode = 'table' | 'grid';
+
+export interface PersistedExamsFilter {
+  search: string;
+  statusFilter: PersistedExamsStatusFilter;
+  viewMode: PersistedExamsViewMode;
+}
+
+const EXAMS_FILTER_PREFIX = 'primequiz_exams_filter_v1_';
+const VALID_STATUS_FILTERS = new Set<PersistedExamsStatusFilter>([
+  'all',
+  'published',
+  'scheduled',
+  'draft',
+  'closed',
+]);
+const VALID_VIEW_MODES = new Set<PersistedExamsViewMode>(['table', 'grid']);
+
+function examsFilterKey(teacherId: string): string {
+  const safe = (teacherId || 'default').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+  return `${EXAMS_FILTER_PREFIX}${safe}`;
+}
+
+export function loadExamsFilter(
+  teacherId: string,
+  storage: Pick<Storage, 'getItem'> | null =
+    typeof localStorage !== 'undefined' ? localStorage : null
+): PersistedExamsFilter {
+  const defaults: PersistedExamsFilter = { search: '', statusFilter: 'all', viewMode: 'table' };
+  if (!storage || !teacherId) return defaults;
+  try {
+    const raw = storage.getItem(examsFilterKey(teacherId));
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<PersistedExamsFilter>;
+    return {
+      search: typeof parsed.search === 'string' ? parsed.search : '',
+      statusFilter:
+        typeof parsed.statusFilter === 'string' &&
+        VALID_STATUS_FILTERS.has(parsed.statusFilter as PersistedExamsStatusFilter)
+          ? (parsed.statusFilter as PersistedExamsStatusFilter)
+          : 'all',
+      viewMode:
+        typeof parsed.viewMode === 'string' &&
+        VALID_VIEW_MODES.has(parsed.viewMode as PersistedExamsViewMode)
+          ? (parsed.viewMode as PersistedExamsViewMode)
+          : 'table',
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+export function saveExamsFilter(
+  teacherId: string,
+  filter: PersistedExamsFilter,
+  storage: Pick<Storage, 'setItem'> | null =
+    typeof localStorage !== 'undefined' ? localStorage : null
+): void {
+  if (!storage || !teacherId) return;
+  try {
+    storage.setItem(examsFilterKey(teacherId), JSON.stringify(filter));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function duplicateQuestionInList(
+  questions: Question[],
+  questionId: string,
+  newId: string
+): { questions: Question[]; insertedId: string | null } {
+  const idx = questions.findIndex((q) => q.id === questionId);
+  if (idx < 0) return { questions, insertedId: null };
+  const source = questions[idx];
+  const copy: Question = {
+    ...source,
+    id: newId,
+    order_index: idx + 2,
+  };
+  const next = [...questions.slice(0, idx + 1), copy, ...questions.slice(idx + 1)].map((q, i) => ({
+    ...q,
+    order_index: i + 1,
+  }));
+  return { questions: next, insertedId: newId };
+}
+
+export function bulkDeleteQuestions(
+  questions: Question[],
+  selectedIds: ReadonlySet<string>
+): Question[] {
+  if (selectedIds.size === 0) return questions;
+  return questions
+    .filter((q) => !selectedIds.has(q.id))
+    .map((q, i) => ({ ...q, order_index: i + 1 }));
+}
+
+export type BulkMoveDirection = 'up' | 'down' | 'top' | 'bottom';
+
+export function bulkMoveQuestions(
+  questions: Question[],
+  selectedIds: ReadonlySet<string>,
+  direction: BulkMoveDirection
+): Question[] {
+  if (selectedIds.size === 0 || questions.length <= 1) return questions;
+  const list = [...questions];
+
+  if (direction === 'top') {
+    const picked = list.filter((q) => selectedIds.has(q.id));
+    const rest = list.filter((q) => !selectedIds.has(q.id));
+    return [...picked, ...rest].map((q, i) => ({ ...q, order_index: i + 1 }));
+  }
+  if (direction === 'bottom') {
+    const rest = list.filter((q) => !selectedIds.has(q.id));
+    const picked = list.filter((q) => selectedIds.has(q.id));
+    return [...rest, ...picked].map((q, i) => ({ ...q, order_index: i + 1 }));
+  }
+  if (direction === 'up') {
+    for (let i = 1; i < list.length; i++) {
+      if (selectedIds.has(list[i].id) && !selectedIds.has(list[i - 1].id)) {
+        const tmp = list[i - 1];
+        list[i - 1] = list[i];
+        list[i] = tmp;
+      }
+    }
+    return list.map((q, i) => ({ ...q, order_index: i + 1 }));
+  }
+  for (let i = list.length - 2; i >= 0; i--) {
+    if (selectedIds.has(list[i].id) && !selectedIds.has(list[i + 1].id)) {
+      const tmp = list[i + 1];
+      list[i + 1] = list[i];
+      list[i] = tmp;
+    }
+  }
+  return list.map((q, i) => ({ ...q, order_index: i + 1 }));
+}
+
+export function bulkUpdateQuestionMarks(
+  questions: Question[],
+  selectedIds: ReadonlySet<string>,
+  patch: { marks_override?: number | null; negative_override?: number | null }
+): Question[] {
+  if (selectedIds.size === 0) return questions;
+  return questions.map((q) => {
+    if (!selectedIds.has(q.id)) return q;
+    const next = { ...q };
+    if ('marks_override' in patch) next.marks_override = patch.marks_override ?? null;
+    if ('negative_override' in patch) next.negative_override = patch.negative_override ?? null;
+    return next;
+  });
+}
+

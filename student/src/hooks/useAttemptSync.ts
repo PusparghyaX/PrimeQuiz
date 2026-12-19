@@ -224,6 +224,8 @@ export interface AttemptSyncController {
   syncError: string | null;
   /** Time of the last successful server sync, or null if none yet. */
   lastSyncedAt: number | null;
+  /** Locally tracked seconds spent on each question. */
+  questionTimeSeconds: Record<string, number>;
 }
 
 export function useAttemptSync(
@@ -242,6 +244,8 @@ export function useAttemptSync(
   const [syncStatus, setSyncStatus] = useState<SyncStatus>('idle');
   const [syncError, setSyncError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
+  const [questionTimeSeconds, setQuestionTimeSeconds] = useState<Record<string, number>>({});
+  const questionTimeRef = useRef<Record<string, number>>({});
 
   const clockOffsetRef = useRef<number>(0);
   const clockCapturedForRef = useRef<string | null>(null);
@@ -344,6 +348,16 @@ export function useAttemptSync(
     );
     lastSyncedAtRef.current = matchingRestore?.lastSyncedAt ?? null;
     setLastSyncedAt(lastSyncedAtRef.current);
+    const initialTimes: Record<string, number> = {};
+    if (matchingRestore?.questionTimeSeconds) {
+      for (const [qid, sec] of Object.entries(matchingRestore.questionTimeSeconds)) {
+        if (validIds.has(qid) && typeof sec === 'number' && Number.isFinite(sec) && sec > 0) {
+          initialTimes[qid] = Math.floor(sec);
+        }
+      }
+    }
+    questionTimeRef.current = initialTimes;
+    setQuestionTimeSeconds(initialTimes);
     setAnswers(initialAnswers);
     setClearedQuestionIds(initialCleared);
     setMarkedIds(initialMarked);
@@ -469,6 +483,7 @@ export function useAttemptSync(
       visitedIds: state.visitedIds,
       lastSyncedAt: lastSyncedAtRef.current,
       answersSeq: getAttemptSyncSeq(s.attemptId),
+      questionTimeSeconds: questionTimeRef.current,
     };
     saveScopedAttemptSnapshot(identity, snapshot);
   }, []);
@@ -494,6 +509,23 @@ export function useAttemptSync(
     const timer = window.setInterval(writeSnapshot, 10_000);
     return () => window.clearInterval(timer);
   }, [session, isSessionReady, writeSnapshot]);
+
+  // Track elapsed seconds on the currently viewed question while active and unpaused.
+  useEffect(() => {
+    if (!session || !isSessionReady || isPaused) return;
+    const activeQ = session.questions[effectiveCurrentIndex];
+    if (!activeQ) return;
+    const timer = window.setInterval(() => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      const next = {
+        ...questionTimeRef.current,
+        [activeQ.id]: (questionTimeRef.current[activeQ.id] ?? 0) + 1,
+      };
+      questionTimeRef.current = next;
+      setQuestionTimeSeconds(next);
+    }, 1000);
+    return () => window.clearInterval(timer);
+  }, [session, isSessionReady, isPaused, effectiveCurrentIndex]);
 
   const syncNow = useCallback(async (): Promise<void> => {
     const s = sessionRef.current;
@@ -752,5 +784,8 @@ export function useAttemptSync(
     syncStatus,
     syncError,
     lastSyncedAt,
+    questionTimeSeconds: isSessionReady
+      ? questionTimeSeconds
+      : matchingRestoreNow?.questionTimeSeconds ?? {},
   };
 }

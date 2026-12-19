@@ -23,6 +23,8 @@ export interface ParsedOcrQuestion {
   correct_option: OptionLetter | null;
   explanation: string;
   diagrams: ParsedDiagramBox[];
+  low_confidence_fields?: string[];
+  confidence_notes?: string[];
 }
 
 export const ocrRoutes = new Hono<{
@@ -46,6 +48,8 @@ Return strictly valid JSON with shape:
       "option_d": "Option D text",
       "correct_option": "A" | "B" | "C" | "D",
       "explanation": "Concise step-by-step solution using LaTeX where helpful",
+      "low_confidence_fields": ["question_text" | "option_a" | "option_b" | "option_c" | "option_d" | "correct_option" | "diagrams"],
+      "confidence_notes": ["Short reason if anything is blurry, ambiguous, or hard to read"],
       "diagrams": [
         {
           "box_2d": [ymin, xmin, ymax, xmax],
@@ -65,7 +69,8 @@ CRITICAL RULES:
    - If a question has NO figure/diagram, return "diagrams": [].
 3. Wrap mathematical expressions, subscripts, superscripts, Greek symbols, and scientific units in LaTeX ($...$ or $$...$$). Remember to double-escape every backslash in JSON strings (e.g. "\\\\frac{1}{2}", "\\\\theta"). Preserve Bengali/Hindi/English text faithfully if present.
 4. Determine "correct_option" ("A", "B", "C", or "D"): if an answer key/tick is shown on the page use it; otherwise solve the question carefully and set "correct_option" and "explanation".
-5. Output ONLY valid JSON.`;
+5. If any part is blurry, partially cut off, ambiguous, or low confidence, include its field name in "low_confidence_fields" and a short note in "confidence_notes". If everything is clear, return empty arrays.
+6. Output ONLY valid JSON.`;
 
 const OCR_RESPONSE_SCHEMA = {
   type: 'OBJECT',
@@ -82,6 +87,14 @@ const OCR_RESPONSE_SCHEMA = {
           option_d: { type: 'STRING' },
           correct_option: { type: 'STRING', enum: ['A', 'B', 'C', 'D'] },
           explanation: { type: 'STRING' },
+          low_confidence_fields: {
+            type: 'ARRAY',
+            items: { type: 'STRING' },
+          },
+          confidence_notes: {
+            type: 'ARRAY',
+            items: { type: 'STRING' },
+          },
           diagrams: {
             type: 'ARRAY',
             items: {
@@ -361,6 +374,86 @@ export function normalizeParsedQuestions(raw: unknown): ParsedOcrQuestion[] {
         }
       }
 
+      const explanationText = sanitizeLatexControlChars(String(obj.explanation || '')).slice(0, 10000);
+      const lowFields = new Set<string>();
+      const notes: string[] = [];
+      const addNote = (msg: string) => {
+        if (!notes.includes(msg) && notes.length < 8) notes.push(msg);
+      };
+
+      const ALLOWED_CONF_FIELDS = new Set([
+        'question_text',
+        'option_a',
+        'option_b',
+        'option_c',
+        'option_d',
+        'correct_option',
+        'diagrams',
+      ]);
+      if (Array.isArray(obj.low_confidence_fields)) {
+        for (const f of obj.low_confidence_fields) {
+          const clean = String(f ?? '').trim();
+          if (ALLOWED_CONF_FIELDS.has(clean)) lowFields.add(clean);
+        }
+      }
+      if (Array.isArray(obj.confidence_notes)) {
+        for (const n of obj.confidence_notes) {
+          const clean = String(n ?? '').trim().slice(0, 160);
+          if (clean) addNote(clean);
+        }
+      }
+
+      const hasUnbalancedDollar = (s: string) => {
+        const unescaped = s.replace(/\\\$/g, '').replace(/\$\$/g, '');
+        return (unescaped.match(/\$/g) || []).length % 2 !== 0;
+      };
+      const hasSuspiciousText = (s: string) => /[\uFFFD]|\[?\?{3,}\]?/.test(s);
+
+      if (hasUnbalancedDollar(questionText)) {
+        lowFields.add('question_text');
+        addNote('Check LaTeX math delimiters in question text');
+      }
+      if (hasSuspiciousText(questionText)) {
+        lowFields.add('question_text');
+        addNote('Unreadable characters detected in question text');
+      }
+
+      const optMap: Array<[OptionLetter, string, string]> = [
+        ['A', 'option_a', optionA],
+        ['B', 'option_b', optionB],
+        ['C', 'option_c', optionC],
+        ['D', 'option_d', optionD],
+      ];
+      for (const [letter, field, val] of optMap) {
+        const hasDiag = diagrams.some((d) => d.target === `option_${letter}`);
+        const trimmed = val.trim();
+        if (!trimmed && !hasDiag) {
+          lowFields.add(field);
+          addNote(`Option ${letter} is empty`);
+        } else if (trimmed.toLowerCase() === `option ${letter.toLowerCase()}`) {
+          lowFields.add(field);
+          addNote(`Option ${letter} looks like a placeholder`);
+        } else if (hasUnbalancedDollar(trimmed) || hasSuspiciousText(trimmed)) {
+          lowFields.add(field);
+          addNote(`Review Option ${letter} text or math formatting`);
+        }
+      }
+
+      if (!correct_option) {
+        lowFields.add('correct_option');
+        addNote('Correct answer not detected');
+      }
+
+      const seenTargets = new Set<DiagramTarget>();
+      for (const d of diagrams) {
+        if (seenTargets.has(d.target)) {
+          lowFields.add('diagrams');
+          addNote('Multiple diagram boxes share the same target');
+          break;
+        }
+        seenTargets.add(d.target);
+      }
+
       return {
         question_text: questionText.slice(0, 10000),
         option_a: optionA.slice(0, 2000),
@@ -368,8 +461,10 @@ export function normalizeParsedQuestions(raw: unknown): ParsedOcrQuestion[] {
         option_c: optionC.slice(0, 2000),
         option_d: optionD.slice(0, 2000),
         correct_option,
-        explanation: sanitizeLatexControlChars(String(obj.explanation || '')).slice(0, 10000),
+        explanation: explanationText,
         diagrams,
+        ...(lowFields.size > 0 ? { low_confidence_fields: Array.from(lowFields) } : {}),
+        ...(notes.length > 0 ? { confidence_notes: notes } : {}),
       };
     })
     .filter((q) => q.question_text.length > 0);

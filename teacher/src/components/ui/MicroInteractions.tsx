@@ -48,6 +48,7 @@ export function AsyncButton({
   idleIcon,
   disabledReason,
   onDisabledTap,
+  keepSolidWhenSoftDisabled = false,
   onClick,
   children,
   className = '',
@@ -64,6 +65,7 @@ export function AsyncButton({
   idleIcon?: React.ReactNode;
   disabledReason?: string | null;
   onDisabledTap?: (reason: string) => void;
+  keepSolidWhenSoftDisabled?: boolean;
 }) {
   const isLoading = busy || status === 'loading';
   const isSuccess = status === 'success';
@@ -89,7 +91,7 @@ export function AsyncButton({
       aria-busy={isLoading || undefined}
       title={disabledReason || rest.title}
       onClick={handleClick}
-      className={`${className} ${isSoftDisabled ? 'opacity-55' : ''}`}
+      className={`${className} ${isSoftDisabled && !keepSolidWhenSoftDisabled ? 'opacity-55' : ''}`}
     >
       {isLoading ? (
         <>

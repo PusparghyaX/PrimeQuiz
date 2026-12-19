@@ -6,6 +6,7 @@ import {
   buildTelegramBatchLink,
   buildTelegramDirectLink,
   computeExamSummaryCounts,
+  computeTopicWeakAreas,
   computeSavedAttemptRemainingSeconds,
   computeRemainingSecondsFromDeadline,
   defaultRollNumber,
@@ -741,3 +742,44 @@ test('resolveSubjectLabel prefers subject, then topic, then batch name', () => {
   assert.equal(resolveSubjectLabel(null, undefined, ''), 'Assessment');
   assert.equal(resolveSubjectLabel(), 'Assessment');
 });
+
+test('computeTopicWeakAreas groups topics, flags weak areas, sorts weakest first, and skips empty topics', () => {
+  const stats = computeTopicWeakAreas([
+    { question: { subject_topic: 'Optics' }, isCorrect: true, isUnanswered: false },
+    { question: { subject_topic: 'optics' }, isCorrect: true, isUnanswered: false },
+    { question: { subject_topic: 'Thermodynamics' }, isCorrect: false, isUnanswered: false },
+    { question: { subject_topic: 'Thermodynamics' }, isCorrect: true, isUnanswered: false },
+    { question: { subject_topic: 'Kinematics' }, isCorrect: false, isUnanswered: true },
+    { question: { subject_topic: '  ' }, isCorrect: false, isUnanswered: false },
+    { question: { subject_topic: null }, isCorrect: true, isUnanswered: false },
+  ]);
+  assert.equal(stats.length, 3);
+  assert.deepEqual(stats[0], {
+    topic: 'Kinematics',
+    total: 1,
+    correct: 0,
+    wrong: 0,
+    skipped: 1,
+    accuracyPct: 0,
+    isWeak: true,
+  });
+  assert.deepEqual(stats[1], {
+    topic: 'Thermodynamics',
+    total: 2,
+    correct: 1,
+    wrong: 1,
+    skipped: 0,
+    accuracyPct: 50,
+    isWeak: true,
+  });
+  assert.deepEqual(stats[2], {
+    topic: 'Optics',
+    total: 2,
+    correct: 2,
+    wrong: 0,
+    skipped: 0,
+    accuracyPct: 100,
+    isWeak: false,
+  });
+});
+

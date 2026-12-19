@@ -116,6 +116,13 @@ export interface NumericAnswerPreviewItem {
   mappedLetter: OptionLetter | '';
 }
 
+export interface QuestionImportErrorItem {
+  itemNumber: number;
+  questionText: string;
+  skipped: boolean;
+  errors: string[];
+}
+
 export interface JsonImportResult {
   questions: Question[];
   skipped: number;
@@ -134,6 +141,8 @@ export interface JsonImportResult {
   hasNumericAnswers: boolean;
   /** First few numeric answer items for previewing how answers map. */
   numericPreview: NumericAnswerPreviewItem[];
+  /** Per-question error breakdown for import preview. */
+  itemErrors: QuestionImportErrorItem[];
 }
 
 function numericAnswer(raw: unknown): number | null {
@@ -177,17 +186,27 @@ export function parseJsonQuestions(
   let emptyOptions = 0;
   const questions: Question[] = [];
   const numericPreview: NumericAnswerPreviewItem[] = [];
+  const itemErrors: QuestionImportErrorItem[] = [];
 
   const diagramUrl = (value: unknown): string | null =>
     typeof value === 'string' && value.trim() ? value.trim() : null;
 
-  for (const item of items) {
+  for (let itemIdx = 0; itemIdx < items.length; itemIdx++) {
+    const item = items[itemIdx];
+    const itemNumber = itemIdx + 1;
+    const errorsForItem: string[] = [];
     const questionText = String(item.question_text ?? item.question ?? '').trim();
     const stemDiagram = diagramUrl(
       item.question_diagram_url ?? item.diagram_url ?? item.image_url
     );
     if (!questionText && !stemDiagram) {
       skipped += 1;
+      itemErrors.push({
+        itemNumber,
+        questionText: '(Empty item)',
+        skipped: true,
+        errors: ['Missing question text and diagram (skipped)'],
+      });
       continue;
     }
     const opts = Array.isArray(item.options) ? item.options : [];
@@ -206,7 +225,13 @@ export function parseJsonQuestions(
         rawOpt && typeof rawOpt === 'object'
           ? String((rawOpt as Record<string, unknown>).text ?? '').trim()
           : String(rawOpt ?? '').trim();
-      if (!text && !optionDiagrams[i]) emptyOptions += 1;
+      const letter = OPTION_LETTERS[i];
+      if (!text && !optionDiagrams[i]) {
+        emptyOptions += 1;
+        errorsForItem.push(`Option ${letter} is missing`);
+      } else if (text && isPlaceholderOption(letter, text)) {
+        errorsForItem.push(`Option ${letter} is still a placeholder`);
+      }
       return text;
     });
 
@@ -216,10 +241,13 @@ export function parseJsonQuestions(
     if (num !== null) {
       if (mode === 'auto' && contradictoryNumerics) {
         correct = '';
+        errorsForItem.push('Answer numbering conflicts (both 0 and 4 appear in file)');
       } else if (oneIndexedAnswers) {
         correct = num >= 1 && num <= 4 ? OPTION_LETTERS[num - 1] : '';
+        if (!correct) errorsForItem.push(`Invalid 1-indexed answer (${num})`);
       } else {
         correct = num >= 0 && num <= 3 ? OPTION_LETTERS[num] : '';
+        if (!correct) errorsForItem.push(`Invalid 0-indexed answer (${num})`);
       }
       if (numericPreview.length < 4) {
         numericPreview.push({
@@ -238,10 +266,28 @@ export function parseJsonQuestions(
         const idx = optionTexts.findIndex(
           (t) => t && t.toLowerCase() === cleaned.toLowerCase()
         );
-        if (idx >= 0) correct = OPTION_LETTERS[idx];
+        if (idx >= 0) {
+          correct = OPTION_LETTERS[idx];
+        } else if (cleaned) {
+          errorsForItem.push(`Unrecognized answer "${cleaned}"`);
+        }
       }
     }
-    if (!correct) missingAnswers += 1;
+    if (!correct) {
+      missingAnswers += 1;
+      if (!errorsForItem.some((e) => e.toLowerCase().includes('answer'))) {
+        errorsForItem.push('Correct answer is missing');
+      }
+    }
+
+    if (errorsForItem.length > 0) {
+      itemErrors.push({
+        itemNumber,
+        questionText: questionText || '[Diagram question]',
+        skipped: false,
+        errors: errorsForItem,
+      });
+    }
 
     questions.push({
       id: crypto.randomUUID(),
@@ -270,5 +316,6 @@ export function parseJsonQuestions(
     contradictoryIndexing: contradictoryNumerics,
     hasNumericAnswers,
     numericPreview,
+    itemErrors,
   };
 }

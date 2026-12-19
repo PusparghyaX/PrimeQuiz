@@ -56,3 +56,76 @@ export function hydrateScoreBuckets(
     };
   });
 }
+
+export type DifficultyLabel = 'easy' | 'medium' | 'hard';
+
+export function classifyQuestionDifficulty(
+  accuracyPct: number,
+  totalAttempts: number
+): DifficultyLabel | null {
+  if (!Number.isFinite(totalAttempts) || totalAttempts <= 0) return null;
+  if (accuracyPct >= 70) return 'easy';
+  if (accuracyPct >= 40) return 'medium';
+  return 'hard';
+}
+
+export function findMostWrongOption(
+  optionCounts: { A: number; B: number; C: number; D: number },
+  correctOption: 'A' | 'B' | 'C' | 'D',
+  totalAttempts: number
+): { option: 'A' | 'B' | 'C' | 'D'; count: number; pct: number } | null {
+  if (!Number.isFinite(totalAttempts) || totalAttempts <= 0) return null;
+  let best: { option: 'A' | 'B' | 'C' | 'D'; count: number; pct: number } | null = null;
+  for (const opt of ['A', 'B', 'C', 'D'] as const) {
+    if (opt === correctOption) continue;
+    const count = Math.max(0, optionCounts[opt] || 0);
+    if (count > 0 && (!best || count > best.count)) {
+      best = {
+        option: opt,
+        count,
+        pct: Math.round((count / totalAttempts) * 1000) / 10,
+      };
+    }
+  }
+  return best;
+}
+
+export interface BatchComparisonInput {
+  batchId: string | null;
+  batchName: string;
+  examCount: number;
+  submissionPercentages: number[];
+}
+
+export interface BatchComparisonRow {
+  batchId: string | null;
+  batchName: string;
+  examCount: number;
+  submissionCount: number;
+  avgPct: number | null;
+  passRate: number | null;
+}
+
+export function computeBatchComparison(
+  rows: BatchComparisonInput[],
+  passThreshold = 40
+): BatchComparisonRow[] {
+  return rows
+    .map((r) => {
+      const valid = r.submissionPercentages.filter((n) => Number.isFinite(n));
+      const count = valid.length;
+      const avgPct =
+        count > 0 ? Math.round((valid.reduce((s, n) => s + n, 0) / count) * 10) / 10 : null;
+      const passRate = count > 0 ? computePassRate(valid, passThreshold) : null;
+      return {
+        batchId: r.batchId,
+        batchName: r.batchName,
+        examCount: r.examCount,
+        submissionCount: count,
+        avgPct,
+        passRate,
+      };
+    })
+    .sort((a, b) => (b.avgPct ?? -1) - (a.avgPct ?? -1) || b.examCount - a.examCount);
+}
+

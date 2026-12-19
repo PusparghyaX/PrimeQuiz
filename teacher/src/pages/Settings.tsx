@@ -109,6 +109,7 @@ export function SettingsPage({
   onLogout,
 }: SettingsPageProps) {
   const [name, setName] = useState(teacher.name);
+  const [nameError, setNameError] = useState('');
   const [institute, setInstitute] = useState(teacher.institute_name || '');
   const [saving, setSaving] = useState(false);
   const [deletingAccount, setDeletingAccount] = useState(false);
@@ -118,6 +119,11 @@ export function SettingsPage({
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [pwFieldErrors, setPwFieldErrors] = useState<{
+    current?: string;
+    next?: string;
+    confirm?: string;
+  }>({});
   const [showCurrentPw, setShowCurrentPw] = useState(false);
   const [showNewPw, setShowNewPw] = useState(false);
   const [showConfirmPw, setShowConfirmPw] = useState(false);
@@ -223,24 +229,23 @@ export function SettingsPage({
   const handleChangePassword = async (e: React.FormEvent) => {
     e.preventDefault();
     if (changingPassword) return;
+    const errs: { current?: string; next?: string; confirm?: string } = {};
     if (!currentPassword) {
-      toastError('Enter your current password');
-      passwordStatus.setTransient('error');
-      shakePassword();
-      return;
+      errs.current = 'Enter your current password';
     }
     if (newPassword.length < minPwLength) {
-      toastError(`New password must be at least ${minPwLength} characters`);
-      passwordStatus.setTransient('error');
-      shakePassword();
-      return;
+      errs.next = `New password must be at least ${minPwLength} characters`;
     }
     if (newPassword !== confirmNewPassword) {
-      toastError('New passwords do not match');
+      errs.confirm = 'New passwords do not match';
+    }
+    if (errs.current || errs.next || errs.confirm) {
+      setPwFieldErrors(errs);
       passwordStatus.setTransient('error');
       shakePassword();
       return;
     }
+    setPwFieldErrors({});
     setChangingPassword(true);
     passwordStatus.setStatus('loading');
     try {
@@ -263,11 +268,12 @@ export function SettingsPage({
     e.preventDefault();
     if (saving) return;
     if (!name.trim()) {
-      toastError('Name is required');
+      setNameError('Name is required');
       saveStatus.setTransient('error');
       shakeProfile();
       return;
     }
+    setNameError('');
     setSaving(true);
     saveStatus.setStatus('loading');
     try {
@@ -531,12 +537,21 @@ export function SettingsPage({
         </label>
         <input
           id="settings-name"
-          className={inp}
-          required
+          className={`${inp} ${nameError ? '!border-[var(--crimson)] focus:!ring-[var(--crimson)]/20' : ''}`}
+          aria-invalid={Boolean(nameError) || undefined}
+          aria-describedby={nameError ? 'settings-name-error' : undefined}
           value={name}
-          onChange={(e) => setName(e.target.value)}
+          onChange={(e) => {
+            setName(e.target.value);
+            if (nameError) setNameError('');
+          }}
           placeholder="Your name"
         />
+        {nameError && (
+          <p id="settings-name-error" role="alert" className="mt-1 text-[12.5px] font-medium text-[var(--crimson)]">
+            {nameError}
+          </p>
+        )}
       </div>
       <div>
         <label className={labelReq} htmlFor="settings-institute">
@@ -623,14 +638,19 @@ export function SettingsPage({
                     <label className={labelReq} htmlFor="settings-current-password">
                       Current password
                     </label>
-                    <div className={inpIconWrap}>
+                    <div className={`${inpIconWrap} ${pwFieldErrors.current ? '!border-[var(--crimson)]' : ''}`}>
                       <input
                         id="settings-current-password"
                         type={showCurrentPw ? 'text' : 'password'}
                         autoComplete="current-password"
                         className={inpBare}
+                        aria-invalid={Boolean(pwFieldErrors.current) || undefined}
+                        aria-describedby={pwFieldErrors.current ? 'settings-current-pw-error' : undefined}
                         value={currentPassword}
-                        onChange={(e) => setCurrentPassword(e.target.value)}
+                        onChange={(e) => {
+                          setCurrentPassword(e.target.value);
+                          if (pwFieldErrors.current) setPwFieldErrors((p) => ({ ...p, current: undefined }));
+                        }}
                         placeholder="••••••••"
                       />
                       <button
@@ -642,19 +662,29 @@ export function SettingsPage({
                         {showCurrentPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
+                    {pwFieldErrors.current && (
+                      <p id="settings-current-pw-error" role="alert" className="mt-1 text-[12.5px] font-medium text-[var(--crimson)]">
+                        {pwFieldErrors.current}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className={labelReq} htmlFor="settings-new-password">
                       New password
                     </label>
-                    <div className={inpIconWrap}>
+                    <div className={`${inpIconWrap} ${pwFieldErrors.next ? '!border-[var(--crimson)]' : ''}`}>
                       <input
                         id="settings-new-password"
                         type={showNewPw ? 'text' : 'password'}
                         autoComplete="new-password"
                         className={inpBare}
+                        aria-invalid={Boolean(pwFieldErrors.next) || undefined}
+                        aria-describedby={pwFieldErrors.next ? 'settings-new-pw-error' : undefined}
                         value={newPassword}
-                        onChange={(e) => setNewPassword(e.target.value)}
+                        onChange={(e) => {
+                          setNewPassword(e.target.value);
+                          if (pwFieldErrors.next) setPwFieldErrors((p) => ({ ...p, next: undefined }));
+                        }}
                         placeholder={`Min. ${minPwLength} characters`}
                       />
                       <button
@@ -666,19 +696,29 @@ export function SettingsPage({
                         {showNewPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
+                    {pwFieldErrors.next && (
+                      <p id="settings-new-pw-error" role="alert" className="mt-1 text-[12.5px] font-medium text-[var(--crimson)]">
+                        {pwFieldErrors.next}
+                      </p>
+                    )}
                   </div>
                   <div>
                     <label className={labelReq} htmlFor="settings-confirm-password">
                       Confirm password
                     </label>
-                    <div className={inpIconWrap}>
+                    <div className={`${inpIconWrap} ${pwFieldErrors.confirm ? '!border-[var(--crimson)]' : ''}`}>
                       <input
                         id="settings-confirm-password"
                         type={showConfirmPw ? 'text' : 'password'}
                         autoComplete="new-password"
                         className={inpBare}
+                        aria-invalid={Boolean(pwFieldErrors.confirm) || undefined}
+                        aria-describedby={pwFieldErrors.confirm ? 'settings-confirm-pw-error' : undefined}
                         value={confirmNewPassword}
-                        onChange={(e) => setConfirmNewPassword(e.target.value)}
+                        onChange={(e) => {
+                          setConfirmNewPassword(e.target.value);
+                          if (pwFieldErrors.confirm) setPwFieldErrors((p) => ({ ...p, confirm: undefined }));
+                        }}
                         placeholder="Repeat password"
                       />
                       <button
@@ -690,6 +730,11 @@ export function SettingsPage({
                         {showConfirmPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                       </button>
                     </div>
+                    {pwFieldErrors.confirm && (
+                      <p id="settings-confirm-pw-error" role="alert" className="mt-1 text-[12.5px] font-medium text-[var(--crimson)]">
+                        {pwFieldErrors.confirm}
+                      </p>
+                    )}
                   </div>
                   <div className="pt-2 flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2">
                     <button

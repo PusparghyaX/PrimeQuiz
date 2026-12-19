@@ -106,6 +106,8 @@ export interface ParsedOcrQuestion {
   correct_option: OptionLetter | null;
   explanation: string;
   diagrams: ParsedDiagramBox[];
+  low_confidence_fields?: string[];
+  confidence_notes?: string[];
 }
 
 export interface AttemptSummary {
@@ -162,6 +164,15 @@ export interface DetailedQuestionAttempt extends Question {
   max_marks: number;
 }
 
+export interface BatchComparisonStat {
+  batchId: string | null;
+  batchName: string;
+  examCount: number;
+  submissionCount: number;
+  avgPct: number | null;
+  passRate: number | null;
+}
+
 export interface OverviewResponse {
   metrics: {
     totalBatches: number;
@@ -182,6 +193,7 @@ export interface OverviewResponse {
   };
   recentAttempts: AttemptSummary[];
   students: StudentPerformanceSummary[];
+  batchComparison?: BatchComparisonStat[];
   attemptsTruncated?: boolean;
   returnedAttempts?: number;
 }
@@ -193,6 +205,8 @@ export interface ResultsResponse {
   nextOffset?: number | null;
   activeInProgressCount?: number;
 }
+
+export type QuestionDifficulty = 'easy' | 'medium' | 'hard';
 
 export interface ExamAnalyticsResponse {
   exam: Exam;
@@ -208,6 +222,9 @@ export interface ExamAnalyticsResponse {
     correctOption: OptionLetter;
     accuracyPct: number;
     skipPct: number;
+    difficulty?: QuestionDifficulty | null;
+    mostWrongOption?: { option: OptionLetter; count: number; pct: number } | null;
     optionCounts: { A: number; B: number; C: number; D: number; skipped: number };
   }>;
+  batchComparison?: BatchComparisonStat[];
 }

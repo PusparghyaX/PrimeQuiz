@@ -13,6 +13,7 @@ import {
 import type { AttemptResultRecord } from '../../types';
 import { OFFLINE_UNSYNCED_WARNING } from '../../utils/reconciliation';
 import {
+  computeTopicWeakAreas,
   formatDurationVerbose,
   formatRankPublishTime,
   formatSubmittedDateTime,
@@ -72,6 +73,27 @@ export function ResultsScreen({
   const publishLabel = formatRankPublishTime(activeResult.rankPublishAt);
 
   const submittedDate = formatSubmittedDateTime(activeResult.submittedAt);
+  const totalQuestionsCount =
+    activeResult.correctCount + activeResult.incorrectCount + activeResult.unansweredCount;
+  const avgSecPerQuestion =
+    totalQuestionsCount > 0 ? Math.round(activeResult.timeTakenSeconds / totalQuestionsCount) : null;
+  const topicWeakAreas = activeResult.solutionsHidden
+    ? []
+    : computeTopicWeakAreas(activeResult.reviewItems || []);
+  const questionTimes = activeResult.questionTimeSeconds || {};
+  const recordedTimeEntries = Object.entries(questionTimes)
+    .filter(([, sec]) => typeof sec === 'number' && sec > 0)
+    .map(([qid, sec]) => {
+      const idx = (activeResult.reviewItems || []).findIndex((r) => r.question.id === qid);
+      return {
+        qid,
+        label: idx >= 0 ? `Q${activeResult.reviewItems[idx].question.index || idx + 1}` : null,
+        order: idx >= 0 ? activeResult.reviewItems[idx].question.index || idx + 1 : 9999,
+        sec: Math.round(sec),
+      };
+    })
+    .filter((e): e is { qid: string; label: string; order: number; sec: number } => e.label !== null)
+    .sort((a, b) => a.order - b.order);
 
   return (
     <div className="max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-4">
@@ -224,6 +246,11 @@ export function ResultsScreen({
             <div className="text-base font-bold font-mono text-stone-900 tabular-nums mt-0.5">
               {formatDurationVerbose(activeResult.timeTakenSeconds)}
             </div>
+            {avgSecPerQuestion !== null && (
+              <div className="text-[10.5px] text-stone-500 font-mono tabular-nums">
+                {avgSecPerQuestion}s / Q
+              </div>
+            )}
           </div>
 
           <div className="rounded-lg bg-stone-50 border border-stone-200 px-3 py-2.5">
@@ -281,6 +308,60 @@ export function ResultsScreen({
             </span>
           </div>
         </div>
+
+        {/* Topic Weak Areas */}
+        {topicWeakAreas.length > 0 && (
+          <div className="rounded-lg border border-stone-200 bg-stone-50/70 p-3 space-y-2">
+            <div className="text-[11px] font-bold text-stone-800">Topic Weak Areas</div>
+            <div className="space-y-1.5">
+              {topicWeakAreas.map((t) => (
+                <div key={t.topic} className="space-y-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px]">
+                    <span className="font-semibold text-stone-800 truncate">{t.topic}</span>
+                    <span
+                      className={`font-mono font-semibold tabular-nums shrink-0 ${
+                        t.isWeak ? 'text-red-700' : 'text-emerald-700'
+                      }`}
+                    >
+                      {t.accuracyPct}% ({t.correct}/{t.total})
+                    </span>
+                  </div>
+                  <div className="h-1.5 rounded-full bg-stone-200 overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${t.isWeak ? 'bg-red-500' : 'bg-teal-600'}`}
+                      style={{ width: `${Math.max(4, Math.min(100, t.accuracyPct))}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Time Per Question */}
+        {recordedTimeEntries.length > 0 && (
+          <div className="rounded-lg border border-stone-200 bg-stone-50/70 p-3 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-bold text-stone-800">Time per Question</span>
+              {avgSecPerQuestion !== null && (
+                <span className="font-mono text-stone-500 tabular-nums">
+                  Avg {avgSecPerQuestion}s
+                </span>
+              )}
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {recordedTimeEntries.map((item) => (
+                <span
+                  key={item.qid}
+                  className="inline-flex items-center gap-1 rounded border border-stone-200 bg-white px-2 py-0.5 text-[11px] font-mono tabular-nums text-stone-700"
+                >
+                  <strong className="text-stone-900">{item.label}</strong>
+                  <span>{item.sec}s</span>
+                </span>
+              ))}
+            </div>
+          </div>
+        )}
 
         {/* Actions */}
         <div className="flex flex-wrap items-center gap-2 pt-1">

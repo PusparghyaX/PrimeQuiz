@@ -1,4 +1,4 @@
-export type ToastKind = 'success' | 'error' | 'info';
+export type ToastKind = 'success' | 'error' | 'info' | 'loading';
 
 export interface ToastItem {
   id: string;
@@ -123,7 +123,7 @@ export function resumeToast(id: string): void {
   scheduleToastDismiss(id, Math.max(entry.remainingMs, 1000));
 }
 
-export function notify(kind: ToastKind, title: string, detail?: string): void {
+export function notify(kind: ToastKind, title: string, detail?: string): string {
   const item: ToastItem = {
     id: `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
     kind,
@@ -140,18 +140,49 @@ export function notify(kind: ToastKind, title: string, detail?: string): void {
   activeToasts = [item, ...activeToasts].slice(0, 4);
   emitToasts();
 
-  // Errors stay longer so long messages can actually be read.
-  scheduleToastDismiss(item.id, kind === 'error' ? 8000 : 4000);
+  // Errors stay longer; loading toasts stay visible until updated or dismissed.
+  if (kind !== 'loading') {
+    scheduleToastDismiss(item.id, kind === 'error' ? 8000 : 4000);
+  }
+  return item.id;
 }
 
-export function toastSuccess(title: string, detail?: string): void {
-  notify('success', title, detail);
+export function updateToast(
+  id: string,
+  kind: ToastKind,
+  title: string,
+  detail?: string
+): void {
+  const existingTimer = toastTimers.get(id);
+  if (existingTimer?.timer) clearTimeout(existingTimer.timer);
+  toastTimers.delete(id);
+
+  const found = activeToasts.some((t) => t.id === id);
+  if (!found) {
+    notify(kind, title, detail);
+    return;
+  }
+  activeToasts = activeToasts.map((t) =>
+    t.id === id ? { ...t, kind, title, detail } : t
+  );
+  emitToasts();
+  if (kind !== 'loading') {
+    scheduleToastDismiss(id, kind === 'error' ? 8000 : 4000);
+  }
 }
 
-export function toastError(title: string, detail?: string): void {
-  notify('error', title, detail);
+export function toastSuccess(title: string, detail?: string): string {
+  return notify('success', title, detail);
 }
 
-export function toastInfo(title: string, detail?: string): void {
-  notify('info', title, detail);
+export function toastError(title: string, detail?: string): string {
+  return notify('error', title, detail);
+}
+
+export function toastInfo(title: string, detail?: string): string {
+  return notify('info', title, detail);
+}
+
+export function toastLoading(title: string, detail?: string): string {
+  return notify('loading', title, detail);
 }

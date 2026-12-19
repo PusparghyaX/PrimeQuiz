@@ -73,6 +73,7 @@ export function HomePage({
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [editingBatch, setEditingBatch] = useState<Batch | null>(null);
   const [batchName, setBatchName] = useState('');
+  const [batchNameError, setBatchNameError] = useState('');
   const [batchDesc, setBatchDesc] = useState('');
   const [savingBatch, setSavingBatch] = useState(false);
 
@@ -86,6 +87,7 @@ export function HomePage({
   const openNewBatch = () => {
     setEditingBatch(null);
     setBatchName('');
+    setBatchNameError('');
     setBatchDesc('');
     setBatchModalOpen(true);
   };
@@ -94,15 +96,17 @@ export function HomePage({
     setEditingBatch(batch);
     setBatchName(batch.name);
     setBatchDesc(batch.description || '');
+    setBatchNameError('');
     setBatchModalOpen(true);
   };
 
   const handleSaveBatch = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!batchName.trim()) {
-      toastError('Batch name is required');
+      setBatchNameError('Batch name is required');
       return;
     }
+    setBatchNameError('');
     setSavingBatch(true);
     try {
       if (editingBatch) {
@@ -451,6 +455,53 @@ export function HomePage({
         </section>
       </div>
 
+      {/* Batch Comparison */}
+      {overview?.batchComparison && overview.batchComparison.length > 0 && (
+        <section className={`${card} overflow-hidden`}>
+          <div className="px-4 py-3 border-b border-[var(--border-subtle)] flex items-center justify-between gap-2">
+            <SectionTitle
+              icon={<Layers className="w-4 h-4 text-[var(--accent-text)]" />}
+              title="Batch comparison"
+              count={overview.batchComparison.length}
+            />
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-[var(--border-subtle)] text-[11.5px] font-semibold uppercase tracking-[0.06em] text-[var(--ink-3)]">
+                  <th className="py-2.5 pl-4 pr-3 font-semibold">Batch</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Exams</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Submissions</th>
+                  <th className="py-2.5 px-3 font-semibold text-right">Avg score</th>
+                  <th className="py-2.5 pl-3 pr-4 font-semibold text-right">Pass rate</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border-subtle)] text-[13.5px] tabular-nums">
+                {overview.batchComparison.map((row) => (
+                  <tr key={row.batchId ?? 'unassigned'} className="hover:bg-[var(--surface-hover)] transition-colors">
+                    <td className="py-2.5 pl-4 pr-3 font-medium text-[var(--ink)]">
+                      {row.batchName}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-[var(--ink-2)]">
+                      {row.examCount}
+                    </td>
+                    <td className="py-2.5 px-3 text-right text-[var(--ink-2)]">
+                      {row.submissionCount}
+                    </td>
+                    <td className="py-2.5 px-3 text-right font-mono font-semibold text-[var(--ink)]">
+                      {row.avgPct !== null ? `${row.avgPct}%` : '-'}
+                    </td>
+                    <td className="py-2.5 pl-3 pr-4 text-right font-mono font-semibold text-[var(--ink)]">
+                      {row.passRate !== null ? `${row.passRate}%` : '-'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
       {/* Bottom Row: Recent Exams + Top Students */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3">
         <section
@@ -580,7 +631,7 @@ export function HomePage({
           icon={<Layers className="w-4 h-4" />}
           onClose={() => setBatchModalOpen(false)}
         >
-          <form onSubmit={handleSaveBatch} className="space-y-3.5">
+          <form noValidate onSubmit={handleSaveBatch} className="space-y-3.5">
             <div>
               <label htmlFor="batch-name" className={labelReq}>
                 Batch name <span className="text-[var(--crimson)]">*</span>
@@ -591,9 +642,19 @@ export function HomePage({
                 required
                 placeholder="e.g. Physics JEE 2026"
                 value={batchName}
-                onChange={(e) => setBatchName(e.target.value)}
-                className={inp}
+                aria-invalid={Boolean(batchNameError) || undefined}
+                aria-describedby={batchNameError ? 'batch-name-error' : undefined}
+                onChange={(e) => {
+                  setBatchName(e.target.value);
+                  if (batchNameError) setBatchNameError('');
+                }}
+                className={`${inp} ${batchNameError ? '!border-[var(--crimson)] focus:!ring-[var(--crimson)]/20' : ''}`}
               />
+              {batchNameError && (
+                <p id="batch-name-error" role="alert" className="mt-1 text-[12.5px] font-medium text-[var(--crimson)]">
+                  {batchNameError}
+                </p>
+              )}
             </div>
             <div>
               <label htmlFor="batch-desc" className={labelReq}>

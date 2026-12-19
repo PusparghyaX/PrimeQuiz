@@ -367,27 +367,31 @@ export function DiagramWorkbench({
       {/* Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 bg-[var(--surface-subtle)] border border-[var(--border)] rounded-[11px] p-3">
         <div className="flex flex-wrap items-center gap-1.5">
-          {questions.map((_, i) => (
-            <button
-              key={i}
-              type="button"
-              onClick={() => {
-                setActiveQIdx(i);
-                setSelectedBoxId(questions[i]?.diagrams[0]?.id ?? null);
-              }}
-              className={`px-3.5 py-2 rounded-full text-[13.5px] font-medium transition-colors cursor-pointer tabular-nums ${
-                activeQIdx === i
-                  ? 'bg-[var(--accent-fill)] text-white'
-                  : !questions[i].correct_option
-                    ? 'bg-[var(--amber-tint)] border border-[var(--amber)]/35 text-[var(--amber)]'
-                    : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--ink)] hover:bg-[var(--surface-hover)]'
-              }`}
-            >
-              Q{i + 1}
-              {questions[i].diagrams.length > 0 ? ` (${questions[i].diagrams.length})` : ''}
-              {!questions[i].correct_option ? ' !' : ''}
-            </button>
-          ))}
+          {questions.map((qItem, i) => {
+            const hasLowConf =
+              !qItem.correct_option || (qItem.low_confidence_fields?.length ?? 0) > 0;
+            return (
+              <button
+                key={i}
+                type="button"
+                onClick={() => {
+                  setActiveQIdx(i);
+                  setSelectedBoxId(qItem?.diagrams[0]?.id ?? null);
+                }}
+                className={`px-3.5 py-2 rounded-full text-[13.5px] font-medium transition-colors cursor-pointer tabular-nums ${
+                  activeQIdx === i
+                    ? 'bg-[var(--accent-fill)] text-white'
+                    : hasLowConf
+                      ? 'bg-[var(--amber-tint)] border border-[var(--amber)]/45 text-[var(--amber)]'
+                      : 'bg-[var(--surface)] border border-[var(--border)] text-[var(--ink)] hover:bg-[var(--surface-hover)]'
+                }`}
+              >
+                Q{i + 1}
+                {qItem.diagrams.length > 0 ? ` (${qItem.diagrams.length})` : ''}
+                {hasLowConf ? ' !' : ''}
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -523,12 +527,34 @@ export function DiagramWorkbench({
             />
           </div>
 
+          {(activeQ.low_confidence_fields?.length || activeQ.confidence_notes?.length) ? (
+            <div className="rounded-[10px] border border-[var(--amber)]/45 bg-[var(--amber-tint)] px-3.5 py-2.5 text-[12.5px] text-[var(--amber)] space-y-1">
+              <div className="font-semibold">Review low-confidence parts</div>
+              {activeQ.confidence_notes?.length ? (
+                <ul className="list-disc pl-4 space-y-0.5 text-[var(--ink)]">
+                  {activeQ.confidence_notes.map((note, idx) => (
+                    <li key={idx}>{note}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : null}
+
           <div>
-            <label className="block text-[13.5px] font-medium text-[var(--ink-2)] mb-1.5">
-              Question text (supports $LaTeX$)
+            <label className="flex items-center justify-between text-[13.5px] font-medium text-[var(--ink-2)] mb-1.5">
+              <span>Question text (supports $LaTeX$)</span>
+              {activeQ.low_confidence_fields?.includes('question_text') ? (
+                <span className="text-[11.5px] font-semibold text-[var(--amber)]">
+                  Check text
+                </span>
+              ) : null}
             </label>
             <textarea
-              className={inp + ' min-h-[50px] font-mono !text-[13.5px] leading-relaxed'}
+              className={`${inp} min-h-[50px] font-mono !text-[13.5px] leading-relaxed ${
+                activeQ.low_confidence_fields?.includes('question_text')
+                  ? '!border-[var(--amber)]/65 bg-[var(--amber-tint)]/40'
+                  : ''
+              }`}
               value={activeQ.question_text}
               onChange={(e) =>
                 updateActiveQuestion((q) => ({ ...q, question_text: e.target.value }))
@@ -559,13 +585,16 @@ export function DiagramWorkbench({
                 | 'option_c'
                 | 'option_d';
               const isCorrect = activeQ.correct_option === letter;
+              const isLowConf = Boolean(activeQ.low_confidence_fields?.includes(field));
               return (
                 <div
                   key={letter}
                   className={`flex items-center gap-2.5 rounded-[10px] border px-3.5 py-2.5 ${
                     isCorrect
                       ? 'border-[var(--emerald)]/45 bg-[var(--emerald-tint)]'
-                      : 'border-[var(--border)] bg-[var(--surface)]'
+                      : isLowConf
+                        ? 'border-[var(--amber)]/65 bg-[var(--amber-tint)]/55'
+                        : 'border-[var(--border)] bg-[var(--surface)]'
                   }`}
                 >
                   <button
@@ -588,6 +617,11 @@ export function DiagramWorkbench({
                       updateActiveQuestion((q) => ({ ...q, [field]: e.target.value }))
                     }
                   />
+                  {isLowConf && !isCorrect && (
+                    <span className="text-[11px] font-semibold text-[var(--amber)] shrink-0">
+                      Check
+                    </span>
+                  )}
                   {isCorrect && (
                     <Check className="w-4 h-4 text-[var(--emerald)] shrink-0" />
                   )}

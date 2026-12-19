@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from 'lucide-react';
+import { AlertCircle, AlertTriangle, CheckCircle2, Info, Loader2, X } from 'lucide-react';
 import {
   dismissToast,
   pauseToast,
@@ -41,30 +41,77 @@ export const NotifyHost: React.FC = () => {
                 ? CheckCircle2
                 : item.kind === 'error'
                   ? AlertCircle
-                  : Info;
+                  : item.kind === 'loading'
+                    ? Loader2
+                    : Info;
             const iconColor =
               item.kind === 'success'
                 ? 'text-[var(--emerald)]'
                 : item.kind === 'error'
                   ? 'text-[var(--crimson)]'
-                  : 'text-[var(--accent-text)]';
+                  : item.kind === 'loading'
+                    ? 'text-[var(--accent-text)] animate-spin'
+                    : 'text-[var(--accent-text)]';
+            const surfaceClass =
+              item.kind === 'success'
+                ? 'bg-[var(--surface)] border-[var(--emerald)]/35 shadow-[var(--shadow-md)]'
+                : item.kind === 'error'
+                  ? 'bg-[var(--surface)] border-[var(--crimson)]/40 shadow-[var(--shadow-md)]'
+                  : item.kind === 'loading'
+                    ? 'bg-[var(--surface)] border-[var(--accent)]/35 shadow-[var(--shadow-md)]'
+                    : 'studio-popover';
+            const tintClass =
+              item.kind === 'success'
+                ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]'
+                : item.kind === 'error'
+                  ? 'bg-[var(--crimson-tint)] text-[var(--crimson)]'
+                  : item.kind === 'loading'
+                    ? 'bg-[var(--accent-tint)] text-[var(--accent-text)]'
+                    : 'bg-[var(--surface-subtle)] text-[var(--accent-text)]';
+            const kindLabel =
+              item.kind === 'success'
+                ? 'Success'
+                : item.kind === 'error'
+                  ? 'Error'
+                  : item.kind === 'loading'
+                    ? 'Loading'
+                    : '';
 
             return (
               <div
                 key={item.id}
+                role={item.kind === 'error' ? 'alert' : 'status'}
+                aria-busy={item.kind === 'loading' || undefined}
                 onMouseEnter={() => pauseToast(item.id)}
                 onMouseLeave={() => resumeToast(item.id)}
                 onFocus={() => pauseToast(item.id)}
                 onBlur={() => resumeToast(item.id)}
-                className="animate-notif-in flex items-start gap-2.5 studio-popover rounded-[12px] px-4 py-3.5"
+                className={`animate-notif-in flex items-start gap-2.5 border rounded-[12px] px-3.5 py-3 backdrop-blur-md ${surfaceClass}`}
               >
-                <Icon className={`w-4 h-4 mt-0.5 shrink-0 ${iconColor}`} />
+                <span
+                  className={`w-7 h-7 rounded-[8px] flex items-center justify-center shrink-0 mt-0.5 ${tintClass}`}
+                >
+                  <Icon className={`w-4 h-4 ${iconColor}`} />
+                </span>
                 <div className="min-w-0 flex-1">
-                  <p className="text-[14px] font-semibold text-[var(--ink)] leading-snug">
+                  {kindLabel && (
+                    <span
+                      className={`block text-[10.5px] font-semibold uppercase tracking-[0.06em] mb-0.5 ${
+                        item.kind === 'success'
+                          ? 'text-[var(--emerald)]'
+                          : item.kind === 'error'
+                            ? 'text-[var(--crimson)]'
+                            : 'text-[var(--accent-text)]'
+                      }`}
+                    >
+                      {kindLabel}
+                    </span>
+                  )}
+                  <p className="text-[13.5px] font-semibold text-[var(--ink)] leading-snug">
                     {item.title}
                   </p>
                   {item.detail && (
-                    <p className="text-[13px] text-[var(--ink-2)] mt-0.5 leading-relaxed">
+                    <p className="text-[12.5px] text-[var(--ink-2)] mt-0.5 leading-relaxed">
                       {item.detail}
                     </p>
                   )}

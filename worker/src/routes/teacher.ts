@@ -886,6 +886,67 @@ teacherRoutes.get('/overview', async (c) => {
     }))
     .sort((a, b) => b.avgPct - a.avgPct || b.examsCount - a.examsCount);
 
+  const batchBuckets = new Map<
+    string,
+    {
+      batchId: string | null;
+      batchName: string;
+      examCount: number;
+      submissionCount: number;
+      pctSum: number;
+      passCount: number;
+    }
+  >();
+  for (const b of batchesRes.results) {
+    batchBuckets.set(b.id, {
+      batchId: b.id,
+      batchName: b.name,
+      examCount: 0,
+      submissionCount: 0,
+      pctSum: 0,
+      passCount: 0,
+    });
+  }
+  for (const e of examsRes.results) {
+    const key = e.batch_id || '__unassigned__';
+    let entry = batchBuckets.get(key);
+    if (!entry) {
+      entry = {
+        batchId: e.batch_id || null,
+        batchName: e.batch_id ? 'Batch' : 'No batch',
+        examCount: 0,
+        submissionCount: 0,
+        pctSum: 0,
+        passCount: 0,
+      };
+      batchBuckets.set(key, entry);
+    }
+    entry.examCount += 1;
+  }
+  for (const a of rankedSubmitted) {
+    const exam = examMap.get(a.exam_id);
+    if (!exam) continue;
+    const key = exam.batch_id || '__unassigned__';
+    const entry = batchBuckets.get(key);
+    if (!entry) continue;
+    const rawPct = a.max_score > 0 ? Math.max(0, (a.score / a.max_score) * 100) : 0;
+    entry.submissionCount += 1;
+    entry.pctSum += rawPct;
+    if (rawPct >= 40) entry.passCount += 1;
+  }
+  const batchComparison = Array.from(batchBuckets.values())
+    .map((b) => ({
+      batchId: b.batchId,
+      batchName: b.batchName,
+      examCount: b.examCount,
+      submissionCount: b.submissionCount,
+      avgPct:
+        b.submissionCount > 0 ? Math.round((b.pctSum / b.submissionCount) * 10) / 10 : null,
+      passRate:
+        b.submissionCount > 0 ? Math.round((b.passCount / b.submissionCount) * 100) : null,
+    }))
+    .sort((a, b) => (b.avgPct ?? -1) - (a.avgPct ?? -1) || b.examCount - a.examCount);
+
   const nowMs = Date.now();
   return c.json({
     metrics: {
@@ -914,6 +975,7 @@ teacherRoutes.get('/overview', async (c) => {
     },
     recentAttempts,
     students,
+    batchComparison,
   });
 });
 
@@ -1692,6 +1754,137 @@ teacherRoutes.get('/exams/:id', async (c) => {
     },
     questions: questions.results,
   });
+});
+
+teacherRoutes.post('/exams/:id/duplicate', async (c) => {
+  const auth = c.get('teacher');
+  const sourceId = c.req.param('id');
+
+  const source = await c.env.DB.prepare(
+    'SELECT * FROM exams WHERE id = ? AND teacher_id = ?'
+  )
+    .bind(sourceId, auth.uid)
+    .first<ExamRow>();
+
+  if (!source) {
+    return c.json({ error: 'Exam not found' }, 404);
+  }
+
+  const sourceQuestions = await c.env.DB.prepare(
+    'SELECT * FROM questions WHERE exam_id = ? ORDER BY order_index ASC'
+  )
+    .bind(sourceId)
+    .all<QuestionRow>();
+
+  const now = Date.now();
+  const newExamId = crypto.randomUUID();
+  const copyTitle = `Copy of ${source.title}`.slice(0, 180);
+  let publicCode = generatePublicCode(8);
+  const copiedExam: ExamRow = {
+    ...source,
+    id: newExamId,
+    public_code: publicCode,
+    title: copyTitle,
+    description: '',
+    status: 'draft',
+    starts_at: null,
+    ends_at: null,
+    created_at: now,
+    updated_at: now,
+  };
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    copiedExam.public_code = publicCode;
+    try {
+      const insertExamStmt = c.env.DB.prepare(
+        `INSERT INTO exams (
+          id, teacher_id, batch_id, public_code, title, description,
+          delivery_mode, delivery_channel, duration_minutes, positive_marks, negative_marks,
+          starts_at, ends_at, allow_multiple_attempts, show_solutions_after,
+          send_tg_receipt, require_roll_in_web, require_account_in_web,
+          allow_practice_after_close, status, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      ).bind(
+        copiedExam.id,
+        copiedExam.teacher_id,
+        copiedExam.batch_id,
+        copiedExam.public_code,
+        copiedExam.title,
+        copiedExam.description,
+        copiedExam.delivery_mode,
+        copiedExam.delivery_channel,
+        copiedExam.duration_minutes,
+        copiedExam.positive_marks,
+        copiedExam.negative_marks,
+        copiedExam.starts_at,
+        copiedExam.ends_at,
+        copiedExam.allow_multiple_attempts,
+        copiedExam.show_solutions_after,
+        copiedExam.send_tg_receipt,
+        copiedExam.require_roll_in_web,
+        copiedExam.require_account_in_web ?? 0,
+        copiedExam.allow_practice_after_close ?? 0,
+        copiedExam.status,
+        copiedExam.created_at,
+        copiedExam.updated_at
+      );
+      const qStmts = sourceQuestions.results.map((q, idx) =>
+        c.env.DB.prepare(
+          `INSERT INTO questions (
+            id, exam_id, order_index, question_text, question_diagram_url,
+            option_a, option_a_diagram_url, option_b, option_b_diagram_url,
+            option_c, option_c_diagram_url, option_d, option_d_diagram_url,
+            correct_option, explanation, marks_override, negative_override
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        ).bind(
+          crypto.randomUUID(),
+          newExamId,
+          idx + 1,
+          q.question_text,
+          q.question_diagram_url,
+          q.option_a,
+          q.option_a_diagram_url,
+          q.option_b,
+          q.option_b_diagram_url,
+          q.option_c,
+          q.option_c_diagram_url,
+          q.option_d,
+          q.option_d_diagram_url,
+          q.correct_option,
+          q.explanation,
+          q.marks_override,
+          q.negative_override
+        )
+      );
+      if (qStmts.length > 0) {
+        await c.env.DB.batch([insertExamStmt, ...qStmts]);
+      } else {
+        await insertExamStmt.run();
+      }
+      break;
+    } catch (err) {
+      if (!isUniqueConstraintError(err) || attempt >= 4) throw err;
+      publicCode = generatePublicCode(8);
+    }
+  }
+
+  return c.json(
+    {
+      exam: {
+        ...serializeExam(copiedExam),
+        question_count: sourceQuestions.results.length,
+        attempt_count: 0,
+        practice_count: 0,
+        active_attempt_count: 0,
+        tgLink: buildTelegramExamLink(
+          c.env.BOT_USERNAME,
+          c.env.APP_SHORT_NAME,
+          copiedExam.public_code
+        ),
+      },
+    },
+    201
+  );
 });
 
 teacherRoutes.put('/exams/:id', async (c) => {
@@ -2778,13 +2971,41 @@ teacherRoutes.get('/exams/:id/analytics', async (c) => {
       }
     }
 
+    const accuracyPct =
+      attempts.length > 0 ? Math.round((correct / attempts.length) * 1000) / 10 : 0;
+    const difficulty: 'easy' | 'medium' | 'hard' | null =
+      attempts.length === 0
+        ? null
+        : accuracyPct >= 70
+          ? 'easy'
+          : accuracyPct >= 40
+            ? 'medium'
+            : 'hard';
+
+    let mostWrongOption: { option: OptionLetter; count: number; pct: number } | null = null;
+    if (attempts.length > 0) {
+      for (const opt of ['A', 'B', 'C', 'D'] as OptionLetter[]) {
+        if (opt === q.correct_option) continue;
+        const cnt = counts[opt];
+        if (cnt > 0 && (!mostWrongOption || cnt > mostWrongOption.count)) {
+          mostWrongOption = {
+            option: opt,
+            count: cnt,
+            pct: Math.round((cnt / attempts.length) * 1000) / 10,
+          };
+        }
+      }
+    }
+
     return {
       questionId: q.id,
       orderIndex: q.order_index,
       questionText: q.question_text,
       correctOption: q.correct_option,
-      accuracyPct: attempts.length > 0 ? Math.round((correct / attempts.length) * 1000) / 10 : 0,
+      accuracyPct,
       skipPct: attempts.length > 0 ? Math.round((counts.skipped / attempts.length) * 1000) / 10 : 0,
+      difficulty,
+      mostWrongOption,
       optionCounts: counts,
     };
   });

@@ -47,3 +47,31 @@ test('normalizeParsedQuestions cleans options and pads diagram boxes', () => {
   assert.equal(qs[0].question_text, 'Compute $\\frac{a}{b}$');
   assert.deepEqual(qs[0].diagrams[0].box_2d, [70, 70, 330, 330]);
 });
+
+test('normalizeParsedQuestions flags low-confidence fields and notes for teacher review', () => {
+  const qs = normalizeParsedQuestions({
+    questions: [
+      {
+        question_text: 'Broken math $x^2 + 1',
+        option_a: 'Option A',
+        option_b: '',
+        option_c: '3',
+        option_d: '4',
+        correct_option: null,
+        diagrams: [
+          { box_2d: [100, 100, 200, 200], target: 'question' },
+          { box_2d: [300, 100, 400, 200], target: 'question' },
+        ],
+      },
+    ],
+  });
+  assert.equal(qs.length, 1);
+  const fields = qs[0].low_confidence_fields || [];
+  assert.ok(fields.includes('question_text'));
+  assert.ok(fields.includes('option_a'));
+  assert.ok(fields.includes('option_b'));
+  assert.ok(fields.includes('correct_option'));
+  assert.ok(fields.includes('diagrams'));
+  assert.ok((qs[0].confidence_notes || []).length >= 3);
+});
+

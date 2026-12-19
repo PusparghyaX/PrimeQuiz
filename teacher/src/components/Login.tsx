@@ -17,7 +17,7 @@ import {
   signInWithGoogle,
   type FirebaseAuthError,
 } from '../firebase';
-import { toastInfo, toastSuccess } from '../lib/notify';
+import { toastSuccess } from '../lib/notify';
 import { prefetchRoute } from '../lib/preload';
 import { AsyncButton, useAsyncStatus, useShake } from './ui/MicroInteractions';
 import { inpBare, inpIconWrap } from '../styles/ui';
@@ -76,6 +76,12 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
   const [googleBusy, setGoogleBusy] = useState(false);
   const [phase, setPhase] = useState<AuthPhase>('idle');
   const [errorMsg, setErrorMsg] = useState('');
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string;
+    email?: string;
+    password?: string;
+    confirmPassword?: string;
+  }>({});
   const [needsVerification, setNeedsVerification] = useState(false);
   const [verificationSent, setVerificationSent] = useState(false);
   const [sendingVerification, setSendingVerification] = useState(false);
@@ -199,32 +205,47 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
     e.preventDefault();
     if (googleBusy) return;
     setErrorMsg('');
-    const fail = (msg: string) => {
-      setErrorMsg(msg);
-      submit.setTransient('error');
-      shake();
-    };
+    const nextFieldErrors: {
+      name?: string;
+      email?: string;
+      password?: string;
+      confirmPassword?: string;
+    } = {};
 
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !password) {
-      fail('Please enter your email and password.');
-      return;
+    if (!cleanEmail) {
+      nextFieldErrors.email = 'Enter your email address.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      nextFieldErrors.email = 'Enter a valid email address.';
+    }
+    if (!password) {
+      nextFieldErrors.password = 'Enter your password.';
     }
 
     if (tab === 'register') {
       if (name.trim().length < 2) {
-        fail('Please enter your full name.');
-        return;
+        nextFieldErrors.name = 'Enter your full name.';
       }
-      if (password.length < 6) {
-        fail('Password must be at least 6 characters.');
-        return;
+      if (password && password.length < 6) {
+        nextFieldErrors.password = 'Password must be at least 6 characters.';
       }
-      if (password !== confirmPassword) {
-        fail('Passwords do not match.');
-        return;
+      if (password && confirmPassword !== password) {
+        nextFieldErrors.confirmPassword = 'Passwords do not match.';
       }
     }
+
+    if (
+      nextFieldErrors.name ||
+      nextFieldErrors.email ||
+      nextFieldErrors.password ||
+      nextFieldErrors.confirmPassword
+    ) {
+      setFieldErrors(nextFieldErrors);
+      submit.setTransient('error');
+      shake();
+      return;
+    }
+    setFieldErrors({});
 
     setBusy(true);
     setPhase('verifying');
@@ -331,6 +352,7 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
                   setTab(id);
                   submit.setStatus('idle');
                   setErrorMsg('');
+                  setFieldErrors({});
                   setNeedsVerification(false);
                 }}
                 className={`relative z-10 h-[55px] rounded-[6.5px] text-[13.5px] font-medium transition-colors duration-150 ${
@@ -376,7 +398,7 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
             </div>
           </div>
 
-          <form ref={formRef} onSubmit={handleSubmit}>
+          <form ref={formRef} onSubmit={handleSubmit} noValidate>
             <fieldset disabled={pending} className="space-y-3.5 min-w-0">
             {errorMsg && (
               <div className="rounded-[10px] bg-[var(--crimson-tint)] border border-[var(--crimson)]/25 px-4 py-3 text-[13.5px] font-medium text-[var(--crimson)] space-y-2">
@@ -432,19 +454,28 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
                   >
                     Full name
                   </label>
-                  <div className={`${inpIconWrap} min-h-[55px]`}>
+                  <div className={`${inpIconWrap} min-h-[55px] ${fieldErrors.name ? '!border-[var(--crimson)]' : ''}`}>
                     <User className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                     <input
                       id="login-name"
                       type="text"
-                      required
                       autoComplete="name"
                       placeholder="Full name"
+                      aria-invalid={Boolean(fieldErrors.name) || undefined}
+                      aria-describedby={fieldErrors.name ? 'login-name-error' : undefined}
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      onChange={(e) => {
+                        setName(e.target.value);
+                        if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
+                      }}
                       className={`${inpBare} h-full`}
                     />
                   </div>
+                  {fieldErrors.name && (
+                    <p id="login-name-error" role="alert" className="mt-1 text-[12.5px] font-medium text-[var(--crimson)]">
+                      {fieldErrors.name}
+                    </p>
+                  )}
                 </div>
 
                 <div className={`transition-opacity duration-200 ${pending ? 'opacity-55' : ''}`}>
@@ -476,19 +507,28 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
               >
                 Email
               </label>
-              <div className={`${inpIconWrap} min-h-[55px]`}>
+              <div className={`${inpIconWrap} min-h-[55px] ${fieldErrors.email ? '!border-[var(--crimson)]' : ''}`}>
                 <Mail className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                 <input
                   id="login-email"
                   type="email"
-                  required
                   autoComplete="email"
                   placeholder="teacher@institute.edu"
+                  aria-invalid={Boolean(fieldErrors.email) || undefined}
+                  aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
                   value={email}
-                  onChange={(e) => setEmail(e.target.value)}
+                  onChange={(e) => {
+                    setEmail(e.target.value);
+                    if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
+                  }}
                   className={`${inpBare} h-full`}
                 />
               </div>
+              {fieldErrors.email && (
+                <p id="login-email-error" role="alert" className="mt-1 text-[12.5px] font-medium text-[var(--crimson)]">
+                  {fieldErrors.email}
+                </p>
+              )}
             </div>
 
             <div className={`transition-opacity duration-200 ${pending ? 'opacity-55' : ''}`}>
@@ -515,16 +555,20 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
                   </Link>
                 )}
               </div>
-              <div className={`${inpIconWrap} min-h-[55px]`}>
+              <div className={`${inpIconWrap} min-h-[55px] ${fieldErrors.password ? '!border-[var(--crimson)]' : ''}`}>
                 <Lock className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                 <input
                   id="login-password"
                   type={showPw ? 'text' : 'password'}
-                  required
                   autoComplete={tab === 'login' ? 'current-password' : 'new-password'}
                   placeholder="••••••••"
+                  aria-invalid={Boolean(fieldErrors.password) || undefined}
+                  aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
                   value={password}
-                  onChange={(e) => setPassword(e.target.value)}
+                  onChange={(e) => {
+                    setPassword(e.target.value);
+                    if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
+                  }}
                   className={`${inpBare} h-full`}
                 />
                 <button
@@ -536,6 +580,11 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
                   {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                 </button>
               </div>
+              {fieldErrors.password && (
+                <p id="login-password-error" role="alert" className="mt-1 text-[12.5px] font-medium text-[var(--crimson)]">
+                  {fieldErrors.password}
+                </p>
+              )}
             </div>
 
             {tab === 'register' && (
@@ -546,16 +595,22 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
                 >
                   Confirm password
                 </label>
-                <div className={`${inpIconWrap} min-h-[55px]`}>
+                <div className={`${inpIconWrap} min-h-[55px] ${fieldErrors.confirmPassword ? '!border-[var(--crimson)]' : ''}`}>
                   <Lock className="w-4 h-4 text-[var(--ink-3)] shrink-0" />
                   <input
                     id="login-confirm-password"
                     type={showPw ? 'text' : 'password'}
-                    required
                     autoComplete="new-password"
                     placeholder="••••••••"
+                    aria-invalid={Boolean(fieldErrors.confirmPassword) || undefined}
+                    aria-describedby={fieldErrors.confirmPassword ? 'login-confirm-password-error' : undefined}
                     value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
+                    onChange={(e) => {
+                      setConfirmPassword(e.target.value);
+                      if (fieldErrors.confirmPassword) {
+                        setFieldErrors((p) => ({ ...p, confirmPassword: undefined }));
+                      }
+                    }}
                     className={`${inpBare} h-full`}
                   />
                   <button
@@ -567,6 +622,11 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
                     {showPw ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
+                {fieldErrors.confirmPassword && (
+                  <p id="login-confirm-password-error" role="alert" className="mt-1 text-[12.5px] font-medium text-[var(--crimson)]">
+                    {fieldErrors.confirmPassword}
+                  </p>
+                )}
               </div>
             )}
 
@@ -574,8 +634,23 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
               type="submit"
               status={googleBusy ? submit.status : pending ? 'loading' : submit.status}
               disabledReason={submitDisabledReason}
-              onDisabledTap={(reason) => {
-                toastInfo(reason);
+              keepSolidWhenSoftDisabled
+              onDisabledTap={() => {
+                const nextErrs: {
+                  name?: string;
+                  email?: string;
+                  password?: string;
+                  confirmPassword?: string;
+                } = {};
+                const cleanEmail = email.trim().toLowerCase();
+                if (!cleanEmail) nextErrs.email = 'Enter your email address.';
+                if (!password) nextErrs.password = 'Enter your password.';
+                if (tab === 'register') {
+                  if (name.trim().length < 2) nextErrs.name = 'Enter your full name.';
+                  if (password && password.length < 6) nextErrs.password = 'Password must be at least 6 characters.';
+                  if (password && confirmPassword !== password) nextErrs.confirmPassword = 'Passwords do not match.';
+                }
+                setFieldErrors(nextErrs);
                 shake();
               }}
               loadingLabel={
@@ -587,8 +662,8 @@ export function Login({ syncError, onRetrySync, syncing = false }: LoginProps) {
               }
               successLabel={tab === 'login' ? 'Signed in' : 'Account created'}
               errorLabel={tab === 'login' ? 'Sign in' : 'Create account'}
-              className={`w-full mt-1 h-[55px] inline-flex items-center justify-center gap-2 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white font-semibold text-[14.5px] shadow-[0_2px_6px_rgba(37,99,235,0.25)] transition-[background-color,transform] duration-150 active:scale-[0.985] ${
-                pending ? 'cursor-default' : 'cursor-pointer'
+              className={`w-full mt-1 h-[55px] inline-flex items-center justify-center gap-2 rounded-[9px] bg-[#0F766E] hover:bg-[#0D655F] text-white font-semibold text-[14.5px] shadow-[0_2px_6px_rgba(15,118,110,0.28)] transition-[background-color,transform] duration-150 active:scale-[0.985] ${
+                pending ? 'cursor-default opacity-90' : 'cursor-pointer opacity-100'
               }`}
             >
               <span>{tab === 'login' ? 'Sign in' : 'Create account'}</span>

@@ -1,10 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { DetailSkeleton, ListRowsSkeleton } from '../components/ui/Skeletons';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
   BarChart3,
+  Check,
   CheckCircle2,
   ChevronRight,
   Download,
@@ -431,10 +432,16 @@ export function ResultsPage({
             <h2 className="font-display text-[18px] font-semibold text-[var(--ink)] tracking-[-0.02em]">
               {activeBatchId ? 'No exams in this batch yet' : 'No exam results yet'}
             </h2>
+            <Link to="/exams" className={btnS + ' mt-1'}>
+              Go to Exams
+            </Link>
           </div>
         ) : filteredExams.length === 0 ? (
-          <div className={`${card} p-8 text-center text-[14px] text-[var(--ink-2)]`}>
-            No exams match “{examQuery}”.
+          <div className={`${card} p-8 text-center text-[14px] text-[var(--ink-2)] space-y-2.5`}>
+            <p>No exams match “{examQuery}”.</p>
+            <button type="button" className={btnS} onClick={() => setExamQuery('')}>
+              Clear filter
+            </button>
           </div>
         ) : (
           <div className="studio-panel overflow-hidden">
@@ -914,13 +921,33 @@ export function ResultsPage({
                       Q{qs.orderIndex}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="text-[14px] text-[var(--ink)] truncate">
+                      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                        <div className="text-[14px] text-[var(--ink)] truncate min-w-0 flex-1">
                           <MathText text={qs.questionText} inline />
                         </div>
-                        <span className="text-[12.5px] text-[var(--ink-3)] shrink-0 tabular-nums hidden sm:inline">
-                          {correctCount} correct · {wrongCount} wrong · {skippedCount} skipped
-                        </span>
+                        <div className="flex items-center gap-2 shrink-0 tabular-nums">
+                          {qs.difficulty && (
+                            <span
+                              className={`text-[11px] font-semibold px-1.5 py-0.5 rounded-[5px] capitalize ${
+                                qs.difficulty === 'easy'
+                                  ? 'bg-[var(--emerald-tint)] text-[var(--emerald)]'
+                                  : qs.difficulty === 'medium'
+                                    ? 'bg-[var(--amber-tint)] text-[var(--amber)]'
+                                    : 'bg-[var(--crimson-tint)] text-[var(--crimson)]'
+                              }`}
+                            >
+                              {qs.difficulty}
+                            </span>
+                          )}
+                          {qs.mostWrongOption && (
+                            <span className="text-[11.5px] font-medium text-[var(--crimson)]">
+                              Most wrong: {qs.mostWrongOption.option} ({qs.mostWrongOption.pct}%)
+                            </span>
+                          )}
+                          <span className="text-[12.5px] text-[var(--ink-3)] hidden sm:inline">
+                            {correctCount} correct · {wrongCount} wrong · {skippedCount} skipped
+                          </span>
+                        </div>
                       </div>
                       <div className="mt-1.5">
                         <AccuracyBar percentage={qs.accuracyPct} delay={Math.min(idx * 0.03, 0.3)} />
@@ -1073,11 +1100,19 @@ export function ResultsPage({
                                 />
                               )}
                             </div>
-                            {isPicked && (
-                              <span className="inline-flex items-center rounded-[5px] bg-black/8 dark:bg-white/12 px-1.5 py-0.5 text-[12.5px] font-medium shrink-0">
-                                Chosen
-                              </span>
-                            )}
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              {isCorrect && (
+                                <span className="inline-flex items-center gap-1 rounded-[5px] bg-[var(--emerald)]/12 px-1.5 py-0.5 text-[11.5px] font-semibold text-[var(--emerald)]">
+                                  <Check className="w-3.5 h-3.5 shrink-0" />
+                                  Correct
+                                </span>
+                              )}
+                              {isPicked && (
+                                <span className="inline-flex items-center rounded-[5px] bg-black/8 dark:bg-white/12 px-1.5 py-0.5 text-[12px] font-medium shrink-0">
+                                  Chosen
+                                </span>
+                              )}
+                            </div>
                           </div>
                         );
                       })}

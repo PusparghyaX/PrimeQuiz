@@ -60,6 +60,7 @@ export function BatchManageModal({
   const [rosterLoaded, setRosterLoaded] = useState(false);
   const loadSeqRef = useRef(0);
   const [studentName, setStudentName] = useState('');
+  const [studentNameError, setStudentNameError] = useState('');
   const [studentRoll, setStudentRoll] = useState('');
   const [enrolling, setEnrolling] = useState(false);
 
@@ -211,9 +212,10 @@ export function BatchManageModal({
     e.preventDefault();
     const cleanName = studentName.trim();
     if (!cleanName) {
-      toastError('Enter student name');
+      setStudentNameError('Enter student name');
       return;
     }
+    setStudentNameError('');
     setEnrolling(true);
     try {
       await apiRequest(`/api/teacher/batches/${batch.id}/students`, {
@@ -373,13 +375,24 @@ export function BatchManageModal({
                 Add student
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-[1fr_115px_auto] gap-2">
-                <input
-                  className={inp}
-                  placeholder="Student full name *"
-                  value={studentName}
-                  onChange={(e) => setStudentName(e.target.value)}
-                  required
-                />
+                <div>
+                  <input
+                    className={`${inp} ${studentNameError ? '!border-[var(--crimson)] focus:!ring-[var(--crimson)]/20' : ''}`}
+                    placeholder="Student full name *"
+                    value={studentName}
+                    aria-invalid={Boolean(studentNameError) || undefined}
+                    aria-describedby={studentNameError ? 'batch-student-name-error' : undefined}
+                    onChange={(e) => {
+                      setStudentName(e.target.value);
+                      if (studentNameError) setStudentNameError('');
+                    }}
+                  />
+                  {studentNameError && (
+                    <p id="batch-student-name-error" role="alert" className="mt-1 text-[12.5px] font-medium text-[var(--crimson)]">
+                      {studentNameError}
+                    </p>
+                  )}
+                </div>
                 <input
                   className={inp}
                   placeholder="Roll (optional)"

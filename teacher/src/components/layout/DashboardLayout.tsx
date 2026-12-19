@@ -215,7 +215,7 @@ export function DashboardLayout({
             <button
               type="button"
               onClick={() => guardedNavigate('/exams?new=1')}
-              className="hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white text-[14px] font-semibold shadow-[0_2px_6px_rgba(37,99,235,0.28)] transition-[background-color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer"
+              className="hidden sm:inline-flex items-center gap-1.5 h-10 px-4 rounded-[9px] bg-[var(--accent-fill)] hover:bg-[var(--accent-fill-hover)] text-white text-[14px] font-semibold shadow-[0_2px_6px_rgba(15,118,110,0.28)] transition-[background-color,transform] duration-150 active:scale-[0.97] whitespace-nowrap cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.4]" />
               New exam

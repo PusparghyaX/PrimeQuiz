@@ -163,6 +163,8 @@ export interface LocalAttemptState {
   visitedIds: string[];
   lastSyncedAt: number | null;
   answersSeq?: number;
+  /** Per-question elapsed seconds recorded locally while viewing each question. */
+  questionTimeSeconds?: Record<string, number>;
   /**
    * Set after expired-attempt reconciliation when offline changes did not
    * count (or could not be graded). The snapshot is kept for inspection
@@ -261,6 +263,8 @@ export interface AttemptResultRecord {
   offlineUnsyncedChangesDidNotCount?: boolean;
   unsyncedAnswers?: Record<string, OptionKey>;
   unsyncedClearedQuestionIds?: string[];
+  /** Per-question elapsed seconds captured locally during the attempt. */
+  questionTimeSeconds?: Record<string, number>;
 }
 
 export interface AutoSaveResult {

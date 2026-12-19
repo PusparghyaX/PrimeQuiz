@@ -89,6 +89,13 @@ export function StudentLogin({
   const [shaking, setShaking] = useState(false);
   const busy = busyAction !== null;
   const [error, setError] = useState<string | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<{
+    name?: string;
+    email?: string;
+    password?: string;
+    confirmPassword?: string;
+    guestName?: string;
+  }>({});
   const [notice, setNotice] = useState<string | null>(null);
   const [verificationSent, setVerificationSent] = useState(false);
 
@@ -128,24 +135,29 @@ export function StudentLogin({
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || !password) {
-      fail('Please enter your email and password.');
+    const nextErrors: typeof fieldErrors = {};
+    if (tab === 'register' && name.trim().length < 2) {
+      nextErrors.name = 'Enter your full name.';
+    }
+    if (!cleanEmail) {
+      nextErrors.email = 'Enter your email address.';
+    }
+    if (!password) {
+      nextErrors.password = 'Enter your password.';
+    } else if (tab === 'register' && password.length < 6) {
+      nextErrors.password = 'Use at least 6 characters.';
+    }
+    if (tab === 'register' && password && password !== confirmPassword) {
+      nextErrors.confirmPassword = 'Passwords do not match.';
+    }
+    if (Object.keys(nextErrors).length > 0) {
+      setFieldErrors(nextErrors);
+      setError(null);
+      setShaking(false);
+      window.requestAnimationFrame(() => setShaking(true));
       return;
     }
-    if (tab === 'register') {
-      if (name.trim().length < 2) {
-        fail('Please enter your full name.');
-        return;
-      }
-      if (password.length < 6) {
-        fail('Password must be at least 6 characters.');
-        return;
-      }
-      if (password !== confirmPassword) {
-        fail('Passwords do not match.');
-        return;
-      }
-    }
+    setFieldErrors({});
     setNotice(null);
     void run(tab === 'register' ? 'register' : 'email', async () => {
       if (tab === 'register') {
@@ -158,6 +170,7 @@ export function StudentLogin({
   };
 
   const handleGoogle = () => {
+    setFieldErrors({});
     setNotice(null);
     void run('google', async () => {
       await signInWithGoogle();
@@ -168,9 +181,13 @@ export function StudentLogin({
     e.preventDefault();
     const cleanName = guestName.trim().replace(/\s+/g, ' ');
     if (cleanName.length < 2) {
-      fail('Please enter your full name.');
+      setFieldErrors({ guestName: 'Enter your full name.' });
+      setError(null);
+      setShaking(false);
+      window.requestAnimationFrame(() => setShaking(true));
       return;
     }
+    setFieldErrors({});
     setNotice(null);
     void run('guest', async () => {
       // Let the sign-in feedback paint before the portal takes over.
@@ -182,9 +199,13 @@ export function StudentLogin({
   const handleForgot = () => {
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail) {
-      fail('Enter your email first, then tap Forgot password.');
+      setFieldErrors({ email: 'Enter your email first, then tap Forgot password.' });
+      setError(null);
+      setShaking(false);
+      window.requestAnimationFrame(() => setShaking(true));
       return;
     }
+    setFieldErrors({});
     void run('forgot', async () => {
       await requestPasswordReset(cleanEmail);
       setNotice('Password reset email sent. Check your inbox.');
@@ -352,6 +373,7 @@ export function StudentLogin({
                     onClick={() => {
                       setTab(id);
                       setError(null);
+                      setFieldErrors({});
                       setNotice(null);
                     }}
                     className={`h-11 rounded-full text-xs font-semibold transition-colors cursor-pointer disabled:cursor-not-allowed ${
@@ -401,7 +423,7 @@ export function StudentLogin({
               )}
 
               {!guestMode && (
-              <form onSubmit={handleSubmit} aria-busy={busy} className="space-y-3">
+              <form noValidate onSubmit={handleSubmit} aria-busy={busy} className="space-y-3">
                 {tab === 'register' && (
                   <div className={`transition-opacity duration-200 ${fieldDim}`}>
                     <label htmlFor="student-login-name" className={labelClass}>
@@ -417,10 +439,20 @@ export function StudentLogin({
                         placeholder="Full name"
                         value={name}
                         disabled={busy}
-                        onChange={(e) => setName(e.target.value)}
-                        className={inputClass}
+                        aria-invalid={Boolean(fieldErrors.name)}
+                        aria-describedby={fieldErrors.name ? 'student-login-name-error' : undefined}
+                        onChange={(e) => {
+                          setName(e.target.value);
+                          if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
+                        }}
+                        className={`${inputClass} ${fieldErrors.name ? 'border-red-400 focus:ring-red-500' : ''}`}
                       />
                     </div>
+                    {fieldErrors.name && (
+                      <p id="student-login-name-error" role="alert" className="mt-1 text-[11px] font-medium text-red-700">
+                        {fieldErrors.name}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -438,10 +470,20 @@ export function StudentLogin({
                       placeholder="you@example.com"
                       value={email}
                       disabled={busy}
-                      onChange={(e) => setEmail(e.target.value)}
-                      className={inputClass}
+                      aria-invalid={Boolean(fieldErrors.email)}
+                      aria-describedby={fieldErrors.email ? 'student-login-email-error' : undefined}
+                      onChange={(e) => {
+                        setEmail(e.target.value);
+                        if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: undefined }));
+                      }}
+                      className={`${inputClass} ${fieldErrors.email ? 'border-red-400 focus:ring-red-500' : ''}`}
                     />
                   </div>
+                  {fieldErrors.email && (
+                    <p id="student-login-email-error" role="alert" className="mt-1 text-[11px] font-medium text-red-700">
+                      {fieldErrors.email}
+                    </p>
+                  )}
                 </div>
 
                 <div className={`transition-opacity duration-200 ${busy && busyAction !== 'forgot' ? 'opacity-50' : ''}`}>
@@ -473,8 +515,13 @@ export function StudentLogin({
                       placeholder="Password"
                       value={password}
                       disabled={busy}
-                      onChange={(e) => setPassword(e.target.value)}
-                      className={inputClass}
+                      aria-invalid={Boolean(fieldErrors.password)}
+                      aria-describedby={fieldErrors.password ? 'student-login-password-error' : undefined}
+                      onChange={(e) => {
+                        setPassword(e.target.value);
+                        if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: undefined }));
+                      }}
+                      className={`${inputClass} ${fieldErrors.password ? 'border-red-400 focus:ring-red-500' : ''}`}
                     />
                     <button
                       type="button"
@@ -486,6 +533,11 @@ export function StudentLogin({
                       {showPw ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
                     </button>
                   </div>
+                  {fieldErrors.password && (
+                    <p id="student-login-password-error" role="alert" className="mt-1 text-[11px] font-medium text-red-700">
+                      {fieldErrors.password}
+                    </p>
+                  )}
                 </div>
 
                 {tab === 'register' && (
@@ -503,10 +555,22 @@ export function StudentLogin({
                         placeholder="Confirm password"
                         value={confirmPassword}
                         disabled={busy}
-                        onChange={(e) => setConfirmPassword(e.target.value)}
-                        className={inputClass}
+                        aria-invalid={Boolean(fieldErrors.confirmPassword)}
+                        aria-describedby={fieldErrors.confirmPassword ? 'student-login-confirm-error' : undefined}
+                        onChange={(e) => {
+                          setConfirmPassword(e.target.value);
+                          if (fieldErrors.confirmPassword) {
+                            setFieldErrors((p) => ({ ...p, confirmPassword: undefined }));
+                          }
+                        }}
+                        className={`${inputClass} ${fieldErrors.confirmPassword ? 'border-red-400 focus:ring-red-500' : ''}`}
                       />
                     </div>
+                    {fieldErrors.confirmPassword && (
+                      <p id="student-login-confirm-error" role="alert" className="mt-1 text-[11px] font-medium text-red-700">
+                        {fieldErrors.confirmPassword}
+                      </p>
+                    )}
                   </div>
                 )}
 
@@ -564,6 +628,7 @@ export function StudentLogin({
 
               {guestMode && (
                 <form
+                  noValidate
                   onSubmit={handleGuestSubmit}
                   aria-busy={busy}
                   className="login-status-in space-y-3"
@@ -584,10 +649,22 @@ export function StudentLogin({
                         placeholder="Full name"
                         value={guestName}
                         disabled={busy}
-                        onChange={(e) => setGuestName(e.target.value)}
-                        className={inputClass}
+                        aria-invalid={Boolean(fieldErrors.guestName)}
+                        aria-describedby={fieldErrors.guestName ? 'student-guest-name-error' : undefined}
+                        onChange={(e) => {
+                          setGuestName(e.target.value);
+                          if (fieldErrors.guestName) {
+                            setFieldErrors((p) => ({ ...p, guestName: undefined }));
+                          }
+                        }}
+                        className={`${inputClass} ${fieldErrors.guestName ? 'border-red-400 focus:ring-red-500' : ''}`}
                       />
                     </div>
+                    {fieldErrors.guestName && (
+                      <p id="student-guest-name-error" role="alert" className="mt-1 text-[11px] font-medium text-red-700">
+                        {fieldErrors.guestName}
+                      </p>
+                    )}
                   </div>
                   <button
                     type="submit"
@@ -612,6 +689,7 @@ export function StudentLogin({
                     onClick={() => {
                       setGuestMode(false);
                       setError(null);
+                      setFieldErrors({});
                       setNotice(null);
                     }}
                     className="flex min-h-11 w-full items-center justify-center text-center text-[11px] font-semibold text-stone-500 hover:text-stone-900 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"

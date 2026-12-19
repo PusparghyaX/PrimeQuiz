@@ -30,6 +30,7 @@ export interface UseAttemptSubmissionOptions {
   latestAnswersRef: React.MutableRefObject<Record<string, OptionKey>>;
   latestClearedRef: React.MutableRefObject<string[]>;
   latestRemainingRef: React.MutableRefObject<number>;
+  latestQuestionTimesRef?: React.MutableRefObject<Record<string, number>>;
   getClockOffset: () => number;
   onSubmissionSucceeded: (result: AttemptResultRecord) => void;
   onTelegramAuthFailure: () => void;
@@ -40,6 +41,7 @@ export function useAttemptSubmission({
   latestAnswersRef,
   latestClearedRef,
   latestRemainingRef,
+  latestQuestionTimesRef,
   getClockOffset,
   onSubmissionSucceeded,
   onTelegramAuthFailure,
@@ -50,6 +52,7 @@ export function useAttemptSubmission({
   const submittingRef = useRef(false);
   const submitSeqRef = useRef(0);
   const autoSubmitStoppedRef = useRef(false);
+  const pendingAutoSubmitOnOnlineRef = useRef(false);
   const submitRetryRef = useRef<{
     attempts: number;
     timer: number | null;
@@ -71,6 +74,7 @@ export function useAttemptSubmission({
     submitSeqRef.current += 1;
     submittingRef.current = false;
     autoSubmitStoppedRef.current = false;
+    pendingAutoSubmitOnOnlineRef.current = false;
     cancelRetryTimer();
     submitRetryRef.current = { attempts: 0, timer: null, capture: null };
     setIsSubmittingExam(false);
@@ -79,6 +83,7 @@ export function useAttemptSubmission({
 
   useEffect(() => {
     autoSubmitStoppedRef.current = false;
+    pendingAutoSubmitOnOnlineRef.current = false;
     submitRetryRef.current.attempts = 0;
     return () => {
       cancelRetryTimer();
@@ -134,7 +139,14 @@ export function useAttemptSubmission({
         submitRetryRef.current.attempts = 0;
         submitRetryRef.current.capture = null;
         autoSubmitStoppedRef.current = false;
+        pendingAutoSubmitOnOnlineRef.current = false;
         setSubmitError(null);
+
+        const recordedTimes = latestQuestionTimesRef?.current;
+        const enrichedResult: AttemptResultRecord =
+          recordedTimes && Object.keys(recordedTimes).length > 0
+            ? { ...result, questionTimeSeconds: { ...recordedTimes } }
+            : result;
 
         if (result.offlineUnsyncedChangesDidNotCount) {
           markSavedAttemptAwaitingAcknowledgement(
@@ -149,7 +161,7 @@ export function useAttemptSubmission({
             activeSession.attemptId
           );
         }
-        onSubmissionSucceeded(result);
+        onSubmissionSucceeded(enrichedResult);
         return true;
       } catch (err) {
         if (isTelegramAuthFailureError(err)) {
@@ -169,6 +181,16 @@ export function useAttemptSubmission({
         submitRetryRef.current.attempts = classified.nextAttempts;
         if (classified.terminal) {
           autoSubmitStoppedRef.current = true;
+          pendingAutoSubmitOnOnlineRef.current = false;
+        } else {
+          const errStatus = (err as { status?: number } | null)?.status;
+          const offline =
+            errStatus === 0 ||
+            errStatus === undefined ||
+            (typeof navigator !== 'undefined' && navigator.onLine === false);
+          if (offline) {
+            pendingAutoSubmitOnOnlineRef.current = true;
+          }
         }
         setSubmitError(classified.bannerMessage);
 
@@ -195,6 +217,7 @@ export function useAttemptSubmission({
       getClockOffset,
       latestAnswersRef,
       latestClearedRef,
+      latestQuestionTimesRef,
       latestRemainingRef,
       onSubmissionSucceeded,
       onTelegramAuthFailure,
@@ -204,8 +227,22 @@ export function useAttemptSubmission({
   const handleFinalizeSubmitRef = useRef(handleFinalizeSubmit);
   handleFinalizeSubmitRef.current = handleFinalizeSubmit;
 
+  useEffect(() => {
+    if (!activeSession) return;
+    const handleOnline = () => {
+      if (!pendingAutoSubmitOnOnlineRef.current || submittingRef.current) return;
+      pendingAutoSubmitOnOnlineRef.current = false;
+      void handleFinalizeSubmitRef.current(true, { manualRetry: true });
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [activeSession]);
+
   const isAutoSubmitRetryPending = () =>
-    Boolean(submitRetryRef.current.timer) || autoSubmitStoppedRef.current || submittingRef.current;
+    Boolean(submitRetryRef.current.timer) ||
+    autoSubmitStoppedRef.current ||
+    pendingAutoSubmitOnOnlineRef.current ||
+    submittingRef.current;
 
   return {
     isSubmittingExam,

@@ -6,6 +6,7 @@ import { DiagramCropper } from '../components/DiagramCropper';
 import { MathText } from '../components/MathText';
 import { ThemeToggleButton } from '../components/ThemeToggle';
 import { ExamReviewSkeleton } from '../components/ui/Skeletons';
+import { compressDiagramForUpload } from '../lib/image';
 import { toastError, toastSuccess } from '../lib/notify';
 import { btnP, btnS, card, inp } from '../styles/ui';
 import type { OptionLetter, Question } from '../types';
@@ -41,6 +42,7 @@ export function ExamReviewPage() {
   const [uploadingCount, setUploadingCount] = useState(0);
   const savingRef = useRef(false);
   const [conflict, setConflict] = useState(false);
+  const [activeQIndex, setActiveQIndex] = useState(1);
   const [cropTarget, setCropTarget] = useState<{
     questionId: string;
     field: DiagramField;
@@ -75,6 +77,33 @@ export function ExamReviewPage() {
     };
   }, [load]);
 
+  useEffect(() => {
+    if (!questions.length || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(
+      (entries) => {
+        const visible = entries
+          .filter((entry) => entry.isIntersecting)
+          .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top);
+        if (visible[0]) {
+          const idx = Number((visible[0].target as HTMLElement).dataset.qIndex || 1);
+          if (Number.isFinite(idx) && idx >= 1) setActiveQIndex(idx);
+        }
+      },
+      { rootMargin: '-96px 0px -65% 0px', threshold: 0.05 }
+    );
+    questions.forEach((_, idx) => {
+      const el = document.getElementById(`review-q-${idx + 1}`);
+      if (el) observer.observe(el);
+    });
+    return () => observer.disconnect();
+  }, [questions]);
+
+  const jumpToQuestion = (qNumber: number) => {
+    setActiveQIndex(qNumber);
+    const el = document.getElementById(`review-q-${qNumber}`);
+    el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+
   const patchQuestion = (id: string, patch: Partial<Question>) =>
     setQuestions((prev) => prev.map((q) => (q.id === id ? { ...q, ...patch } : q)));
 
@@ -95,7 +124,8 @@ export function ExamReviewPage() {
 
   const replaceDiagram = async (questionId: string, field: DiagramField, file: File) => {
     try {
-      await uploadDiagramBlob(questionId, field, file, file.name || 'diagram.webp');
+      const prepared = await compressDiagramForUpload(file, file.name || 'diagram.webp');
+      await uploadDiagramBlob(questionId, field, prepared.blob, prepared.filename);
       toastSuccess('Diagram replaced');
     } catch (err) {
       toastError(err instanceof Error ? err.message : 'Diagram upload failed');
@@ -318,8 +348,44 @@ export function ExamReviewPage() {
                 </div>
               </div>
             ) : null}
+            {questions.length > 0 ? (
+              <div className="sticky top-2 z-20 rounded-[12px] border border-[var(--separator)] bg-[var(--surface)]/95 backdrop-blur px-3 py-2 shadow-xs space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-[12.5px]">
+                  <span className="font-semibold text-[var(--ink)] tabular-nums">
+                    Viewing Q{activeQIndex} of {questions.length}
+                  </span>
+                  <span className="text-[11.5px] text-[var(--ink-3)]">Jump to question</span>
+                </div>
+                <div className="flex gap-1 overflow-x-auto pb-0.5">
+                  {questions.map((q, i) => {
+                    const num = i + 1;
+                    const isActive = activeQIndex === num;
+                    return (
+                      <button
+                        key={q.id}
+                        type="button"
+                        onClick={() => jumpToQuestion(num)}
+                        aria-current={isActive ? 'true' : undefined}
+                        className={`shrink-0 min-w-[28px] h-7 px-1.5 rounded-[7px] text-[12px] font-semibold tabular-nums cursor-pointer transition-colors ${
+                          isActive
+                            ? 'bg-[#0F766E] text-white'
+                            : 'bg-[var(--bg-grouped)] text-[var(--ink-2)] border border-[var(--separator)] hover:border-[#0F766E]/50'
+                        }`}
+                      >
+                        {num}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : null}
             {questions.map((q, i) => (
-              <div key={q.id} className={card + ' p-3 sm:p-3.5 space-y-2'}>
+              <div
+                key={q.id}
+                id={`review-q-${i + 1}`}
+                data-q-index={i + 1}
+                className={card + ' p-3 sm:p-3.5 space-y-2 scroll-mt-24'}
+              >
                 <div className="text-[12.5px] font-semibold text-[var(--ink-3)]">Q{i + 1}</div>
                 {diagramBlock(q, 'question_diagram_url', `Q${i + 1} diagram`)}
                 {editing ? (
@@ -377,7 +443,12 @@ export function ExamReviewPage() {
                               className={`text-[14px] ${isAns ? 'font-medium text-[#1d8338] dark:text-[#30d158]' : 'text-[var(--label-2)]'}`}
                             />
                           )}
-                          {isAns ? <Check className="w-4 h-4 shrink-0 text-[#1d8338]" /> : null}
+                          {isAns ? (
+                            <span className="inline-flex items-center gap-1 rounded-[5px] bg-[#1d8338]/12 px-1.5 py-0.5 text-[11.5px] font-semibold text-[#1d8338] dark:text-[#30d158] shrink-0">
+                              <Check className="w-3.5 h-3.5 shrink-0" />
+                              Correct
+                            </span>
+                          ) : null}
                         </div>
                         {diagramBlock(q, diagramField, `Q${i + 1} option ${L} diagram`)}
                       </div>
