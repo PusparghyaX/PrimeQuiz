@@ -2,6 +2,8 @@
 
 PrimeQuiz is a three-service online assessment platform for teachers and students. It includes question-paper OCR scanning and diagram cropping, batch and exam scheduling, Telegram Mini App and website exam modes, offline-resilient attempt syncing, a rough scratchpad, instant results with solutions, and live leaderboards.
 
+PrimeQuiz for teachers: https://primequiz-teacher.pages.dev/
+
 Introduction to PrimeQuiz:
 
 https://github.com/user-attachments/assets/9d5b9049-6f82-49df-be31-8a9406671b0e

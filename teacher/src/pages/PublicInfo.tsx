@@ -27,9 +27,20 @@ export function PublicInfoPage({ kind }: { kind: 'privacy' | 'terms' | 'contact'
     }
     const previous = meta.content;
     meta.content = descriptions[kind];
+    // The SPA shell carries the homepage canonical and og:url. Point both
+    // at this page so crawlers do not treat it as a homepage duplicate.
+    const pageUrl = `https://primequiz-teacher.pages.dev/${kind}`;
+    const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    const previousCanonical = canonical?.href;
+    if (canonical) canonical.href = pageUrl;
+    const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+    const previousOgUrl = ogUrl?.content;
+    if (ogUrl) ogUrl.content = pageUrl;
     return () => {
       document.title = 'PrimeQuiz';
       meta.content = previous;
+      if (canonical && previousCanonical) canonical.href = previousCanonical;
+      if (ogUrl && previousOgUrl) ogUrl.content = previousOgUrl;
     };
   }, [kind, title]);
 
