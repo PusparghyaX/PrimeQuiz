@@ -245,6 +245,7 @@ interface AttemptQueryFilter {
   studentType?: string;
   attemptMode?: string;
   includeInProgress?: boolean;
+  includeRunningPractice?: boolean;
 }
 
 async function queryTeacherSummaryAttempts(
@@ -259,7 +260,11 @@ async function queryTeacherSummaryAttempts(
   const whereParts: string[] = ['a.teacher_id = ?'];
   const binds: unknown[] = [teacherId];
 
-  if (!filter.includeInProgress) {
+  if (filter.includeRunningPractice) {
+    whereParts.push(
+      "(a.status = 'submitted' OR (a.status = 'in_progress' AND a.attempt_mode = 'practice'))"
+    );
+  } else if (!filter.includeInProgress) {
     whereParts.push("a.status = 'submitted'");
   }
   if (filter.examId) {
@@ -2568,6 +2573,7 @@ teacherRoutes.get('/results', async (c) => {
           batchId: batchId || undefined,
           studentType: studentType && studentType !== 'all' ? studentType : undefined,
           attemptMode: attemptMode && attemptMode !== 'all' ? attemptMode : undefined,
+          includeRunningPractice: true,
         },
         'COALESCE(a.submitted_at, a.started_at) DESC, a.id ASC',
         search ? Math.max(maxCap + 1, 5001) : maxCap + 1,
@@ -2611,13 +2617,93 @@ teacherRoutes.get('/results', async (c) => {
     filtered
   );
 
+  // Live marks for running practice attempts, graded from autosaved
+  // answers on every read. Nothing is submitted or persisted here, so a
+  // paused attempt keeps its pause state and resumes normally.
+  const liveScoreByAttempt = new Map<
+    string,
+    { score: number; max_score: number; correct_count: number; wrong_count: number; skipped_count: number; answered_count: number }
+  >();
+  const runningPractice = filtered.filter(
+    (a) => a.status === 'in_progress' && a.attempt_mode === 'practice'
+  );
+  if (runningPractice.length > 0) {
+    const runningExamIds = [...new Set(runningPractice.map((a) => a.exam_id))];
+    const fullExamById = new Map<string, ExamRow>();
+    const questionsByExam = new Map<string, QuestionRow[]>();
+    for (const chunk of chunkArray(runningExamIds)) {
+      const placeholders = chunk.map(() => '?').join(', ');
+      const [fullExams, questions] = await Promise.all([
+        c.env.DB.prepare(`SELECT * FROM exams WHERE teacher_id = ? AND id IN (${placeholders})`)
+          .bind(auth.uid, ...chunk)
+          .all<ExamRow>(),
+        c.env.DB.prepare(
+          `SELECT * FROM questions WHERE exam_id IN (${placeholders}) ORDER BY exam_id ASC, order_index ASC`
+        )
+          .bind(...chunk)
+          .all<QuestionRow>(),
+      ]);
+      for (const e of fullExams.results ?? []) fullExamById.set(e.id, e);
+      for (const q of questions.results ?? []) {
+        const list = questionsByExam.get(q.exam_id) || [];
+        list.push(q);
+        questionsByExam.set(q.exam_id, list);
+      }
+    }
+    for (const chunk of chunkArray(runningPractice.map((a) => a.id))) {
+      const placeholders = chunk.map(() => '?').join(', ');
+      const detailRes = await c.env.DB.prepare(
+        `SELECT id, exam_id, answers_json, question_snapshot_json, grading_snapshot_json
+         FROM attempts WHERE teacher_id = ? AND id IN (${placeholders})`
+      )
+        .bind(auth.uid, ...chunk)
+        .all<Pick<AttemptRow, 'id' | 'exam_id' | 'answers_json' | 'question_snapshot_json' | 'grading_snapshot_json'>>();
+      for (const detail of detailRes.results ?? []) {
+        const fullExam = fullExamById.get(detail.exam_id);
+        if (!fullExam) continue;
+        try {
+          const answers = parseAnswersJson(detail.answers_json);
+          const calc = calculateExamScore(
+            resolveAttemptExamGrading(detail, fullExam),
+            resolveAttemptQuestions(detail, questionsByExam.get(detail.exam_id) || []),
+            answers
+          );
+          liveScoreByAttempt.set(detail.id, {
+            score: calc.score,
+            max_score: calc.maxScore,
+            correct_count: calc.correctCount,
+            wrong_count: calc.wrongCount,
+            skipped_count: calc.skippedCount,
+            answered_count: calc.correctCount + calc.wrongCount,
+          });
+        } catch {
+          // Corrupt autosave: keep stored zeros rather than failing results.
+        }
+      }
+    }
+  }
+
   const rows = filtered.map((a) => {
     const exam = examMap.get(a.exam_id)!;
+    const live = liveScoreByAttempt.get(a.id);
+    const score = live ? live.score : a.score;
+    const maxScore = live ? live.max_score : a.max_score;
     const pct =
-      a.max_score > 0 ? Math.max(0, Math.round((a.score / a.max_score) * 1000) / 10) : 0;
+      maxScore > 0 ? Math.max(0, Math.round((score / maxScore) * 1000) / 10) : 0;
     const mode = a.attempt_mode === 'practice' ? 'practice' : 'ranked';
     return {
       ...publicAttempt(a),
+      ...(live
+        ? {
+            score: live.score,
+            max_score: live.max_score,
+            correct_count: live.correct_count,
+            wrong_count: live.wrong_count,
+            skipped_count: live.skipped_count,
+            answered_count: live.answered_count,
+          }
+        : {}),
+      is_running: Boolean(live),
       attempt_mode: mode,
       exam_title: exam.title,
       exam_code: exam.public_code,
@@ -2708,9 +2794,22 @@ teacherRoutes.get('/attempts/:attemptId', async (c) => {
     };
   });
 
+  const isRunningPractice =
+    attempt.status === 'in_progress' && attempt.attempt_mode === 'practice';
   return c.json({
     attempt: {
       ...publicAttempt(attempt),
+      ...(isRunningPractice
+        ? {
+            score: calc.score,
+            max_score: calc.maxScore,
+            correct_count: calc.correctCount,
+            wrong_count: calc.wrongCount,
+            skipped_count: calc.skippedCount,
+            answered_count: calc.correctCount + calc.wrongCount,
+          }
+        : {}),
+      is_running: isRunningPractice,
       percentage: calc.percentage,
     },
     exam: serializeExam(effectiveExam),

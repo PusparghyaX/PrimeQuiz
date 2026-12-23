@@ -30,7 +30,12 @@ export function buildLeaderboardCopyText(
   const list = modeFilter === 'practice' ? rows : rankedRows.length > 0 ? rankedRows : rows;
   const lines = list.map((r) => {
     const roll = r.student_roll ? ` (${r.student_roll})` : '';
-    const prefix = r.attempt_mode === 'practice' ? 'Practice' : formatDisplayRank(r);
+    const prefix =
+      r.status === 'in_progress' && r.attempt_mode === 'practice'
+        ? 'Practice Running'
+        : r.attempt_mode === 'practice'
+          ? 'Practice'
+          : formatDisplayRank(r);
     return `${prefix} · ${r.student_name}${roll} · ${r.score}/${r.max_score} (${Math.round(r.percentage)}%)`;
   });
   return [`${examTitle}`, ...lines].join('\n');
@@ -60,7 +65,7 @@ export function buildResultsCsvRows(
     const isPractice = r.attempt_mode === 'practice';
     return [
       formatCsvRank(r),
-      isPractice ? 'Practice' : 'Ranked',
+      r.status === 'in_progress' && isPractice ? 'Practice Running' : isPractice ? 'Practice' : 'Ranked',
       r.student_name,
       r.student_roll || '',
       r.student_username || '',

@@ -140,7 +140,7 @@ export function ResultsPage({
   const loadSeqRef = useRef(0);
   const loadAbortRef = useRef<AbortController | null>(null);
 
-  const loadExamResults = async (examId: string) => {
+  const loadExamResults = async (examId: string, silent = false) => {
     const seq = ++loadSeqRef.current;
     loadAbortRef.current?.abort();
     if (!examId) {
@@ -154,7 +154,7 @@ export function ResultsPage({
     }
     const controller = new AbortController();
     loadAbortRef.current = controller;
-    const cached = loadCachedExamResults(teacherId, examId);
+    const cached = silent ? null : loadCachedExamResults(teacherId, examId);
     if (cached) {
       setResults(cached.results);
       setAnalytics(cached.analytics);
@@ -162,7 +162,7 @@ export function ResultsPage({
       setLoadError('');
       setLoadErrorExamId('');
     }
-    setLoading(!cached);
+    if (!silent) setLoading(!cached);
     try {
       const [resData, anaData] = await Promise.all([
         apiRequest<ResultsResponse>(
@@ -196,6 +196,7 @@ export function ResultsPage({
       if (seq !== loadSeqRef.current) return;
       if (err instanceof DOMException && err.name === 'AbortError') return;
       const message = err instanceof Error ? err.message : 'Failed to load results';
+      if (silent) return;
       if (!loadCachedExamResults(teacherId, examId)) {
         setLoadError(message);
         setLoadErrorExamId(examId);
@@ -249,6 +250,20 @@ export function ResultsPage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedExamId]);
 
+  const hasRunningPractice = results.some(
+    (r) => r.status === 'in_progress' && r.attempt_mode === 'practice'
+  );
+  useEffect(() => {
+    if (!selectedExamId || !hasRunningPractice) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void loadExamResults(selectedExamId, true);
+      }
+    }, 10000);
+    return () => window.clearInterval(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedExamId, hasRunningPractice]);
+
   const resultsStale = loadedExamId !== selectedExamId;
   const rankedCount = useMemo(
     () => (resultsStale ? 0 : results.filter((r) => r.attempt_mode !== 'practice').length),
@@ -271,15 +286,16 @@ export function ResultsPage({
   );
 
   const visualStats = useMemo(() => {
-    const pcts = filteredResults.map((r) => r.percentage);
+    const submittedResults = filteredResults.filter((r) => r.status === 'submitted');
+    const pcts = submittedResults.map((r) => r.percentage);
     const avgPct =
       pcts.length > 0 ? Math.round(pcts.reduce((sum, p) => sum + p, 0) / pcts.length) : 0;
     const passRate = computePassRate(pcts, 40);
     const buckets = computeScoreBuckets(pcts);
     const highestPct = pcts.length > 0 ? Math.max(...pcts) : 0;
-    const tgCount = filteredResults.filter((r) => r.student_type === 'telegram').length;
-    const webCount = filteredResults.filter((r) => r.student_type !== 'telegram').length;
-    return { avgPct, passRate, buckets, highestPct, tgCount, webCount };
+    const tgCount = submittedResults.filter((r) => r.student_type === 'telegram').length;
+    const webCount = submittedResults.filter((r) => r.student_type !== 'telegram').length;
+    return { avgPct, passRate, buckets, highestPct, tgCount, webCount, submittedCount: submittedResults.length };
   }, [filteredResults]);
 
   const detailSeqRef = useRef(0);
@@ -652,7 +668,7 @@ export function ResultsPage({
                 Submissions
               </div>
               <div className="font-display text-[22px] sm:text-[24px] font-semibold text-[var(--ink)] tabular-nums mt-0.5 leading-none">
-                <AnimatedCounter value={filteredResults.length} />
+                <AnimatedCounter value={visualStats.submittedCount} />
               </div>
             </div>
             <div className="bg-[var(--surface)] px-3.5 sm:px-4 py-3 sm:py-3.5">
@@ -844,6 +860,12 @@ export function ResultsPage({
                                 Practice
                               </span>
                             )}
+                            {r.status === 'in_progress' && isPractice && (
+                              <span className="inline-flex items-center gap-1 text-[12.5px] font-semibold text-[var(--emerald)] bg-[var(--emerald-tint)] px-1.5 py-0.5 rounded-[5px] shrink-0">
+                                <span className="w-1.5 h-1.5 rounded-full bg-[var(--emerald)] animate-pulse" />
+                                Running
+                              </span>
+                            )}
                             {Boolean(r.auto_submitted) && (
                               <span className="text-[12.5px] font-medium text-[var(--ink-2)] bg-[var(--surface-2)] px-1.5 py-0.5 rounded-[5px] shrink-0">
                                 Auto
@@ -998,7 +1020,11 @@ export function ResultsPage({
                 <div className="font-display text-[18px] font-semibold text-[var(--ink)] tabular-nums">
                   {detailAttempt.score}/{detailAttempt.max_score}
                 </div>
-                <div className="text-[12px] text-[var(--ink-3)] mt-0.5">Score</div>
+                {detailAttempt.status === 'in_progress' && detailAttempt.attempt_mode === 'practice' ? (
+                  <div className="text-[12px] font-semibold text-[var(--emerald)] mt-0.5">Running</div>
+                ) : (
+                  <div className="text-[12px] text-[var(--ink-3)] mt-0.5">Score</div>
+                )}
               </div>
               <div className="p-3.5 text-center">
                 <div className="font-display text-[18px] font-semibold text-[var(--ink)] tabular-nums">
