@@ -235,6 +235,7 @@ async function collectExamMediaKeys(
 const ATTEMPT_SUMMARY_COLS = `a.id, a.exam_id, a.teacher_id, a.student_type, a.student_tg_id, a.student_client_id, a.student_name,
   a.student_roll, a.student_username, a.status, a.attempt_mode, a.auto_submitted, a.score, a.max_score,
   a.correct_count, a.wrong_count, a.skipped_count, a.started_at, a.expires_at, a.submitted_at, a.time_taken_seconds,
+  a.remaining_seconds, a.active_seconds, a.last_active_at,
   a.persisted_rank, a.persisted_rank_total`;
 
 const SUMMARY_PAGE_SIZE = 2000;
@@ -2534,10 +2535,10 @@ teacherRoutes.get('/results', async (c) => {
   const search = (c.req.query('search') || '').trim().toLowerCase();
 
   const examsRes = await c.env.DB.prepare(
-    'SELECT id, title, public_code, batch_id, delivery_mode FROM exams WHERE teacher_id = ?'
+    'SELECT id, title, public_code, batch_id, delivery_mode, duration_minutes FROM exams WHERE teacher_id = ?'
   )
     .bind(auth.uid)
-    .all<Pick<ExamRow, 'id' | 'title' | 'public_code' | 'batch_id' | 'delivery_mode'>>();
+    .all<Pick<ExamRow, 'id' | 'title' | 'public_code' | 'batch_id' | 'delivery_mode' | 'duration_minutes'>>();
   const examMap = new Map(examsRes.results.map((e) => [e.id, e]));
 
   const batchesRes = await c.env.DB.prepare(
@@ -2691,6 +2692,24 @@ teacherRoutes.get('/results', async (c) => {
     const pct =
       maxScore > 0 ? Math.max(0, Math.round((score / maxScore) * 1000) / 10) : 0;
     const mode = a.attempt_mode === 'practice' ? 'practice' : 'ranked';
+    const durationCap = Math.max(0, Math.round((exam.duration_minutes || 0) * 60));
+    const practiceEstimate =
+      mode === 'practice' &&
+      typeof a.remaining_seconds === 'number' &&
+      Number.isFinite(a.remaining_seconds) &&
+      durationCap > 0
+        ? Math.max(0, durationCap - Math.floor(a.remaining_seconds))
+        : 0;
+    const activeSeconds = Math.min(
+      durationCap > 0 ? durationCap : Number.MAX_SAFE_INTEGER,
+      Math.max(a.active_seconds ?? 0, practiceEstimate)
+    );
+    const durationSeconds =
+      a.status === 'in_progress'
+        ? activeSeconds
+        : activeSeconds > 0
+          ? activeSeconds
+          : a.time_taken_seconds;
     return {
       ...publicAttempt(a),
       ...(live
@@ -2704,6 +2723,8 @@ teacherRoutes.get('/results', async (c) => {
           }
         : {}),
       is_running: Boolean(live),
+      active_seconds: activeSeconds,
+      duration_seconds: durationSeconds,
       attempt_mode: mode,
       exam_title: exam.title,
       exam_code: exam.public_code,
@@ -2796,6 +2817,24 @@ teacherRoutes.get('/attempts/:attemptId', async (c) => {
 
   const isRunningPractice =
     attempt.status === 'in_progress' && attempt.attempt_mode === 'practice';
+  const detailDurationCap = Math.max(0, Math.round((exam.duration_minutes || 0) * 60));
+  const detailPracticeEstimate =
+    attempt.attempt_mode === 'practice' &&
+    typeof attempt.remaining_seconds === 'number' &&
+    Number.isFinite(attempt.remaining_seconds) &&
+    detailDurationCap > 0
+      ? Math.max(0, detailDurationCap - Math.floor(attempt.remaining_seconds))
+      : 0;
+  const detailActiveSeconds = Math.min(
+    detailDurationCap > 0 ? detailDurationCap : Number.MAX_SAFE_INTEGER,
+    Math.max(attempt.active_seconds ?? 0, detailPracticeEstimate)
+  );
+  const detailDurationSeconds =
+    attempt.status === 'in_progress'
+      ? detailActiveSeconds
+      : detailActiveSeconds > 0
+        ? detailActiveSeconds
+        : attempt.time_taken_seconds;
   return c.json({
     attempt: {
       ...publicAttempt(attempt),
@@ -2810,6 +2849,8 @@ teacherRoutes.get('/attempts/:attemptId', async (c) => {
           }
         : {}),
       is_running: isRunningPractice,
+      active_seconds: detailActiveSeconds,
+      duration_seconds: detailDurationSeconds,
       percentage: calc.percentage,
     },
     exam: serializeExam(effectiveExam),
@@ -2984,7 +3025,7 @@ teacherRoutes.get('/results/export', async (c) => {
       a.correct_count,
       a.wrong_count,
       a.skipped_count,
-      a.time_taken_seconds,
+      (a.active_seconds ?? 0) > 0 ? a.active_seconds : a.time_taken_seconds,
       a.status,
       a.submitted_at ? formatDateTimeAmPm(a.submitted_at, exportTimezone) : '',
     ];

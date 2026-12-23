@@ -226,6 +226,7 @@ export interface AttemptSyncController {
   lastSyncedAt: number | null;
   /** Locally tracked seconds spent on each question. */
   questionTimeSeconds: Record<string, number>;
+  activeSeconds: number;
 }
 
 export function useAttemptSync(
@@ -246,6 +247,8 @@ export function useAttemptSync(
   const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
   const [questionTimeSeconds, setQuestionTimeSeconds] = useState<Record<string, number>>({});
   const questionTimeRef = useRef<Record<string, number>>({});
+  const activeSecondsRef = useRef(0);
+  const [activeSeconds, setActiveSeconds] = useState(0);
 
   const clockOffsetRef = useRef<number>(0);
   const clockCapturedForRef = useRef<string | null>(null);
@@ -358,6 +361,14 @@ export function useAttemptSync(
     }
     questionTimeRef.current = initialTimes;
     setQuestionTimeSeconds(initialTimes);
+    const initialActive = Math.max(
+      session.serverActiveSeconds ?? 0,
+      matchingRestore?.activeSeconds ?? 0,
+      Object.values(initialTimes).reduce((sum, sec) => sum + sec, 0),
+      session.isPractice ? Math.max(0, session.durationSeconds - initialRemaining) : 0
+    );
+    activeSecondsRef.current = Math.min(session.durationSeconds, initialActive);
+    setActiveSeconds(activeSecondsRef.current);
     setAnswers(initialAnswers);
     setClearedQuestionIds(initialCleared);
     setMarkedIds(initialMarked);
@@ -484,6 +495,7 @@ export function useAttemptSync(
       lastSyncedAt: lastSyncedAtRef.current,
       answersSeq: getAttemptSyncSeq(s.attemptId),
       questionTimeSeconds: questionTimeRef.current,
+      activeSeconds: activeSecondsRef.current,
     };
     saveScopedAttemptSnapshot(identity, snapshot);
   }, []);
@@ -523,6 +535,11 @@ export function useAttemptSync(
       };
       questionTimeRef.current = next;
       setQuestionTimeSeconds(next);
+      activeSecondsRef.current = Math.min(
+        session.durationSeconds,
+        activeSecondsRef.current + 1
+      );
+      setActiveSeconds(activeSecondsRef.current);
     }, 1000);
     return () => window.clearInterval(timer);
   }, [session, isSessionReady, isPaused, effectiveCurrentIndex]);
@@ -553,6 +570,7 @@ export function useAttemptSync(
         answers: sentAnswers,
         clearedQuestionIds: sentCleared,
         remainingSeconds: s.isPractice ? sentRemaining : undefined,
+        activeSeconds: activeSecondsRef.current,
       });
       if (res.staleIdentity || !isCurrentStudentIdentityCapture(capture)) {
         // Account changed while saving. Do not update state, clear a
@@ -692,6 +710,7 @@ export function useAttemptSync(
       syncAttemptProgressBeacon(session, stateRef.current.answers, {
         clearedQuestionIds: stateRef.current.clearedQuestionIds,
         remainingSeconds: session.isPractice ? stateRef.current.remainingSeconds : undefined,
+        activeSeconds: activeSecondsRef.current,
       });
     };
 
@@ -787,5 +806,6 @@ export function useAttemptSync(
     questionTimeSeconds: isSessionReady
       ? questionTimeSeconds
       : matchingRestoreNow?.questionTimeSeconds ?? {},
+    activeSeconds,
   };
 }

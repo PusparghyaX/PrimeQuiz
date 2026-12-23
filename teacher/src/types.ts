@@ -137,6 +137,8 @@ export interface AttemptSummary {
   time_taken_seconds: number;
   is_running?: boolean;
   answered_count?: number;
+  active_seconds?: number;
+  duration_seconds?: number;
 }
 
 export interface StudentPerformanceSummary {

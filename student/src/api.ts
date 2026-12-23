@@ -507,6 +507,7 @@ export async function startExamAttempt(params: {
     answersSeq?: number;
     savedAnswers?: Record<string, OptionKey>;
     remainingSeconds?: number | null;
+    activeSeconds?: number;
     attemptMode: AttemptMode;
     countsForLeaderboard: boolean;
     serverNow: number;
@@ -602,6 +603,7 @@ export async function startExamAttempt(params: {
         : null,
     savedAnswers,
     answersSeq: res.answersSeq ?? 0,
+    serverActiveSeconds: typeof res.activeSeconds === 'number' && Number.isFinite(res.activeSeconds) ? Math.max(0, Math.floor(res.activeSeconds)) : 0,
   };
 }
 
@@ -685,6 +687,7 @@ export async function syncAttemptProgress(params: {
   answers: Record<string, OptionKey>;
   clearedQuestionIds?: string[];
   remainingSeconds?: number;
+  activeSeconds?: number;
 }): Promise<AutoSaveResult> {
   const capture = captureAtStart(params.session.ownerIdentity);
   if (!isCurrentStudentIdentityCapture(capture)) {
@@ -716,6 +719,7 @@ export async function syncAttemptProgress(params: {
     ) {
       body.remainingSeconds = Math.max(0, Math.floor(params.remainingSeconds));
     }
+    if (typeof params.activeSeconds === 'number' && Number.isFinite(params.activeSeconds)) body.activeSeconds = Math.max(0, Math.floor(params.activeSeconds));
 
     const res = await fetchWorkerJson<{
       saved?: boolean;
@@ -822,7 +826,7 @@ export async function syncAttemptProgress(params: {
 export function syncAttemptProgressBeacon(
   session: ActiveAttemptSession,
   answers: Record<string, OptionKey>,
-  options?: { clearedQuestionIds?: string[]; remainingSeconds?: number }
+  options?: { clearedQuestionIds?: string[]; remainingSeconds?: number; activeSeconds?: number }
 ): boolean {
   try {
     const capture = captureAtStart(session.ownerIdentity);
@@ -845,6 +849,7 @@ export function syncAttemptProgressBeacon(
     ) {
       body.remainingSeconds = Math.max(0, Math.floor(options.remainingSeconds));
     }
+    if (typeof options?.activeSeconds === 'number' && Number.isFinite(options.activeSeconds)) body.activeSeconds = Math.max(0, Math.floor(options.activeSeconds));
     void fetch(apiUrl(`/api/attempts/${encodeURIComponent(session.attemptId)}/save`), {
       method: 'PATCH',
       headers: buildAuthHeaders(),
@@ -868,6 +873,7 @@ export async function submitExamAttempt(params: {
   answers: Record<string, OptionKey>;
   clearedQuestionIds?: string[];
   timeTakenSeconds: number;
+  activeSeconds?: number;
   autoSubmitted?: boolean;
   kickoutReason?: KickoutReason;
 }): Promise<AttemptResultRecord> {
@@ -898,6 +904,7 @@ export async function submitExamAttempt(params: {
         answers,
         clearedQuestionIds: payload.clearedQuestionIds,
         seq: payload.seq,
+        activeSeconds: typeof params.activeSeconds === 'number' && Number.isFinite(params.activeSeconds) ? Math.max(0, Math.floor(params.activeSeconds)) : undefined,
         autoSubmitted,
       }),
     },

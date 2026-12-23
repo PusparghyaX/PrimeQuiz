@@ -165,6 +165,7 @@ export interface LocalAttemptState {
   answersSeq?: number;
   /** Per-question elapsed seconds recorded locally while viewing each question. */
   questionTimeSeconds?: Record<string, number>;
+  activeSeconds?: number;
   /**
    * Set after expired-attempt reconciliation when offline changes did not
    * count (or could not be graded). The snapshot is kept for inspection
@@ -196,6 +197,7 @@ export interface ActiveAttemptSession {
   durationSeconds: number;
   /** Server-persisted remaining time for resumable practice attempts. */
   serverRemainingSeconds?: number | null;
+  serverActiveSeconds?: number;
   /** Answers already saved on the server (resume); hydrate the UI from
    *  these so a resume never shows blank or autosaves them away. */
   savedAnswers?: Record<string, OptionKey>;

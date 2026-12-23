@@ -76,7 +76,7 @@ export function buildResultsCsvRows(
       r.correct_count,
       r.wrong_count,
       r.skipped_count,
-      r.time_taken_seconds,
+      r.duration_seconds ?? r.time_taken_seconds,
       r.submitted_at ? formatDateTime(r.submitted_at, timezone) : '',
     ];
   });

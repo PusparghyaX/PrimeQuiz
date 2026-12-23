@@ -31,6 +31,7 @@ export interface UseAttemptSubmissionOptions {
   latestClearedRef: React.MutableRefObject<string[]>;
   latestRemainingRef: React.MutableRefObject<number>;
   latestQuestionTimesRef?: React.MutableRefObject<Record<string, number>>;
+  latestActiveSecondsRef?: React.MutableRefObject<number>;
   getClockOffset: () => number;
   onSubmissionSucceeded: (result: AttemptResultRecord) => void;
   onTelegramAuthFailure: () => void;
@@ -42,6 +43,7 @@ export function useAttemptSubmission({
   latestClearedRef,
   latestRemainingRef,
   latestQuestionTimesRef,
+  latestActiveSecondsRef,
   getClockOffset,
   onSubmissionSucceeded,
   onTelegramAuthFailure,
@@ -130,6 +132,7 @@ export function useAttemptSubmission({
           answers: latestAnswersRef.current,
           clearedQuestionIds: latestClearedRef.current,
           timeTakenSeconds,
+          activeSeconds: Math.max(latestActiveSecondsRef?.current ?? 0, activeSession.serverActiveSeconds ?? 0, Object.values(latestQuestionTimesRef?.current ?? {}).reduce((sum, sec) => sum + sec, 0), activeSession.isPractice ? timeTakenSeconds : 0),
           autoSubmitted,
           kickoutReason,
         });
@@ -218,6 +221,7 @@ export function useAttemptSubmission({
       latestAnswersRef,
       latestClearedRef,
       latestQuestionTimesRef,
+      latestActiveSecondsRef,
       latestRemainingRef,
       onSubmissionSucceeded,
       onTelegramAuthFailure,

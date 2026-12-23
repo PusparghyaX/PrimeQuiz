@@ -874,7 +874,7 @@ export function ResultsPage({
                           </div>
                           <div className="text-[12.5px] text-[var(--ink-3)] truncate mt-0.5 tabular-nums">
                             {r.student_type === 'telegram' ? 'Telegram' : 'Website'}
-                            {r.student_roll ? ` · Roll ${r.student_roll}` : ''}
+                            {r.student_roll ? ` · Roll ${r.student_roll}` : ''} · {formatDuration(r.duration_seconds ?? r.time_taken_seconds)}
                           </div>
                         </button>
                       </td>
@@ -886,7 +886,7 @@ export function ResultsPage({
                         <span className="text-[var(--ink-3)]">{r.skipped_count} skip</span>
                       </td>
                       <td className="py-3 px-3.5 hidden sm:table-cell text-right font-mono text-[13px] text-[var(--ink-2)] tabular-nums whitespace-nowrap">
-                        {formatDuration(r.time_taken_seconds)}
+                        {formatDuration(r.duration_seconds ?? r.time_taken_seconds)}
                       </td>
                       <td className="py-3 px-2 sm:px-3.5 text-right tabular-nums whitespace-nowrap">
                         <span className="inline-flex items-center gap-1 text-[14px] font-semibold text-[var(--ink)]">
@@ -1034,7 +1034,7 @@ export function ResultsPage({
               </div>
               <div className="p-3.5 text-center">
                 <div className="font-display text-[18px] font-semibold text-[var(--ink)] tabular-nums">
-                  {formatDuration(detailAttempt.time_taken_seconds)}
+                  {formatDuration(detailAttempt.duration_seconds ?? detailAttempt.time_taken_seconds)}
                 </div>
                 <div className="text-[12px] text-[var(--ink-3)] mt-0.5">Duration</div>
               </div>

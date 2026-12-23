@@ -240,6 +240,8 @@ export interface AttemptRow {
   question_snapshot_json?: string | null;
   grading_snapshot_json?: string | null;
   remaining_seconds?: number | null;
+  active_seconds?: number;
+  last_active_at?: number | null;
   score: number;
   max_score: number;
   correct_count: number;

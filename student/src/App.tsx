@@ -565,6 +565,8 @@ export default function App() {
   latestRemainingRef.current = attemptSync.remainingSeconds;
   const latestQuestionTimesRef = useRef(attemptSync.questionTimeSeconds);
   latestQuestionTimesRef.current = attemptSync.questionTimeSeconds;
+  const latestActiveSecondsRef = useRef(attemptSync.activeSeconds);
+  latestActiveSecondsRef.current = attemptSync.activeSeconds;
 
   const handleSubmissionSucceeded = useCallback(
     (result: AttemptResultRecord) => {
@@ -596,6 +598,7 @@ export default function App() {
     latestClearedRef,
     latestRemainingRef,
     latestQuestionTimesRef,
+    latestActiveSecondsRef,
     getClockOffset,
     onSubmissionSucceeded: handleSubmissionSucceeded,
     onTelegramAuthFailure: reportTelegramAuthFailure,

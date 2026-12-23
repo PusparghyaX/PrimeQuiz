@@ -409,6 +409,7 @@ async function finalizeAttemptSubmission(params: {
   rawAnswers: Record<string, string | null | undefined>;
   autoSubmitted: boolean;
   answersSeq?: number;
+  activeSeconds?: number;
 }) {
   const { db, botToken, waitUntil, attempt, rawAnswers, autoSubmitted } = params;
   const exam = resolveAttemptExamGrading(attempt, params.exam);
@@ -434,14 +435,29 @@ async function finalizeAttemptSubmission(params: {
     submittedAt = Date.now();
     const maxDurationSeconds = Math.max(1, Math.round((exam.duration_minutes || 1) * 60));
     const actualElapsed = Math.max(1, Math.round((submittedAt - attempt.started_at) / 1000));
-    cappedElapsed = Math.min(actualElapsed, maxDurationSeconds);
+    const reportedActive = Math.max(
+      attempt.active_seconds ?? 0,
+      typeof params.activeSeconds === 'number' && Number.isFinite(params.activeSeconds)
+        ? Math.floor(params.activeSeconds)
+        : 0
+    );
+    const practiceEstimate =
+      attemptMode === 'practice' &&
+      typeof attempt.remaining_seconds === 'number' &&
+      Number.isFinite(attempt.remaining_seconds)
+        ? Math.max(0, maxDurationSeconds - Math.floor(attempt.remaining_seconds))
+        : 0;
+    cappedElapsed =
+      attemptMode === 'practice'
+        ? Math.min(maxDurationSeconds, Math.max(1, reportedActive, practiceEstimate))
+        : Math.min(actualElapsed, maxDurationSeconds);
 
     updateRes = await db
       .prepare(
         `UPDATE attempts SET
           status = ?, auto_submitted = ?, answers_json = ?, answers_seq = ?, score = ?, max_score = ?,
           correct_count = ?, wrong_count = ?, skipped_count = ?,
-          submitted_at = ?, time_taken_seconds = ?
+          submitted_at = ?, time_taken_seconds = ?, active_seconds = ?, last_active_at = ?
          WHERE id = ? AND status = 'in_progress' AND answers_seq <= ?`
       )
       .bind(
@@ -456,6 +472,8 @@ async function finalizeAttemptSubmission(params: {
         calc.skippedCount,
         submittedAt,
         cappedElapsed,
+        attemptMode === 'practice' ? cappedElapsed : Math.max(attempt.active_seconds ?? 0, typeof params.activeSeconds === 'number' && Number.isFinite(params.activeSeconds) ? Math.floor(params.activeSeconds) : 0),
+        submittedAt,
         attempt.id,
         finalSeq
       )
@@ -1076,6 +1094,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
           startedAt: prior.started_at,
           expiresAt: prior.expires_at,
           remainingSeconds: resumeRemainingSeconds,
+          activeSeconds: Math.max(prior.active_seconds ?? 0, priorMode === 'practice' ? Math.max(0, maxDurationSecs - resumeRemainingSeconds) : 0),
           windowEndsAt: effectiveEndsAt(resumeExam),
           exam: {
             id: resumeExam.id,
@@ -1308,6 +1327,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
                 startedAt: winner.started_at,
                 expiresAt: winner.expires_at,
                 remainingSeconds: Math.max(0, Math.ceil((winner.expires_at - now) / 1000)),
+                activeSeconds: winner.active_seconds ?? 0,
                 windowEndsAt: effectiveEndsAt(winnerExam),
                 exam: {
                   id: winnerExam.id,
@@ -1400,6 +1420,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       expiresAt,
       remainingSeconds:
         initialRemainingSeconds ?? Math.max(0, Math.ceil((expiresAt - now) / 1000)),
+      activeSeconds: 0,
       windowEndsAt: effectiveEndsAt(exam),
       exam: {
         id: exam.id,
@@ -1430,6 +1451,7 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
     clearedQuestionIds?: string[];
     seq?: number;
     remainingSeconds?: number;
+    activeSeconds?: number;
   }>(c);
   if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
   const body = parsed.body;
@@ -1546,6 +1568,7 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
       questions: finalQuestions,
       rawAnswers: savedAnswers,
       autoSubmitted: true,
+      activeSeconds: body.activeSeconds,
     });
 
     return c.json({
@@ -1586,6 +1609,20 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
           : Math.max(0, Math.ceil((attempt.expires_at - now) / 1000))
       : null;
 
+  const practiceEstimate =
+    attemptMode === 'practice' && nextRemainingSeconds !== null
+      ? Math.max(0, maxDurationSecs - nextRemainingSeconds)
+      : 0;
+  const nextActiveSeconds = Math.min(
+    maxDurationSecs,
+    Math.max(
+      attempt.active_seconds ?? 0,
+      practiceEstimate,
+      typeof body.activeSeconds === 'number' && Number.isFinite(body.activeSeconds)
+        ? Math.floor(body.activeSeconds)
+        : 0
+    )
+  );
   const newSeq = clientSeq ?? storedSeq + 1;
   let appliedSeq = storedSeq;
   if (!isStale) {
@@ -1594,16 +1631,23 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
     const upd =
       attemptMode === 'practice'
         ? await c.env.DB.prepare(
-            "UPDATE attempts SET answers_json = ?, answers_seq = ?, remaining_seconds = ? WHERE id = ? AND status = 'in_progress' AND answers_seq = ?"
+            "UPDATE attempts SET answers_json = ?, answers_seq = ?, remaining_seconds = ?, active_seconds = ?, last_active_at = ? WHERE id = ? AND status = 'in_progress' AND answers_seq = ?"
           )
-            .bind(JSON.stringify(cleanAnswers), newSeq, nextRemainingSeconds, attempt.id, storedSeq)
+            .bind(JSON.stringify(cleanAnswers), newSeq, nextRemainingSeconds, nextActiveSeconds, now, attempt.id, storedSeq)
             .run()
         : await c.env.DB.prepare(
-            "UPDATE attempts SET answers_json = ?, answers_seq = ? WHERE id = ? AND status = 'in_progress' AND answers_seq = ?"
+            "UPDATE attempts SET answers_json = ?, answers_seq = ?, active_seconds = ?, last_active_at = ? WHERE id = ? AND status = 'in_progress' AND answers_seq = ?"
           )
-            .bind(JSON.stringify(cleanAnswers), newSeq, attempt.id, storedSeq)
+            .bind(JSON.stringify(cleanAnswers), newSeq, nextActiveSeconds, now, attempt.id, storedSeq)
             .run();
     appliedSeq = (upd.meta?.changes ?? 0) > 0 ? newSeq : storedSeq;
+  } else if (nextActiveSeconds > (attempt.active_seconds ?? 0)) {
+    await c.env.DB.prepare(
+      "UPDATE attempts SET active_seconds = ?, last_active_at = ? WHERE id = ? AND status = 'in_progress' AND COALESCE(active_seconds, 0) < ?"
+    )
+      .bind(nextActiveSeconds, now, attempt.id, nextActiveSeconds)
+      .run()
+      .catch(() => undefined);
   }
 
   return c.json({
@@ -1614,6 +1658,7 @@ studentRoutes.patch('/attempts/:attemptId/save', async (c) => {
     kickedOut: false,
     attemptMode,
     serverNow: now,
+    activeSeconds: nextActiveSeconds,
     expiresAt: attempt.expires_at,
     remainingSeconds:
       attemptMode === 'practice'
@@ -1630,6 +1675,8 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
     answers?: Record<string, string | null>;
     clearedQuestionIds?: string[];
     seq?: number;
+    activeSeconds?: number;
+    remainingSeconds?: number;
     autoSubmitted?: boolean;
   }>(c);
   if (!parsed.ok) return c.json({ error: parsed.tooLarge ? 'Request body too large' : 'Invalid JSON body' }, parsed.tooLarge ? 413 : 400);
@@ -1746,6 +1793,7 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
       questions: effectiveQuestions,
       rawAnswers: fallbackAnswers,
       autoSubmitted: isAuto,
+      activeSeconds: body.activeSeconds,
       // No client seq: base the finalize guard on the seq we read, so a
       // concurrent autosave (seq+1) is re-graded instead of overwritten.
       answersSeq: clientSeq ?? storedSeq,
