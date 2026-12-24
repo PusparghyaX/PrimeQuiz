@@ -71,7 +71,7 @@ test('register and login responses include studentAppUrl and configured flag', a
   assert.equal(loginBody.studentAppUrlConfigured, true);
 });
 
-test('teacher overview includes practice submissions in homepage stats and lists Telegram students', async () => {
+test('teacher overview includes all practice attempts in homepage stats and lists Telegram students', async () => {
   const { env, db } = await makeEnv();
 
   const regRes = await workerApp.fetch(
@@ -182,7 +182,7 @@ test('teacher overview includes practice submissions in homepage stats and lists
   assert.equal(ov.metrics.totalSubmissions, 6);
   assert.equal(ov.metrics.rankedSubmissions, 5);
   assert.equal(ov.metrics.practiceSubmissions, 1);
-  assert.equal(ov.metrics.totalStudents, 6);
+  assert.equal(ov.metrics.totalStudents, 7); // includes ranked in-progress student
   // Ranked 20 + 50 + 65 + 80 + 95 plus practice 100, divided by 6.
   assert.equal(ov.metrics.avgPercentage, 68.3);
   // 5 of 6 scored >= 40%.
@@ -201,9 +201,10 @@ test('teacher overview includes practice submissions in homepage stats and lists
   assert.equal(ov.batchComparison[0].avgPct, 68.3);
   assert.equal(ov.batchComparison[0].passRate, 83);
 
+  const questionRow = await db.prepare('SELECT id FROM questions WHERE exam_id = ?').bind(examId).first<{ id: string }>();
   const telegramSeeded = [
     { id: 'att_tg1_old', tgId: '1001', name: 'Old Name', username: 'old_one', mode: 'ranked', status: 'submitted', score: 50, at: now },
-    { id: 'att_tg1_new', tgId: '1001', name: 'Telegram One', username: 'tg_one', mode: 'practice', status: 'in_progress', score: 0, at: now + 1000 },
+    { id: 'att_tg1_new', tgId: '1001', name: 'Telegram One', username: 'tg_one', mode: 'practice', status: 'in_progress', score: 0, at: now + 1000, answers: JSON.stringify({ [questionRow!.id]: 'A' }) },
     { id: 'att_tg2', tgId: '1002', name: 'Telegram Two', username: '', mode: 'practice', status: 'submitted', score: 100, at: now + 2000 },
     { id: 'att_tg3', tgId: '1003', name: 'Telegram Three', username: 'tg_three', mode: 'ranked', status: 'in_progress', score: 0, at: now + 3000 },
   ];
@@ -214,7 +215,7 @@ test('teacher overview includes practice submissions in homepage stats and lists
          (id, exam_id, teacher_id, student_type, student_tg_id, student_client_id, student_name, student_roll,
           student_username, answers_json, score, max_score, correct_count, wrong_count, skipped_count,
           time_taken_seconds, started_at, submitted_at, status, attempt_mode, normalized_roll)
-         VALUES (?, ?, ?, 'telegram', ?, NULL, ?, '', ?, '{}', ?, 100, 1, 0, 0, 120, ?, ?, ?, ?, '')`
+         VALUES (?, ?, ?, 'telegram', ?, NULL, ?, '', ?, ?, ?, 100, 1, 0, 0, 120, ?, ?, ?, ?, '')`
       )
       .bind(
         row.id,
@@ -223,6 +224,7 @@ test('teacher overview includes practice submissions in homepage stats and lists
         row.tgId,
         row.name,
         row.username,
+        row.answers || '{}',
         row.score,
         row.at,
         row.status === 'submitted' ? row.at : null,
@@ -264,11 +266,28 @@ test('teacher overview includes practice submissions in homepage stats and lists
     env
   );
   const ov2 = (await ov2Res.json()) as typeof ov;
-  // Telegram ranked + Telegram practice submissions join the stats.
-  // The two in-progress attempts do not.
-  assert.equal(ov2.metrics.totalSubmissions, 8);
-  assert.equal(ov2.metrics.totalStudents, 8);
-  assert.equal(ov2.batchComparison[0].submissionCount, 8);
+  // Telegram ranked + Telegram practice join the stats. The running
+  // practice attempt counts in Submissions and is live graded at 100%
+  // from its autosaved answer; the ranked in-progress attempt only
+  // counts toward Students, matching the Telegram students list.
+  assert.equal(ov2.metrics.totalSubmissions, 9);
+  assert.equal(ov2.metrics.practiceSubmissions, 3);
+  assert.equal(ov2.metrics.totalStudents, 10);
+  assert.equal(ov2.metrics.avgPercentage, 73.3);
+  assert.equal(ov2.metrics.passRate, 89);
+  assert.deepEqual(
+    ov2.metrics.scoreDistribution.map((b) => [b.label, b.count]),
+    [
+      ['<40', 1],
+      ['40-59', 2],
+      ['60-74', 1],
+      ['75-89', 1],
+      ['90+', 4],
+    ]
+  );
+  assert.equal(ov2.batchComparison[0].submissionCount, 9);
+  assert.equal(ov2.batchComparison[0].avgPct, 73.3);
+  assert.equal(ov2.batchComparison[0].passRate, 89);
 });
 
 test('OCR endpoint refunds quota when all upstream model calls fail', async () => {

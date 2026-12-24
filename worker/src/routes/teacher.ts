@@ -437,6 +437,84 @@ function publicAttempt<T extends AttemptRow>(a: T) {
   return { ...rest, student_photo_url: attemptPhotoUrl(a) };
 }
 
+
+type LivePracticeScore = {
+  score: number;
+  max_score: number;
+  correct_count: number;
+  wrong_count: number;
+  skipped_count: number;
+  answered_count: number;
+};
+
+/** Live marks for running practice attempts, graded from autosaved
+ *  answers on every read. Nothing is submitted or persisted. */
+async function livePracticeScoreMap(
+  db: WorkerEnv['DB'],
+  teacherId: string,
+  attempts: AttemptRow[]
+): Promise<Map<string, LivePracticeScore>> {
+  const liveScoreByAttempt = new Map<string, LivePracticeScore>();
+  const runningPractice = attempts.filter(
+    (a) => a.status === 'in_progress' && a.attempt_mode === 'practice'
+  );
+  if (runningPractice.length === 0) return liveScoreByAttempt;
+  const runningExamIds = [...new Set(runningPractice.map((a) => a.exam_id))];
+  const fullExamById = new Map<string, ExamRow>();
+  const questionsByExam = new Map<string, QuestionRow[]>();
+  for (const chunk of chunkArray(runningExamIds)) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const [fullExams, questions] = await Promise.all([
+      db.prepare(`SELECT * FROM exams WHERE teacher_id = ? AND id IN (${placeholders})`)
+        .bind(teacherId, ...chunk)
+        .all<ExamRow>(),
+      db.prepare(
+        `SELECT * FROM questions WHERE exam_id IN (${placeholders}) ORDER BY exam_id ASC, order_index ASC`
+      )
+        .bind(...chunk)
+        .all<QuestionRow>(),
+    ]);
+    for (const e of fullExams.results ?? []) fullExamById.set(e.id, e);
+    for (const q of questions.results ?? []) {
+      const list = questionsByExam.get(q.exam_id) || [];
+      list.push(q);
+      questionsByExam.set(q.exam_id, list);
+    }
+  }
+  for (const chunk of chunkArray(runningPractice.map((a) => a.id))) {
+    const placeholders = chunk.map(() => '?').join(', ');
+    const detailRes = await db.prepare(
+      `SELECT id, exam_id, answers_json, question_snapshot_json, grading_snapshot_json
+       FROM attempts WHERE teacher_id = ? AND id IN (${placeholders})`
+    )
+      .bind(teacherId, ...chunk)
+      .all<Pick<AttemptRow, 'id' | 'exam_id' | 'answers_json' | 'question_snapshot_json' | 'grading_snapshot_json'>>();
+    for (const detail of detailRes.results ?? []) {
+      const fullExam = fullExamById.get(detail.exam_id);
+      if (!fullExam) continue;
+      try {
+        const answers = parseAnswersJson(detail.answers_json);
+        const calc = calculateExamScore(
+          resolveAttemptExamGrading(detail, fullExam),
+          resolveAttemptQuestions(detail, questionsByExam.get(detail.exam_id) || []),
+          answers
+        );
+        liveScoreByAttempt.set(detail.id, {
+          score: calc.score,
+          max_score: calc.maxScore,
+          correct_count: calc.correctCount,
+          wrong_count: calc.wrongCount,
+          skipped_count: calc.skippedCount,
+          answered_count: calc.correctCount + calc.wrongCount,
+        });
+      } catch {
+        // Corrupt autosave: keep stored zeros rather than failing the read.
+      }
+    }
+  }
+  return liveScoreByAttempt;
+}
+
 export class TeacherConflictError extends Error {
   constructor(message: string) {
     super(message);
@@ -746,7 +824,7 @@ teacherRoutes.get('/overview', async (c) => {
     queryTeacherSummaryAttempts(
       c.env.DB,
       auth.uid,
-      { batchId: batchId || undefined },
+      { batchId: batchId || undefined, includeInProgress: true },
       'COALESCE(a.submitted_at, a.started_at) DESC, a.id ASC',
       5001
     ),
@@ -765,7 +843,23 @@ teacherRoutes.get('/overview', async (c) => {
           .first<{ n: number }>(),
   ]);
   const attemptsTruncated = fetchedAttempts.length > 5000;
-  const submitted = fetchedAttempts.slice(0, 5000);
+  const allAttempts = fetchedAttempts.slice(0, 5000);
+  // Homepage stats count every practice attempt, submitted or still
+  // running. Running practice is live graded from autosaved answers.
+  const liveScores = await livePracticeScoreMap(c.env.DB, auth.uid, allAttempts);
+  for (const a of allAttempts) {
+    const live = liveScores.get(a.id);
+    if (live) {
+      a.score = live.score;
+      a.max_score = live.max_score;
+      a.correct_count = live.correct_count;
+      a.wrong_count = live.wrong_count;
+      a.skipped_count = live.skipped_count;
+    }
+  }
+  const submitted = allAttempts.filter(
+    (a) => a.status === 'submitted' || (a.status === 'in_progress' && a.attempt_mode === 'practice')
+  );
   if (attemptsTruncated) {
     console.warn(
       JSON.stringify({
@@ -777,7 +871,7 @@ teacherRoutes.get('/overview', async (c) => {
     );
   }
 
-  const rankedSubmitted = submitted.filter((a) => a.attempt_mode !== 'practice');
+  const rankedSubmitted = submitted.filter((a) => a.attempt_mode !== 'practice' && a.status === 'submitted');
   const practiceSubmitted = submitted.filter((a) => a.attempt_mode === 'practice');
   const performanceBuckets = { high: 0, mid: 0, low: 0 };
   const scoreDistributionCounts = [0, 0, 0, 0, 0];
@@ -994,7 +1088,15 @@ teacherRoutes.get('/overview', async (c) => {
       activeInProgressCount: activeCountRes?.n ?? 0,
       attemptsTruncated,
       attemptsReturned: submitted.length,
-      totalStudents: students.length,
+      totalStudents: new Set(
+        allAttempts.map((a) =>
+          a.student_type === 'telegram' && a.student_tg_id
+            ? `tg:${a.student_tg_id}`
+            : a.student_client_id
+              ? `cid:${a.student_client_id}`
+              : `web:${normalizeRollPart(a.student_roll || '') || a.student_name.trim().toLowerCase()}`
+        )
+      ).size,
       avgPercentage: avgPct,
       passRate,
       performanceBuckets,
@@ -2692,71 +2794,7 @@ teacherRoutes.get('/results', async (c) => {
     filtered
   );
 
-  // Live marks for running practice attempts, graded from autosaved
-  // answers on every read. Nothing is submitted or persisted here, so a
-  // paused attempt keeps its pause state and resumes normally.
-  const liveScoreByAttempt = new Map<
-    string,
-    { score: number; max_score: number; correct_count: number; wrong_count: number; skipped_count: number; answered_count: number }
-  >();
-  const runningPractice = filtered.filter(
-    (a) => a.status === 'in_progress' && a.attempt_mode === 'practice'
-  );
-  if (runningPractice.length > 0) {
-    const runningExamIds = [...new Set(runningPractice.map((a) => a.exam_id))];
-    const fullExamById = new Map<string, ExamRow>();
-    const questionsByExam = new Map<string, QuestionRow[]>();
-    for (const chunk of chunkArray(runningExamIds)) {
-      const placeholders = chunk.map(() => '?').join(', ');
-      const [fullExams, questions] = await Promise.all([
-        c.env.DB.prepare(`SELECT * FROM exams WHERE teacher_id = ? AND id IN (${placeholders})`)
-          .bind(auth.uid, ...chunk)
-          .all<ExamRow>(),
-        c.env.DB.prepare(
-          `SELECT * FROM questions WHERE exam_id IN (${placeholders}) ORDER BY exam_id ASC, order_index ASC`
-        )
-          .bind(...chunk)
-          .all<QuestionRow>(),
-      ]);
-      for (const e of fullExams.results ?? []) fullExamById.set(e.id, e);
-      for (const q of questions.results ?? []) {
-        const list = questionsByExam.get(q.exam_id) || [];
-        list.push(q);
-        questionsByExam.set(q.exam_id, list);
-      }
-    }
-    for (const chunk of chunkArray(runningPractice.map((a) => a.id))) {
-      const placeholders = chunk.map(() => '?').join(', ');
-      const detailRes = await c.env.DB.prepare(
-        `SELECT id, exam_id, answers_json, question_snapshot_json, grading_snapshot_json
-         FROM attempts WHERE teacher_id = ? AND id IN (${placeholders})`
-      )
-        .bind(auth.uid, ...chunk)
-        .all<Pick<AttemptRow, 'id' | 'exam_id' | 'answers_json' | 'question_snapshot_json' | 'grading_snapshot_json'>>();
-      for (const detail of detailRes.results ?? []) {
-        const fullExam = fullExamById.get(detail.exam_id);
-        if (!fullExam) continue;
-        try {
-          const answers = parseAnswersJson(detail.answers_json);
-          const calc = calculateExamScore(
-            resolveAttemptExamGrading(detail, fullExam),
-            resolveAttemptQuestions(detail, questionsByExam.get(detail.exam_id) || []),
-            answers
-          );
-          liveScoreByAttempt.set(detail.id, {
-            score: calc.score,
-            max_score: calc.maxScore,
-            correct_count: calc.correctCount,
-            wrong_count: calc.wrongCount,
-            skipped_count: calc.skippedCount,
-            answered_count: calc.correctCount + calc.wrongCount,
-          });
-        } catch {
-          // Corrupt autosave: keep stored zeros rather than failing results.
-        }
-      }
-    }
-  }
+  const liveScoreByAttempt = await livePracticeScoreMap(c.env.DB, auth.uid, filtered);
 
   const rows = filtered.map((a) => {
     const exam = examMap.get(a.exam_id)!;
