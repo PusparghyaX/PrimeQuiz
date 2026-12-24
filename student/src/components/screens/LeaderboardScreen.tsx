@@ -35,6 +35,14 @@ const PODIUM: Record<number, { ring: string; badge: string; block: string; heigh
   3: { ring: 'ring-amber-700', badge: 'bg-amber-700 text-white', block: 'bg-amber-700/85 text-white', height: 'h-10 sm:h-12', avatar: 'h-11 w-11 text-sm sm:h-12 sm:w-12' },
 };
 
+function RankAvatar({ name, photoUrl, className }: { name: string; photoUrl?: string | null; className: string }) {
+  const [failed, setFailed] = useState(false);
+  if (photoUrl && !failed) {
+    return <img src={photoUrl} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} className={`${className} object-cover`} aria-hidden="true" />;
+  }
+  return <span className={className} aria-hidden="true">{leaderboardInitials(name)}</span>;
+}
+
 export function LeaderboardScreen({ exams, results = [], initialExamCode }: LeaderboardScreenProps) {
   const [selectedCode, setSelectedCode] = useState<string>(
     initialExamCode || exams[0]?.public_code || ''
@@ -337,12 +345,11 @@ export function LeaderboardScreen({ exams, results = [], initialExamCode }: Lead
                       <span className="mb-1 h-5" aria-hidden="true" />
                     )}
                     <div className="relative">
-                      <div
+                      <RankAvatar
+                        name={entry.studentName}
+                        photoUrl={entry.photoUrl}
                         className={`flex items-center justify-center rounded-full bg-teal-700 font-extrabold text-white ring-4 ${style.avatar} ${style.ring} ${entry.isCurrentUser ? 'outline outline-2 outline-offset-2 outline-teal-600' : ''}`}
-                        aria-hidden="true"
-                      >
-                        {leaderboardInitials(entry.studentName)}
-                      </div>
+                      />
                       <span className={`absolute -bottom-1.5 left-1/2 flex h-5 min-w-5 -translate-x-1/2 items-center justify-center rounded-full px-1 text-[11px] font-extrabold tabular-nums ring-2 ring-white ${style.badge}`}>
                         {entry.rank}
                       </span>
@@ -389,9 +396,11 @@ export function LeaderboardScreen({ exams, results = [], initialExamCode }: Lead
                   <span className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold tabular-nums ${row.isCurrentUser ? 'bg-teal-700 text-white' : 'bg-stone-100 text-stone-700 ring-1 ring-stone-200'}`}>
                     {row.rank}
                   </span>
-                  <span className="relative hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-700 text-[11px] font-bold text-white min-[400px]:flex" aria-hidden="true">
-                    {leaderboardInitials(row.studentName)}
-                  </span>
+                  <RankAvatar
+                    name={row.studentName}
+                    photoUrl={row.photoUrl}
+                    className="relative hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-700 text-[11px] font-bold text-white min-[400px]:flex"
+                  />
                   <div className="relative min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span title={row.studentName} className="line-clamp-2 break-words text-xs font-bold leading-tight text-stone-900 sm:text-[13px]">{row.studentName}</span>

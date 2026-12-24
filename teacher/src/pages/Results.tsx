@@ -55,7 +55,16 @@ import type {
 } from '../types';
 
 const initialsOf = (name: string) =>
-  name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || '?';
+  name.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w[0] || '')).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || '?';
+
+function StudentAvatar({ name, photoUrl, className }: { name: string; photoUrl?: string | null; className: string }) {
+  const [failed, setFailed] = useState(false);
+  const src = photoUrl ? resolveMediaUrl(photoUrl) : '';
+  if (src && !failed) {
+    return <img src={src} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} className={`${className} object-cover`} aria-hidden="true" />;
+  }
+  return <span className={className} aria-hidden="true">{initialsOf(name)}</span>;
+}
 
 const PODIUM_STYLE: Record<number, { block: string; badge: string; height: string; avatar: string }> = {
   1: { block: 'bg-amber-400 text-amber-950', badge: 'bg-amber-400 text-amber-950', height: 'h-16 sm:h-20', avatar: 'h-12 w-12 text-[15px] sm:h-14 sm:w-14' },
@@ -810,9 +819,7 @@ export function ResultsPage({
                     <span className="mb-0.5 h-4.5" aria-hidden="true" />
                   )}
                   <span className="relative">
-                    <span className={`flex items-center justify-center rounded-full bg-[var(--accent)] font-bold text-white ring-[3px] ${PODIUM_STYLE[r.rank].avatar} ${r.rank === 1 ? 'ring-amber-400' : r.rank === 2 ? 'ring-stone-300' : 'ring-amber-700'}`}>
-                      {initialsOf(r.student_name)}
-                    </span>
+                    <StudentAvatar name={r.student_name} photoUrl={r.student_photo_url} className={`flex items-center justify-center rounded-full bg-[var(--accent)] font-bold text-white ring-[3px] ${PODIUM_STYLE[r.rank].avatar} ${r.rank === 1 ? 'ring-amber-400' : r.rank === 2 ? 'ring-stone-300' : 'ring-amber-700'}`} />
                     <span className={`absolute -bottom-1.5 left-1/2 flex h-[18px] min-w-[18px] -translate-x-1/2 items-center justify-center rounded-full px-1 text-[10.5px] font-extrabold tabular-nums ring-2 ring-[var(--surface)] ${PODIUM_STYLE[r.rank].badge}`}>
                       {r.rank}
                     </span>
@@ -920,6 +927,7 @@ export function ResultsPage({
                           className="w-full text-left rounded-[4px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--surface)] cursor-pointer"
                         >
                           <div className="flex items-center gap-2 min-w-0">
+                            <StudentAvatar name={r.student_name} photoUrl={r.student_photo_url} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-white" />
                             <span className="text-[14.5px] font-medium text-[var(--ink)] group-hover:text-[var(--accent-text)] truncate min-w-0 transition-colors">
                               {r.student_name}
                             </span>

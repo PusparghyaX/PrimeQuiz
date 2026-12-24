@@ -290,6 +290,7 @@ export interface LeaderboardEntry {
   rank: number;
   attemptId: string;
   studentName: string;
+  photoUrl?: string | null;
   rollNumber?: string;
   score: number;
   maxScore: number;

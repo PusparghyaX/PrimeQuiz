@@ -230,6 +230,7 @@ export interface AttemptRow {
   student_roll: string;
   normalized_roll?: string;
   student_username: string;
+  student_photo_url?: string | null;
   session_token_hash: string;
   status: AttemptStatus;
   attempt_mode?: AttemptMode;

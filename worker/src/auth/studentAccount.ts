@@ -6,7 +6,7 @@ import {
   type VerifiedFirebaseUser,
 } from './firebase.ts';
 import { InvalidTokenError } from './session.ts';
-import { sha256Hex, verifyTelegramInitData } from './telegram.ts';
+import { sanitizeStudentPhotoUrl, sha256Hex, verifyTelegramInitData } from './telegram.ts';
 
 /**
  * Web student accounts. A verified Firebase identity (email/password
@@ -213,6 +213,7 @@ export interface StudentCaller {
   studentTgId: string | null;
   telegramName: string;
   telegramUsername: string;
+  telegramPhotoUrl: string;
   /** Verified web student account, when signed in on the website. */
   account: StudentAccount | null;
 }
@@ -251,6 +252,7 @@ export async function resolveStudentCaller(params: {
           .join(' ')
           .trim(),
         telegramUsername: verifiedTg.user.username || '',
+        telegramPhotoUrl: sanitizeStudentPhotoUrl(verifiedTg.user.photo_url),
         account: null,
       },
     };
@@ -260,6 +262,7 @@ export async function resolveStudentCaller(params: {
     studentTgId: null,
     telegramName: '',
     telegramUsername: '',
+    telegramPhotoUrl: '',
     account: null,
   };
   const match = /^Bearer\s+(.+)$/i.exec(params.authorization.trim());

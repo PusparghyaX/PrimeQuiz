@@ -1,5 +1,5 @@
 import { Hono } from 'hono';
-import { sha256Hex, verifyTelegramInitData } from '../auth/telegram.ts';
+import { sanitizeStudentPhotoUrl, sha256Hex, verifyTelegramInitData } from '../auth/telegram.ts';
 import {
   isAccountClientId,
   resolveStudentCaller,
@@ -74,6 +74,24 @@ studentRoutes.onError((err, c) => {
 function isMissingColumnOrTableError(err: unknown): boolean {
   const msg = err instanceof Error ? err.message : String(err);
   return /no such (?:column|table)/i.test(msg);
+}
+
+/** Stored photo, else the bot-proxied Telegram profile photo for this attempt. */
+export function attemptPhotoUrl(a: Pick<AttemptRow, 'id' | 'student_tg_id' | 'student_photo_url'>): string | null {
+  const stored = sanitizeStudentPhotoUrl(a.student_photo_url);
+  if (stored) return stored;
+  if (a.student_tg_id) return `/api/attempts/${a.id}/photo`;
+  return null;
+}
+
+async function refreshAttemptPhoto(db: WorkerEnv['DB'], attemptId: string, photoUrl: string): Promise<void> {
+  if (!photoUrl) return;
+  try {
+    await db.prepare('UPDATE attempts SET student_photo_url = ? WHERE id = ? AND COALESCE(student_photo_url, \'\') != ?')
+      .bind(photoUrl, attemptId, photoUrl).run();
+  } catch (err) {
+    if (!isMissingColumnOrTableError(err)) throw err;
+  }
 }
 
 function getSafeWaitUntil(c: {
@@ -822,6 +840,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
   let studentName = '';
   let studentRoll = '';
   let studentUsername = '';
+  let studentPhotoUrl = '';
   let isAccountStudent = false;
 
   const deliveryChannel = resolveDeliveryChannel(exam);
@@ -862,6 +881,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       .join(' ')
       .trim();
     studentUsername = verified.user.username || '';
+    studentPhotoUrl = sanitizeStudentPhotoUrl(verified.user.photo_url);
     // Default Roll Number is the Telegram ID when none was entered.
     studentRoll = requestedRoll || studentTgId;
   } else {
@@ -881,6 +901,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
       isAccountStudent = true;
       studentClientId = caller.account.clientId;
       studentName = caller.account.name.slice(0, 120) || studentName;
+      studentPhotoUrl = sanitizeStudentPhotoUrl(caller.account.picture);
     }
 
     if (exam.require_account_in_web && attemptMode === 'ranked' && !isAccountStudent) {
@@ -1069,6 +1090,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
         }
         effectiveResumeToken = rotatedToken;
       }
+      await refreshAttemptPhoto(c.env.DB, prior.id, studentPhotoUrl);
       const savedAnswers = parseSavedAnswers(prior, true);
       const resumeExam = resolveAttemptExamGrading(prior, exam);
       const resumeQuestions = resolveAttemptQuestions(prior, questionsRes.results);
@@ -1221,6 +1243,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     studentRoll,
     normalizedRoll,
     studentUsername,
+    studentPhotoUrl || null,
     sessionTokenHash,
     'in_progress',
     attemptMode,
@@ -1241,7 +1264,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
     0,
   ];
   const rollInsertColumns = `id, exam_id, teacher_id, student_type, student_tg_id, student_client_id, student_name,
-        student_roll, normalized_roll, student_username, session_token_hash, status,
+        student_roll, normalized_roll, student_username, student_photo_url, session_token_hash, status,
         attempt_mode, auto_submitted,
         answers_json, question_revision, question_snapshot_json, grading_snapshot_json, remaining_seconds,
         score, max_score, correct_count, wrong_count,
@@ -1312,6 +1335,7 @@ studentRoutes.post('/exam/:public_code/start', async (c) => {
             .bind(rotatedHash, winner.id, winner.session_token_hash)
             .run();
           if ((rot.meta?.changes ?? 0) > 0) {
+            await refreshAttemptPhoto(c.env.DB, winner.id, studentPhotoUrl);
             const winnerExam = resolveAttemptExamGrading(winner, exam);
             const winnerQuestions = resolveAttemptQuestions(winner, questionsRes.results);
             return c.json(
@@ -1822,6 +1846,48 @@ function maskRoll(roll: string | null | undefined): string {
   return `••${clean.slice(-2)}`;
 }
 
+// Telegram profile photo for one attempt participant, fetched through
+// the bot so existing attempts show a picture too. The bot token never
+// leaves the worker; the image is streamed back.
+studentRoutes.get('/attempts/:attemptId/photo', async (c) => {
+  const limited = await rateLimitResponse(c.env.DB, [
+    { key: `attempt-photo:ip:${clientIp(c)}`, limit: 1000, windowSec: 3600 },
+  ]);
+  if (limited) return limited;
+  const attempt = await c.env.DB.prepare(
+    'SELECT id, student_tg_id, student_photo_url FROM attempts WHERE id = ?'
+  ).bind(c.req.param('attemptId')).first<AttemptRow>().catch(async (err) => {
+    if (!isMissingColumnOrTableError(err)) throw err;
+    return c.env.DB.prepare('SELECT id, student_tg_id FROM attempts WHERE id = ?')
+      .bind(c.req.param('attemptId')).first<AttemptRow>();
+  });
+  if (!attempt) return c.json({ error: 'Not found' }, 404);
+  const stored = sanitizeStudentPhotoUrl(attempt.student_photo_url);
+  if (stored) return c.redirect(stored, 302);
+  if (!attempt.student_tg_id || !c.env.BOT_TOKEN) return c.json({ error: 'No photo' }, 404);
+  const bot = `https://api.telegram.org/bot${c.env.BOT_TOKEN}`;
+  try {
+    const photosRes = await fetch(`${bot}/getUserProfilePhotos?user_id=${encodeURIComponent(attempt.student_tg_id)}&limit=1`);
+    const photos = (await photosRes.json()) as { ok?: boolean; result?: { photos?: Array<Array<{ file_id: string; width: number }>> } };
+    const sizes = photos.result?.photos?.[0] || [];
+    if (!photos.ok || sizes.length === 0) return c.json({ error: 'No photo' }, 404);
+    const size = sizes.reduce((best, s) => (Math.abs(s.width - 160) < Math.abs(best.width - 160) ? s : best), sizes[0]);
+    const fileRes = await fetch(`${bot}/getFile?file_id=${encodeURIComponent(size.file_id)}`);
+    const file = (await fileRes.json()) as { ok?: boolean; result?: { file_path?: string } };
+    if (!file.ok || !file.result?.file_path) return c.json({ error: 'No photo' }, 404);
+    const img = await fetch(`https://api.telegram.org/file/bot${c.env.BOT_TOKEN}/${file.result.file_path}`);
+    if (!img.ok || !img.body) return c.json({ error: 'No photo' }, 404);
+    return new Response(img.body, {
+      headers: {
+        'Content-Type': img.headers.get('content-type') || 'image/jpeg',
+        'Cache-Control': 'public, max-age=86400',
+      },
+    });
+  } catch {
+    return c.json({ error: 'No photo' }, 404);
+  }
+});
+
 studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
   const limited = await rateLimitResponse(c.env.DB, [
     { key: `leaderboard:ip:${clientIp(c)}`, limit: 1000, windowSec: 3600 },
@@ -1856,7 +1922,7 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
     caller.account?.clientId ?? sanitizeClientId(c.req.header('x-student-client-id'));
 
   const attemptsRes = await c.env.DB.prepare(
-    `SELECT id, student_tg_id, student_client_id, student_name, student_roll, student_type, attempt_mode, score, max_score, correct_count, wrong_count, skipped_count, time_taken_seconds, submitted_at, persisted_rank, persisted_rank_total
+    `SELECT id, student_tg_id, student_client_id, student_name, student_roll, student_type, attempt_mode, score, max_score, correct_count, wrong_count, skipped_count, time_taken_seconds, submitted_at, persisted_rank, persisted_rank_total, student_photo_url
      FROM attempts WHERE exam_id = ? AND status = ? AND COALESCE(attempt_mode, 'ranked') != 'practice'
      ORDER BY score DESC, time_taken_seconds ASC, submitted_at ASC, id ASC LIMIT 50`
   )
@@ -1875,6 +1941,22 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
 
   // Standard competition ranking (1, 1, 3) with id ASC deterministic display order.
   const ranked = rankSubmittedAttempts(attemptsRes.results).slice(0, 50);
+  const accountIds = [...new Set(ranked
+    .filter((a) => !a.student_photo_url && a.student_client_id?.startsWith('fb_'))
+    .map((a) => (a.student_client_id as string).slice(3)))];
+  if (accountIds.length > 0) {
+    try {
+      const res = await c.env.DB.prepare(
+        `SELECT id, picture_url FROM student_accounts WHERE id IN (${accountIds.map(() => '?').join(', ')})`
+      ).bind(...accountIds).all<{ id: string; picture_url: string | null }>();
+      const byId = new Map((res.results ?? []).map((r) => [r.id, r.picture_url]));
+      for (const a of ranked) {
+        if (!a.student_photo_url && a.student_client_id?.startsWith('fb_')) {
+          a.student_photo_url = byId.get(a.student_client_id.slice(3)) || null;
+        }
+      }
+    } catch { /* initials fallback */ }
+  }
   const { status: _status, ends_at: _endsAt, starts_at: _startsAt, duration_minutes: _dur, created_at: _createdAt, allow_practice_after_close: _allowPractice, ...publicExam } = exam;
 
   const firstPersistedTotal = ranked.find((r) => typeof r.persisted_rank_total === 'number')?.persisted_rank_total;
@@ -1969,6 +2051,7 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
         rank: r.rank,
         attempt_id: r.id,
         student_name: (r.student_name || '').trim() || 'Student',
+        student_photo_url: attemptPhotoUrl(r),
         student_roll: maskRoll(r.student_roll),
         student_type: r.student_type,
         score: r.score,

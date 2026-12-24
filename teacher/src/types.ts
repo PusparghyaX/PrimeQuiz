@@ -120,6 +120,7 @@ export interface AttemptSummary {
   student_type: 'telegram' | 'website';
   student_tg_id?: string | null;
   student_name: string;
+  student_photo_url?: string | null;
   student_roll: string;
   student_username: string;
   status: 'in_progress' | 'submitted' | 'expired';

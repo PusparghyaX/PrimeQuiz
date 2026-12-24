@@ -47,6 +47,7 @@ import {
 import { notifyPublishedRanks } from '../services/resultPublishNotify.ts';
 import { generateReviewToken, hashReviewToken } from './review.ts';
 import { studentAppUrl } from '../services/telegramBot.ts';
+import { attemptPhotoUrl } from './student.ts';
 import {
   legacyDeliveryMode,
   requestedDeliveryChannel,
@@ -236,7 +237,8 @@ const ATTEMPT_SUMMARY_COLS = `a.id, a.exam_id, a.teacher_id, a.student_type, a.s
   a.student_roll, a.student_username, a.status, a.attempt_mode, a.auto_submitted, a.score, a.max_score,
   a.correct_count, a.wrong_count, a.skipped_count, a.started_at, a.expires_at, a.submitted_at, a.time_taken_seconds,
   a.remaining_seconds, a.active_seconds, a.last_active_at,
-  a.persisted_rank, a.persisted_rank_total`;
+  a.persisted_rank, a.persisted_rank_total,
+  a.student_photo_url`;
 
 const SUMMARY_PAGE_SIZE = 2000;
 
@@ -303,6 +305,24 @@ async function queryTeacherSummaryAttempts(
     collected.push(...batch);
     offset += batch.length;
     if (batch.length < pageLimit) break;
+  }
+  // Web account students who attempted before photos were captured on
+  // the attempt: fall back to the Google picture on their account row.
+  const accountIds = [...new Set(collected
+    .filter((a) => !a.student_photo_url && a.student_client_id?.startsWith('fb_'))
+    .map((a) => (a.student_client_id as string).slice(3)))];
+  for (const chunk of chunkArray(accountIds)) {
+    try {
+      const res = await db.prepare(
+        `SELECT id, picture_url FROM student_accounts WHERE id IN (${chunk.map(() => '?').join(', ')})`
+      ).bind(...chunk).all<{ id: string; picture_url: string | null }>();
+      const byId = new Map((res.results ?? []).map((r) => [r.id, r.picture_url]));
+      for (const a of collected) {
+        if (!a.student_photo_url && a.student_client_id?.startsWith('fb_')) {
+          a.student_photo_url = byId.get(a.student_client_id.slice(3)) || null;
+        }
+      }
+    } catch { /* pre-account schema: initials fallback */ }
   }
   return collected;
 }
@@ -411,9 +431,10 @@ function publicAttempt<T extends AttemptRow>(a: T) {
     persisted_rank: _pRank,
     persisted_rank_total: _pTotal,
     normalized_roll: _nRoll,
+    student_photo_url: _photo,
     ...rest
   } = a;
-  return rest;
+  return { ...rest, student_photo_url: attemptPhotoUrl(a) };
 }
 
 export class TeacherConflictError extends Error {

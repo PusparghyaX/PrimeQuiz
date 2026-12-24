@@ -61,3 +61,23 @@ test('verifyTelegramInitData rejects expired auth_date', async () => {
   const verified = await verifyTelegramInitData(initData, botToken, 86400, nowSec);
   assert.equal(verified, null);
 });
+
+test('sanitizeStudentPhotoUrl keeps Telegram and Google https photos only', async () => {
+  const { sanitizeStudentPhotoUrl } = await import('./telegram.ts');
+  assert.equal(sanitizeStudentPhotoUrl('https://t.me/i/userpic/320/abc.jpg'), 'https://t.me/i/userpic/320/abc.jpg');
+  assert.equal(sanitizeStudentPhotoUrl('https://lh3.googleusercontent.com/a/photo=s96-c'), 'https://lh3.googleusercontent.com/a/photo=s96-c');
+  assert.equal(sanitizeStudentPhotoUrl('http://t.me/i/userpic/320/abc.jpg'), '');
+  assert.equal(sanitizeStudentPhotoUrl('https://example.com/photo.png'), '');
+  assert.equal(sanitizeStudentPhotoUrl('https://t.me.evil.example/photo.jpg'), '');
+  assert.equal(sanitizeStudentPhotoUrl(null), '');
+});
+
+test('attemptPhotoUrl prefers stored photo, then Telegram proxy, else null', async () => {
+  const { attemptPhotoUrl } = await import('../routes/student.ts');
+  assert.equal(
+    attemptPhotoUrl({ id: 'a1', student_tg_id: '42', student_photo_url: 'https://t.me/i/userpic/320/x.jpg' }),
+    'https://t.me/i/userpic/320/x.jpg'
+  );
+  assert.equal(attemptPhotoUrl({ id: 'a1', student_tg_id: '42', student_photo_url: null }), '/api/attempts/a1/photo');
+  assert.equal(attemptPhotoUrl({ id: 'a1', student_tg_id: null, student_photo_url: null }), null);
+});

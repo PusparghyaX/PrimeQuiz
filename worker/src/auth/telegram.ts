@@ -2,6 +2,22 @@ import { bytesToHex, sha256Hex, timingSafeEqualStrings } from '../lib/encoding.t
 
 export { sha256Hex };
 
+/** Profile picture URL safe to store and render: Telegram or Google https only. */
+export function sanitizeStudentPhotoUrl(raw: string | null | undefined): string {
+  const value = (raw || '').trim().slice(0, 2048);
+  if (!value) return '';
+  try {
+    const url = new URL(value);
+    const host = url.hostname.toLowerCase();
+    if (url.protocol !== 'https:') return '';
+    const ok =
+      host === 't.me' || host.endsWith('.t.me') ||
+      host === 'telegram.org' || host.endsWith('.telegram.org') ||
+      host === 'googleusercontent.com' || host.endsWith('.googleusercontent.com');
+    return ok ? url.toString() : '';
+  } catch { return ''; }
+}
+
 export interface TelegramUser {
   id: number;
   first_name: string;
@@ -9,6 +25,7 @@ export interface TelegramUser {
   username?: string;
   language_code?: string;
   is_premium?: boolean;
+  photo_url?: string;
 }
 
 export interface VerifiedInitData {

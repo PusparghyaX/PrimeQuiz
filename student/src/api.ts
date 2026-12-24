@@ -1556,6 +1556,7 @@ export async function getExamLeaderboard(
       rank: number;
       attempt_id?: string;
       student_name: string;
+      student_photo_url?: string | null;
       student_roll?: string;
       score: number;
       max_score: number;
@@ -1578,6 +1579,11 @@ export async function getExamLeaderboard(
       rank: row.rank,
       attemptId,
       studentName: row.student_name,
+      photoUrl: row.student_photo_url
+        ? row.student_photo_url.startsWith('http')
+          ? row.student_photo_url
+          : `${APP_CONFIG.apiBaseUrl.replace(/\/+$/, '')}${row.student_photo_url}`
+        : null,
       rollNumber: row.student_roll || undefined,
       score: row.score,
       maxScore: row.max_score,
