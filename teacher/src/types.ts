@@ -171,6 +171,13 @@ export interface DetailedQuestionAttempt extends Question {
   max_marks: number;
 }
 
+export interface TelegramStudent {
+  student_tg_id: string;
+  student_name: string;
+  student_username: string;
+  student_photo_url?: string | null;
+}
+
 export interface BatchComparisonStat {
   batchId: string | null;
   batchName: string;

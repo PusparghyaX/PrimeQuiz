@@ -170,3 +170,14 @@ test('tokenizeMath leaves currency amounts untouched while parsing inline/block 
   assert.equal(getMathRenderCacheSizeForTest(), 300);
   clearMathRenderCacheForTest();
 });
+
+test('Students card opens Telegram student list without changing card look', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const home = await readFile(new URL('../pages/Home.tsx', import.meta.url), 'utf8');
+  assert.match(home, /label: 'Students',[\s\S]*?onClick: \(\) => void openTelegramStudents\(\)/);
+  assert.match(home, /\/api\/teacher\/telegram-students/);
+  assert.match(home, /StudentAvatar[\s\S]*?student\.student_photo_url/);
+  assert.match(home, /student\.student_tg_id/);
+  assert.match(home, /https:\/\/t\.me\/\$\{username\}/);
+  assert.match(home, /tg:\/\/user\?id=/);
+});

@@ -12,6 +12,7 @@ import {
   PieChart,
   Plus,
   Radio,
+  Send,
   Trash2,
   Trophy,
   Users,
@@ -39,6 +40,7 @@ import type {
   Exam,
   OverviewResponse,
   StudentPerformanceSummary,
+  TelegramStudent,
 } from '../types';
 
 interface HomePageProps {
@@ -79,6 +81,9 @@ export function HomePage({
   const [savingBatch, setSavingBatch] = useState(false);
 
   const [selectedStudent, setSelectedStudent] = useState<StudentPerformanceSummary | null>(null);
+  const [telegramStudentsOpen, setTelegramStudentsOpen] = useState(false);
+  const [telegramStudents, setTelegramStudents] = useState<TelegramStudent[]>([]);
+  const [telegramStudentsLoading, setTelegramStudentsLoading] = useState(false);
   const [managingBatchId, setManagingBatchId] = useState<string | null>(null);
   const managingBatch = useMemo(
     () => (managingBatchId ? batches.find((b) => b.id === managingBatchId) || null : null),
@@ -148,6 +153,22 @@ export function HomePage({
     }
   };
 
+  const openTelegramStudents = async () => {
+    setTelegramStudentsOpen(true);
+    setTelegramStudentsLoading(true);
+    try {
+      const qs = activeBatchId ? `?batchId=${encodeURIComponent(activeBatchId)}` : '';
+      const res = await apiRequest<{ students: TelegramStudent[] }>(
+        `/api/teacher/telegram-students${qs}`
+      );
+      setTelegramStudents(res.students || []);
+    } catch (err) {
+      toastError(err instanceof Error ? err.message : 'Failed to load students');
+    } finally {
+      setTelegramStudentsLoading(false);
+    }
+  };
+
   const metrics = overview?.metrics;
   const students = overview?.students || [];
   const activeBatchName = activeBatchId
@@ -163,10 +184,7 @@ export function HomePage({
     if (Array.isArray(metrics?.scoreDistribution) && metrics.scoreDistribution.length > 0) {
       return hydrateScoreBuckets(metrics.scoreDistribution);
     }
-    const rankedAttempts = (overview?.recentAttempts || []).filter(
-      (a) => a.attempt_mode !== 'practice'
-    );
-    const attemptPcts = rankedAttempts.map((a) => a.percentage);
+    const attemptPcts = (overview?.recentAttempts || []).map((a) => a.percentage);
     if (attemptPcts.length > 0) return computeScoreBuckets(attemptPcts);
     return computeScoreBuckets(students.map((s) => s.avgPct));
   }, [metrics?.scoreDistribution, overview?.recentAttempts, students]);
@@ -185,7 +203,14 @@ export function HomePage({
         ? Math.round((students.filter((s) => s.avgPct >= 40).length / students.length) * 100)
         : 0;
 
-  const kpis = [
+  const kpis: Array<{
+    label: string;
+    value: number;
+    icon: typeof FileText;
+    iconBg: string;
+    tone: string;
+    onClick?: () => void;
+  }> = [
     {
       label: 'Total exams',
       value: metrics?.totalExams ?? 0,
@@ -213,6 +238,7 @@ export function HomePage({
       icon: Users,
       iconBg: 'bg-[var(--amber-tint)] text-[var(--amber)]',
       tone: 'text-[var(--ink)]',
+      onClick: () => void openTelegramStudents(),
     },
   ];
 
@@ -245,8 +271,8 @@ export function HomePage({
       <section aria-label="Key metrics" className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         {kpis.map((item) => {
           const Icon = item.icon;
-          return (
-            <div key={item.label} className={`${card} gpu-lift p-3.5 flex items-center gap-2.5`}>
+          const content = (
+            <>
               <div
                 className={`w-10 h-10 rounded-[9px] flex items-center justify-center shrink-0 ${item.iconBg}`}
               >
@@ -260,6 +286,20 @@ export function HomePage({
                   <AnimatedCounter value={item.value} />
                 </span>
               </div>
+            </>
+          );
+          return item.onClick ? (
+            <button
+              key={item.label}
+              type="button"
+              onClick={item.onClick}
+              className={`${card} gpu-lift p-3.5 flex items-center gap-2.5 w-full text-left cursor-pointer [font:inherit]`}
+            >
+              {content}
+            </button>
+          ) : (
+            <div key={item.label} className={`${card} gpu-lift p-3.5 flex items-center gap-2.5`}>
+              {content}
             </div>
           );
         })}
@@ -701,6 +741,66 @@ export function HomePage({
           onClose={() => setManagingBatchId(null)}
           onChanged={onRefresh}
         />
+      )}
+
+
+      {telegramStudentsOpen && (
+        <Sheet
+          title="Students"
+          subtitle={telegramStudentsLoading ? undefined : `${telegramStudents.length} Telegram`}
+          icon={<Users className="w-4 h-4" />}
+          onClose={() => setTelegramStudentsOpen(false)}
+        >
+          {telegramStudentsLoading ? (
+            <div className="space-y-2" aria-label="Loading students">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-[58px] rounded-[10px] bg-[var(--surface-subtle)] animate-pulse" />
+              ))}
+            </div>
+          ) : telegramStudents.length === 0 ? (
+            <p className="py-6 text-center text-[13.5px] text-[var(--ink-3)]">No Telegram students yet</p>
+          ) : (
+            <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border)] rounded-[10px] overflow-hidden">
+              {telegramStudents.map((student) => {
+                const username = student.student_username.replace(/^@/, '');
+                const chatUrl = /^[A-Za-z0-9_]{5,32}$/.test(username)
+                  ? `https://t.me/${username}`
+                  : `tg://user?id=${encodeURIComponent(student.student_tg_id)}`;
+                return (
+                  <div
+                    key={student.student_tg_id}
+                    className="px-3.5 py-2.5 flex items-center gap-3 bg-[var(--surface)]"
+                  >
+                    <StudentAvatar
+                      name={student.student_name}
+                      photoUrl={student.student_photo_url}
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[12px] font-bold text-white"
+                    />
+                    <div className="min-w-0 flex-1 flex items-baseline gap-2">
+                      <p className="text-[14px] font-medium text-[var(--ink)] truncate">
+                        {student.student_name}
+                      </p>
+                      <span className="font-mono text-[12px] text-[var(--ink-3)] tabular-nums shrink-0">
+                        {student.student_tg_id}
+                      </span>
+                    </div>
+                    <a
+                      href={chatUrl}
+                      {...(chatUrl.startsWith('https://')
+                        ? { target: '_blank', rel: 'noreferrer' }
+                        : {})}
+                      aria-label={`Chat with ${student.student_name} on Telegram`}
+                      title="Telegram"
+                      className="w-10 h-10 rounded-full flex items-center justify-center shrink-0 bg-[var(--accent-tint)] text-[var(--accent-text)] hover:bg-[var(--surface-hover)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] transition-colors"
+                    >
+                      <Send className="w-4 h-4" />
+                    </a>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </Sheet>
       )}
 
       {/* Student Attempt History Sheet */}

@@ -71,7 +71,7 @@ test('register and login responses include studentAppUrl and configured flag', a
   assert.equal(loginBody.studentAppUrlConfigured, true);
 });
 
-test('teacher overview computes consistent scoreDistribution and passRate from ranked submissions only', async () => {
+test('teacher overview includes practice submissions in homepage stats and lists Telegram students', async () => {
   const { env, db } = await makeEnv();
 
   const regRes = await workerApp.fetch(
@@ -171,18 +171,22 @@ test('teacher overview computes consistent scoreDistribution and passRate from r
     metrics: {
       totalSubmissions: number;
       rankedSubmissions: number;
+      practiceSubmissions: number;
+      totalStudents: number;
       avgPercentage: number;
       passRate: number | null;
       scoreDistribution: Array<{ label: string; count: number }>;
     };
   };
 
-  assert.equal(ov.metrics.totalSubmissions, 5);
+  assert.equal(ov.metrics.totalSubmissions, 6);
   assert.equal(ov.metrics.rankedSubmissions, 5);
-  // (20 + 50 + 65 + 80 + 95) / 5 = 62
-  assert.equal(ov.metrics.avgPercentage, 62);
-  // 4 of 5 scored >= 40% => 80%
-  assert.equal(ov.metrics.passRate, 80);
+  assert.equal(ov.metrics.practiceSubmissions, 1);
+  assert.equal(ov.metrics.totalStudents, 6);
+  // Ranked 20 + 50 + 65 + 80 + 95 plus practice 100, divided by 6.
+  assert.equal(ov.metrics.avgPercentage, 68.3);
+  // 5 of 6 scored >= 40%.
+  assert.equal(ov.metrics.passRate, 83);
   assert.deepEqual(
     ov.metrics.scoreDistribution.map((b) => [b.label, b.count]),
     [
@@ -190,9 +194,81 @@ test('teacher overview computes consistent scoreDistribution and passRate from r
       ['40-59', 1],
       ['60-74', 1],
       ['75-89', 1],
-      ['90+', 1],
+      ['90+', 2],
     ]
   );
+  assert.equal(ov.batchComparison[0].submissionCount, 6);
+  assert.equal(ov.batchComparison[0].avgPct, 68.3);
+  assert.equal(ov.batchComparison[0].passRate, 83);
+
+  const telegramSeeded = [
+    { id: 'att_tg1_old', tgId: '1001', name: 'Old Name', username: 'old_one', mode: 'ranked', status: 'submitted', score: 50, at: now },
+    { id: 'att_tg1_new', tgId: '1001', name: 'Telegram One', username: 'tg_one', mode: 'practice', status: 'in_progress', score: 0, at: now + 1000 },
+    { id: 'att_tg2', tgId: '1002', name: 'Telegram Two', username: '', mode: 'practice', status: 'submitted', score: 100, at: now + 2000 },
+    { id: 'att_tg3', tgId: '1003', name: 'Telegram Three', username: 'tg_three', mode: 'ranked', status: 'in_progress', score: 0, at: now + 3000 },
+  ];
+  for (const row of telegramSeeded) {
+    await db
+      .prepare(
+        `INSERT INTO attempts
+         (id, exam_id, teacher_id, student_type, student_tg_id, student_client_id, student_name, student_roll,
+          student_username, answers_json, score, max_score, correct_count, wrong_count, skipped_count,
+          time_taken_seconds, started_at, submitted_at, status, attempt_mode, normalized_roll)
+         VALUES (?, ?, ?, 'telegram', ?, NULL, ?, '', ?, '{}', ?, 100, 1, 0, 0, 120, ?, ?, ?, ?, '')`
+      )
+      .bind(
+        row.id,
+        examId,
+        teacherId,
+        row.tgId,
+        row.name,
+        row.username,
+        row.score,
+        row.at,
+        row.status === 'submitted' ? row.at : null,
+        row.status,
+        row.mode
+      )
+      .run();
+  }
+
+  const tgRes = await workerApp.fetch(
+    req('/api/teacher/telegram-students', {
+      headers: { Origin: TEACHER_ORIGIN, Cookie: cookie },
+    }),
+    env
+  );
+  assert.equal(tgRes.status, 200);
+  const tg = (await tgRes.json()) as {
+    students: Array<{
+      student_tg_id: string;
+      student_name: string;
+      student_username: string;
+      student_photo_url: string | null;
+    }>;
+  };
+  assert.deepEqual(
+    tg.students.map((student) => [student.student_tg_id, student.student_name, student.student_username]),
+    [
+      ['1001', 'Telegram One', 'tg_one'],
+      ['1003', 'Telegram Three', 'tg_three'],
+      ['1002', 'Telegram Two', ''],
+    ]
+  );
+  assert.equal(tg.students[0].student_photo_url, '/api/attempts/att_tg1_new/photo');
+
+  const ov2Res = await workerApp.fetch(
+    req('/api/teacher/overview', {
+      headers: { Origin: TEACHER_ORIGIN, Cookie: cookie },
+    }),
+    env
+  );
+  const ov2 = (await ov2Res.json()) as typeof ov;
+  // Telegram ranked + Telegram practice submissions join the stats.
+  // The two in-progress attempts do not.
+  assert.equal(ov2.metrics.totalSubmissions, 8);
+  assert.equal(ov2.metrics.totalStudents, 8);
+  assert.equal(ov2.batchComparison[0].submissionCount, 8);
 });
 
 test('OCR endpoint refunds quota when all upstream model calls fail', async () => {

@@ -782,8 +782,8 @@ teacherRoutes.get('/overview', async (c) => {
   const performanceBuckets = { high: 0, mid: 0, low: 0 };
   const scoreDistributionCounts = [0, 0, 0, 0, 0];
   let pctSumTotal = 0;
-  let passedRankedCount = 0;
-  for (const a of rankedSubmitted) {
+  let passedCount = 0;
+  for (const a of submitted) {
     const rawPct = a.max_score > 0 ? Math.max(0, (a.score / a.max_score) * 100) : 0;
     const pct = Math.min(100, rawPct);
     pctSumTotal += rawPct;
@@ -795,10 +795,10 @@ teacherRoutes.get('/overview', async (c) => {
     else if (pct < 75) scoreDistributionCounts[2] += 1;
     else if (pct < 90) scoreDistributionCounts[3] += 1;
     else scoreDistributionCounts[4] += 1;
-    if (rawPct >= 40) passedRankedCount += 1;
+    if (rawPct >= 40) passedCount += 1;
   }
 
-  const rankedTotal = rankedSubmitted.length;
+  const submittedTotal = submitted.length;
   const bandDefs = [
     { label: '<40', range: '0-39%', min: 0, max: 40, tone: 'rose' as const },
     { label: '40-59', range: '40-59%', min: 40, max: 60, tone: 'amber' as const },
@@ -812,21 +812,21 @@ teacherRoutes.get('/overview', async (c) => {
     min: def.min,
     max: def.max,
     count: scoreDistributionCounts[i],
-    pct: rankedTotal > 0 ? Math.round((scoreDistributionCounts[i] / rankedTotal) * 100) : 0,
+    pct: submittedTotal > 0 ? Math.round((scoreDistributionCounts[i] / submittedTotal) * 100) : 0,
     tone: def.tone,
   }));
 
   const avgPct =
-    rankedTotal > 0
-      ? Math.round((pctSumTotal / rankedTotal) * 10) / 10
+    submittedTotal > 0
+      ? Math.round((pctSumTotal / submittedTotal) * 10) / 10
       : 0;
   const passRate =
-    rankedTotal > 0
-      ? Math.round((passedRankedCount / rankedTotal) * 100)
+    submittedTotal > 0
+      ? Math.round((passedCount / submittedTotal) * 100)
       : null;
 
-  const telegramCount = rankedSubmitted.filter((a) => a.student_type === 'telegram').length;
-  const websiteCount = rankedSubmitted.filter((a) => a.student_type === 'website').length;
+  const telegramCount = submitted.filter((a) => a.student_type === 'telegram').length;
+  const websiteCount = submitted.filter((a) => a.student_type === 'website').length;
 
   const recentAttempts = rankedSubmitted.slice(0, 12).map((a) => {
     const exam = examMap.get(a.exam_id);
@@ -839,7 +839,7 @@ teacherRoutes.get('/overview', async (c) => {
     };
   });
 
-  // Group submitted ranked attempts by stable student identity
+  // Group submitted attempts by stable student identity
   // (tg id, client/account id, falling back to normalized roll/name for legacy rows)
   const studentMap = new Map<
     string,
@@ -865,7 +865,7 @@ teacherRoutes.get('/overview', async (c) => {
     }
   >();
 
-  for (const a of rankedSubmitted) {
+  for (const a of submitted) {
     const exam = examMap.get(a.exam_id);
     const key =
       a.student_type === 'telegram' && a.student_tg_id
@@ -952,7 +952,7 @@ teacherRoutes.get('/overview', async (c) => {
     }
     entry.examCount += 1;
   }
-  for (const a of rankedSubmitted) {
+  for (const a of submitted) {
     const exam = examMap.get(a.exam_id);
     if (!exam) continue;
     const key = exam.batch_id || '__unassigned__';
@@ -988,7 +988,7 @@ teacherRoutes.get('/overview', async (c) => {
         (e) => resolveExamLifecycleStatus(e, nowMs) === 'SCHEDULED'
       ).length,
       draftExams: examsRes.results.filter((e) => e.status === 'draft').length,
-      totalSubmissions: rankedSubmitted.length,
+      totalSubmissions: submitted.length,
       rankedSubmissions: rankedSubmitted.length,
       practiceSubmissions: practiceSubmitted.length,
       activeInProgressCount: activeCountRes?.n ?? 0,
@@ -1006,6 +1006,49 @@ teacherRoutes.get('/overview', async (c) => {
     students,
     batchComparison,
   });
+});
+
+// Every Telegram student who has attempted an exam, ranked or practice,
+// submitted or still running. Latest attempt wins for name, username, photo.
+teacherRoutes.get('/telegram-students', async (c) => {
+  const auth = c.get('teacher');
+  await ensureTeacherExists(c.env.DB, auth);
+  const batchId = (c.req.query('batchId') || '').trim();
+  const joinSql = batchId ? 'JOIN exams e ON e.id = a.exam_id' : '';
+  const batchSql = batchId ? 'AND e.batch_id = ?' : '';
+  const binds: unknown[] = batchId ? [auth.uid, batchId] : [auth.uid];
+  const res = await c.env.DB.prepare(
+    `SELECT a.id, a.student_tg_id, a.student_name, a.student_username, a.student_photo_url
+     FROM attempts a ${joinSql}
+     WHERE a.teacher_id = ? ${batchSql}
+       AND a.student_type = 'telegram'
+       AND a.student_tg_id IS NOT NULL AND a.student_tg_id != ''
+     ORDER BY COALESCE(a.submitted_at, a.started_at) DESC, a.id ASC
+     LIMIT 5001`
+  )
+    .bind(...binds)
+    .all<Pick<AttemptRow, 'id' | 'student_tg_id' | 'student_name' | 'student_username' | 'student_photo_url'>>();
+  const rows = res.results ?? [];
+  const byTgId = new Map<string, {
+    student_tg_id: string;
+    student_name: string;
+    student_username: string;
+    student_photo_url: string | null;
+  }>();
+  for (const row of rows.slice(0, 5000)) {
+    const tgId = String(row.student_tg_id);
+    if (byTgId.has(tgId)) continue;
+    byTgId.set(tgId, {
+      student_tg_id: tgId,
+      student_name: row.student_name,
+      student_username: row.student_username || '',
+      student_photo_url: attemptPhotoUrl(row),
+    });
+  }
+  const students = Array.from(byTgId.values()).sort((a, b) =>
+    a.student_name.localeCompare(b.student_name)
+  );
+  return c.json({ students, truncated: rows.length > 5000 });
 });
 
 // 3. Batches CRUD & Student Enrollments
