@@ -675,6 +675,15 @@ export function formatClock(totalSeconds: number): string {
   return `${pad(mins)}:${pad(secs)}`;
 }
 
+/** Avatar initials from a display name, ignoring emoji and symbols. */
+export function leaderboardInitials(name: string): string {
+  const letters = (name || '')
+    .split(/\s+/)
+    .map((word) => word.match(/\p{L}/u)?.[0]?.toUpperCase() || '')
+    .filter(Boolean);
+  return letters.slice(0, 2).join('') || '?';
+}
+
 export function formatDurationVerbose(totalSeconds: number): string {
   const clamped = Math.max(0, Math.floor(totalSeconds));
   const mins = Math.floor(clamped / 60);

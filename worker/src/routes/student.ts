@@ -1815,13 +1815,6 @@ studentRoutes.post('/attempts/:attemptId/submit', async (c) => {
 });
 
 // 4. Official Exam Leaderboard (Ranked Open-Window Attempts ONLY - Practice Excluded!)
-function maskName(name: string | null | undefined): string {
-  const parts = (name || '').trim().split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return 'Student';
-  if (parts.length === 1) return parts[0];
-  return `${parts[0]} ${parts[parts.length - 1][0].toUpperCase()}.`;
-}
-
 function maskRoll(roll: string | null | undefined): string {
   const clean = (roll || '').trim();
   if (!clean) return '';
@@ -1975,7 +1968,7 @@ studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
       return {
         rank: r.rank,
         attempt_id: r.id,
-        student_name: isCurrentUser ? r.student_name : maskName(r.student_name),
+        student_name: (r.student_name || '').trim() || 'Student',
         student_roll: maskRoll(r.student_roll),
         student_type: r.student_type,
         score: r.score,

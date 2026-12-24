@@ -17,6 +17,7 @@ import {
   formatClock,
   formatDurationVerbose,
   findOwnLeaderboardRank,
+  leaderboardInitials,
   formatRankPublishTime,
   getExamAvailabilityState,
   getOptionDiagramUrl,
@@ -783,3 +784,10 @@ test('computeTopicWeakAreas groups topics, flags weak areas, sorts weakest first
   });
 });
 
+test('leaderboardInitials ignores emoji and symbols in display names', () => {
+  assert.equal(leaderboardInitials('Anima Pramanik'), 'AP');
+  assert.equal(leaderboardInitials('Samrat Das \u{1F970}\u{1F970}'), 'SD');
+  assert.equal(leaderboardInitials('My Name is...."Sumana"'), 'MN');
+  assert.equal(leaderboardInitials('\u{1F970} Samrat'), 'S');
+  assert.equal(leaderboardInitials(''), '?');
+});

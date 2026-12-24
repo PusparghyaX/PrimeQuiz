@@ -14,6 +14,7 @@ import { LeaderboardBodySkeleton } from '../TabSkeleton';
 import type { AttemptResultRecord, ExamMeta, LeaderboardEntry } from '../../types';
 import {
   findOwnLeaderboardRank,
+  leaderboardInitials,
   formatDurationVerbose,
   formatRankPublishTime,
   normalizeCode,
@@ -27,9 +28,6 @@ interface LeaderboardScreenProps {
 }
 
 const normalizeExamCode = (code: string) => code.trim().toUpperCase();
-
-const initials = (name: string) =>
-  name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || '?';
 
 const PODIUM: Record<number, { ring: string; badge: string; block: string; height: string; avatar: string }> = {
   1: { ring: 'ring-amber-400', badge: 'bg-amber-400 text-amber-950', block: 'bg-amber-400/90 text-amber-950', height: 'h-20 sm:h-24', avatar: 'h-14 w-14 text-base sm:h-16 sm:w-16' },
@@ -343,14 +341,17 @@ export function LeaderboardScreen({ exams, results = [], initialExamCode }: Lead
                         className={`flex items-center justify-center rounded-full bg-teal-700 font-extrabold text-white ring-4 ${style.avatar} ${style.ring} ${entry.isCurrentUser ? 'outline outline-2 outline-offset-2 outline-teal-600' : ''}`}
                         aria-hidden="true"
                       >
-                        {initials(entry.studentName)}
+                        {leaderboardInitials(entry.studentName)}
                       </div>
                       <span className={`absolute -bottom-1.5 left-1/2 flex h-5 min-w-5 -translate-x-1/2 items-center justify-center rounded-full px-1 text-[11px] font-extrabold tabular-nums ring-2 ring-white ${style.badge}`}>
                         {entry.rank}
                       </span>
                     </div>
-                    <div className="mt-2.5 w-full truncate text-xs font-bold text-stone-900 sm:text-sm">
-                      {entry.studentName}
+                    <div
+                      title={entry.studentName}
+                      className="mt-2.5 flex min-h-8 w-full items-start justify-center text-xs font-bold leading-tight text-stone-900 sm:min-h-9 sm:text-sm"
+                    >
+                      <span className="line-clamp-2 break-words">{entry.studentName}</span>
                     </div>
                     {entry.isCurrentUser && (
                       <span className="mt-0.5 rounded-full bg-teal-700 px-1.5 py-px text-[9px] font-extrabold uppercase tracking-wide text-white">
@@ -389,11 +390,11 @@ export function LeaderboardScreen({ exams, results = [], initialExamCode }: Lead
                     {row.rank}
                   </span>
                   <span className="relative hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-700 text-[11px] font-bold text-white min-[400px]:flex" aria-hidden="true">
-                    {initials(row.studentName)}
+                    {leaderboardInitials(row.studentName)}
                   </span>
                   <div className="relative min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
-                      <span className="truncate text-xs font-bold text-stone-900 sm:text-[13px]">{row.studentName}</span>
+                      <span title={row.studentName} className="line-clamp-2 break-words text-xs font-bold leading-tight text-stone-900 sm:text-[13px]">{row.studentName}</span>
                       {row.isCurrentUser && (
                         <span className="shrink-0 rounded-full bg-teal-700 px-1.5 py-px text-[9px] font-extrabold uppercase tracking-wide text-white">You</span>
                       )}

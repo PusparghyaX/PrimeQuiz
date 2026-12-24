@@ -223,11 +223,13 @@ test('ranked score/solutions instant, rank/leaderboard hidden until ends_at', as
   const lbRes = await workerApp.fetch(req(`/api/exam/${exam.public_code}/leaderboard`), env);
   const lbBody = (await lbRes.json()) as {
     rankPublished: boolean;
-    leaderboard: Array<{ score: number; rank: number }>;
+    leaderboard: Array<{ score: number; rank: number; student_name: string }>;
   };
   assert.equal(lbBody.rankPublished, true);
   assert.equal(lbBody.leaderboard.length, 1);
   assert.equal(lbBody.leaderboard[0].score, 4);
+  // Full display name, same as teacher results (not shortened).
+  assert.equal(lbBody.leaderboard[0].student_name, 'Early Finisher');
 });
 
 test('practice result is instant; no-end ranked result shows at once, rank at duration end or close', async () => {
