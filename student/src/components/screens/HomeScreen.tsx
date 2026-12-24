@@ -30,6 +30,7 @@ import {
   isRankPending,
   normalizeCode,
 } from '../../utils/examLogic';
+import { StudentAvatar } from '../StudentAvatar';
 
 interface HomeScreenProps {
   exams: ExamMeta[];
@@ -565,7 +566,8 @@ export function HomeScreen({
                 onClick={() => onViewResult(res.attemptId)}
                 className="group w-full px-3.5 py-2.5 bg-white hover:bg-stone-50 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
               >
-                <div className="min-w-0">
+                <StudentAvatar name={res.candidateName} photoUrl={telegramUser?.photo_url || webUser?.picture} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-700 text-[11px] font-bold text-white" />
+                <div className="min-w-0 flex-1">
                   <div className="text-[13px] font-bold text-stone-900 truncate">{res.examTitle}</div>
                   <div className="text-[11px] text-stone-500 mt-0.5 truncate">
                     {res.candidateName}

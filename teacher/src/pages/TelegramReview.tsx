@@ -5,6 +5,7 @@ import { ArrowLeft, Check, CheckCircle2, MinusCircle, XCircle } from 'lucide-rea
 import { apiRequest, resolveMediaUrl } from '../api';
 import { MathText } from '../components/MathText';
 import { ThemeToggleButton } from '../components/ThemeToggle';
+import { StudentAvatar } from '../components/StudentAvatar';
 import { formatDuration } from '../lib/time';
 import { card } from '../styles/ui';
 import type { AttemptSummary, DetailedQuestionAttempt, Exam, OptionLetter } from '../types';
@@ -110,7 +111,8 @@ export function TelegramReviewPage() {
         </div>
 
         <div className={card + ' p-5 flex items-center justify-between gap-3'}>
-          <div className="min-w-0">
+          <StudentAvatar name={attempt.student_name} photoUrl={attempt.student_photo_url} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[13px] font-bold text-white" />
+          <div className="min-w-0 flex-1">
             <h1 className="font-display text-[19px] sm:text-[22px] font-bold tracking-[-0.025em] text-[var(--ink)] truncate">{exam.title}</h1>
             <p className="text-[13.5px] text-[var(--ink-2)] mt-0.5 tabular-nums">
               {attempt.student_name} · {formatDuration(attempt.time_taken_seconds)}

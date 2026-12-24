@@ -29,6 +29,7 @@ import { AnimatedCheckIcon } from './ui/AnimatedIcons';
 import { Sheet } from './ui/Sheet';
 import { RosterSkeleton } from './ui/Skeletons';
 import { CopyButton } from './ui/MicroInteractions';
+import { StudentAvatar } from './StudentAvatar';
 
 interface BatchManageModalProps {
   batch: Batch;
@@ -436,7 +437,8 @@ export function BatchManageModal({
                       key={st.id}
                       className="apple-row px-4 py-3.5 flex items-center justify-between gap-2"
                     >
-                      <div className="min-w-0">
+                      <StudentAvatar name={st.student_name} photoUrl={st.student_photo_url} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-white" />
+                      <div className="min-w-0 flex-1">
                         <div className="text-[13.5px] font-semibold text-[var(--ink)] truncate">
                           {st.student_name}
                         </div>

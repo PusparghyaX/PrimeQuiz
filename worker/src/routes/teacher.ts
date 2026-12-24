@@ -849,6 +849,7 @@ teacherRoutes.get('/overview', async (c) => {
       student_roll: string;
       student_username: string;
       student_type: 'telegram' | 'website';
+      student_photo_url: string | null;
       examsCount: number;
       pctSum: number;
       lastSubmittedAt: number;
@@ -883,6 +884,7 @@ teacherRoutes.get('/overview', async (c) => {
         student_roll: a.student_roll || '',
         student_username: a.student_username || '',
         student_type: a.student_type,
+        student_photo_url: attemptPhotoUrl(a),
         examsCount: 0,
         pctSum: 0,
         lastSubmittedAt: a.submitted_at || a.started_at,
@@ -1188,6 +1190,14 @@ teacherRoutes.get('/batches/:id/students', async (c) => {
     .bind(id, auth.uid)
     .all<BatchEnrollmentRow>();
 
+  const accountIds = [...new Set(studentsRes.results.filter(en=>en.student_client_id?.startsWith('fb_')).map(en=>(en.student_client_id as string).slice(3)))];
+  const accountPhotos = new Map<string,string|null>();
+  for (const chunk of chunkArray(accountIds)) {
+    try {
+      const res = await c.env.DB.prepare(`SELECT id, picture_url FROM student_accounts WHERE id IN (${chunk.map(()=>'?').join(', ')})`).bind(...chunk).all<{id:string;picture_url:string|null}>();
+      for (const r of res.results ?? []) accountPhotos.set(r.id, r.picture_url);
+    } catch { /* initials fallback */ }
+  }
   return c.json({
     batch: {
       ...batch,
@@ -1196,7 +1206,7 @@ teacherRoutes.get('/batches/:id/students', async (c) => {
         : undefined,
     },
     // Never expose students' client ids (bearer identities) in the roster.
-    students: studentsRes.results.map((en) => ({ ...en, student_client_id: null })),
+    students: studentsRes.results.map((en) => ({ ...en, student_client_id: null, student_photo_url: en.student_tg_id ? `/api/enrollments/${en.id}/photo` : en.student_client_id?.startsWith('fb_') ? accountPhotos.get(en.student_client_id.slice(3)) || null : null })),
   });
 });
 

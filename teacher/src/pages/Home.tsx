@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { apiRequest } from '../api';
 import { BatchManageModal } from '../components/BatchManageModal';
+import { StudentAvatar } from '../components/StudentAvatar';
 import {
   AccuracyBar,
   AnimatedCounter,
@@ -597,6 +598,7 @@ export function HomePage({
                     <span className="w-5 text-[12.5px] font-mono font-semibold text-[var(--ink-3)] tabular-nums shrink-0">
                       {idx + 1}.
                     </span>
+                    <StudentAvatar name={s.student_name} photoUrl={s.student_photo_url} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-white" />
                     <div className="min-w-0 flex-1">
                       <p className="text-[14px] font-medium text-[var(--ink)] truncate">
                         {s.student_name}
@@ -708,6 +710,7 @@ export function HomePage({
           subtitle={`${selectedStudent.examsCount} ${
             selectedStudent.examsCount === 1 ? 'exam' : 'exams'
           } · Avg ${Math.round(selectedStudent.avgPct)}%`}
+          icon={<StudentAvatar name={selectedStudent.student_name} photoUrl={selectedStudent.student_photo_url} className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-white" />}
           onClose={() => setSelectedStudent(null)}
         >
           <div className="divide-y divide-[var(--border-subtle)] border border-[var(--border)] rounded-[10px] overflow-hidden">

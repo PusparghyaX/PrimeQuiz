@@ -19,8 +19,10 @@ import {
   formatSubmittedDateTime,
   isRankPending,
 } from '../../utils/examLogic';
+import { StudentAvatar } from '../StudentAvatar';
 
 interface ResultsScreenProps {
+  photoUrl?: string | null;
   results: AttemptResultRecord[];
   selectedAttemptId: string | null;
   onSelectAttempt: (attemptId: string) => void;
@@ -32,6 +34,7 @@ interface ResultsScreenProps {
 }
 
 export function ResultsScreen({
+  photoUrl,
   results,
   selectedAttemptId,
   onSelectAttempt,
@@ -184,7 +187,8 @@ export function ResultsScreen({
             <h1 className="text-lg sm:text-xl font-bold tracking-tight text-stone-900">
               {activeResult.examTitle}
             </h1>
-            <p className="text-[11px] text-stone-500">
+            <p className="flex items-center gap-1.5 text-[11px] text-stone-500">
+              <StudentAvatar name={activeResult.candidateName} photoUrl={photoUrl} className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-700 text-[9px] font-bold text-white" />
               Candidate:{' '}
               <span className="font-semibold text-stone-700">{activeResult.candidateName}</span>
               {activeResult.rollNumber ? ` · ${activeResult.rollNumber}` : ''}
@@ -420,7 +424,8 @@ export function ResultsScreen({
                     isSelected ? 'bg-teal-50/70' : 'bg-white hover:bg-stone-50'
                   }`}
                 >
-                  <div className="min-w-0">
+                  <StudentAvatar name={item.candidateName} photoUrl={photoUrl} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-teal-700 text-[11px] font-bold text-white" />
+                  <div className="min-w-0 flex-1">
                     <div className="text-[13px] font-bold text-stone-900 truncate">
                       {item.examTitle}
                     </div>

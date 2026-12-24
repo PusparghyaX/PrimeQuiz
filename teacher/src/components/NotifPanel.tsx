@@ -10,6 +10,7 @@ import { confirmNavigationIfGuarded } from '../lib/navigationGuard';
 import { formatRelativeTime } from '../lib/time';
 import { useEscapeLayer } from '../lib/useModalA11y';
 import type { AttemptSummary } from '../types';
+import { StudentAvatar } from './StudentAvatar';
 
 interface NotifPanelProps {
   teacherId: string;
@@ -125,13 +126,7 @@ export function NotifPanel({ teacherId, attempts }: NotifPanelProps) {
                           className="absolute top-0 left-3.5 right-3.5 h-px bg-[var(--border-subtle)]"
                         />
                       )}
-                      <div className="mt-0.5 w-8 h-8 rounded-[7px] bg-[var(--surface-subtle)] border border-[var(--border)] text-[var(--ink-2)] flex items-center justify-center shrink-0">
-                        {a.student_type === 'telegram' ? (
-                          <Send className="w-3 h-3" />
-                        ) : (
-                          <Globe className="w-3 h-3" />
-                        )}
-                      </div>
+                      <StudentAvatar name={a.student_name} photoUrl={a.student_photo_url} className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-white" />
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-[13.5px] font-semibold text-[var(--ink)] truncate">

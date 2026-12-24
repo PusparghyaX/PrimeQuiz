@@ -31,6 +31,7 @@ import {
 } from '../../utils/examLogic';
 import { ConfirmModal } from '../ConfirmModal';
 import { BrandLogo } from '../Navigation';
+import { StudentAvatar } from '../StudentAvatar';
 
 /** First grapheme cluster (emoji-safe), '?' for empty/whitespace names. */
 function avatarInitial(name: string | null | undefined): string {
@@ -383,7 +384,8 @@ export function ExamDetailsScreen({
                 </span>{' '}
                 left
               </div>
-              <div className="text-[11px] text-stone-600 truncate">
+              <div className="flex items-center gap-1.5 text-[11px] text-stone-600 truncate">
+                <StudentAvatar name={savedAttempt.candidateName} photoUrl={telegramUser?.photo_url || webUser?.picture} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-700 text-[8px] font-bold text-white" />
                 {savedAttempt.candidateName}
                 {savedAttempt.rollNumber ? ` · ${savedAttempt.rollNumber}` : ''}
               </div>
@@ -447,9 +449,7 @@ export function ExamDetailsScreen({
             {isTelegramAuthenticated && telegramUser ? (
               <div className="space-y-2.5">
                 <div className="flex items-center gap-2.5 min-w-0">
-                  <div className="w-8 h-8 rounded-full bg-teal-700 text-white font-bold text-xs flex items-center justify-center shrink-0">
-                    {avatarInitial(telegramUser.first_name)}
-                  </div>
+                  <StudentAvatar name={[telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')} photoUrl={telegramUser.photo_url} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-700 text-xs font-bold text-white" />
                   <div className="min-w-0">
                     <div className="text-xs font-bold text-stone-900 truncate">
                       {[telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')}

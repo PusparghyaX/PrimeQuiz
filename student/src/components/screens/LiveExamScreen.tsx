@@ -26,8 +26,10 @@ import { DiagramRenderer } from '../DiagramRenderer';
 import { MathText } from '../MathText';
 import { Modal } from '../Modal';
 import { ScratchpadModal } from '../ScratchpadModal';
+import { StudentAvatar } from '../StudentAvatar';
 
 interface LiveExamScreenProps {
+  photoUrl?: string | null;
   session: ActiveAttemptSession;
   answers: Record<string, OptionKey>;
   markedIds: string[];
@@ -56,6 +58,7 @@ interface LiveExamScreenProps {
 const OPTION_KEYS: OptionKey[] = ['A', 'B', 'C', 'D'];
 
 export function LiveExamScreen({
+  photoUrl,
   session,
   answers,
   markedIds,
@@ -276,6 +279,7 @@ export function LiveExamScreen({
           <div className="order-1 flex-1 min-w-0">
             <div className="text-xs font-bold text-stone-900 truncate">{session.exam.title}</div>
             <div className="text-[10.5px] text-stone-500 truncate flex items-center gap-1 min-w-0">
+              <StudentAvatar name={session.candidateName} photoUrl={photoUrl} className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-teal-700 text-[8px] font-bold text-white" />
               <span className="truncate">
                 {session.candidateName}
                 {session.rollNumber ? ` · ${session.rollNumber}` : ''}

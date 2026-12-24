@@ -31,6 +31,7 @@ import {
 } from '../components/ui/Charts';
 import { Badge, SectionTitle } from '../components/ui/Primitives';
 import { Sheet } from '../components/ui/Sheet';
+import { StudentAvatar } from '../components/StudentAvatar';
 import { CopyButton } from '../components/ui/MicroInteractions';
 import { computePassRate, computeScoreBuckets } from '../lib/analytics';
 import { buildCsv } from '../lib/csv';
@@ -53,18 +54,6 @@ import type {
   OptionLetter,
   ResultsResponse,
 } from '../types';
-
-const initialsOf = (name: string) =>
-  name.trim().split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w[0] || '')).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || '?';
-
-function StudentAvatar({ name, photoUrl, className }: { name: string; photoUrl?: string | null; className: string }) {
-  const [failed, setFailed] = useState(false);
-  const src = photoUrl ? resolveMediaUrl(photoUrl) : '';
-  if (src && !failed) {
-    return <img src={src} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)} className={`${className} object-cover`} aria-hidden="true" />;
-  }
-  return <span className={className} aria-hidden="true">{initialsOf(name)}</span>;
-}
 
 const PODIUM_STYLE: Record<number, { block: string; badge: string; height: string; avatar: string }> = {
   1: { block: 'bg-amber-400 text-amber-950', badge: 'bg-amber-400 text-amber-950', height: 'h-16 sm:h-20', avatar: 'h-12 w-12 text-[15px] sm:h-14 sm:w-14' },
@@ -1076,7 +1065,7 @@ export function ResultsPage({
         <Sheet
           title={detailAttempt.student_name}
           subtitle={`${selectedExam.title}${detailAttempt.student_roll ? ` · Roll ${detailAttempt.student_roll}` : ''}`}
-          icon={<Trophy className="w-4 h-4" />}
+          icon={<StudentAvatar name={detailAttempt.student_name} photoUrl={detailAttempt.student_photo_url} className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--accent)] text-[11px] font-bold text-white" />}
           onClose={() => setDetailOpen(false)}
           footer={
             <button

@@ -1417,6 +1417,7 @@ export default function App() {
       <>
         <Suspense fallback={<ScreenFallback variant="live-exam" />}>
           <LiveExamScreen
+            photoUrl={telegramUser?.photo_url || webUser?.picture}
             key={activeSession.attemptId}
             session={activeSession}
             answers={attemptSync.answers}
@@ -1815,6 +1816,7 @@ export default function App() {
             {visitedTabs.has('results') && (
               <div hidden={screen !== 'results' || showFeedSkeleton}>
                 <ResultsScreen
+                  photoUrl={telegramUser?.photo_url || webUser?.picture}
                   results={results}
                   selectedAttemptId={selectedResultId}
                   onSelectAttempt={(id) => setSelectedResultId(id)}

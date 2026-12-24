@@ -193,7 +193,7 @@ export function Navigation({
                   }}
                 />
               ) : (
-                <User className="w-3 h-3 shrink-0 opacity-80" />
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal-700 text-[10px] font-bold text-white">{profileLabel.trim().split(/\s+/).slice(0,2).map(w=>w[0]?.toUpperCase()).join('') || '?'}</span>
               )}
               <span className={`${isGuest ? 'max-w-[64px]' : 'max-w-[92px]'} truncate`}>
                 {profileLabel}

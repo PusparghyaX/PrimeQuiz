@@ -28,6 +28,7 @@ import type {
 } from '../types';
 import { defaultRollNumber, normalizeBatchCode } from '../utils/examLogic';
 import { Modal } from './Modal';
+import { StudentAvatar } from './StudentAvatar';
 
 interface BatchEnrollModalProps {
   open: boolean;
@@ -336,7 +337,8 @@ export function BatchEnrollModal({
               {isTelegramLinked && telegramUser ? (
                 <div className="space-y-2.5">
                   <div className="rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 flex items-center justify-between gap-2">
-                    <div>
+                    <StudentAvatar name={[telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')} photoUrl={telegramUser.photo_url} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-700 text-xs font-bold text-white" />
+                    <div className="min-w-0 flex-1">
                       <div className="text-xs font-bold text-stone-900">
                         {[telegramUser.first_name, telegramUser.last_name].filter(Boolean).join(' ')}
                       </div>
@@ -372,17 +374,7 @@ export function BatchEnrollModal({
                 <div className="space-y-2.5">
                   <div className="rounded-lg bg-stone-50 border border-stone-200 px-3 py-2 flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2.5 min-w-0">
-                      {webUser?.picture ? (
-                        <img
-                          src={webUser.picture}
-                          alt=""
-                          referrerPolicy="no-referrer"
-                          className="w-8 h-8 rounded-full object-cover shrink-0 ring-1 ring-stone-200"
-                          onError={(e) => {
-                            e.currentTarget.style.display = 'none';
-                          }}
-                        />
-                      ) : null}
+                      <StudentAvatar name={webUser?.name || guestUser?.name || ''} photoUrl={webUser?.picture} className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-teal-700 text-xs font-bold text-white" />
                       <div className="min-w-0">
                         <div className="text-xs font-bold text-stone-900 truncate">
                           {webUser?.name || guestUser?.name}

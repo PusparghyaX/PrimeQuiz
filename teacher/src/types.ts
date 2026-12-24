@@ -36,6 +36,7 @@ export interface BatchEnrollment {
   student_name: string;
   student_roll: string;
   student_username: string;
+  student_photo_url?: string | null;
   enrolled_at: number;
 }
 
@@ -148,6 +149,7 @@ export interface StudentPerformanceSummary {
   student_roll: string;
   student_username: string;
   student_type: 'telegram' | 'website';
+  student_photo_url?: string | null;
   examsCount: number;
   avgPct: number;
   lastSubmittedAt: number;

@@ -1888,6 +1888,25 @@ studentRoutes.get('/attempts/:attemptId/photo', async (c) => {
   }
 });
 
+studentRoutes.get('/enrollments/:enrollmentId/photo', async (c) => {
+  const en = await c.env.DB.prepare('SELECT student_tg_id FROM batch_enrollments WHERE id = ?').bind(c.req.param('enrollmentId')).first<{student_tg_id:string|null}>();
+  if (!en?.student_tg_id || !c.env.BOT_TOKEN) return c.json({ error: 'No photo' }, 404);
+  const bot = `https://api.telegram.org/bot${c.env.BOT_TOKEN}`;
+  try {
+    const photosRes = await fetch(`${bot}/getUserProfilePhotos?user_id=${encodeURIComponent(en.student_tg_id)}&limit=1`);
+    const photos = (await photosRes.json()) as { ok?: boolean; result?: { photos?: Array<Array<{ file_id: string; width: number }>> } };
+    const sizes = photos.result?.photos?.[0] || [];
+    if (!photos.ok || sizes.length === 0) return c.json({ error: 'No photo' }, 404);
+    const size = sizes.reduce((best,s)=>Math.abs(s.width-160)<Math.abs(best.width-160)?s:best,sizes[0]);
+    const fileRes = await fetch(`${bot}/getFile?file_id=${encodeURIComponent(size.file_id)}`);
+    const file = (await fileRes.json()) as { ok?: boolean; result?: { file_path?: string } };
+    if (!file.ok || !file.result?.file_path) return c.json({ error: 'No photo' }, 404);
+    const img = await fetch(`https://api.telegram.org/file/bot${c.env.BOT_TOKEN}/${file.result.file_path}`);
+    if (!img.ok || !img.body) return c.json({ error: 'No photo' }, 404);
+    return new Response(img.body,{headers:{'Content-Type':(img.headers.get('content-type')||'').startsWith('image/')?img.headers.get('content-type') as string:'image/jpeg','Cache-Control':'public, max-age=86400'}});
+  } catch { return c.json({ error: 'No photo' }, 404); }
+});
+
 studentRoutes.get('/exam/:public_code/leaderboard', async (c) => {
   const limited = await rateLimitResponse(c.env.DB, [
     { key: `leaderboard:ip:${clientIp(c)}`, limit: 1000, windowSec: 3600 },
