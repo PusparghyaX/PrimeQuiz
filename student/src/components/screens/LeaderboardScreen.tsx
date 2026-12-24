@@ -399,7 +399,7 @@ export function LeaderboardScreen({ exams, results = [], initialExamCode }: Lead
                   <RankAvatar
                     name={row.studentName}
                     photoUrl={row.photoUrl}
-                    className="relative hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-700 text-[11px] font-bold text-white min-[400px]:flex"
+                    className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-stone-700 text-[11px] font-bold text-white ring-1 ring-stone-200"
                   />
                   <div className="relative min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
