@@ -85,12 +85,6 @@ import {
   deliveryChannelShortLabel,
   resolveDeliveryChannel,
 } from '../lib/delivery';
-import {
-  buildExamShareLinks,
-  buildExamShareMessage,
-  getStudentAppOrigin,
-  triggerNativeShare,
-} from '../lib/share';
 import { useEscapeLayer } from '../lib/useModalA11y';
 import { renderCroppedDiagramWebp } from '../lib/whiteboardFilter';
 import {
@@ -726,31 +720,7 @@ export function ExamsPage({
     }
   };
 
-  const handleCardShare = async (exam: Exam) => {
-    const links = buildExamShareLinks(
-      exam,
-      getStudentAppOrigin(
-        window.location.origin,
-        undefined,
-        studentAppUrl,
-        studentAppUrlConfigured
-      ),
-      botUsername,
-      appShortName
-    );
-    const fullMessage = buildExamShareMessage(exam, links, timezone);
-    const outcome = await triggerNativeShare({
-      title: exam.title,
-      text: fullMessage,
-    });
-    if (outcome === 'shared') {
-      toastSuccess('Exam message shared');
-      return;
-    }
-    if (outcome === 'cancelled') {
-      return;
-    }
-    // Fallback on desktop / iframe where native Web Share isn't available: open centered Share Sheet
+  const handleCardShare = (exam: Exam) => {
     setShareExam(exam);
   };
 
@@ -1958,7 +1928,7 @@ export function ExamsPage({
                                   type="button"
                                   disabled={deletingExamId === exam.id}
                                   className="h-10 sm:h-8 px-3 rounded-[7px] bg-[var(--accent-tint)] text-[var(--accent-text)] hover:brightness-95 inline-flex items-center gap-1 text-[13px] font-medium cursor-pointer transition-[filter] disabled:opacity-45"
-                                  onClick={() => void handleCardShare(exam)}
+                                  onClick={() => handleCardShare(exam)}
                                   aria-label={`Share ${exam.title}`}
                                 >
                                   <Share2 className="w-3 h-3" /> Share
@@ -2126,7 +2096,7 @@ export function ExamsPage({
                           type="button"
                           disabled={deletingExamId === exam.id}
                           className="h-10 sm:h-8 px-3 rounded-[7px] bg-[var(--accent-tint)] text-[var(--accent-text)] hover:brightness-95 inline-flex items-center justify-center gap-1 text-[13px] font-medium cursor-pointer transition-[filter] disabled:opacity-45"
-                          onClick={() => void handleCardShare(exam)}
+                          onClick={() => handleCardShare(exam)}
                           aria-label={`Share ${exam.title}`}
                         >
                           <Share2 className="w-3 h-3" /> Share

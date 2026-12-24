@@ -95,3 +95,16 @@ test('buildExamShareMessage matches the exact sharing format', () => {
     ].join('\n')
   );
 });
+
+test('exam list Share opens in-site popup, native share only inside popup', async () => {
+  const { readFile } = await import('node:fs/promises');
+  const examsPage = await readFile(new URL('../pages/Exams.tsx', import.meta.url), 'utf8');
+  const modal = await readFile(new URL('../components/ShareExamModal.tsx', import.meta.url), 'utf8');
+  assert.match(examsPage, /const handleCardShare = \(exam: Exam\) => \{\s*setShareExam\(exam\);/);
+  assert.doesNotMatch(examsPage, /triggerNativeShare/);
+  assert.match(modal, /triggerNativeShare/);
+  assert.match(modal, /Copy message/);
+  assert.match(modal, /Review questions/);
+  assert.match(modal, /Telegram/);
+  assert.match(modal, /WhatsApp/);
+});
