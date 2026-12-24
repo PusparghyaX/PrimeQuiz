@@ -194,6 +194,7 @@ export function HomePage({
   }
 
   const totalSubmissions = metrics?.totalSubmissions ?? 0;
+  const performanceSubmissions = metrics?.performanceSubmissions ?? totalSubmissions;
   const liveCount = metrics?.publishedExams ?? 0;
   const avgPct = metrics?.avgPercentage ?? 0;
   const passRate =
@@ -314,7 +315,7 @@ export function HomePage({
               <SectionTitle
                 icon={<PieChart className="w-4 h-4 text-[var(--accent-text)]" />}
                 title="Performance"
-                count={totalSubmissions > 0 ? `${passRate}% pass` : undefined}
+                count={performanceSubmissions > 0 ? `${passRate}% pass` : undefined}
               />
               <button
                 type="button"
@@ -326,7 +327,7 @@ export function HomePage({
               </button>
             </div>
 
-            {totalSubmissions === 0 ? (
+            {performanceSubmissions === 0 ? (
               <div className="flex-1 flex flex-col items-center justify-center text-center py-4 px-4 gap-2">
                 <div className="w-11 h-11 rounded-[10px] bg-[var(--accent-tint)] text-[var(--accent-text)] flex items-center justify-center">
                   <PieChart className="w-5 h-5" />

@@ -71,7 +71,7 @@ test('register and login responses include studentAppUrl and configured flag', a
   assert.equal(loginBody.studentAppUrlConfigured, true);
 });
 
-test('teacher overview includes all practice attempts in homepage stats and lists Telegram students', async () => {
+test('teacher overview counts running practice only in submissions and students, not performance', async () => {
   const { env, db } = await makeEnv();
 
   const regRes = await workerApp.fetch(
@@ -176,7 +176,11 @@ test('teacher overview includes all practice attempts in homepage stats and list
       avgPercentage: number;
       passRate: number | null;
       scoreDistribution: Array<{ label: string; count: number }>;
+      performanceSubmissions: number;
+      telegramSubmissions: number;
+      websiteSubmissions: number;
     };
+    students: Array<{ student_name: string; examsCount: number; avgPct: number }>;
   };
 
   assert.equal(ov.metrics.totalSubmissions, 6);
@@ -266,15 +270,15 @@ test('teacher overview includes all practice attempts in homepage stats and list
     env
   );
   const ov2 = (await ov2Res.json()) as typeof ov;
-  // Telegram ranked + Telegram practice join the stats. The running
-  // practice attempt counts in Submissions and is live graded at 100%
-  // from its autosaved answer; the ranked in-progress attempt only
-  // counts toward Students, matching the Telegram students list.
+  // Running practice counts in Submissions and Students only, never in
+  // Performance. Submitted practice still counts in Performance:
+  // (410 + 50 ranked + 100 practice) / 8 submitted = 70, 7 of 8 pass.
   assert.equal(ov2.metrics.totalSubmissions, 9);
   assert.equal(ov2.metrics.practiceSubmissions, 3);
+  assert.equal(ov2.metrics.performanceSubmissions, 8);
   assert.equal(ov2.metrics.totalStudents, 10);
-  assert.equal(ov2.metrics.avgPercentage, 73.3);
-  assert.equal(ov2.metrics.passRate, 89);
+  assert.equal(ov2.metrics.avgPercentage, 70);
+  assert.equal(ov2.metrics.passRate, 88);
   assert.deepEqual(
     ov2.metrics.scoreDistribution.map((b) => [b.label, b.count]),
     [
@@ -282,12 +286,18 @@ test('teacher overview includes all practice attempts in homepage stats and list
       ['40-59', 2],
       ['60-74', 1],
       ['75-89', 1],
-      ['90+', 4],
+      ['90+', 3],
     ]
   );
+  // Channel split is part of Performance: submitted Telegram only.
+  assert.equal(ov2.metrics.telegramSubmissions, 2);
+  // Top students exclude the running practice attempt.
+  const tgOne = ov2.students.find((st) => st.student_name === 'Old Name');
+  assert.equal(tgOne?.examsCount, 1);
+  assert.equal(tgOne?.avgPct, 50);
   assert.equal(ov2.batchComparison[0].submissionCount, 9);
-  assert.equal(ov2.batchComparison[0].avgPct, 73.3);
-  assert.equal(ov2.batchComparison[0].passRate, 89);
+  assert.equal(ov2.batchComparison[0].avgPct, 70);
+  assert.equal(ov2.batchComparison[0].passRate, 88);
 });
 
 test('OCR endpoint refunds quota when all upstream model calls fail', async () => {

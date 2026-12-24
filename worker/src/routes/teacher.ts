@@ -844,20 +844,10 @@ teacherRoutes.get('/overview', async (c) => {
   ]);
   const attemptsTruncated = fetchedAttempts.length > 5000;
   const allAttempts = fetchedAttempts.slice(0, 5000);
-  // Homepage stats count every practice attempt, submitted or still
-  // running. Running practice is live graded from autosaved answers.
-  const liveScores = await livePracticeScoreMap(c.env.DB, auth.uid, allAttempts);
-  for (const a of allAttempts) {
-    const live = liveScores.get(a.id);
-    if (live) {
-      a.score = live.score;
-      a.max_score = live.max_score;
-      a.correct_count = live.correct_count;
-      a.wrong_count = live.wrong_count;
-      a.skipped_count = live.skipped_count;
-    }
-  }
-  const submitted = allAttempts.filter(
+  // Running practice counts toward Submissions and Students only.
+  // Performance uses submitted attempts, including submitted practice.
+  const submitted = allAttempts.filter((a) => a.status === 'submitted');
+  const countedSubmissions = allAttempts.filter(
     (a) => a.status === 'submitted' || (a.status === 'in_progress' && a.attempt_mode === 'practice')
   );
   if (attemptsTruncated) {
@@ -866,13 +856,13 @@ teacherRoutes.get('/overview', async (c) => {
         event: 'teacher_overview_truncated',
         teacherId: auth.uid,
         batchId: batchId || null,
-        returnedCount: submitted.length,
+        returnedCount: countedSubmissions.length,
       })
     );
   }
 
   const rankedSubmitted = submitted.filter((a) => a.attempt_mode !== 'practice' && a.status === 'submitted');
-  const practiceSubmitted = submitted.filter((a) => a.attempt_mode === 'practice');
+  const practiceSubmitted = countedSubmissions.filter((a) => a.attempt_mode === 'practice');
   const performanceBuckets = { high: 0, mid: 0, low: 0 };
   const scoreDistributionCounts = [0, 0, 0, 0, 0];
   let pctSumTotal = 0;
@@ -1016,6 +1006,7 @@ teacherRoutes.get('/overview', async (c) => {
       batchName: string;
       examCount: number;
       submissionCount: number;
+      performanceCount: number;
       pctSum: number;
       passCount: number;
     }
@@ -1026,6 +1017,7 @@ teacherRoutes.get('/overview', async (c) => {
       batchName: b.name,
       examCount: 0,
       submissionCount: 0,
+      performanceCount: 0,
       pctSum: 0,
       passCount: 0,
     });
@@ -1039,6 +1031,7 @@ teacherRoutes.get('/overview', async (c) => {
         batchName: e.batch_id ? 'Batch' : 'No batch',
         examCount: 0,
         submissionCount: 0,
+        performanceCount: 0,
         pctSum: 0,
         passCount: 0,
       };
@@ -1046,14 +1039,16 @@ teacherRoutes.get('/overview', async (c) => {
     }
     entry.examCount += 1;
   }
-  for (const a of submitted) {
+  for (const a of countedSubmissions) {
     const exam = examMap.get(a.exam_id);
     if (!exam) continue;
     const key = exam.batch_id || '__unassigned__';
     const entry = batchBuckets.get(key);
     if (!entry) continue;
-    const rawPct = a.max_score > 0 ? Math.max(0, (a.score / a.max_score) * 100) : 0;
     entry.submissionCount += 1;
+    if (a.status !== 'submitted') continue;
+    const rawPct = a.max_score > 0 ? Math.max(0, (a.score / a.max_score) * 100) : 0;
+    entry.performanceCount += 1;
     entry.pctSum += rawPct;
     if (rawPct >= 40) entry.passCount += 1;
   }
@@ -1064,9 +1059,9 @@ teacherRoutes.get('/overview', async (c) => {
       examCount: b.examCount,
       submissionCount: b.submissionCount,
       avgPct:
-        b.submissionCount > 0 ? Math.round((b.pctSum / b.submissionCount) * 10) / 10 : null,
+        b.performanceCount > 0 ? Math.round((b.pctSum / b.performanceCount) * 10) / 10 : null,
       passRate:
-        b.submissionCount > 0 ? Math.round((b.passCount / b.submissionCount) * 100) : null,
+        b.performanceCount > 0 ? Math.round((b.passCount / b.performanceCount) * 100) : null,
     }))
     .sort((a, b) => (b.avgPct ?? -1) - (a.avgPct ?? -1) || b.examCount - a.examCount);
 
@@ -1082,12 +1077,13 @@ teacherRoutes.get('/overview', async (c) => {
         (e) => resolveExamLifecycleStatus(e, nowMs) === 'SCHEDULED'
       ).length,
       draftExams: examsRes.results.filter((e) => e.status === 'draft').length,
-      totalSubmissions: submitted.length,
+      totalSubmissions: countedSubmissions.length,
+      performanceSubmissions: submitted.length,
       rankedSubmissions: rankedSubmitted.length,
       practiceSubmissions: practiceSubmitted.length,
       activeInProgressCount: activeCountRes?.n ?? 0,
       attemptsTruncated,
-      attemptsReturned: submitted.length,
+      attemptsReturned: countedSubmissions.length,
       totalStudents: new Set(
         allAttempts.map((a) =>
           a.student_type === 'telegram' && a.student_tg_id

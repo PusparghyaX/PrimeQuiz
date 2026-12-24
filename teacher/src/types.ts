@@ -201,6 +201,7 @@ export interface OverviewResponse {
     scoreDistribution?: Array<{ label: string; min: number; max: number; count: number }>;
     rankedSubmissions?: number;
     practiceSubmissions?: number;
+    performanceSubmissions?: number;
     activeInProgressCount?: number;
     telegramSubmissions: number;
     websiteSubmissions: number;
