@@ -189,42 +189,29 @@ function ResultsSkeleton() {
 export function LeaderboardBodySkeleton() {
   return (
     <>
-      <section className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-        {[0, 1, 2].map((i) => (
-          <div key={i} className="exam-surface rounded-xl p-3.5 space-y-2">
-            <Bar className="h-3.5 w-20" />
-            <Bar className="h-4 w-3/4" />
-            <Bar className="h-3 w-1/2" />
-            <div className="flex items-end justify-between pt-2 border-t border-stone-200/70">
-              <div className="space-y-1.5">
-                <Bar className="h-3 w-10" />
-                <Bar className="h-5 w-16" />
-              </div>
-              <Bar className="h-3.5 w-12" />
-            </div>
-          </div>
-        ))}
-      </section>
-      <section className="exam-surface rounded-xl overflow-hidden">
-        <div className="border-b border-stone-200 bg-stone-50 px-3 py-2 flex items-center gap-3">
-          <Bar className="h-3 w-10" />
-          <Bar className="h-3 w-16" />
-          <Bar className="h-3 w-12 ml-auto" />
-          <Bar className="h-3 w-12 hidden sm:block" />
-        </div>
-        <div className="divide-y divide-stone-100">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <div key={i} className="px-3 py-2.5 flex items-center gap-3">
-              <Bar className="h-6 w-6 rounded-full shrink-0" />
-              <div className="flex-1 space-y-1.5">
-                <Bar className="h-3.5 w-2/5" />
-                <Bar className="h-3 w-1/4" />
-              </div>
-              <Bar className="h-4 w-12 shrink-0" />
-              <Bar className="h-3.5 w-12 shrink-0 hidden sm:block" />
+      <section className="exam-surface rounded-2xl px-2 pt-4 sm:px-6 sm:pt-5 overflow-hidden">
+        <div className="grid grid-cols-3 items-end gap-1.5 sm:gap-4 max-w-xl mx-auto">
+          {['h-14 sm:h-16', 'h-20 sm:h-24', 'h-10 sm:h-12'].map((h, i) => (
+            <div key={i} className="flex flex-col items-center">
+              <Bar className={`${i === 1 ? 'h-14 w-14 sm:h-16 sm:w-16' : 'h-11 w-11 sm:h-12 sm:w-12'} rounded-full`} />
+              <Bar className="mt-2.5 h-3.5 w-3/4" />
+              <Bar className="mt-1.5 h-4 w-12" />
+              <div className={`skeleton-bar mt-2 w-full rounded-t-lg ${h}`} />
             </div>
           ))}
         </div>
+      </section>
+      <section className="space-y-1.5">
+        {[0, 1, 2, 3, 4].map((i) => (
+          <div key={i} className="exam-surface rounded-xl px-3 py-2.5 flex items-center gap-2.5">
+            <Bar className="h-8 w-8 rounded-full shrink-0" />
+            <div className="flex-1 space-y-1.5">
+              <Bar className="h-3.5 w-2/5" />
+              <Bar className="h-3 w-1/4" />
+            </div>
+            <Bar className="h-4 w-12 shrink-0" />
+          </div>
+        ))}
       </section>
     </>
   );

@@ -1,11 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
-  Award,
+  Crown,
   Check,
   ChevronDown,
   Clock,
-  Medal,
   RotateCcw,
   Search,
   Trophy,
@@ -28,6 +27,15 @@ interface LeaderboardScreenProps {
 }
 
 const normalizeExamCode = (code: string) => code.trim().toUpperCase();
+
+const initials = (name: string) =>
+  name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || '?';
+
+const PODIUM: Record<number, { ring: string; badge: string; block: string; height: string; avatar: string }> = {
+  1: { ring: 'ring-amber-400', badge: 'bg-amber-400 text-amber-950', block: 'bg-amber-400/90 text-amber-950', height: 'h-20 sm:h-24', avatar: 'h-14 w-14 text-base sm:h-16 sm:w-16' },
+  2: { ring: 'ring-stone-300', badge: 'bg-stone-300 text-stone-800', block: 'bg-stone-300/80 text-stone-800', height: 'h-14 sm:h-16', avatar: 'h-11 w-11 text-sm sm:h-12 sm:w-12' },
+  3: { ring: 'ring-amber-700', badge: 'bg-amber-700 text-white', block: 'bg-amber-700/85 text-white', height: 'h-10 sm:h-12', avatar: 'h-11 w-11 text-sm sm:h-12 sm:w-12' },
+};
 
 export function LeaderboardScreen({ exams, results = [], initialExamCode }: LeaderboardScreenProps) {
   const [selectedCode, setSelectedCode] = useState<string>(
@@ -146,7 +154,8 @@ export function LeaderboardScreen({ exams, results = [], initialExamCode }: Lead
       ? findOwnLeaderboardRank(visibleEntries, results, selectedCode)
       : null;
   const publishLabel = formatRankPublishTime(rankPublishAt);
-  const topThree = visibleEntries.slice(0, 3);
+  const podium = [visibleEntries[1], visibleEntries[0], visibleEntries[2]].filter(Boolean);
+  const rest = visibleEntries.slice(3);
 
   return (
     <div className="max-w-4xl mx-auto px-3 sm:px-5 py-3.5 sm:py-5 space-y-4">
@@ -317,124 +326,92 @@ export function LeaderboardScreen({ exams, results = [], initialExamCode }: Lead
         </div>
       ) : (
         <>
-          {/* Top 3 Podium Cards */}
-          <section className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {topThree.map((entry) => {
-              const isFirst = entry.rank === 1;
-              return (
-                <div
-                  key={entry.attemptId}
-                  className={`rounded-xl p-3.5 border space-y-2 ${
-                    entry.isCurrentUser
-                      ? 'bg-teal-50/70 border-teal-300'
-                      : isFirst
-                      ? 'bg-amber-50/50 border-amber-200'
-                      : 'bg-white border-stone-200'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <div className="inline-flex items-center gap-1 text-[11px] font-bold uppercase tracking-wider text-stone-700">
-                      {isFirst ? (
-                        <Trophy className="w-3.5 h-3.5 text-amber-600" />
-                      ) : entry.rank === 2 ? (
-                        <Medal className="w-3.5 h-3.5 text-stone-500" />
-                      ) : (
-                        <Award className="w-3.5 h-3.5 text-amber-700" />
-                      )}
-                      <span>Rank #{entry.rank}</span>
-                    </div>
-                    {entry.isCurrentUser && (
-                      <span className="text-[11px] font-bold text-teal-800">You</span>
+          {/* Rank podium: 2nd, 1st, 3rd */}
+          <section aria-label="Top ranks" className="exam-surface rounded-2xl px-2 pt-4 sm:px-6 sm:pt-5 overflow-hidden">
+            <div className="grid grid-cols-3 items-end gap-1.5 sm:gap-4 max-w-xl mx-auto">
+              {podium.map((entry) => {
+                const style = PODIUM[entry.rank] || PODIUM[3];
+                return (
+                  <div key={entry.attemptId} className="flex min-w-0 flex-col items-center text-center">
+                    {entry.rank === 1 ? (
+                      <Crown className="mb-1 h-5 w-5 text-amber-500" aria-hidden="true" />
+                    ) : (
+                      <span className="mb-1 h-5" aria-hidden="true" />
                     )}
-                  </div>
-
-                  <div>
-                    <div className="text-sm font-bold text-stone-900 truncate">
+                    <div className="relative">
+                      <div
+                        className={`flex items-center justify-center rounded-full bg-teal-700 font-extrabold text-white ring-4 ${style.avatar} ${style.ring} ${entry.isCurrentUser ? 'outline outline-2 outline-offset-2 outline-teal-600' : ''}`}
+                        aria-hidden="true"
+                      >
+                        {initials(entry.studentName)}
+                      </div>
+                      <span className={`absolute -bottom-1.5 left-1/2 flex h-5 min-w-5 -translate-x-1/2 items-center justify-center rounded-full px-1 text-[11px] font-extrabold tabular-nums ring-2 ring-white ${style.badge}`}>
+                        {entry.rank}
+                      </span>
+                    </div>
+                    <div className="mt-2.5 w-full truncate text-xs font-bold text-stone-900 sm:text-sm">
                       {entry.studentName}
                     </div>
-                    <div className="text-[11px] font-mono text-stone-500">
-                      {entry.rollNumber || 'Candidate'}
+                    {entry.isCurrentUser && (
+                      <span className="mt-0.5 rounded-full bg-teal-700 px-1.5 py-px text-[9px] font-extrabold uppercase tracking-wide text-white">
+                        You
+                      </span>
+                    )}
+                    <div className="mt-0.5 font-mono text-sm font-extrabold tabular-nums text-stone-900 sm:text-base">
+                      {entry.score}
+                      <span className="text-[10px] font-semibold text-stone-500">/{entry.maxScore}</span>
+                    </div>
+                    <div className="mb-2 text-[10px] font-semibold tabular-nums text-emerald-700">
+                      {entry.percentage}% · {formatDurationVerbose(entry.timeTakenSeconds)}
+                    </div>
+                    <div className={`flex w-full items-start justify-center rounded-t-lg pt-1.5 text-2xl font-black tabular-nums sm:text-3xl ${style.block} ${style.height}`}>
+                      {entry.rank}
                     </div>
                   </div>
-
-                  <div className="flex items-end justify-between pt-2 border-t border-stone-200/70">
-                    <div>
-                      <div className="text-[10px] font-medium text-stone-500">Score</div>
-                      <div className="text-base font-extrabold font-mono text-stone-900 tabular-nums">
-                        {entry.score}
-                        <span className="text-[11px] font-semibold text-stone-500">
-                          /{entry.maxScore}
-                        </span>
-                      </div>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-[11px] font-semibold text-emerald-700 tabular-nums">
-                        {entry.percentage}%
-                      </div>
-                      <div className="inline-flex items-center gap-1 text-[11px] text-stone-500 font-mono tabular-nums">
-                        <Clock className="w-3 h-3" />
-                        <span>{formatDurationVerbose(entry.timeTakenSeconds)}</span>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </section>
-
-          {/* Compact Ranked Table */}
-          <section className="exam-surface rounded-xl overflow-hidden">
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-stone-200 bg-stone-50 text-[11px] font-semibold text-stone-600">
-                    <th className="py-2 px-3 w-12">Rank</th>
-                    <th className="py-2 px-3">Student</th>
-                    <th className="py-2 px-3 text-right">Score</th>
-                    <th className="py-2 px-3 text-right hidden sm:table-cell">Accuracy</th>
-                    <th className="py-2 px-3 text-right">Time</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-stone-100 text-xs">
-                  {visibleEntries.map((row) => (
-                    <tr
-                      key={row.attemptId}
-                      className={row.isCurrentUser ? 'bg-teal-50/70 font-semibold' : 'bg-white'}
-                    >
-                      <td className="py-2.5 px-3 font-mono font-bold text-stone-700 tabular-nums">
-                        #{row.rank}
-                      </td>
-                      <td className="py-2.5 px-3">
-                        <div className="flex items-center gap-1.5">
-                          <span className="text-stone-900 font-semibold">{row.studentName}</span>
-                          {row.isCurrentUser && (
-                            <span className="text-[10px] font-bold text-teal-800">(You)</span>
-                          )}
-                        </div>
-                        {row.rollNumber && (
-                          <div className="text-[10.5px] font-mono text-stone-500">
-                            {row.rollNumber}
-                          </div>
-                        )}
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-bold text-stone-900 tabular-nums">
-                        {row.score}/{row.maxScore}
-                        <span className="text-[11px] font-medium text-stone-500 ml-1">
-                          ({row.percentage}%)
-                        </span>
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-stone-700 tabular-nums hidden sm:table-cell">
-                        {row.accuracy}%
-                      </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-stone-600 tabular-nums">
-                        {formatDurationVerbose(row.timeTakenSeconds)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                );
+              })}
             </div>
           </section>
+
+          {rest.length > 0 && (
+            <section aria-label="All ranks" className="space-y-1.5">
+              {rest.map((row) => (
+                <div
+                  key={row.attemptId}
+                  className={`exam-surface relative flex items-center gap-2.5 overflow-hidden rounded-xl px-3 py-2.5 ${row.isCurrentUser ? 'ring-2 ring-teal-600' : ''}`}
+                >
+                  <span
+                    className="absolute inset-y-0 left-0 bg-teal-600/10"
+                    style={{ width: `${Math.min(100, Math.max(0, row.percentage))}%` }}
+                    aria-hidden="true"
+                  />
+                  <span className={`relative flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-xs font-extrabold tabular-nums ${row.isCurrentUser ? 'bg-teal-700 text-white' : 'bg-stone-100 text-stone-700 ring-1 ring-stone-200'}`}>
+                    {row.rank}
+                  </span>
+                  <span className="relative hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-stone-700 text-[11px] font-bold text-white min-[400px]:flex" aria-hidden="true">
+                    {initials(row.studentName)}
+                  </span>
+                  <div className="relative min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5">
+                      <span className="truncate text-xs font-bold text-stone-900 sm:text-[13px]">{row.studentName}</span>
+                      {row.isCurrentUser && (
+                        <span className="shrink-0 rounded-full bg-teal-700 px-1.5 py-px text-[9px] font-extrabold uppercase tracking-wide text-white">You</span>
+                      )}
+                    </div>
+                    <div className="truncate text-[10.5px] tabular-nums text-stone-500">
+                      {row.rollNumber ? `${row.rollNumber} · ` : ''}{row.accuracy}% accuracy · {formatDurationVerbose(row.timeTakenSeconds)}
+                    </div>
+                  </div>
+                  <div className="relative shrink-0 text-right">
+                    <div className="font-mono text-sm font-extrabold tabular-nums text-stone-900">
+                      {row.score}<span className="text-[10px] font-semibold text-stone-500">/{row.maxScore}</span>
+                    </div>
+                    <div className="text-[10px] font-semibold tabular-nums text-emerald-700">{row.percentage}%</div>
+                  </div>
+                </div>
+              ))}
+            </section>
+          )}
         </>
       )}
     </div>
