@@ -1879,7 +1879,7 @@ studentRoutes.get('/attempts/:attemptId/photo', async (c) => {
     if (!img.ok || !img.body) return c.json({ error: 'No photo' }, 404);
     return new Response(img.body, {
       headers: {
-        'Content-Type': img.headers.get('content-type') || 'image/jpeg',
+        'Content-Type': (img.headers.get('content-type') || '').startsWith('image/') ? img.headers.get('content-type') as string : 'image/jpeg',
         'Cache-Control': 'public, max-age=86400',
       },
     });
