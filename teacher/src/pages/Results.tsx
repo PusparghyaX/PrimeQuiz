@@ -7,6 +7,7 @@ import {
   BarChart3,
   Check,
   CheckCircle2,
+  Crown,
   ChevronRight,
   Download,
   Globe,
@@ -52,6 +53,15 @@ import type {
   OptionLetter,
   ResultsResponse,
 } from '../types';
+
+const initialsOf = (name: string) =>
+  name.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() || '').join('') || '?';
+
+const PODIUM_STYLE: Record<number, { block: string; badge: string; height: string; avatar: string }> = {
+  1: { block: 'bg-amber-400 text-amber-950', badge: 'bg-amber-400 text-amber-950', height: 'h-16 sm:h-20', avatar: 'h-12 w-12 text-[15px] sm:h-14 sm:w-14' },
+  2: { block: 'bg-stone-300 text-stone-800', badge: 'bg-stone-300 text-stone-800', height: 'h-11 sm:h-14', avatar: 'h-10 w-10 text-[13px] sm:h-11 sm:w-11' },
+  3: { block: 'bg-amber-700 text-white', badge: 'bg-amber-700 text-white', height: 'h-8 sm:h-10', avatar: 'h-10 w-10 text-[13px] sm:h-11 sm:w-11' },
+};
 
 interface ResultsPageProps {
   teacherId: string;
@@ -554,6 +564,17 @@ export function ResultsPage({
     { id: 'website' as const, label: 'Website' },
   ];
 
+  const podiumRows =
+    modeFilter === 'practice'
+      ? []
+      : [2, 1, 3].map(
+          (rank) =>
+            filteredResults.find(
+              (r) => r.attempt_mode !== 'practice' && r.rank === rank
+            ) || null
+        );
+  const showPodium = podiumRows.some(Boolean);
+
   // VIEW 2: Selected Exam Ranked Student Results + Analytics
   return (
     <div className="space-y-3.5 sm:space-y-4 pb-8">
@@ -771,7 +792,52 @@ export function ResultsPage({
         </div>
       </div>
 
-      {/* High-Density Leaderboard Table */}
+
+      {showPodium && !loading && (
+        <section aria-label="Top ranks" className="studio-panel overflow-hidden px-2 pt-3.5 sm:px-6 sm:pt-4">
+          <div className="mx-auto grid max-w-lg grid-cols-3 items-end gap-1.5 sm:gap-4">
+            {podiumRows.map((r, i) =>
+              r && typeof r.rank === 'number' ? (
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => void openAttemptDetail(r)}
+                  className="flex min-w-0 cursor-pointer flex-col items-center text-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--accent)] rounded-t-[10px]"
+                >
+                  {r.rank === 1 ? (
+                    <Crown className="mb-0.5 h-4.5 w-4.5 text-amber-500" aria-hidden="true" />
+                  ) : (
+                    <span className="mb-0.5 h-4.5" aria-hidden="true" />
+                  )}
+                  <span className="relative">
+                    <span className={`flex items-center justify-center rounded-full bg-[var(--accent)] font-bold text-white ring-[3px] ${PODIUM_STYLE[r.rank].avatar} ${r.rank === 1 ? 'ring-amber-400' : r.rank === 2 ? 'ring-stone-300' : 'ring-amber-700'}`}>
+                      {initialsOf(r.student_name)}
+                    </span>
+                    <span className={`absolute -bottom-1.5 left-1/2 flex h-[18px] min-w-[18px] -translate-x-1/2 items-center justify-center rounded-full px-1 text-[10.5px] font-extrabold tabular-nums ring-2 ring-[var(--surface)] ${PODIUM_STYLE[r.rank].badge}`}>
+                      {r.rank}
+                    </span>
+                  </span>
+                  <span className="mt-2 w-full truncate text-[12.5px] font-semibold text-[var(--ink)] sm:text-[13.5px]">
+                    {r.student_name}
+                  </span>
+                  <span className="font-mono text-[13.5px] font-bold tabular-nums text-[var(--ink)]">
+                    {r.score}
+                    <span className="text-[10.5px] font-medium text-[var(--ink-3)]">/{r.max_score}</span>
+                    <span className="ml-1 text-[11px] font-semibold text-[var(--emerald)]">{r.percentage}%</span>
+                  </span>
+                  <span className={`mt-1.5 flex w-full items-start justify-center rounded-t-[8px] pt-1 text-[20px] font-black tabular-nums sm:text-[24px] ${PODIUM_STYLE[r.rank].block} ${PODIUM_STYLE[r.rank].height}`}>
+                    {r.rank}
+                  </span>
+                </button>
+              ) : (
+                <span key={`empty-${i}`} aria-hidden="true" />
+              )
+            )}
+          </div>
+        </section>
+      )}
+
+      {/* Ranked results */}
       {loading && resultsStale ? (
         <ListRowsSkeleton rows={5} label="Loading submissions" />
       ) : filteredResults.length === 0 ? (
@@ -830,15 +896,17 @@ export function ResultsPage({
                           <span className="text-[var(--ink-3)]">{rankLabel}</span>
                         ) : (
                           <span
-                            className={
+                            className={`inline-flex h-7 w-7 items-center justify-center rounded-full text-[12px] font-extrabold tabular-nums ${
                               numericRank === 1
-                                ? 'text-[var(--amber)]'
-                                : numericRank <= 3
-                                  ? 'text-[var(--accent-text)]'
-                                  : 'text-[var(--ink-3)]'
-                            }
+                                ? 'bg-amber-400 text-amber-950'
+                                : numericRank === 2
+                                  ? 'bg-stone-300 text-stone-800'
+                                  : numericRank === 3
+                                    ? 'bg-amber-700 text-white'
+                                    : 'bg-[var(--surface-2)] text-[var(--ink-2)] ring-1 ring-[var(--border)]'
+                            }`}
                           >
-                            {rankLabel}
+                            {numericRank}
                           </span>
                         )}
                       </td>
