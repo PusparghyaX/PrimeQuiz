@@ -84,6 +84,8 @@ export interface WorkerEnv {
   ALLOWED_ORIGINS?: string;
   RESEND_API_KEY?: string;
   RESET_FROM_EMAIL?: string;
+  SUPPORT_EMAIL?: string;
+  SUPPORT_FROM_EMAIL?: string;
 }
 
 export interface AuthenticatedTeacher {

@@ -11,6 +11,7 @@ import { authRoutes } from './routes/auth.ts';
 import { publicMediaRoutes, teacherMediaRoutes } from './routes/media.ts';
 import { ocrRoutes } from './routes/ocr.ts';
 import { studentRoutes } from './routes/student.ts';
+import { supportRoutes } from './routes/support.ts';
 import { teacherRoutes } from './routes/teacher.ts';
 import { reviewRoutes } from './routes/review.ts';
 import { telegramRoutes } from './routes/telegram.ts';
@@ -90,6 +91,7 @@ app.route('/api/teacher/media', teacherMediaRoutes);
 app.route('/api/teacher', teacherRoutes);
 app.route('/api/media', publicMediaRoutes);
 app.route('/api/review', reviewRoutes);
+app.route('/api/support', supportRoutes);
 app.route('/api', studentRoutes);
 
 app.notFound((c) => c.json({ error: 'Route not found' }, 404));

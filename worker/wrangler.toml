@@ -31,6 +31,8 @@ RESET_FROM_EMAIL = "PrimeQuiz <noreply@primequiz.app>"
 # npx wrangler secret put TIGRIS_ACCESS_KEY_ID
 # npx wrangler secret put TIGRIS_SECRET_ACCESS_KEY
 # (Optional) npx wrangler secret put RESEND_API_KEY
+# Support form destination (never exposed to the frontend):
+# npx wrangler secret put SUPPORT_EMAIL
 
 # Exam-live bot notifications: check every 5 minutes for newly-live batch exams.
 [triggers]
