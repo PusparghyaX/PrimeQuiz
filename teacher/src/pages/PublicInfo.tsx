@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Github, Send } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, ChevronDown, Github, Send } from 'lucide-react';
 import { ThemeToggleButton } from '../components/ThemeToggle';
 import { apiRequest } from '../api';
 import { btnP, card, fieldErr, inp, labelReq } from '../styles/ui';
@@ -489,16 +489,25 @@ export function PublicInfoPage({ kind }: { kind: Kind }) {
                 <h2 className="text-[17px] font-bold tracking-[-0.02em] text-[var(--label)]">
                   Frequently Asked Questions
                 </h2>
-                <div className="mt-3 divide-y divide-[var(--border)]">
-                  {FAQS.map((faq) => (
-                    <div key={faq.question} className="py-4 first:pt-2 last:pb-0">
-                      <h3 className="text-[14.5px] font-semibold leading-6 text-[var(--label)]">
-                        {faq.question}
-                      </h3>
-                      <p className="mt-1 text-[13.5px] leading-6 text-[var(--label-2)]">
-                        {faq.answer}
-                      </p>
-                    </div>
+                <div className="mt-4 overflow-hidden rounded-[14px] border border-[var(--border)] bg-[var(--bg-grouped)]">
+                  {FAQS.map((faq, index) => (
+                    <details
+                      key={faq.question}
+                      open={index === 0}
+                      className="group border-b border-[var(--border)] last:border-b-0"
+                    >
+                      <summary className="flex cursor-pointer list-none items-center justify-between gap-4 px-4 py-4 text-[14.5px] font-semibold leading-6 text-[var(--label)] transition-colors hover:bg-[var(--surface-hover)] sm:px-5 [&::-webkit-details-marker]:hidden">
+                        <span>{faq.question}</span>
+                        <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[var(--border)] bg-[var(--surface)] text-[var(--accent-text)] transition-transform duration-200 group-open:rotate-180">
+                          <ChevronDown className="h-4 w-4" />
+                        </span>
+                      </summary>
+                      <div className="border-t border-[var(--border)] bg-[var(--surface)] px-4 py-4 sm:px-5">
+                        <p className="text-[13.5px] leading-7 text-[var(--label-2)]">
+                          {faq.answer}
+                        </p>
+                      </div>
+                    </details>
                   ))}
                 </div>
               </section>
@@ -538,11 +547,6 @@ export function PublicInfoPage({ kind }: { kind: Kind }) {
           <p className="text-[13px] font-medium text-[var(--label-2)]">
             Built &amp; Maintained by Pusparghya Manna
           </p>
-          <nav className="mt-2 flex flex-wrap justify-center gap-x-4 gap-y-1 text-[12.5px] font-semibold text-[var(--accent-text)]">
-            <Link to="/privacy" className="hover:underline">Privacy Policy</Link>
-            <Link to="/terms" className="hover:underline">Terms and Conditions</Link>
-            <Link to="/contact" className="hover:underline">Contact and Support</Link>
-          </nav>
         </footer>
       </div>
     </div>
